@@ -1,0 +1,31 @@
+bank,vector,target,name,status,inputs,outputs,description,evidence
+02,FF52,F5D8,POINT,tested,"x on evaluator stack (PUSHX), y in X, EVALARGC=2","X=1 set/0 clear/-1 off screen; Cy=1+ERRCODE (10h argc, 90h string, 33h range); IX destroyed","BASIC POINT(x,y): converts to 16-bit ints, LCDRDPIX HL=x DE=y; negative/off-screen coords give -1 without error",function table 02:E5DC token ADh -> F5D8; JP at 02:FF52; exg_point
+0D,FFDC,D8E3,EDINSCH,tested,"A=char; editor RAM 7924-7927, 779Ah","Cy=1 inserted (or dropped, line full); Cy=0 not insert mode / cursor at end (caller overwrites); A kept","Line editor: insert typed char at cursor in insert mode, cursor right",00:B63B (EDKEY/B626 printable chars); exg_edit
+0D,FFDF,D90E,EDINSSTR,tested,"HL=text, BC=count",Cy as FFDC,"Line editor: insert string (keyword key text) at cursor in insert mode, as much as fits","00:B6BC (EDKEY keyword path, text copied to 7780h); exg_edit"
+0D,FFE5,C1C5,EDCURMOVE,read from code,"7F12h=old cursor index, 7924h=new",screen cursor/7928-7929 updated,"Line editor: move displayed cursor from old to new index (EDCUROFF, BUF2XY, scroll, EDCURON); tail of all movers",00:B72E after a multi-byte insert; C115/D9A2 jumps
+0D,FFE8,C000,EDBS,tested,editor RAM,"INBUF/7924/7925 updated, line redrawn",Line editor BS (08h): delete char left of cursor; nothing at 7927h,00:B77D via key table B768; exg_edit
+0D,FFEB,C01D,EDDEL,tested,editor RAM,as BS,Line editor DEL (09h): delete char at cursor; nothing at end,00:B785; exg_edit
+0D,FFEE,D947,EDTAB,tested,"editor RAM, 7905h=tab width (7)",cursor at next multiple of (7905h),Line editor TAB (0Ah): insert mode inserts spaces; past end pads with spaces,00:B78D; exg_edit (overwrite mode)
+0D,FFF1,D8CC,EDINS,tested,,779Ah bit0 toggled,Line editor INS (12h): toggle insert mode,00:B795; exg_edit
+0D,FFF4,C0D9,EDRIGHT,tested,editor RAM,7924h+1 (stops at end),Line editor cursor right (1Ch),"00:B79D (also after each typed char, B684); exg_edit"
+0D,FFF7,C103,EDLEFT,tested,editor RAM,7924h-1 (stops at 7927h),Line editor cursor left (1Dh),00:B7A5; exg_edit
+0D,FFFA,C118,EDUP,read from code,"editor RAM, 796Eh bit0","7924h moved one screen row back, clamped",Line editor cursor up one row in a multi-row line (1Eh),00:B7AD
+0D,FFFD,C165,EDDOWN,read from code,editor RAM,"7924h moved one screen row on, clamped to end",Line editor cursor down one row (1Fh),00:B7B5; dis.py shows wrong target (reads past bank end)
+0E,FF8E,D171,PASSST,tested,"IX=text-1, quoted password","79C0h password, 79D9h bit4; Cy=1: 14h no program, 10h syntax, 92h wrong",PASS statement handler (token 13h),stmt table B039+3*13h; exg_poke (14h)
+0E,FF91,D206,POKEST,tested,"IX=text-1: addr,b[,b...]","bytes stored; Cy=1: 10h, 33h, 93h (direct mode + password)",POKE statement handler (32h); addresses >=8000h skipped silently,stmt table; exg_poke
+0E,FFB8,CAE0,PIOPUTST,tested,IX=text-1: n,"OUT 62h=n; Cy=1: 85h PIO not open (78E5h bit4), 72h port 60h not PIO mode",PIOPUT statement handler (49h),"stmt table; exg_poke (85h), probe (72h)"
+0E,FFBB,CB0F,PIOSETST,tested,IX=text-1: n,OUT 62h=0 then OUT 61h=n,PIOSET statement handler (48h),stmt table; exg_poke (@expect out 61)
+0E,FFD3,C62B,FORST,read from code,running program,12h-byte control-stack frame,FOR statement handler (57h),stmt table
+0E,FFD6,C710,NEXTST,read from code,running program,loops or pops FOR frame; 52h no FOR,NEXT statement handler (5Bh),stmt table
+0E,FFDC,C56A,ERASEST,read from code,IX=text-1: array names,"arrays removed, 79FCh raised",ERASE statement handler (3Ah),stmt table
+0E,FFDF,C000,IFST,read from code,running program; 77E6h bit0,block IF (line ends with THEN) or falls back to CMD_IF 02:EBC3,IF statement handler (56h); 61h missing ENDIF,stmt table
+0E,FFE2,C0C9,ELSEST,read from code,running program,skip to matching ENDIF / end of line,ELSE (76h),stmt table
+0E,FFE5,C12E,ENDIFST,read from code,running program,skip rest of line,ENDIF (4Dh),stmt table
+0E,FFE8,C1FA,WHILEST,read from code,running program,5-byte frame type 5; 63h missing WEND,WHILE (7Ah),stmt table
+0E,FFEB,C25A,WENDST,read from code,running program,loop back; 64h,WEND (7Bh),stmt table
+0E,FFEE,C2E1,REPEATST,read from code,running program,4-byte frame type 4,REPEAT (4Eh),stmt table
+0E,FFF1,C300,UNTILST,read from code,running program,loop or pop; 62h,UNTIL (4Fh),stmt table
+0E,FFF4,C33A,SWITCHST,read from code,running program,6-byte frame; value at 7790h; 68h missing ENDSWITCH,SWITCH (7Ch),stmt table
+0E,FFF7,C449,CASEST,read from code,running program,skip to ENDSWITCH; 66h/69h,CASE (7Dh),stmt table
+0E,FFFA,C47E,DEFAULTST,read from code,running program,skip to ENDSWITCH; 66h/69h,DEFAULT (7Eh),stmt table
+0E,FFFD,C4B3,ENDSWITCHST,read from code,running program,pop SWITCH frame; 69h,ENDSWITCH (7Fh),stmt table; dis.py shows wrong target

@@ -1,0 +1,19 @@
+token,keyword,address,confidence,convention,description
+80,MDF,02:C078 -> 13:FF85,emulator,packed X,Round to USING format
+81,REC,02:C17E,emulator,"79F2=2 (arg count); arg1 on eval stack (79F5/7A10), arg2 in X","REC(r,θ): X and Y-var (7808) = x, Z-var (7800) = y; angle unit 7903"
+82,POL,02:C197,emulator,as REC,"POL(x,y): X and Y-var (7808) = r, Z-var (7800) = θ (−180..180)"
+98,INT,02:CABE (IOCS BEC5),emulator,packed X,floor
+99,ABS,02:CAF1,emulator,packed X,|X|
+9A,SGN,02:D674,emulator,packed X,-1 / 0 / 1
+9B,DEG,02:C0F9,emulator,packed X,dd.mmssrr -> decimal degrees (30.5230 -> 30.875)
+9C,DMS,02:C11B,emulator,packed X,"on a plain value only sets flag nibble 4 (value stays decimal degrees; display shows d°m's″); on an already-flagged value converts it to dd.mmss (DEG2DMS 02:FEE6). DEG and DMS give error 33h when |X| >= 10000"
+A0,RND,02:C14A,emulator,packed X,"random number; x<1: 0<r<1, integer n: 1..n; state advances each call"
+A3,NOT,02:D5FE,emulator,packed X,bitwise NOT of integer (NOT 5 = -6)
+A1,AND,02:D61D,emulator,stack op X,bitwise AND (−1 AND 255 = 255)
+A2,OR,02:D614,emulator,stack op X,bitwise OR
+A5,XOR,02:D66B,emulator,stack op X,bitwise XOR
+5C,\,02:FBD7,emulator,stack op X,integer division; /0 -> err 21
+C6,MOD,02:FC16,emulator,stack op X,"remainder, sign of dividend (−17 MOD 5 = −2)"
+2A,*,13:FF9A,emulator,stack op X,multiply
+2F,/,13:FF97,emulator,stack op X,divide
+5E,^,13:FF94,emulator,stack op X,power

@@ -1,0 +1,64 @@
+vector,target,name,confidence,convention,description,caller
+FF43,E596,XLIMCHK,emulator,packed X,"Cy=1 if |X| >= 9999.99999862 (sign ignored), A preserved; purpose unknown (range guard)",02:FEBB
+FF46,C6B4,PACKX,code,,Pack X: 7F31 bit0 -> X sign nibble (bank-0 81AC delegates here),00:81F8
+FF49,C6D3,UNPACKX,code,,"Unpack X: X sign nibble -> 7F31 bit0, nibble cleared (bank-0 818A delegates here)",00:820E
+FF4C,C6F9,PACKY,code,,Pack Y: 7F31 bit1 -> Y sign nibble,00:8263
+FF4F,C718,UNPACKY,code,,Unpack Y: Y sign nibble -> 7F31 bit1,00:8279
+FF52,C890,PARSENUM1,emulator,IX=text-1,"Number parser, DMS literals ON (773E=1), clears 7F33 bit1 first. 1°30'36″ -> 1.51 flag 4 (° = DFh, ' = 27h, ″ = F8h; seconds may have a fraction; >59 -> err 33)",12:C525
+FF55,C89C,PARSENUM2,emulator,IX=text-1,"Number parser, DMS literals OFF (773E=0; stops at °), clears 7F33 bit1 first",02:F38F
+FF58,C895,PARSENUM3,emulator,IX=text-1,"Number parser, DMS literals ON, keeps caller 7F33 bit1 (bit1=1: integer/line-number mode, stops at '.')",
+FF5B,C8A1,PARSENUM4,emulator,IX=text-1,"Number parser, DMS literals OFF, keeps caller 7F33 bit1",
+FF5E,,CUR,emulator,packed X,"Cube root (BASIC CUR, token 89)",02:FE19
+FF61,,SQU,emulator,packed X,"x^2 (SQU, token 88)",02:FE1F
+FF64,,RCP,emulator,packed X,"1/x (RCP, token 87)",02:FE25
+FF67,,TEN,emulator,packed X,"10^x (TEN, token 86)",02:FE2B
+FF6A,,HYP,emulator,packed X; token in 7F0A,"Hyperbolic family selected by 7F0A: 8A sinh, 8B cosh, 8C tanh, 8D asinh, 8E acosh, 8F atanh",02:FE31
+FF6D,,FACT,emulator,packed X,"x! (FACT, token 90); non-integer -> err 22",02:FE37
+FF70,,ATN,emulator,packed X,"atan, result in current angle unit (DEG/RAD/GRAD verified)",02:FE3D
+FF73,,ACS,emulator,packed X,"acos, result in current angle unit (DEG/RAD/GRAD verified); |x|>1 -> err 22",02:FE43
+FF76,,ASN,emulator,packed X,"asin, result in current angle unit (DEG/RAD/GRAD verified); |x|>1 -> err 22",02:FE49
+FF79,,TAN,emulator,packed X,tan (current angle unit; DEG/RAD/GRAD all verified),02:FE4F
+FF7C,,COS,emulator,packed X,cos (current angle unit; DEG/RAD/GRAD all verified) = IOCS BBAA,02:FE55
+FF7F,,SIN,emulator,packed X,sin (current angle unit; DEG/RAD/GRAD all verified),02:FE5B
+FF82,,SQR,emulator,packed X,square root,02:FE61
+FF85,C7B9,MDF,emulator,packed X,Round X per PRINT USING format: 79FA-1 decimals (79FA counts the point); no-op without USING; skipped for DMS values,02:FE67
+FF88,,CUB,emulator,packed X,"x^3 (CUB, token BF)",02:FE6D
+FF8B,,EXP,emulator,packed X,e^x,02:FE73
+FF8E,,LOG,emulator,packed X,log10; x<=0 -> err 22,02:FE79
+FF91,,LN,emulator,packed X,ln; x<=0 -> err 22,02:FE7F
+FF94,C786,POWSTK,emulator,stack top op X,X = (stack top) ^ X; pops the evaluator stack (slot at 7A00+(79F5)-8),02:FE85
+FF97,C769,DIVSTK,emulator,stack top op X,X = (stack top) / X; pops stack,02:FE8B
+FF9A,C75A,MULSTK,emulator,stack top op X,X = (stack top) * X; pops stack,02:FE91
+FF9D,,SUBP,emulator,packed X/Y,X = Y - X,02:FE97
+FFA0,C742,ADDP,emulator,packed X/Y,X = X + Y (= IOCS BE7A),02:FE9D
+FFA3,C624,CALCOP,emulator,packed X/Y,X = Y op X with op char in 796D ('+' '-' '*' '/'); used by CONST calculation,00:A6AA
+FFA6,CC24,CALCRES,code,,"Calculator DMS answer: clears 7F11h bit 2, saves 7A60-7A67, far-calls 02:FEE6 (DEG2DMS), 12:FFE8 (DMSCHK, abort if >= 10000) and 12:FFEB (DMSNORM), restores 7A60-7A67, then formats X if it is a DMS value",02:EF1F
+FFA9,C87E,PARSENUM,emulator,IX=text-1,Number-literal parser dispatcher (picks FF5B or FF55 variant by mode 7902 bit6 / 7F35) = core of IOCS BF91,02:E07C
+FFAC,C516,X2W,code,,Copy X (7F10) -> W (7F28),
+FFAF,C480,W2X,code,,Copy W -> X,
+FFB2,C4A4,X2Y,code,,Copy X -> Y,
+FFB5,C56D,FLGHLP1,guess,,Register flag-nibble helper (7740/7741),
+FFB8,C54A,FLGHLP2,guess,,Register flag-nibble helper (7741 low),
+FFBB,C522,FLGHLP3,guess,,Register flag-nibble helper (7740 low),
+FFBE,C4F6,FLGHLP4,guess,,Register flag-nibble helper (7741 low),
+FFC1,C4D5,FLGHLP5,guess,,Register flag-nibble helper (7741 high),
+FFC4,C4CD,Y2Z,code,,Copy Y -> Z (7F20),
+FFC7,C4A9,FLGHLP6,guess,,Register flag-nibble helper (7740 high),
+FFCA,C489,FLGHLP7,guess,,Register flag-nibble helper (7740 low),
+FFCD,C460,FLGHLP8,guess,,Register flag-nibble helper (7740 high),
+FFD0,C43C,FLGHLP9,guess,,Register flag-nibble helper (7740 high),
+FFD3,C417,FLGHLP10,guess,,Register flag-nibble helper (7740 low),
+FFD6,C3F6,FLGHLP11,guess,,Register flag-nibble helper (7741 low),
+FFD9,C607,FLGSAVX,guess,,Save/restore X flag nibble via 7740 (clears 7F11 bit2),
+FFDC,C5D0,FLGGETX,code,,7740 = X flag nibble (7F11 & 0F),
+FFDF,C5EB,FLGSAVY,guess,,Save/restore Y flag nibble via 7740 (clears 7F19 bit2),
+FFE2,C59C,FLGGETY,guess,,Y flag nibble (7F19 & 0F) helper,
+FFE5,C29E,EDSTATE1,guess,,Editor/mode state helper (C319/C306 state byte) - not math,00:B217 0F:C782
+FFE8,C28F,EDSTATE2,guess,,Editor/mode state helper - not math,00:B211 01:C275 0F:C788
+FFEB,C255,EDSTATE3,guess,,Editor/mode state helper - not math,00:B20B
+FFEE,C228,EDSTATE4,guess,,Editor/mode state helper - not math,00:B205
+FFF1,C21A,EDSTATE5,guess,,Editor/mode state helper - not math,00:B1F9 0F:C77C
+FFF4,C1B3,EDSTATE6,guess,,Editor/mode state helper (A=2/3 selects action) - not math,00:B1FF 01:C26F 03:C9D7 04:C5E0 0F:C776
+FFF7,C0EA,EDSTATE7,guess,,Editor/mode state helper - not math,00:B1F3 0F:C770
+FFFA,C007,PROCHK,code,,Requires PRO mode (7902 bit5) else error 8369; editor action,
+FFFD,C000,PROCHK2,code,,Clears 79DA bit2 then as FFFA,0F:C76A

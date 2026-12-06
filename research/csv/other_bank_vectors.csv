@@ -1,0 +1,208 @@
+bank,vector,target,name,status,inputs,outputs,description,evidence
+01,FF0E,CE7D,LNINPUTST,tested,"IX=args-1: #n, var$","Cy=0, var$ = whole line","LNINPUT statement (63h, flags 81): 7777h=0Fh then INPUT; file form only (01:F2DFh), commas kept; no # -> 10h",stmt token 63h; ex1_lninput
+01,FF11,D7FD,EDREDRAW,see iocs_names.csv,,,list lines after (7F3Ah) on rows below (IOCS BC61),jumptable.py
+01,FF14,D693,EDSCROLL,see iocs_names.csv,,,editor scroll to previous/next line (IOCS BBBC),jumptable.py
+01,FF17,0000,,read from code,,,JP 0000h (unused slot),vecscan
+01,FF1A,C9A4,CLRBELOW,see iocs_names.csv,,,blank rows (7923h)+1..5 (IOCS BB8C),jumptable.py
+01,FF1D,0000,,read from code,,,JP 0000h (unused slot),vecscan
+01,FF20,0000,,read from code,,,JP 0000h (unused slot),vecscan
+01,FF23,C39F,AUTOSTART,tested,,returns if no signature; else never returns,"RUN-prompt autostart hook: 'MACHINE LANGUAGE'+C3h at 8000h (port 19h bit6) -> JP 8010h, or at RAM 0040h -> pop return, JP 0050h",00:9635h (RUNLOOP); ex1_autostart
+01,FF26,C93C,EDSHOWAT,tested,(7F3Ah)=line; 792Bh/792Ch=start column/row,7C00h listed line; 7924h=7925h=end; 7929h/792Ah cursor; 7923h last row; screen,"Editor: LISTLINE (796Eh bit0), EDROWTAB C=22, EDCURROW, scroll if needed, print at (792Bh), blank rows below",00:B3F5h; ex1_showln
+01,FF29,C9AA,EDENTERLN,read from code,,7924h/7929h/792Ah/796Fh/79E8h,"Enter edit mode on a listed line: 792Ch=0, EDSCROLL A=0, cursor after the line number (key 1Dh: on the separator). Not for custom code",00:B345h
+01,FF2C,E3F9,DELLNRANGE,tested,IX=args-1 as DELETE; 7F36h bit1,Cy=0 lines removed,"DELETE body without PRO-mode/password checks (empty program still skipped); errors 40h, 44h, 10h; no caller",ex1_delnochk: 30-10 -> 44h; 20- in RUN mode
+01,FF2F,E053,RENUM,see ch. 9.3,,,RENUM command (IOCS BB98),jumptable.py
+01,FFA6,0000,,read from code,,,JP 0000h: unused slot; calling it restarts (0000h -> BFF4h). Not for custom code,00:A6DAh CALL FFA6h (unreferenced code next to CALL FFA3h/FFA9h)
+01,FFA9,C8C8,LISTST,tested,IX=args-1: none or line ref; PRO mode,"Cy=0, IX=7DFEh, screen redrawn (LISTCMD); 79D9h bit3 set","LIST statement: 12h unless PRO mode; password -> skipped; then LISTCMD (01:C8D8, BB9E)",stmt token 14h flags 41; ex1_prostmt
+01,FFAC,E488,LLISTST,tested (no printer),IX=args-1: [n][-[m]],Cy=0; no printer -> skipped,"LLIST statement: 72h if port 60h&3<>0; PRTOPEN unless 78E5h bit0; no printer/password/empty program -> SKIPSTMT, Cy=0; LISTLINE + print per line, BREAK stops; LPRWAIT, PINRESET",stmt token 15h flags 41; ex1_lprint
+01,FFAF,E8E3,BLOADST,read from code,"IX=args-1: [?][""name""] or M [""name""][;addr]",,"BLOAD statement (cassette): IORESET, header 7C80h type 02h (01h for M), shared tape loader",stmt token 16h flags 41; keyword table 01:D282h
+01,FFB2,E043,RENUMST,tested,"IX=args-1: [new][,[old][,step]]; PRO mode; 7F36h bit1 for old",as RENUM BB98,RENUM statement: 12h unless PRO mode; password/empty program -> skipped; then RENUM 01:E053h (BB98),stmt token 17h flags 41; ex1_prostmt
+01,FFB5,E3E9,DELETEST,tested,"IX=args-1: n, n-, -m, n-m; PRO mode; 7F36h bit1 set","Cy=0, lines removed, BASEND updated","DELETE statement: 12h unless PRO mode; password/empty -> skipped; GOTOLINE lookups; DELLINES code; CLRRUNFL, IORESET. Errors 40h missing line, 44h m<n, 10h",stmt token 1Bh flags 41; ex1_prostmt
+01,FFB8,EAAA,BSAVEST,read from code,"IX=args-1: [""name""][,""password""] or M [""name"";]start,end",,"BSAVE statement (cassette): password set -> skipped; IORESET, header 7C80h type 02h/01h, shared tape saver",stmt token 20h flags C1
+01,FFBB,C3EB,KEYHALT,tested,,AF preserved; returns with interrupts disabled,"DI, OUT 11h=FFh, OUT 12h=03h (all key strobes), EI, HALT; then DI, OUT 12h=C0h, OUT 11h=0. Any enabled interrupt ends it; key not read. No caller",ex1_keyhalt
+01,FFBE,E037,TRONST,tested,,7F36h bit2=1,"TRON statement: set trace flag RUNFLAGS bit 2; IX not used; HL changed, flags kept",stmt token 2Ch flags C1; ex1_tron
+01,FFC1,E03D,TROFFST,tested,,7F36h bit2=0,TROFF statement: clear RUNFLAGS bit 2,stmt token 2Dh flags C1; ex1_tron
+01,FFC4,DF92,DIMST,tested,"IX=args-1: name(n[,m])[*len][,...]","Cy=0, arrays created below VARBOTTOM 79FCh","DIM statement. Entry: name, type 80h num/A0h str array, size word BE (3+data), dims, element size, zeroed data. 30h already exists","stmt token 30h flags C1; ex1_dim: C(3) -> 43 80 00 23 03 00 08; B$(1,2)*4 -> 42 A0 00 1B 02 01 04"
+01,FFC7,E5DA,LPRTEXT,tested (no printer),IX=text-1 (0Dh end),Cy=0 printed; Cy=1 ERRCODE=84h no printer,"Print text on CE-126P printer in 24-char lines via 7F10h + PRTLINE; this entry clears 79DAh bit7 (no indent; only LPRLINE E5E5h sets it); BREAK sets 7F35h bit5; clears 79D7h bit4, 79DAh bit7",00:AA77h (RUN-mode echo when 7904h bit6); ex1_lprtext
+01,FFCA,E452,DELLINES,see ch. 6.3,,,delete a range of lines (IOCS BB3E),jumptable.py
+01,FFCD,C289,TOBASIC,tested,,never returns,"SP=7FFEh, IORESET, 7901h bit1, 7902h=40h (always RUN mode), 7904h bits5-6=0, 7F10h-7F27h spaces, RUNLOOP BFB8h. BASMODE BD48h = map bank 1 + JP here","00:9AA3h (BD48h), 00:A221h; ex1_tobasic"
+01,FFD0,E6AA,PRTLINE,see ch. 6.5,,,print 24 characters from 7F10h (IOCS BDE1),jumptable.py
+01,FFD3,EA80,SIOERR,see ch. 6.7,,,driver code -> BASIC error (IOCS BB53),jumptable.py
+01,FFD6,FE57,COMEOF,see ch. 8.3,,,EOF(COM) (IOCS BBDD),jumptable.py
+01,FFD9,CC33,PRINTST,see ch. 3.9,,,PRINT statement (60h); not for custom code,stmt token 60h flags C1
+01,FFDC,CE85,INPUTST,see ch. 4.4,,,"INPUT statement (61h, program only); re-entered from 00:9BF0h; INPUT # -> 01:F2DFh. Not for custom code",stmt token 61h flags 81
+01,FFDF,CAB1,LPRINTST,tested (no printer; LPRT:),IX=args-1 (PRINT list); keep 7F36h bit1 clear,Cy=0; no printer -> skipped,"LPRINT statement: 72h if port 60h&3<>0; 78E5h bit0 -> formats into 7D00h and sends raw on port 18h; else CE-126P (PRTOPEN in direct mode), 79BDh bit2 clear -> SKIPSTMT. Direct mode (7F36h bit1) copies 7D00h->7C00h and sets IX high byte to 7Ch (other text -> 10h)",stmt token 64h flags C1; ex1_lprint
+01,FFE2,C4D6,ANSKEY,see ch. 10.1,,,ANS key: recall 79A0h into the input line,00:994Eh
+01,FFE5,D898,LN2BUF,see ch. 9.3,,,line -> 7C00h in editor form (IOCS BBC8),jumptable.py
+01,FFE8,DB36,NUMCOPY,tested,"HL=source text, DE=output (one page)",X=value; HL=next char; DE=next out; A=last char; Cy=0 (Cy=1 A=0 if E wraps),"Set 7F33h bit1, NUMLIT: digits only (spaces skipped, . and E stop); copy without spaces, letters upper-cased; a lone '.' is copied only if the text at HL starts with '.'. Siblings DB45h (&H) and DB4Fh (decimal) used by TOKENIZE; no caller","ex1_numcopy: '1 2.5' -> '12', X=12"
+01,FFEB,FDFE,COMISOPEN,see ch. 8.3,,,COM channel open? (IOCS BB44),jumptable.py
+01,FFEE,E671,PRTINIT,see ch. 6.5,,,printer handshake (IOCS BEAD),jumptable.py
+01,FFF1,E658,PRTOPEN,see ch. 6.5,,,check 11-pin free then PRTINIT (IOCS BEB3),jumptable.py
+01,FFF4,D8FB,TOKENIZE,see ch. 6.3,,,BASIC line cruncher (IOCS BEE3),jumptable.py
+01,FFF7,CFE1,TOKTXT,see ch. 6.3,,,tokenise a TEXT line (IOCS BEE9),jumptable.py
+01,FFFA,C000,COLDSTART,read from code,,never returns,"Hardware cold start: port init, port 1Dh check -> BCD6h, RAM test 7F40h; bad RAM -> 'MACHINE LANGUAGE' signature at 8000h (port 19h bit6) -> 8010h; LCD init; rebuild page 0 if no power-off marker; then C0CCh. Not for custom code",00:93ADh JP FFFAh
+01,FFFD,C0CC,RESTART,read from code,,never returns,"Restart (0000h -> BFF4h -> 93BFh -> here): SP=7FFEh, BUSY, HWINIT, port resets, power-off marker -> warm start or MEMORY CLEAR O.K.?. Not for custom code","00:93C8h, 01:C09Ah"
+02,FEE3,C112,DMS2DEG,tested,X = dd.mmss packed,"X = decimal degrees (12 digits, not rounded)","Raw DMS->degrees core of DEG (UNPACKX, 02:CF61, PACKX); no DMS-flag test, no range check, no digit validation (1.63 -> 2.05)","callers 12:C52B, 13:E5DC; 30.5230 -> 30.875; ex2_dms"
+02,FEE6,C141,DEG2DMS,tested,X = decimal degrees packed,X = dd.mmss,Raw degrees->DMS core (02:CF35); no checks,"callers 12:C531, 13:E5E2; -30.875 -> -30.5230; ex2_dms"
+02,FEE9,C11B,DMS,tested,X,X with DMS flag (sign nibble bit 2); Cy+33h if |X|>=10000,"DMS function (token 9Ch): plain value -> only sets flag; already flagged -> DEG2DMS conversion, flag kept",function table 02:E5DC; ex2_dms
+02,FEEC,EC11,SKIPEOL,see ch. 5.15,,,skip to the end of the line (IOCS BBD7),chapter 5.15
+02,FEEF,F664,HEX$,see ch. 5.10,number X,string,"HEX$ function (02:F664), chapter 5.10",function table F2h
+02,FEF2,FB8C,PINSET,see ch. 4.9,,,11-pin outputs (IOCS BC91),chapter 4.9
+02,FEF5,FB63,PINGET,see ch. 4.9,,,11-pin inputs (IOCS BC97),chapter 4.9
+02,FEF8,F98D,PRTBYTE,see ch. 6.5,,,bit-banged printer byte (IOCS BCB2),chapter 6.5
+02,FEFB,FB39,CALLR,tested (control flow),(7F18h) = routine address,IX saved in 79B5h; returns after the routine,"End of BASIC 'CALL #R,addr' (00:9555 '#' + 'R'=52h): port 19h |= 40h (expansion ROM at 8000-BFFF), OUT 69h,2, jump (7F18h); on return port 19h=02, SETBANK 2. Routine runs without bank 0 on real hardware",00:95CA after 94AC; ex2_callr (rt850 has no EXROM: control flow only)
+02,FEFE,E0F0,HEXVAL,see ch. 5.8,,,hex text → X (IOCS BD42),chapter 5.8
+02,FF01,F35D,VAL,see ch. 5.10,string X,number X,"VAL function (02:F35D), chapter 5.10",caller 12:C53D; function table D1h
+02,FF04,C0F9,DEG,tested,X,X; Cy+33h if |X|>=10000,DEG function (token 9Bh): flagged value -> clears the flag only; plain -> DMS2DEG,caller 12:C543; ex2_dms
+02,FF07,F627,GET2INT,see ch. 9.1,,,"parse (x,y) (IOCS BC3A)",chapter 9.1
+02,FF0A,C093,FCOS,see ch. 5.4,,,COS (IOCS BBAA),chapter 5.4
+02,FF0D,E160,I2F,see ch. 5.7,,,16-bit integer → X (IOCS BBB0),chapter 5.7
+02,FF10,ED8C,FTOSINT,"see ch. 5.14, 9.1",,,X → signed 16-bit (IOCS BBB6),"chapter 5.14, 9.1"
+02,FF13,E4FB,APPLYOP,tested,A = function token (80h-F3h) or operator code; X = argument/right operand; left operand on eval stack,X; 7F0Ah = A; Cy+ERRCODE,"Apply a function or operator by code: + 2B - 2D * 2A / 2F ^ 5E \ 5C MOD C6 AND A1 OR A2 XOR A5 < 3C = 3D > 3E >= 61 <= 62 <> 63, unary + 64 / - 65; 10h empty stack/bad code, 90h type","00:977B (calculator); SQR16=4, 10-3=7, 2^10, 5<3=0; ex2_applyop"
+02,FF16,EF47,PRTVALF,tested,"X; format 7F0Eh flags, 7F0Fh #, 7F3Ch decimals+1, 7F3Dh","25 chars at 7A80h, point at 7A8Bh; IX = old (7F38h)",PRTVAL entered after the 79F8h->7F0Eh/7F3Ch copy: format without touching USING. Honours 79DFh bit 0. Pitfall: IX/(7F38h) swap unbalanced,"00:A716 (zero format); 12345 free, pi ### .## -> 3.14; ex2_prtfmt"
+02,FF19,0000,—,read from code,,,JP 0000h: unused (no bank-02 caller; bank-0 direct calls to this address run with bank 01h mapped),vecscan; callers scan all banks
+02,FF1C,ED84,NUM2INT,see ch. 5.7,,,X → 0..255 (IOCS BD5A),chapter 5.7
+02,FF1F,C15C,HEXMANT,tested,"X = hex digits as mantissa nibbles from 7F12h hi, 7F11h hi nibble = count-1; (7F38h) = text",X = signed 40-bit value; (7F38h) past '.' and '0's,Function token 85h; second half of HEXVAL: hex-digit mantissa -> number (FFFFFFFFFF = -1),"02:E129 (HEXVAL), 02:DBFA, 00:A8E8; FF->255, ABCD->43981; ex2_hexmant"
+02,FF22,EC59,ASSIGN,tested,IY = value-1 and 7F33h as VARADDRP leaves them; IX on '='; B = capacity for a dynamic string,variable assigned; IX on last char,Evaluate (EVAL) at IX+1 and store into the variable; type checked (90h); fixed A$-Z$ get F5h+7 chars; calls SAVEANS (ANS 79C8h changes); uses 79EBh/79EDh,"02:EC44 (LET), 00:A4C9; D=B+1 -> 7; ex2_let"
+02,FF25,0000,—,read from code,,,JP 0000h: unused (no bank-02 caller; bank-0 direct calls to this address run with bank 01h mapped),vecscan; callers scan all banks
+02,FF28,EF25,PRTVALP,see ch. 9.4,,,PRTVAL for PRINT (IOCS BE3B),chapter 9.4
+02,FF2B,E078,NUMLIT,see ch. 9.1,,,number-literal parser (IOCS BE4D),chapter 9.1
+02,FF2E,EABE,FINDLINE,see ch. 9.3,,,find a GOTO target (IOCS BE6E),chapter 9.3
+02,FF31,0000,—,read from code,,,JP 0000h: unused (no bank-02 caller; bank-0 direct calls to this address run with bank 01h mapped),vecscan; callers scan all banks
+02,FF34,0000,—,read from code,,,JP 0000h: unused (no bank-02 caller; bank-0 direct calls to this address run with bank 01h mapped),vecscan; callers scan all banks
+02,FF37,C45C,MANTRND,tested,X mantissa 7F12h-7F17h; A = 0..0Ah,mantissa rounded to 11-A digits; Cy=1 on carry out (mantissa 0),"Round the mantissa half up, zero dropped digits; exponent unchanged; also zeroes 7 bytes after the last kept byte (into Y)","00:AB2F (calculator, A = 0Bh-(79FAh)); ex2_mantrnd"
+02,FF3A,0000,—,read from code,,,JP 0000h: unused (no bank-02 caller; bank-0 direct calls to this address run with bank 01h mapped),vecscan; callers scan all banks
+02,FF3D,EA26,RANDOMST,tested,-,new seed 7A78h-7A7Fh,RANDOMIZE (25h): seed from old seed + BCD counter 7A9Ch; deterministic,statement table; ex2_random
+02,FF40,EEB3,DEGREEST,tested,-,7903h bits 4-6 = 60h; Cy=0,"DEGREE (26h), then SYMREDRAW","statement table; 08:CC5B (10:C054 copy never called); ex2_stmts"
+02,FF43,EEAB,RADIANST,tested,-,7903h bits 4-6 = 10h,"RADIAN (27h), then SYMREDRAW","statement table; 08:CC61 (10:C05A copy never called); ex2_stmts"
+02,FF46,EEAF,GRADST,tested,-,7903h bits 4-6 = 30h,"GRAD (28h), then SYMREDRAW","statement table; 08:CC67, 03:C9C4 (10:C060 copy never called); ex2_stmts"
+02,FF49,E9C2,WAITST,tested,IX = text-1,"n: 79E5h = n, 79D8h bit 2 cleared; none: 79D8h bit 2 set",WAIT (2Ah),statement table; WAIT 300 -> 012Ch; ex2_stmts
+02,FF4C,E7CF,GOTOST,"read from code, not for custom code",IX = text-1,7F36h bit 3 (program) or program start (direct),"GOTO (2Bh): PARSELREF, line lookup, GOTO tail 02:E7DE. Not for custom code",statement table; read from code
+02,FF4F,E768,RUNST,"read from code, not for custom code",IX = text-1,"run state reset, program started","RUN (10h): RUN mode only (12h); resets flags, WAIT, IORESET, USINGSAVE, DATAPTR. Not for custom code",statement table; read from code
+02,FF52,F5D8,POINT,see ch. 3.10,,,POINT function (ADh),chapter 3.10
+02,FF55,0000,—,read from code,,,JP 0000h: unused (no bank-02 caller; bank-0 direct calls to this address run with bank 01h mapped),vecscan; callers scan all banks
+02,FF58,0000,—,read from code,,,JP 0000h: unused (no bank-02 caller; bank-0 direct calls to this address run with bank 01h mapped),vecscan; callers scan all banks
+02,FF5B,FA10,OUTST,tested,IX = text-1,"port 18h (OUT n, n 0-7, pin mode) or OUT (C),A (OUT p,v)","OUT (45h): n bit2->18h bit0, bit1->bit1, bit0->bit7; not pin mode 72h; bad n 10h",statement table; OUT 6 -> 03; ex2_out
+02,FF5E,E987,CLS,see ch. 3.4,,,"CLS statement (50h, IOCS BDAB)",chapter 3.4
+02,FF61,E930,LOCATEST,see ch. 3.9,,,LOCATE statement (51h),chapter 3.9
+02,FF64,E829,RETURNST,"read from code, not for custom code",-,"7F3Ah = popped line, jump request",RETURN (65h): pop GOSUB stack (7900h+(79F4h)); empty -> 51h. Not for custom code,statement table; read from code
+02,FF67,F243,ONST,"read from code, not for custom code",IX = text-1,jump request,ON expr GOTO/GOSUB (55h); 7F36h bit 7 = GOTO. Not for custom code,statement table; read from code
+02,FF6A,EBC3,CMD_IF,see ch. 9.3,,,IF statement (IOCS BBD1),chapter 9.3
+02,FF6D,EC2B,LETST,tested,IX = text-1,variables assigned; IX before terminator,"LET (58h): VARADDRP (create) + '=' + ASSIGN, repeated after ','","statement table; B=2*3,C$=""HI""; ex2_let"
+02,FF70,E8FE,CONTST,"read from code, not for custom code",IX = text-1,resumes from 7AA2h,CONT (12h): RUN mode only; 13h unless 7F35h bit 4. Not for custom code,statement table; read from code
+02,FF73,E9AE,ENDST,"read from code, not for custom code",IX = text-1,7F36h bit 5 set,"END (5Ah): IORESET, clears 7F35h bit 4, PRTFLUSH. Not for custom code",statement table; read from code
+02,FF76,EEA4,STOPST,"read from code, not for custom code",-,7F35h bit 5 set,STOP (5Ch): stop request for the statement loop. Not for custom code,statement table; read from code
+02,FF79,E863,READST,"read from code, not for custom code",IX = text-1,variables from DATA,"READ (5Dh): reads at DATAPTR 79FEh, searches FE 5E when 79D8h bit 1; out of data 53h. Not for custom code",statement table; read from code
+02,FF7C,E9F1,SKIPSTMT,see ch. 5.15,,,skip a statement; also DATA (5Eh) (IOCS BF2B),chapter 5.15
+02,FF7F,E808,GOSUBST,"read from code, not for custom code",IX = text-1,"GOSUB stack push, jump request","GOSUB (62h): 2 bytes at 7900h+(79F4h), max 10 levels (50h). Not for custom code",statement table; read from code
+02,FF82,E841,RESTOREST,tested (no argument),IX = text-1,DATAPTR 79FEh; 79D8h bit 1 set,RESTORE (66h): no arg -> (BASSTART)+3 (length byte of the first line); line ref -> that line (40h if missing),statement table; ex2_stmts (no argument)
+02,FF85,DB58,FSTKLVL,see ch. 9.1,,,evaluator stack index (IOCS BEF5),chapter 9.1
+02,FF88,C005,FADDP,see ch. 5.4,,,X = X + Y packed (IOCS BE7A),chapter 5.4
+02,FF8B,EEC2,CLRVARS,see ch. 5.13,,,"CLEAR, also the CLEAR statement (2Eh) (IOCS BE95)",chapter 5.13
+02,FF8E,E1C6,VARADDR,"see ch. 5.13, 9.2",,,locate a parsed variable (IOCS BE9B),"chapter 5.13, 9.2"
+02,FF91,E1C2,VARADDRP,see ch. 5.13,,,parse and locate a variable (IOCS BEA1),chapter 5.13
+02,FF94,F30F,PREVLINE,see ch. 6.3,,,line before (7F3Ah) (IOCS BC67),chapter 6.3
+02,FF97,C54E,FSQR,see ch. 5.4,,,X = X² unpacked (IOCS BEB9),chapter 5.4
+02,FF9A,C658,FSQRT,see ch. 5.4,,,X = √X unpacked (IOCS BEBF),chapter 5.4
+02,FF9D,CABE,FINT,see ch. 5.4,,,INT (IOCS BEC5),chapter 5.4
+02,FFA0,C5CB,FDIV,see ch. 5.4,,,X = Y / X unpacked (IOCS BECB),chapter 5.4
+02,FFA3,C551,FMUL,see ch. 5.4,,,X = X × Y unpacked (IOCS BED1),chapter 5.4
+02,FFA6,C4D7,FSUB,see ch. 5.4,,,X = Y − X unpacked (IOCS BED7),chapter 5.4
+02,FFA9,C4DA,FADD,see ch. 5.4,,,X = X + Y unpacked (IOCS BEDD),chapter 5.4
+02,FFAC,E3E0,ARRADDR,see ch. 5.13,,,array element address (IOCS BEEF),chapter 5.13
+02,FFAF,E3B4,FTOBYTE,see ch. 5.7,,,X → 0..255 (IOCS BEFB),chapter 5.7
+02,FFB2,DEA1,EVALVAR,see ch. 9.1,,,evaluator variable operand (IOCS BF01),chapter 9.1
+02,FFB5,DC37,BCDSHR,see ch. 5.7,,,BCD shift right (IOCS BF07),chapter 5.7
+02,FFB8,DDC3,CHKSTR,see ch. 5.9,,,is X a string? (IOCS BF0D),chapter 5.9
+02,FFBB,E37A,VARFIND,see ch. 5.13,,,find a dynamic variable (IOCS BF13),chapter 5.13
+02,FFBE,E2DC,VARNAME,see ch. 5.13,,,parse a variable name (IOCS BF19),chapter 5.13
+02,FFC1,F973,LPTSTR,see ch. 6.5,,,B bytes to the printer (IOCS BF25),chapter 6.5
+02,FFC4,FA04,LPTCRLF,see ch. 6.5,,,CR LF to the printer (IOCS BF1F),chapter 6.5
+02,FFC7,0000,—,read from code,,,JP 0000h: unused (no bank-02 caller; bank-0 direct calls to this address run with bank 01h mapped),vecscan; callers scan all banks
+02,FFCA,ED9A,FTOINTM,see ch. 5.7,,,"X → integer, mode in 7F32h (IOCS BF31)",chapter 5.7
+02,FFCD,ED90,FTOUINT,see ch. 5.7,,,X → 0..65535 (IOCS BF37),chapter 5.7
+02,FFD0,E3CA,ZEROALLOC,see ch. 9.2,,,zero a new variable body (IOCS BF3D),chapter 9.2
+02,FFD3,E3A1,VARHDR,see ch. 9.2,,,start a variable entry (IOCS BF43),chapter 9.2
+02,FFD6,E3BE,MEMCHK,see ch. 6.2,,,memory check (IOCS BF49),chapter 6.2
+02,FFD9,E443,MUL16,see ch. 5.7,,,16-bit multiply (IOCS BF4F),chapter 5.7
+02,FFDC,ED88,FTOBYTENZ,see ch. 5.7,,,X → 1..255 (IOCS BF55),chapter 5.7
+02,FFDF,EAD2,LINEFIND,see ch. 6.3,,,find a line by number (IOCS BF5B),chapter 6.3
+02,FFE2,EAD6,LINEFNDHL,see ch. 6.3,,,"as LINEFIND, from HL (IOCS BF61)",chapter 6.3
+02,FFE5,EBA5,GOTOLINE,see ch. 9.3,,,GOTO/GOSUB target lookup (IOCS BF67),chapter 9.3
+02,FFE8,E6E7,PARSELNUM,see ch. 9.3,,,parse a line number (IOCS BF6D),chapter 9.3
+02,FFEB,E6DC,PARSELREF,see ch. 9.3,,,parse a line reference (IOCS BF73),chapter 9.3
+02,FFEE,EC11,SKIPLINE,see ch. 5.15,,,skip to the end of the line; also REM (59h) (IOCS BF79),chapter 5.15
+02,FFF1,ED7D,FTOLINE,"see ch. 5.7, 9.1",,,X → line number (IOCS BF7F),"chapter 5.7, 9.1"
+02,FFF4,EF33,PRTVAL,see ch. 5.8,,,X → fixed-format text (IOCS BF85),chapter 5.8
+02,FFF7,D771,OPEQ,see ch. 5.11,,,= operator (IOCS BB4D),chapter 5.11
+02,FFFA,E073,STR2NUM,see ch. 5.8,,,decimal text → X (IOCS BF91),chapter 5.8
+02,FFFD,DA7C,EVAL,see ch. 5.14,,,expression evaluator (IOCS BFBB),chapter 5.14
+04,FFAD,F440,FPEEKC,see ch. 6.4,,,peek next byte of an open file (IOCS BB5F),IOCS BB5F
+04,FFB0,F7D1,FLOADTXT,see ch. 6.4,,,DAT file -> TEXT lines (IOCS BC01),IOCS BC01
+04,FFB3,F1C4,FINIT,see ch. 6.4,,,create/initialise a DAT file (IOCS BC07),IOCS BC07
+04,FFB6,F6EC,FSAVETXT,see ch. 8.2,,,TEXT area -> existing DAT file (IOCS BC0D),IOCS BC0D
+04,FFB9,F2EC,FOPEN,see ch. 6.4,,,open a DAT file (IOCS BC13),IOCS BC13
+04,FFBC,F42C,FGETC,see ch. 6.4,,,read a byte (IOCS BC19),IOCS BC19
+04,FFBF,F54F,FPUTC,see ch. 6.4,,,write a byte (IOCS BC1F),IOCS BC1F
+04,FFC2,F5DF,FCLOSE,see ch. 6.4,,,close a file (IOCS BC25),IOCS BC25
+04,FFC5,F696,FEOF,see ch. 6.4,,,EOF test (IOCS BC2B),IOCS BC2B
+04,FFC8,F917,FLOF,see ch. 6.4,,,file length (IOCS BC31),IOCS BC31
+04,FFCB,E82F,STAT,see ch. 8.1,,never returns,STAT mode entry (IOCS BCBE),IOCS BCBE
+04,FFCE,D29C,BRKPT,see ch. 8.1,,,monitor breakpoint manager (IOCS BCD0),IOCS BCD0
+04,FFD1,C743,BASENLOAD,tested,none,Cy=0 program in place; Cy=1 refused (BASIC DELETE OK? not Y) or not enough memory,"Load the BASE-N BASIC program: 7901h=02h, 7902h=40h (RUN), 7903h AND 7Dh, 7904h=0; asks CLRBAS if a program exists; LOAD ""BASE_N"" from a RAM file if present, else copies the built-in 0AEAh bytes from 04:C7B2h; 13:FFF4 A=0; 79D9h bit 4 cleared. Does not run it","00:A21B (BASEN BCA3 -> A218); ex4_basen, ex4_basenf"
+04,FFD6,DC8B,ROMAKANA,tested,"HL=buffer: 1-3 ASCII letters + 00h, at least 4 bytes","Cy=1 A=0: buffer=kana+00h; Cy=1 A=1: buffer[0]=AFh (small TSU) or DDh (N), buffer[1]=next letter; Cy=0 A=0: valid prefix, need more; Cy=0 A<>0: not romaji. HL kept, BC DE destroyed, 7F18h-7F1Bh scratch",Romaji to katakana conversion of the kana-lock line editor; lower-case vowel = small kana,00:B53E (EDGETKEY core B490 kana path; letters at 7906h); ex4_romaji
+04,FFD9,C14F,DIRPREV,see ch. 6.4,,,file menu: previous file (IOCS BDB1),IOCS BDB1
+04,FFDC,C179,DIRNEXT,see ch. 6.4,,,file menu: next file (IOCS BDB7),IOCS BDB7
+04,FFDF,C53C,FILEALLDEL,see ch. 6.4,,,delete all files of one list (IOCS BDC3),IOCS BDC3
+04,FFE2,C233,MEMDEL,see ch. 6.2,,,delete bytes and adjust pointers (IOCS BDC9),IOCS BDC9
+04,FFE5,C07B,DIRFIRST,see ch. 6.4,,,file menu first page (IOCS BDD5),IOCS BDD5
+04,FFE8,C562,FILELOADS,see ch. 6.4,,,load the selected file (IOCS BDDB),IOCS BDDB
+04,FFEB,C033,FILESST,tested,IX=argument text-1: 0Dh or 'B' 0Dh,"A, Cy from FILESMENU; Cy=1 ERRCODE=10h if anything else follows",FILES statement (token 1Ch): B sets 7911h bit 0 (list starts at the last file); FILESMENU BDF9h; clears the screen afterwards,statement table 00:B039+3*1Ch (flags 44h); ex4_files
+04,FFEE,C575,LOADST,tested,"IX=argument text-1: quoted name (""NAME"" or ""NAME.BAS"") + 0Dh","Cy=0 loaded; Cy=1 error (94h not found, 10h syntax); A=(ERRCODE) also on success (stale); BC DE HL kept",LOAD statement (token 18h): replaces the BASIC program (TEXT area in TEXT mode) via MEMINS/MEMDEL; BASIC: clears 79D9h bit 4 then IORESET and CLRRUNFL,statement table token 18h (flags 44h); ex4_load
+04,FFF1,C008,ISFNCHR,see ch. 6.4,,,file-name character test (IOCS BD60),IOCS BD60
+04,FFF4,C28B,FILESAVE,see ch. 6.4,,,SAVE statement handler (token 23h) = IOCS FILESAVE BDCF,IOCS BDCF; statement table token 23h
+04,FFF7,C649,LFILESST,tested,IX=argument text-1 (0Dh only),Cy=0 (also when no printer); Cy=1 ERRCODE=10h if arguments; Cy=1 from PRTLINE on a print error,LFILES statement (token 3Bh): PRTOPEN then one PRTLINE per file name of the current list; BREAK stops,statement table token 3Bh (flags 44h); ex4_lfiles (no printer)
+04,FFFA,C4CB,FILEKILL,see ch. 6.4,,,KILL statement handler (token 3Ch) = IOCS FILEKILL BDBD,IOCS BDBD; statement table token 3Ch
+04,FFFD,C1A8,MEMINS,see ch. 6.2,,,open a gap and adjust pointers (IOCS BD3C),IOCS BD3C; also 14:FE62 via BB3B
+05,FFFD,FF00,ASMMENU,tested,none,never returns,"Assembler menu '*** ASSEMBLER ***' Assembler/Casl/Pic: A = Z80 assembler 05:C000h, C = CASLMODE, P = PIC (far 15:FFEEh); then BASIC (BD48h)",00:9AC3 (IOCS BCAC -> 00:9AC0 maps bank 5); ex4_asmmenu
+06,FFFD,C002,TESTMODE,read from code,none,never returns,"Factory self-test menu '* PC-G850V V1.02 CHECK *' (IOCS BC73): 0038h = RET, clears 7901h-7904h; RAM test overwrites RAM. Not run",IOCS BC73 (far 06:FFFD)
+08,FFEE,DE56,CMALLOC,tested,"HL->word=size; heap 7C2Ah base, 7C30h top, 7C32h limit",word 7C3Ah = data address or 0; BC DE kept; scratch 7DB5h-7DBEh,"C runtime malloc: blocks [flag 1/0][size word][data], first fit with split, else on top",10:D4E8 (via stub 10:C859); ex4_malloc
+08,FFF1,DECF,CFREE,tested,HL->word=data address,block flag 0; top (7C30h) lowered past trailing free blocks; 7C3Ah unchanged; pointers outside 7C2Ah..(7C30h) ignored,C runtime free,10:D4D5 (via stub 10:C85F); ex4_malloc
+08,FFF4,CD15,CTRSTEP,read from code,C program running in Trace (7C02h<>0); line number 7C45h,returns to the interpreter,"Trace pause before each line: prints '?', the line number and the source line (TEXT area 7C24h), waits: RETURN continues, BREAK (05h) goes to the trace break handling 08:C4B7h. Not for custom code: needs the C interpreter state",09:C578 (via stub 09:C545) when 7C02h<>0
+08,FFF7,D109,CLIBCALL,read from code,"7C47h = library function number (1-based), HL=(7C34h) argument stack",function result on the C stack,C library dispatcher: jumps through the word table 08:D11Dh with HL = (7C34h). Not for custom code: C interpreter stack/state,09:C59B JR 09:C54B (opcode handler 09:C580)
+08,FFFA,C01B,CMENU,tested,none,never returns,"C-mode menu loop re-entry: SP=7FFEh, draws '*** C ***' (Stdout/Stdprn from 7C01h), reads C/T/G/S keys. No IORESET, flags 7C00h/7C01h kept","09:C04A, 0A/0B/0C/11:D459, 11:E52C (BREAK during run/compile); ex4_cmenu"
+08,FFFD,C000,CSTART,see ch. 8.1,,never returns,C-mode cold entry (CMODE BC9D = IORESET + this),00:9611 (CMODE) and 00:9ABB after 01:FF43 IORESET
+09,FFFA,F666,CTRVAR,read from code,variable text at 7D3Ch (optional leading '&' -> 7D31h),Cy=1 found (value shown by 08:D07B/EC00); Cy=0 not found,Trace-break variable lookup after the prompt 'ﾍﾝｽｳ>' (variable>). Not for custom code: needs the compiled program's symbol tables,08:CE66 (via stub 08:CC79)
+09,FFFD,C000,CRUN,read from code,"compiled program: 7C26h-7C2Ch areas, 7C28h code pointer",returns to the C menu code (08:C218h),"Run the compiled intermediate code (Go/Trace): SP saved at 7C2Eh, data area 7C26h..7C2Ah cleared, heap 7C30h=7C2Ah, stack 7C32h-7C36h=7C2Ch, code pointer 7C38h=7C28h; BREAK -> 08:FFFA. Not for custom code: needs a compiled program",08:C215 (Go/Trace via stub 08:CC7F)
+0A,FFFD,DAD7,CCOMPILE,read from code,"C source in the TEXT area; 7C24h=TEXT start, 7C26h=(79E3h)+1, 7C28h=(79FCh)-1-F0h","7C03h = 0 success (08 shows 'complete !'), else errors; 7C2Eh = SP","C compiler front-end ('compiling', 'missing main', 'if nestig error'); BREAK -> 08:FFFA. Not for custom code: C-mode state, overwrites the free area",08:C09D (Compile via stub 08:CC85)
+10,FFE8,C090,CPSET,tested,"HL->x,y,mode (words); mode 0 set 1 XOR",7C3Ah=0 / FFFFh bad mode; off-screen skipped,C library pset(),08:CC8B stub from C function table 08:D11D; ex5_cgfx
+10,FFEB,C0D5,CPRESET,tested,"HL->x,y",7C3Ah=0,C library preset(),08:CC91; ex5_cgfx
+10,FFEE,C0F5,CLINE,tested,"HL->x1,y1,x2,y2,mode(0 set 1 reset 2 xor),mask,type(0 line 1 box 2 filled)","7C3Ah=0/FFFFh; GLINEX/GLINEY=x2,y2",C library line(),08:CC97; ex5_cgfx
+10,FFF1,C191,CPOINT,tested,"HL->x,y","7C3Ah=1/0, FFFFh off screen",C library point(),08:CC9D; ex5_cgfx
+10,FFF4,C1B7,CGCURSOR,tested,"HL->x,y","GCURX/GCURY set, 7C3Ah=0",C library gcursor(),08:CCA3; ex5_cgfx
+10,FFF7,C1CE,CGPRINT,tested,HL->pointer to NUL-terminated upper-case hex string; B=0,"columns drawn at GCURX/GCURY, GCURX advanced; ends Cy=1 ERRCODE 10h, 7C3Ah unchanged",C library gprint(); B!=0 draws garbage,08:CCA9; ex5_cgfx
+10,FFFA,C2AB,CCIRCLE,not for custom code,"HL->x,y,r,start,end,ratio (BCD doubles),mode,tile",7C3Ah=0/FFFFh,C library circle(); allocates 5A0h bytes from the C heap (08:FFEE) - fails without a running C program,"08:CCAF; tested: FFFFh, nothing drawn"
+10,FFFD,C326,CPAINT,tested (fails without C heap),"HL->x,y,pattern 1-6",7C3Ah=0/FFFFh,C library paint(); needs the C heap,08:CCB5; read from code
+12,FFE8,C20F,DMSCHK,tested,X dd.mmss,Cy=1 if |X|>=10000 (incl. 9999.99.. carrying over); X unchanged,"DMS range check used by FN_DEG, DMS$, CALCRES","02:FEA3, 13:E5EE; ex5_dmschk"
+12,FFEB,C26A,DMSNORM,tested,X dd.mmss,"X with ss/mm>=60 carried, rounded to 10 digits, flag nibble kept; |X|>=10000 -> 0",normalise dd.mmss,"02:FEA9, 13:E5E8; ex5_dmschk"
+12,FFEE,C1B6,CALCDMS,read from code,X decimal degrees,"shows DMS answer, sets DMS flag, SAVEANS, A=0",calculator ->DMS action; no caller (CALCRES 13:FFA6 used instead). Not for custom code,no caller
+12,FFF1,CE6C,DATBOOT,see ch. 8.2,,,factory DAT-file loader (IOCS BB35),00:BB35
+12,FFF4,C307,VDEG,tested,X = string descriptor of DMS text,X = decimal degrees; Cy+ERRCODE on bad text,VDEG function body (token D3h),02:FEB5 from 02:FDE0; ex5_dmsstr
+12,FFF7,C04D,DMSSTR,tested,X decimal degrees; STRPOS,"text d°m's"" at STRBUF+(STRPOS), X = descriptor (STRPOS not advanced); Cy=1 err 33h if >=10000",DMS$ function body (token F3h),02:FEAF from 02:FDD8; ex5_dmsstr
+12,FFFA,C019,DMSSHOW,tested,"X already dd.mmss; 79DAh bit0, 7923h","DMS text right-aligned at 7E00h, printed via SHOWANS; X = descriptor",show answer in DMS form (no conversion),no caller; ex5_dmsstr
+12,FFFD,C000,CALCDMSANS,read from code,line at 7A00h and TOKBUF,"Cy=0 if shown via DMSSHOW, else Cy=1",show the answer as DMS when the line starts with token 9Ch; no caller. Not for custom code,no caller
+14,FFF1,C7AB,PICERASE,read from code,,A = 0 / 0Dh / 12h / 15h,"ICSP load config 3FFFh, 7x increment, commands 01 07 08 (PIC16F84 bulk erase); no caller. Not for custom code (needs a PIC on the 11-pin port)",no caller
+14,FFF4,C338,PICDIS,read from code,image in USER area at (7734h),A = result code,disassemble the PIC image into TEXT; no caller. Not for custom code,no caller
+14,FFF7,C355,PICREAD,read from code,PIC on 11-pin port,A = result code,"read chip program memory + config into the image, then disassemble; no caller. Not for custom code",no caller
+14,FFFA,C68A,PICLOAD,tested,image in USER area (count at +3FEh),A = result code (4 = Not PIC data),PIC loader/writer with verify (menu L). Not for custom code,15:C88D; rt850 call
+14,FFFD,C000,PICASM,tested,TEXT area source,"A = result code (2 = File not exist), DE = line",PIC assembler (menu A). Not for custom code,15:C887; ex5_picmode
+15,FFDF,C38E,PASMMSG,tested,,"BUSY on, row 5 'Assembling...'",PIC progress message,14:FE68; ex5_picmsg
+15,FFE2,C397,PDISMSG,tested,,"BUSY on, row 5 'Disassembling...'",PIC progress message,14:FE6E; ex5_picmsg
+15,FFE5,C3A0,PREADMSG,tested,DE = count,"BUSY on, row 5 'Reading...  nnnnnwords' (cols 11-15)",PIC progress message,14:FE74; ex5_picmsg
+15,FFE8,C3A9,PLOADMSG,tested,DE = count,"BUSY on, row 5 'Loading...  nnnnnwords'",PIC progress message,14:FE7A; ex5_picmsg
+15,FFEB,C452,PDELASK,tested,,row 5 'TEXT DELETE OK? (Y)'; waits GETCHRC; Cy=0 if Y/y,Y/N prompt,14:FE80; ex5_picmsg
+15,FFEE,C258,PICMODE,tested,,never returns,PIC assembler menu (Assembler / Loader),05:FF65 (ASMMENU key P); ex5_picmode
+15,FFF1,C356,PICINIT,tested,,"7734h=0100h, 7732h=7736h=0; HL kept",PIC state init,"01:C27B (start-up), PICMODE; ex5_picmode"
+15,FFF4,C35E,PICCLR,tested,,7732h=7736h=0; HL kept,PIC state clear,14:FE86; ex5_picmsg
+15,FFF7,C1CE,INSLN,see ch. 3,,,insert blank line (IOCS BE65/BC5E),00:868B
+15,FFFA,C07A,SYMROW5,see ch. 3.6,,,redraw symbol row 5 from 7901h (body of SYM0ON/SYM0OFF),00:85A1
+15,FFFD,C02B,SYMDISP,see ch. 3.6,HL = symbol block,,draw status symbols (IOCS BC7C),00:8553

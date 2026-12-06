@@ -1,0 +1,19 @@
+# Generated: RAM snapshots (tools/rt850/mkboot.sh) and assembled examples (tools/runex.py)
+/build/
+
+# Sharp ROM images and emulator pictures: not distributable, see roms/README.md
+/roms/*.bin
+/roms/*.png
+
+# The manual (a download link is in research/README.md)
+/research/*.pdf
+
+# Built emulator and object files
+/tools/rt850/rt850
+*.o
+*.lis
+
+# Python and macOS clutter
+__pycache__/
+*.pyc
+.DS_Store
