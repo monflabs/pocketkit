@@ -112,7 +112,7 @@ Tested here on macOS with g800 test version 20250706 and this project's ROM imag
 brew install sdl2                       # SDL2 (Homebrew installs it as sdl2-compat)
 mkdir -p ~/tools/g800 && cd ~/tools/g800
 curl -LO http://ver0.sakura.ne.jp/pc/g800src_20250727.tgz
-tar xzf g800src_20250727.tgz            # the source goes in ~/tools/g800/g800, where tools/rt850 expects it
+tar xzf g800src_20250727.tgz            # the source goes in ~/tools/g800/g800 (rt850 has its own copy of the Z80 core)
 cd g800 && make                         # clang warns that it ignores -finline-limit: harmless
 cp g800config.en ~/.g800config          # English keyboard layout; g800 refuses to start without a config file
 ```

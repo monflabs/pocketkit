@@ -57,9 +57,9 @@ def main():
     outdir = os.path.join(ROOT, "build")
     os.makedirs(outdir, exist_ok=True)
     base = os.path.join(outdir, name)
-    env = dict(os.environ, PATH=os.path.join(Z88, "bin") + ":" + os.environ["PATH"],
-               ZCCCFG=os.path.join(Z88, "lib", "config"))
-    r = subprocess.run(["z88dk-z80asm", "-b", "-I" + os.path.join(ROOT, "inc"),
+    from runex import z88dk
+    z80asm, env = z88dk()
+    r = subprocess.run([z80asm, "-b", "-I" + os.path.join(ROOT, "inc"),
                         "-o" + base + ".bin", src], capture_output=True, text=True, env=env)
     if r.returncode:
         sys.exit(r.stdout + r.stderr)

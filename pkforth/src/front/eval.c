@@ -34,21 +34,21 @@ static int num(Compiler *c, Value v)
 
 static int pop_n(Compiler *c) { return num(c, ds_pop(c)); }
 static unsigned pop_u(Compiler *c) { return (unsigned)pop_n(c) & 0xFFFFu; }
-static void push_n(Compiler *c, long n) { ds_push(c, val_num((int)(n & 0xFFFF))); }
+static void push_n(Compiler *c, long long n) { ds_push(c, val_num((int)(n & 0xFFFF))); }
 static void push_flag(Compiler *c, int f) { push_n(c, f ? -1 : 0); }
 
-static long pop_d(Compiler *c)       /* double: high cell on top */
+static long long pop_d(Compiler *c)       /* double: high cell on top */
 {
     unsigned hi = pop_u(c), lo = pop_u(c);
-    unsigned long u = ((unsigned long)hi << 16) | lo;
-    return (long)(u & 0x80000000ul ? (long)u - 0x100000000L : (long)u);
+    unsigned long long u = ((unsigned long long)hi << 16) | lo;
+    return (long long)(u & 0x80000000ull ? (long long)u - 0x100000000LL : (long long)u);
 }
 
-static void push_d(Compiler *c, long d)
+static void push_d(Compiler *c, long long d)
 {
-    unsigned long u = (unsigned long)d & 0xFFFFFFFFul;
-    push_n(c, (long)(u & 0xFFFF));
-    push_n(c, (long)(u >> 16));
+    unsigned long long u = (unsigned long long)d & 0xFFFFFFFFull;
+    push_n(c, (long long)(u & 0xFFFF));
+    push_n(c, (long long)(u >> 16));
 }
 
 /* ---------------------------------------------------------------- memory */
@@ -167,7 +167,7 @@ void eval_prim(Compiler *c, Prim p)
     Value a, b, x;
     int n, m;
     unsigned u, v;
-    long d, e;
+    long long d, e;
     switch (p) {
     case P_DUP: a = ds_pop(c); ds_push(c, a); ds_push(c, a); break;
     case P_DROP: ds_pop(c); break;
@@ -212,7 +212,7 @@ void eval_prim(Compiler *c, Prim p)
         } else if (b.sym) diag_fatal(c->loc, "cannot subtract an address from a number");
         else ds_push(c, addr_add(c, a, -b.n));
         break;
-    case P_STAR: b = ds_pop(c); a = ds_pop(c); push_n(c, (long)num(c, a) * num(c, b)); break;
+    case P_STAR: b = ds_pop(c); a = ds_pop(c); push_n(c, (long long)num(c, a) * num(c, b)); break;
     case P_SLASH: case P_MOD: case P_SLMOD:
         m = pop_n(c); n = pop_n(c);
         if (!m) diag_fatal(c->loc, "division by zero at compile time");
@@ -220,7 +220,7 @@ void eval_prim(Compiler *c, Prim p)
         if (p != P_MOD) push_n(c, n / m);
         break;
     case P_STARSLASH: case P_STARSLMOD:
-        m = pop_n(c); n = pop_n(c); d = (long)pop_n(c) * n;
+        m = pop_n(c); n = pop_n(c); d = (long long)pop_n(c) * n;
         if (!m) diag_fatal(c->loc, "division by zero at compile time");
         if (p == P_STARSLMOD) push_n(c, d % m);
         push_n(c, d / m);
@@ -237,19 +237,19 @@ void eval_prim(Compiler *c, Prim p)
     case P_DEC2: ds_push(c, addr_add(c, ds_pop(c), -2)); break;
     case P_CHARPLUS: ds_push(c, addr_add(c, ds_pop(c), 1)); break;
     case P_CHARS: case P_ALIGNED: break;
-    case P_TWOSTAR: case P_CELLS: push_n(c, (long)pop_n(c) * 2); break;
+    case P_TWOSTAR: case P_CELLS: push_n(c, (long long)pop_n(c) * 2); break;
     case P_TWOSLASH: n = pop_n(c); push_n(c, n >> 1 | (n < 0 ? -32768 : 0)); break;
-    case P_LSHIFT: m = pop_n(c); u = pop_u(c); push_n(c, m >= 16 ? 0 : (long)(u << m)); break;
-    case P_RSHIFT: m = pop_n(c); u = pop_u(c); push_n(c, m >= 16 ? 0 : (long)(u >> m)); break;
-    case P_MSTAR: m = pop_n(c); n = pop_n(c); push_d(c, (long)n * m); break;
-    case P_UMSTAR: v = pop_u(c); u = pop_u(c); push_d(c, (long)((unsigned long)u * v)); break;
+    case P_LSHIFT: m = pop_n(c); u = pop_u(c); push_n(c, m >= 16 ? 0 : (long long)(u << m)); break;
+    case P_RSHIFT: m = pop_n(c); u = pop_u(c); push_n(c, m >= 16 ? 0 : (long long)(u >> m)); break;
+    case P_MSTAR: m = pop_n(c); n = pop_n(c); push_d(c, (long long)n * m); break;
+    case P_UMSTAR: v = pop_u(c); u = pop_u(c); push_d(c, (long long)((unsigned long long)u * v)); break;
     case P_UMSLMOD: {
-        unsigned long ud;
+        unsigned long long ud;
         v = pop_u(c);
-        ud = (unsigned long)pop_d(c) & 0xFFFFFFFFul;
+        ud = (unsigned long long)pop_d(c) & 0xFFFFFFFFull;
         if (!v) diag_fatal(c->loc, "division by zero at compile time");
-        push_n(c, (long)(ud % v));
-        push_n(c, (long)(ud / v));
+        push_n(c, (long long)(ud % v));
+        push_n(c, (long long)(ud / v));
         break;
     }
     case P_SMREM: case P_FMMOD:
@@ -271,7 +271,7 @@ void eval_prim(Compiler *c, Prim p)
         if (d < -32768 || d > 65535) do_throw(c, -11);
         push_n(c, d);
         break;
-    case P_UMDSTAR: v = pop_u(c); d = pop_d(c); push_d(c, (long)(((unsigned long)d & 0xFFFFFFFFul) * v)); break;
+    case P_UMDSTAR: v = pop_u(c); d = pop_d(c); push_d(c, (long long)(((unsigned long long)d & 0xFFFFFFFFull) * v)); break;
     case P_MDSTAR: n = pop_n(c); d = pop_d(c); push_d(c, d * n); break;
     case P_D2STAR: push_d(c, pop_d(c) * 2); break;
     case P_D2SLASH: d = pop_d(c); push_d(c, d >= 0 ? d / 2 : -((-d + 1) / 2)); break;
@@ -316,7 +316,7 @@ void eval_prim(Compiler *c, Prim p)
     case P_DEQ: e = pop_d(c); d = pop_d(c); push_flag(c, d == e); break;
     case P_DLT: e = pop_d(c); d = pop_d(c); push_flag(c, d < e); break;
     case P_DULT: {
-        unsigned long ue = (unsigned long)pop_d(c) & 0xFFFFFFFFul, ud = (unsigned long)pop_d(c) & 0xFFFFFFFFul;
+        unsigned long long ue = (unsigned long long)pop_d(c) & 0xFFFFFFFFull, ud = (unsigned long long)pop_d(c) & 0xFFFFFFFFull;
         push_flag(c, ud < ue);
         break;
     }
@@ -456,7 +456,7 @@ static void run_def(Compiler *c, Word *w)
             LoopState *l = &loops[x->a];
             int step = pop_n(c);
             int dd = (short)(l->idx - l->lim);
-            long r = (long)dd + step;
+            long long r = (long long)dd + step;
             int crossed = step >= 0 ? (dd < 0 && r >= 0) : (dd >= 0 && r < 0);
             l->idx = (short)(l->idx + step);
             if (!crossed) pc = d->labpos[x->b];

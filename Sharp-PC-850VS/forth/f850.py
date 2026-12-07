@@ -9,8 +9,8 @@
 As a module:  r = run(lines, dump=[(0x7B00, 96)])  ->  Result (see below).
 
 Forth850 (c) Robert van Engelen, BSD 3-Clause, https://github.com/Robert-van-Engelen/Forth850.
-The binary forth850-full.bin is downloaded once into Sharp-PC-850VS/build/ext/forth850/ (see SETUP).
-The Forth 2012 suite files come from pkforth's checkout (pkforth/tests/suite.py).
+The binary forth850-full.bin (BSD licence) is in ext/forth850/ here.
+The Forth 2012 suite files are pkforth's (pkforth/tests/ext/forth2012-test-suite/).
 
 How it works. A snapshot (Sharp-PC-850VS/build/forth850.ram) holds a booted PC-G850VS with USER75FF
 reserved, forth850-full.bin at 0100h, and a small word RUNSRC typed in once with keys.
@@ -41,17 +41,14 @@ import rt850machine as rm  # noqa: E402
 KIT = rm.KIT
 RT = rm.RT
 ROMS = rm.ROMS
-EXT = os.path.join(KIT, "build", "ext", "forth850")
+EXT = os.path.join(HERE_DIR, "ext", "forth850")      # forth850-full.bin, in the repo
 BIN = os.path.join(EXT, "forth850-full.bin")
 BOOTED = os.path.join(KIT, "build", "booted.ram")
 SNAP = os.path.join(KIT, "build", "forth850.ram")
 WORK = os.path.join(rm.OUT, "f850")
 sys.path.insert(0, os.path.join(KIT, "research", "tools"))
 
-SETUP = """Forth850 is not downloaded yet. Get it once with:
-    mkdir -p Sharp-PC-850VS/build/ext/forth850 && cd Sharp-PC-850VS/build/ext/forth850
-    curl -LO https://raw.githubusercontent.com/Robert-van-Engelen/Forth850/main/forth850-full.bin
-    curl -LO https://raw.githubusercontent.com/Robert-van-Engelen/Forth850/main/LICENSE.txt"""
+SETUP = "forth850-full.bin is missing from Sharp-PC-850VS/forth/ext/forth850/ (it is part of the repository)"
 
 BUF, BUF_END = 0x6000, 0x6F00
 RES, FAIL, FAIL_MAX, CAUGHT_MAX = 0x7000, 0x7200, 200, 64

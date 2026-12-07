@@ -3,7 +3,7 @@
 Build the compiler once:
 
 ```sh
-make -C pkforth
+make -C pkforth                 # or, on any system: python3 pkforth/build.py
 ```
 
 Write a program. Code outside the colon definitions runs while compiling; the program on the machine starts at `MAIN`:
@@ -22,7 +22,7 @@ Compile and assemble. Only z88dk's `z88dk-z80asm` is needed for this. Then try i
 ```sh
 pkforth/pkforth --target z80 squares.fs -o pkforth/build/squares.asm
 z88dk-z80asm -b pkforth/build/squares.asm                   # pkforth/build/squares.bin
-make -C pkforth tools/z80sim
+python3 pkforth/build.py                                    # also builds tools/z80sim
 pkforth/tools/z80sim pkforth/build/squares.bin              # 1 4 9 16 25 36 49 64 81
                                                             # SUM 285
 ```

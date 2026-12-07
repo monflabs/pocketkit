@@ -31,7 +31,7 @@ def compile_run(m, name, src, main, opts, out):
     fs = os.path.join(out, name + ".fs")
     asm = os.path.join(out, name + ".asm")
     open(fs, "w").write(src + "\n: MAIN %s ;\n" % main)
-    r = subprocess.run([os.path.join(FORTH, "pkforth"), "--target", m.target, *opts, fs, "-o", asm],
+    r = subprocess.run([machine.PKFORTH, "--target", m.target, *opts, fs, "-o", asm],
                        capture_output=True, text=True)
     if r.returncode:
         sys.exit(r.stderr)
@@ -47,7 +47,7 @@ def main(m=None, baseline=None, baseline_name="", out=OUT):
     names = [a for a in args if not a.startswith("-")] or \
         sorted(f[:-3] for f in os.listdir(BENCH) if f.endswith(".fs"))
     opts = os.environ.get("PKFORTH_OPTS", "").split()
-    subprocess.run(["make", "-s", "-C", FORTH, "pkforth"], check=True)
+    machine.build.ensure_pkforth()
     print("pkforth --target %s on %s%s" % (m.target, m.name, ", against " + baseline_name if baseline else ""))
     print("%-10s %12s %12s %8s %8s %6s" % ("", baseline_name[:12], "pkforth", "", "", "pkforth"))
     print("%-10s %12s %12s %8s %8s %6s" % ("benchmark", "T-states" if baseline else "", "T-states", "seconds",

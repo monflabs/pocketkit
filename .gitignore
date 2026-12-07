@@ -17,6 +17,10 @@
 /pkforth/tools/embed
 /pkforth/tools/z80sim
 /pkforth/src/embedded.c
+# the same programs on Windows, and MSVC objects; partial ROM downloads
+*.exe
+*.obj
+*.part
 *.o
 *.lis
 

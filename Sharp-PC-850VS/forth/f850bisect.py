@@ -19,7 +19,7 @@ def both(src):
     os.makedirs(f850.WORK, exist_ok=True)
     fs = os.path.join(f850.WORK, "bisect.fs")
     open(fs, "w").write(src)
-    r = subprocess.run([os.path.join(f850.rm.PKFORTH, "pkforth"), "--target", "g850", "--run", "--dump", "7B00h", "24", fs],
+    r = subprocess.run([f850.rm.machine.PKFORTH, "--target", "g850", "--run", "--dump", "7B00h", "24", fs],
                        capture_output=True, text=True)
     a = r.stdout.strip().splitlines()[-1] if r.returncode == 0 else "error: " + r.stderr.strip()
     pre = open(os.path.join(HERE, "f850compat.fs")).read().split("\n")

@@ -26,14 +26,25 @@ rt850/mkboot.sh). Directives in comments drive the test:
   ; @expect beeps            the buzzer bits of port 18h were toggled on at least once
   ; @expect halt             the program is expected to stop in HALT (waiting for a key)
 """
-import os, re, subprocess, sys
+import shutil, os, re, subprocess, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-RT = os.path.join(ROOT, "tools", "rt850", "rt850")
+RT = os.path.join(ROOT, "tools", "rt850", "rt850") + (".exe" if os.name == "nt" else "")
 EXDIR = os.path.join(ROOT, "examples")
 INCDIR = os.path.join(ROOT, "inc")
 OUT = os.path.join(ROOT, "build", "examples")
-Z88 = os.path.expanduser("~/tools/z88dk")
+Z88 = os.environ.get("Z88DK") or os.path.expanduser("~/tools/z88dk")
+
+
+def z88dk():
+    """(z88dk-z80asm command, environment): from $Z88DK or ~/tools/z88dk, else from the PATH."""
+    env = dict(os.environ, ZCCCFG=os.path.join(Z88, "lib", "config"))
+    env["PATH"] = os.path.join(Z88, "bin") + os.pathsep + os.environ.get("PATH", "")
+    path = shutil.which("z88dk-z80asm", path=env["PATH"])
+    if not path:
+        sys.exit("z88dk-z80asm not found: install z88dk (https://z88dk.org) in ~/tools/z88dk, "
+                 "set Z88DK to its folder, or put it on the PATH")
+    return path, env
 
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 from g850rom import load_banks  # noqa: E402
@@ -93,10 +104,9 @@ def parse(path):
 def assemble(path):
     os.makedirs(OUT, exist_ok=True)
     name = os.path.splitext(os.path.basename(path))[0]
-    env = dict(os.environ, PATH=os.path.join(Z88, "bin") + ":" + os.environ["PATH"],
-               ZCCCFG=os.path.join(Z88, "lib", "config"))
+    z80asm, env = z88dk()
     binf = os.path.join(OUT, name + ".bin")
-    r = subprocess.run(["z88dk-z80asm", "-b", "-l", "-I" + INCDIR, "-o" + binf, path],
+    r = subprocess.run([z80asm, "-b", "-l", "-I" + INCDIR, "-o" + binf, path],
                        capture_output=True, text=True, env=env)
     if r.returncode:
         raise RuntimeError("assembly failed:\n" + r.stdout + r.stderr)

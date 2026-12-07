@@ -42,10 +42,11 @@ The full guide is in `docs/`, one file per chapter; start with [the introduction
 ## Building
 
 ```sh
-make -C pkforth          # builds pkforth/pkforth
+make -C pkforth             # builds pkforth/pkforth (macOS, Linux)
+python3 pkforth/build.py    # the same on any system, without make (Windows: py pkforth\build.py)
 ```
 
-Any C99 compiler works, for example `cc` or `gcc` on macOS and Linux, or MinGW and MSVC on Windows.
+Any C99 compiler works. `build.py` uses `$CC`, else `cc`, `gcc`, `clang` or `cl`; on Windows it also finds Visual Studio's compiler by itself. pkforth has been built and tested with clang on macOS, gcc on Linux and MSVC on Windows.
 - The Makefile first builds `tools/embed`, which turns `rt/z80/*.asm`, `rt/z80/targets/*/*.asm` and `lib/prelude.fs` into `src/embedded.c`. That way `pkforth` is a single file with nothing to install.
 - Without make, run these three commands in `pkforth/`:
   ```sh
@@ -105,8 +106,7 @@ python3 pkforth/tests/suite.py            # Forth 2012 test suite (core, core ex
 python3 pkforth/tests/bench.py            # benchmarks (n-queens, sieve, fib, bubble sort), in T-states
 ```
 
-They need Python 3 and z88dk; the Makefile builds `tools/z80sim`. `suite.py` also needs a checkout of
-[forth2012-test-suite](https://github.com/gerryjackson/forth2012-test-suite) in `pkforth/build/ext/` (see [docs/10-testing.md](docs/10-testing.md)).
+Or all of them: `python3 pkforth/check.py` (`--quick` for the test files only), or `make -C pkforth check`. They need Python 3 and z88dk; the Makefile builds `tools/z80sim`. The Forth 2012 suite files are in the repository ([`tests/ext/forth2012-test-suite/`](tests/ext/forth2012-test-suite/README.md)), so nothing is downloaded.
 On the files it runs, all 1137 tests converted to Z80 code pass, plus 171 run at compile time.
 
 The same scripts run with `--target g850` on the PC-G850VS emulator, and against the real Forth850, from [`Sharp-PC-850VS/forth/`](../Sharp-PC-850VS/forth/README.md).

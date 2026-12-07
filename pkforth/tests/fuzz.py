@@ -164,7 +164,7 @@ def run_case(src, idx, m, check=None, out=OUT):
     os.makedirs(out, exist_ok=True)
     fs = os.path.join(out, "f%d.fs" % idx)
     open(fs, "w").write(src)
-    r = subprocess.run([os.path.join(FORTH, "pkforth"), "--target", m.target, "--run",
+    r = subprocess.run([machine.PKFORTH, "--target", m.target, "--run",
                         "--dump", "%Xh" % m.pad, str(NRES * 2), fs], capture_output=True, text=True)
     if r.returncode:
         return "host: " + r.stderr.strip()
@@ -174,7 +174,7 @@ def run_case(src, idx, m, check=None, out=OUT):
         if err:
             return err
     asm = os.path.join(out, "f%d.asm" % idx)
-    r = subprocess.run([os.path.join(FORTH, "pkforth"), "--target", m.target, "--no-break",
+    r = subprocess.run([machine.PKFORTH, "--target", m.target, "--no-break",
                         *os.environ.get("PKFORTH_OPTS", "").split(), fs, "-o", asm], capture_output=True, text=True)
     if r.returncode:
         return "compile: " + r.stderr.strip()
@@ -197,7 +197,7 @@ def main(m=None, check=None, standard_only=False, out=OUT):
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     n = int(args[0]) if len(args) > 0 else 50
     seed = int(args[1]) if len(args) > 1 else 1
-    subprocess.run(["make", "-s", "-C", FORTH, "pkforth"], check=True)
+    machine.build.ensure_pkforth()
     bad = 0
     for i in range(n):
         rnd = random.Random(seed * 100003 + i)

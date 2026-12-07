@@ -680,7 +680,7 @@ void special_run(Compiler *c, Special s, int compiling)
 
 static void do_number(Compiler *c, const char *tok)
 {
-    long v;
+    long long v;
     int dbl;
     if (!parse_number(tok, c->base, &v, &dbl)) { diag_error(c->loc, "undefined word %s", tok); return; }
     if (c->state) {

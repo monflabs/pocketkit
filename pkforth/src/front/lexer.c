@@ -96,10 +96,10 @@ static int digit_value(int c)
     return 99;
 }
 
-int parse_number(const char *s, int base, long *value, int *is_double)
+int parse_number(const char *s, int base, long long *value, int *is_double)
 {
     int neg = 0, any = 0, dbl = 0;
-    unsigned long v = 0;
+    unsigned long long v = 0;
     size_t len = strlen(s);
     *is_double = 0;
     /* character literal 'c' or 'c */
@@ -115,12 +115,12 @@ int parse_number(const char *s, int base, long *value, int *is_double)
         if (*s == '.') { dbl = 1; continue; }
         d = digit_value((unsigned char)*s);
         if (d >= base) return 0;
-        v = v * (unsigned long)base + (unsigned long)d;
-        v &= 0xFFFFFFFFul;
+        v = v * (unsigned long long)base + (unsigned long long)d;
+        v &= 0xFFFFFFFFull;
         any = 1;
     }
     if (!any) return 0;
-    *value = neg ? -(long)v : (long)v;
+    *value = neg ? -(long long)v : (long long)v;
     *is_double = dbl;
     return 1;
 }

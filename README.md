@@ -9,4 +9,23 @@ Tools and documentation for programming the Sharp PC-G850VS pocket computer.
 
 The dependency goes one way: [`Sharp-PC-850VS/forth/`](Sharp-PC-850VS/forth/README.md) uses pkforth, and tests its PC-G850VS target on the kit's emulator against the real Forth850.
 
+## Testing
+
+```sh
+python3 check.py               # every test: pkforth on its own Z80 emulator, then the kit
+                               # (examples, pkforth on rt850, comparisons with Forth850)
+python3 check.py --quick       # the quick ones
+python3 check.py pkforth       # pkforth only (or: kit)
+```
+
+`check.py` works the same on macOS, Linux and Windows (there, type `py` for `python3`), and needs no make and no Unix shell. `make check` and `make test` run it too. It was tested on macOS, Ubuntu 26.04 (gcc) and Windows 11 (Visual Studio 2022 Build Tools), with identical results.
+
+What you need:
+- **Python 3.**
+- **A C compiler.** `check.py` uses `$CC` if set, else `cc`, `gcc`, `clang` or `cl` on the PATH. On Windows, if none is on the PATH, it finds Visual Studio's C compiler (the free Build Tools are enough), so an ordinary command prompt works.
+- **z88dk**, at least its assembler `z88dk-z80asm`, in `~/tools/z88dk` (on Windows `%USERPROFILE%\tools\z88dk`), in `$Z88DK`, or on the PATH. The [releases](https://github.com/z88dk/z88dk/releases) include a Windows zip and a macOS zip. On Linux, build it from source; the assembler alone (`make -C src/z80asm`) needs only gcc and g++.
+- **The network, once:** the kit downloads the PC-G850VS ROM image from the PockEmul project and checks it (`Sharp-PC-850VS/roms/fetch.py`). The image is Sharp's firmware, so it is never part of the repository.
+
+Everything else is in the repository: the Forth 2012 test suite files, Forth850, and the Z80 core of the g800 emulator that rt850 is built on.
+
 Start with [`Sharp-PC-850VS/docs/01-getting-started.md`](Sharp-PC-850VS/docs/01-getting-started.md), which builds a first program and runs it on a real machine and on the emulators. The commands of the kit run from `Sharp-PC-850VS/`; those of pkforth run from this folder.

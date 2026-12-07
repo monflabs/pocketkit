@@ -71,7 +71,11 @@ int main(int argc, char **argv)
 {
     long n = argc > 1 ? atol(argv[1]) : 300000, k, tested = 0, bad = 0;
     int i;
+#ifdef _WIN32
+    if (!freopen("NUL", "w", stdout)) return 2;
+#else
     if (!freopen("/dev/null", "w", stdout)) return 2;
+#endif
     tables();
     z80init(&g);
     g.m = memory;

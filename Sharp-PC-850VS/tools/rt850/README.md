@@ -4,17 +4,15 @@
 
 ## Build
 
-You need g800's source unpacked in `~/tools/g800/g800`; override the location with `make G800=...`. Only `z80.c` and `z80.h` are used.
-
-g800 is maruhiro's PC-G850/G815/E200 emulator, BSD licence. The author's page is <http://ver0.sakura.ne.jp/pc/index.html#g800> (in Japanese); the source archive there is `g800src_20250727.tgz` at the time of writing (the guide was tested with test version 20250706):
+rt850 is built on g800's Z80 core: `z80.c`, `z80.h` and `z80memory.h`, unchanged, are in `g800/` here with g800's licence (`g800/LICENSE.txt`, 2-clause BSD). They come from maruhiro's source archive `g800src_20250727.tgz` (SHA-256 `e84838e825efa0b9a7e37fec01731429276ff87b494252b575435337405616bf`) on the author's page, <http://ver0.sakura.ne.jp/pc/index.html#g800> (in Japanese). `make G800=dir` (or the environment variable `G800`) builds with another copy.
 
 ```sh
-mkdir -p ~/tools/g800 && cd ~/tools/g800
-curl -LO http://ver0.sakura.ne.jp/pc/g800src_20250727.tgz
-tar xzf g800src_20250727.tgz      # check that z80.c is now in ~/tools/g800/g800
+python3 rtbuild.py   # any system: rt850, then ../../build/booted.ram and user.ram
 ```
 
-The same folder builds g800 itself (`make` there, with SDL2 installed), an emulator with a window and a keyboard that runs the real ROM interactively; [Getting started](../../docs/01-getting-started.md#15-hello-world-on-g800) sets it up.
+`rtbuild.py` uses the C compiler that `pkforth/build.py` finds: `$CC`, `cc`, `gcc`, `clang` or `cl`, or Visual Studio's on Windows. On macOS and Linux the Makefile and `mkboot.sh` do the same:
+
+The full g800 archive also builds g800 itself (`make` there, with SDL2 installed), an emulator with a window and a keyboard that runs the real ROM interactively; [Getting started](../../docs/01-getting-started.md#15-hello-world-on-g800) sets it up.
 
 ```sh
 make
@@ -26,7 +24,7 @@ make
 
 g800's `z80.c` sets the flags of `cpi`, `cpd`, `cpir` and `cpdr` wrongly. It sets carry and P/V from the subtraction. A real Z80 leaves carry unchanged and sets P/V when BC is not 0 after the decrement. A loop like `cpi` / `jp pe,loop` therefore stops after one byte. Forth850's parser is such a loop: under the unpatched core, every word was cut after its first character.
 
-The Makefile writes a corrected copy, `z80fix.c` (generated, not committed), and builds with it. The g800 sources are left unchanged. The patch matches four identical lines; if a newer g800 changes them, `make` stops with "CPI/CPD patch did not apply". The g800 emulator itself still has the bug, so Forth850 does not run correctly in g800 either.
+The Makefile and `rtbuild.py` write a corrected copy, `z80fix.c` (generated, not committed), and build with it. The files in `g800/` are left unchanged. The patch matches four identical lines; if a newer g800 changes them, `make` stops with "CPI/CPD patch did not apply". The g800 emulator itself still has the bug, so Forth850 does not run correctly in g800 either.
 
 ## What it emulates
 

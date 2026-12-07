@@ -17,12 +17,15 @@ machine: Sharp-PC-850VS/forth/ adds the PC-G850VS emulator rt850 (--target g850)
 A machine also gives: name (for reports), target (pkforth --target), pad (the address of
 PAD on that target), max_bin (the largest program that fits with its stacks).
 """
-import os, shutil, subprocess
+import os, shutil, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FORTH = os.path.dirname(HERE)
 BUILD = os.path.join(FORTH, "build")
-Z80SIM = os.path.join(FORTH, "tools", "z80sim")
+sys.path.insert(0, FORTH)
+import build  # noqa: E402   pkforth/build.py: builds pkforth and z80sim with any C compiler
+PKFORTH = build.PKFORTH
+Z80SIM = build.Z80SIM
 
 
 def z88dk_env():
@@ -32,16 +35,22 @@ def z88dk_env():
     if os.path.isdir(os.path.join(root, "bin")):
         env["PATH"] = os.path.join(root, "bin") + os.pathsep + env.get("PATH", "")
         env.setdefault("ZCCCFG", os.path.join(root, "lib", "config"))
-    if not shutil.which("z88dk-z80asm", path=env["PATH"]):
+    if not shutil.which(build.exe("z88dk-z80asm"), path=env["PATH"]) and not shutil.which("z88dk-z80asm", path=env["PATH"]):
         raise RuntimeError("z88dk-z80asm not found: install z88dk (https://z88dk.org) and put it on the "
                            "PATH, or set Z88DK to its folder")
     return env
 
 
+def z80asm():
+    """The full path of z88dk-z80asm (Windows does not search a PATH given to a child)."""
+    env = z88dk_env()
+    return shutil.which("z88dk-z80asm", path=env["PATH"]) or "z88dk-z80asm"
+
+
 def assemble(asm, incdirs=()):
     """Assemble asm into a .bin next to it; returns the path of the .bin."""
     binf = os.path.splitext(asm)[0] + ".bin"
-    r = subprocess.run(["z88dk-z80asm", "-b", *["-I" + d for d in incdirs], "-o" + binf, asm],
+    r = subprocess.run([z80asm(), "-b", *["-I" + d for d in incdirs], "-o" + binf, asm],
                        capture_output=True, text=True, env=z88dk_env())
     if r.returncode:
         raise RuntimeError("assembly failed:\n" + r.stdout + r.stderr)
@@ -79,8 +88,7 @@ class Z80Sim(Machine):
     max_bin = 0xF000            # 0100h up to PAD, leaving room for the data
 
     def __init__(self):
-        if not os.path.exists(Z80SIM) or os.path.getmtime(Z80SIM) < os.path.getmtime(Z80SIM + ".c"):
-            subprocess.run(["make", "-s", "-C", FORTH, "tools/z80sim"], check=True)
+        build.ensure_z80sim()
 
     def run(self, asm, dumps=(), setup=(), max_states=None):
         if setup:

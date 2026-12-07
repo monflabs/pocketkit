@@ -20,7 +20,9 @@ PKFORTH = os.path.join(ROOT, "pkforth")          # the compiler, used as is
 PKTESTS = os.path.join(PKFORTH, "tests")
 BUILD = os.path.join(KIT, "build")
 OUT = os.path.join(BUILD, "forth")               # this folder's test output
-RT = os.path.join(KIT, "tools", "rt850", "rt850")
+sys.path.insert(0, os.path.join(KIT, "tools", "rt850"))
+import rtbuild  # noqa: E402   builds rt850 and the snapshots
+RT = rtbuild.RT
 ROMS = os.path.join(KIT, "roms")
 sys.path.insert(0, os.path.join(KIT, "tools"))
 sys.path.append(PKTESTS)
@@ -60,8 +62,8 @@ class RT850(machine.Machine):
     pad = 0x7B00
 
     def __init__(self, big=False):
-        if not os.path.exists(RT):
-            sys.exit("rt850 is not built: (cd Sharp-PC-850VS/tools/rt850 && make && ./mkboot.sh)")
+        rtbuild.ensure_rt850()
+        rtbuild.ensure_snapshots()
         self.snap = big_snapshot() if big else os.path.join(BUILD, "user.ram")
         self.name = "rt850"
         self.max_bin = 0x7300 if big else 7300      # code + data; the stacks need the rest

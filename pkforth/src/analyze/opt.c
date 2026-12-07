@@ -516,11 +516,11 @@ static int pure_run(Pure *m, Word *w, int depth)
             break;
         case I_PLOOP: {
             int dd, crossed;
-            long r;
+            long long r;
             ok = p_pop(m, &a);
             if (!ok) break;
             dd = (short)(lp[x->a].idx - lp[x->a].lim);
-            r = (long)dd + a;
+            r = (long long)dd + a;
             crossed = a >= 0 ? (dd < 0 && r >= 0) : (dd >= 0 && r < 0);
             lp[x->a].idx = (short)(lp[x->a].idx + a);
             if (!crossed) pc = lab[x->b];

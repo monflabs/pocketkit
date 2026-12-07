@@ -11,7 +11,7 @@ pkforth's own tests run on z80sim, so z80sim must behave like a real Z80. Two ch
      --no-break (no ROM calls, no output), run on z80sim and on rt850; the T-states and
      the results at PAD must be identical. (Except that g800 counts ADD IX,rr, used by
      CATCH, as 10 T instead of 15: such a program may take 5 T more per CATCH on z80sim.)
-Needs the g800 sources (as tools/rt850 does: G800, default ~/tools/g800/g800).
+Uses g800's Z80 core in tools/rt850/g800/, as rt850 does.
 """
 import os, random, subprocess, sys
 
@@ -19,20 +19,14 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import rt850machine as rm  # noqa: E402
 
-G800 = os.environ.get("G800", os.path.expanduser("~/tools/g800/g800"))
 
 
 def instructions(n):
     os.makedirs(rm.OUT, exist_ok=True)
-    exe = os.path.join(rm.OUT, "z80xcheck")
-    z80fix = os.path.join(rm.KIT, "tools", "rt850", "z80fix.c")
-    if not os.path.exists(z80fix):
-        sys.exit("build rt850 first: (cd Sharp-PC-850VS/tools/rt850 && make)")
-    r = subprocess.run(["cc", "-O2", "-std=gnu99", "-w", "-DZ80_LITTLEENDIAN", "-DZ80_TRACE", "-I" + G800,
-                        "-I" + os.path.join(rm.PKFORTH, "tools"), "-o", exe, os.path.join(HERE, "z80xcheck.c"), z80fix],
-                       capture_output=True, text=True)
-    if r.returncode:
-        sys.exit("cannot build z80xcheck:\n" + r.stderr)
+    rb = rm.rtbuild
+    exe = rb.cbuild.compile(os.path.join(rm.OUT, "z80xcheck"), [os.path.join(HERE, "z80xcheck.c"), rb.z80fix()],
+                            includes=[rb.G800, os.path.join(rm.PKFORTH, "tools")], defines=rb.DEFINES,
+                            std="gnu99", warnings=False)
     r = subprocess.run([exe, str(n)], capture_output=True, text=True)
     print(("ok    " if r.returncode == 0 else "FAIL  ") + r.stderr.strip().splitlines()[-1])
     if r.returncode:
@@ -55,7 +49,7 @@ def programs(nfuzz=40):
     for name, src in cases:
         fs, asm = os.path.join(out, name + ".fs"), os.path.join(out, name + ".asm")
         open(fs, "w").write(src)
-        r = subprocess.run([os.path.join(rm.PKFORTH, "pkforth"), "--target", "g850", "--no-break", fs, "-o", asm],
+        r = subprocess.run([rm.machine.PKFORTH, "--target", "g850", "--no-break", fs, "-o", asm],
                            capture_output=True, text=True)
         if r.returncode:
             print("FAIL  %s: %s" % (name, r.stderr.strip()))

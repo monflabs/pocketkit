@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+"""Build pkforth and its test emulator with any C compiler, on macOS, Linux or Windows.
+
+    python3 pkforth/build.py            # pkforth and tools/z80sim (only what is out of date)
+    python3 pkforth/build.py clean
+
+The Makefile does the same on systems that have make; this script needs only Python and a
+C compiler: $CC if set, else cc, gcc, clang or cl on the PATH. On Windows, if there is
+none, it finds Visual Studio's C compiler itself (vswhere and vcvars64.bat), so a normal
+command prompt works. The test scripts call ensure_pkforth() and ensure_z80sim().
+
+Also used by Sharp-PC-850VS/ to build rt850: compile(out, sources, ...).
+"""
+import glob, os, shutil, subprocess, sys, tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+WINDOWS = os.name == "nt"
+
+
+def exe(path):
+    """The file name of a program: path.exe on Windows."""
+    return path + ".exe" if WINDOWS and not path.endswith(".exe") else path
+
+
+PKFORTH = exe(os.path.join(HERE, "pkforth"))
+EMBED = exe(os.path.join(HERE, "tools", "embed"))
+Z80SIM = exe(os.path.join(HERE, "tools", "z80sim"))
+EMBEDDED = os.path.join(HERE, "src", "embedded.c")
+
+_cc = None
+
+
+def msvc_env():
+    """The environment of Visual Studio's x64 C compiler (vcvars64.bat), or None."""
+    vswhere = os.path.join(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"),
+                           "Microsoft Visual Studio", "Installer", "vswhere.exe")
+    if not os.path.exists(vswhere):
+        return None
+    r = subprocess.run([vswhere, "-latest", "-products", "*", "-requires",
+                        "Microsoft.VisualStudio.Component.VC.Tools.x86.x64", "-property", "installationPath"],
+                       capture_output=True, text=True)
+    vcvars = os.path.join(r.stdout.strip(), "VC", "Auxiliary", "Build", "vcvars64.bat")
+    if not r.stdout.strip() or not os.path.exists(vcvars):
+        return None
+    r = subprocess.run('"%s" >nul && set' % vcvars, shell=True, capture_output=True, text=True)
+    env = {}
+    for line in r.stdout.splitlines():
+        k, eq, v = line.partition("=")
+        if eq:
+            env[k] = v
+    return env if "PATH" in {k.upper() for k in env} else None
+
+
+def compiler():
+    """(command, is MSVC's cl, environment) of the C compiler."""
+    global _cc
+    if _cc is None:
+        names = [os.environ["CC"]] if os.environ.get("CC") else ["cc", "gcc", "clang", "cl"]
+        for n in names:
+            path = shutil.which(n.split()[0])
+            if path:
+                _cc = (n.split(), os.path.basename(path).lower() in ("cl", "cl.exe"), None)
+                break
+        else:
+            env = msvc_env() if WINDOWS else None
+            if not env:
+                sys.exit("no C compiler found: install gcc, clang or Visual Studio's C++ build tools, or set CC")
+            path = next((v for k, v in env.items() if k.upper() == "PATH"), "")
+            _cc = ([shutil.which("cl", path=path) or "cl"], True, env)
+    return _cc
+
+
+def compile(out, sources, includes=(), defines=(), std="c99", warnings=True):
+    """Compile and link sources into the program out (give it without .exe)."""
+    out = exe(out)
+    cc, msvc, env = compiler()
+    tmp = tempfile.mkdtemp()
+    try:
+        if msvc:
+            args = cc + ["/nologo", "/O2", "/std:c11", "/W3" if warnings else "/w", "/utf-8",
+                         "/D_CRT_SECURE_NO_WARNINGS", "/Fe" + out, "/Fo" + tmp + os.sep]
+            args += ["/I" + i for i in includes] + ["/D" + d for d in defines] + list(sources)
+        else:
+            args = cc + ["-std=" + std, "-O2"] + (["-Wall", "-Wextra", "-pedantic"] if warnings else ["-w"])
+            args += ["-I" + i for i in includes] + ["-D" + d for d in defines] + ["-o", out] + list(sources)
+        r = subprocess.run(args, capture_output=True, text=True, errors="replace", env=env, cwd=tmp)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    if r.returncode:
+        sys.exit("compiling %s failed:\n%s\n%s%s" % (os.path.basename(out), " ".join(args), r.stdout, r.stderr))
+    return out
+
+
+def stale(out, inputs):
+    return not os.path.exists(out) or any(os.path.getmtime(i) > os.path.getmtime(out) for i in inputs)
+
+
+def files(pattern):
+    return sorted(glob.glob(os.path.join(HERE, pattern)))
+
+
+def ensure_pkforth():
+    rt, g850, z80 = files("rt/z80/*.asm"), files("rt/z80/targets/g850/*.asm"), files("rt/z80/targets/z80/*.asm")
+    lib = files("lib/prelude.fs")
+    if stale(EMBED, files("tools/embed.c")):
+        compile(os.path.join(HERE, "tools", "embed"), files("tools/embed.c"))
+    if stale(EMBEDDED, [EMBED] + rt + g850 + z80 + lib):
+        subprocess.run([EMBED, EMBEDDED, "-a", "z80_rt_modules", *rt, "-a", "target_g850_modules", *g850,
+                        "-a", "target_z80_modules", *z80, "-a", "forth_lib_files", *lib], check=True)
+    srcs = [s for s in files("src/*.c") + files("src/*/*.c") if not s.endswith("embedded.c")] + [EMBEDDED]
+    if stale(PKFORTH, srcs + files("src/*.h") + files("src/*/*.h")):
+        compile(os.path.join(HERE, "pkforth"), srcs, includes=[os.path.join(HERE, "src")])
+    return PKFORTH
+
+
+def ensure_z80sim():
+    if stale(Z80SIM, files("tools/z80sim.c")):
+        compile(os.path.join(HERE, "tools", "z80sim"), files("tools/z80sim.c"))
+    return Z80SIM
+
+
+def clean():
+    for f in (PKFORTH, EMBED, Z80SIM, EMBEDDED):
+        if os.path.exists(f):
+            os.remove(f)
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["clean"]:
+        clean()
+    else:
+        ensure_pkforth()
+        ensure_z80sim()

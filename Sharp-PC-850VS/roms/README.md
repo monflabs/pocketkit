@@ -15,7 +15,9 @@ The `.png` files (`g850v.png`, `g850vLeft.png`, `g850vlcd.png`, `g850vsymb.png`)
 
 ## Getting the image
 
-**From PockEmul.** Run this in the `roms/` folder. The URL is pinned to the PockEmul commit the files were checked against (the folder is named `G850V` there, and it holds the image the guide was tested with):
+**From PockEmul, automatically.** `python3 roms/fetch.py` (from the kit's folder, on any system) downloads the 23 files from the pinned commit below, checks them against [`SHA1SUMS`](SHA1SUMS) and installs them here only if all of them match. It does nothing if the image is already here and correct. `check.py` (and `make check`) runs it.
+
+**From PockEmul, by hand.** Run this in the `roms/` folder. The URL is pinned to the PockEmul commit the files were checked against (the folder is named `G850V` there, and it holds the image the guide was tested with):
 
 ```sh
 curl -fL --remote-name-all "https://raw.githubusercontent.com/matsumo/PockEmul/f151af4e93a3b49fb49500e69f0c60914efa6ae1/resources/G850V/{base,rom00,rom01,rom02,rom03,rom04,rom05,rom06,rom07,rom08,rom09,rom0a,rom0b,rom0c,rom0d,rom0e,rom0f,rom10,rom11,rom12,rom13,rom14,rom15}.bin"
@@ -55,4 +57,4 @@ d2c24401eea5e56268ef6eadcc612c8bbaa3342a  rom14.bin
 bf27baeaf208628fbe3c959d623cc08de21cf9f8  rom15.bin
 ```
 
-To check: `cd roms && shasum -a 1 -c` with the list above pasted in.
+To check: `cd roms && shasum -a 1 -c SHA1SUMS` (the same list).

@@ -20,26 +20,25 @@ run at compile time in the evaluator, so each test file is converted:
     as skipped with the compiler's message.
 
 The harness is tests/suite/tester.fs (same T{ -> }T semantics as Hayes' tester.fr).
-Get the suite once with:
-    git clone --depth 1 https://github.com/gerryjackson/forth2012-test-suite pkforth/build/ext/forth2012-test-suite
+The suite files are in tests/ext/forth2012-test-suite/ (see the README there).
 """
 import os, re, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FORTH = os.path.dirname(HERE)
-BUILD = os.path.join(FORTH, "build")    # pkforth test output and downloads
-PKFORTH = os.path.join(FORTH, "pkforth")
+BUILD = os.path.join(FORTH, "build")    # pkforth test output
 OUT = os.path.join(BUILD, "suite")
-SUITE = os.path.join(BUILD, "ext", "forth2012-test-suite", "src")
+SUITE = os.path.join(HERE, "ext", "forth2012-test-suite")
 sys.path.insert(0, HERE)
 import machine  # noqa: E402
+PKFORTH = machine.PKFORTH
 MACHINE = None          # set by main(): the machine the runtime tests run on
 
-FILES = {"prelim": "prelimtest.fth", "core": "core.fr", "coreplus": "coreplustest.fth",
+FILES = {"core": "core.fr", "coreplus": "coreplustest.fth",
          "coreext": "coreexttest.fth", "double": "doubletest.fth", "exception": "exceptiontest.fth",
          "string": "stringtest.fth"}
 DEFAULT = ["core", "coreplus", "coreext", "double", "exception", "string"]
-# not run: prelimtest.fth is built on >IN / SOURCE / WORD (interpreter only); the block, file,
+# not copied or run: prelimtest.fth is built on >IN / SOURCE / WORD (interpreter only); the block, file,
 # locals, memory, search-order, facility and tools word sets are not in Forth850
 
 # words that need the interpreter: a test using one stays at the top level (compile time)
@@ -481,10 +480,8 @@ def main(m=None, out=None):
         SUITE = args[args.index("--suite") + 1]
     keys = [a for a in args if a in FILES] or DEFAULT
     if not os.path.isdir(SUITE):
-        sys.exit("suite not found in %s (see the docstring for the git clone command)" % SUITE)
-    r = subprocess.run(["make", "-s", "-C", FORTH, "pkforth"], capture_output=True, text=True)
-    if r.returncode:
-        sys.exit(r.stdout + r.stderr)
+        sys.exit("suite not found in %s" % SUITE)
+    machine.build.ensure_pkforth()
     ok = True
     for k in keys:
         ok &= bool(run_file(k, opts, verbose))

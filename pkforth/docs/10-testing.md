@@ -27,10 +27,9 @@ pkforth tests itself on a plain Z80. Its tests need only a C compiler, Python 3 
   - The results are stored at PAD, and the two memory images must be identical.
   - This catches miscompilations in the virtual stack and the optimiser that hand-written tests miss. The current back end agrees on several thousand random programs.
 
-- **`tests/suite.py`** runs the Forth 2012 test suite: Gerry Jackson's [forth2012-test-suite](https://github.com/gerryjackson/forth2012-test-suite), built on John Hayes' tests. Get it once with:
+- **`tests/suite.py`** runs the Forth 2012 test suite: Gerry Jackson's [forth2012-test-suite](https://github.com/gerryjackson/forth2012-test-suite), built on John Hayes' tests. The six files it runs are in the repository, in `tests/ext/forth2012-test-suite/` (with their notices and the upstream commit):
 
   ```sh
-  git clone --depth 1 https://github.com/gerryjackson/forth2012-test-suite pkforth/build/ext/forth2012-test-suite
   python3 pkforth/tests/suite.py            # all files, on z80sim; add -v for every failure and skipped line
   ```
 
@@ -66,5 +65,7 @@ pkforth tests itself on a plain Z80. Its tests need only a C compiler, Python 3 
   The z80 target has no BREAK test in its loops, so it is a little faster than `--target g850`. The comparison with Forth850 on the PC-G850VS is in [`Sharp-PC-850VS/forth/README.md`](../../Sharp-PC-850VS/forth/README.md#benchmarks): pkforth is 4.4 to 7.3 times faster.
 
 - **Other options:** all four scripts add the options in the `PKFORTH_OPTS` environment variable to every compilation, for example `PKFORTH_OPTS=--size python3 pkforth/tests/fuzz.py 250 1`. `suite.py` also takes `--no-opt`.
+
+- **Everything at once:** `python3 pkforth/check.py` (or `make -C pkforth check`) runs the test files, the fuzzer (300 programs), the suite with and without the optimiser, and the benchmarks. `python3 check.py` at the repository root does this and then runs the PC-G850VS kit's tests too. The scripts run the same on macOS, Linux and Windows; `pkforth/build.py` builds the compiler and z80sim with whatever C compiler there is.
 
 - **`--run` as a reference:** to check a program of your own without an emulator, run `pkforth --run prog.fs` and compare its output with what the machine shows.

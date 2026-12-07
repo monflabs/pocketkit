@@ -1,0 +1,44 @@
+#!/usr/bin/env python3
+"""Run pkforth's tests, on its own Z80 emulator (z80sim, --target z80).
+
+    python3 pkforth/check.py            # every test: test files, fuzzer, Forth 2012 suite
+                                        # with and without the optimiser, benchmarks
+    python3 pkforth/check.py --quick    # the test files only
+
+Works the same on macOS, Linux and Windows: pkforth and z80sim are built first with any C
+compiler (build.py). Needs Python 3, a C compiler and z88dk.
+"""
+import os, subprocess, sys, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import build  # noqa: E402
+
+QUICK = [["tests/run_tests.py"]]
+FULL = QUICK + [["tests/fuzz.py", "300", "1"], ["tests/suite.py"], ["tests/suite.py", "--no-opt"],
+                ["tests/bench.py"]]
+
+
+def run_steps(base, steps):
+    """Run each step (a Python script and its arguments, relative to base); True if all pass."""
+    failed = []
+    for step in steps:
+        print("\n==== " + " ".join(step), flush=True)
+        t = time.time()
+        r = subprocess.run([sys.executable, os.path.join(base, step[0])] + step[1:])
+        print("==== %s (%.0f s)" % ("ok" if r.returncode == 0 else "FAILED", time.time() - t), flush=True)
+        if r.returncode:
+            failed.append(" ".join(step))
+    return failed
+
+
+def main(quick=False):
+    build.ensure_pkforth()
+    build.ensure_z80sim()
+    return run_steps(HERE, QUICK if quick else FULL)
+
+
+if __name__ == "__main__":
+    failed = main("--quick" in sys.argv)
+    print("\npkforth: " + ("all passed" if not failed else "FAILED: " + "; ".join(failed)))
+    sys.exit(1 if failed else 0)

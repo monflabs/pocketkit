@@ -28,10 +28,16 @@ tools/embed: tools/embed.c
 tools/z80sim: tools/z80sim.c
 	$(CC) $(CFLAGS) -o $@ $<
 
+# the tests (they need Python 3 and z88dk); check.py also runs them without make
+PY ?= python3
+
 test: pkforth tools/z80sim
-	python3 tests/run_tests.py
+	$(PY) check.py --quick
+
+check: pkforth tools/z80sim
+	$(PY) check.py
 
 clean:
 	rm -f pkforth tools/embed tools/z80sim src/embedded.c
 
-.PHONY: test clean
+.PHONY: check test clean

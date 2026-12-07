@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bcd import encode, decode
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-RT = os.path.join(HERE, "..", "..", "tools", "rt850", "rt850")
+RT = os.path.join(HERE, "..", "..", "tools", "rt850", "rt850") + (".exe" if os.name == "nt" else "")
 SNAP = os.path.join(HERE, "..", "..", "build", "booted.ram")
 ROMS = os.path.join(HERE, "..", "..", "roms")
 getcontext().prec = 40

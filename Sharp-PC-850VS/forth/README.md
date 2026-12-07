@@ -6,18 +6,12 @@ The dependency goes one way: these scripts use the pkforth compiler and its test
 
 ## Requirements
 
-- pkforth's own requirements: a C99 compiler and z88dk (see [pkforth/README.md](../../pkforth/README.md)).
-- rt850, built, and its snapshots `Sharp-PC-850VS/build/booted.ram` and `user.ram` (`cd Sharp-PC-850VS/tools/rt850 && make && ./mkboot.sh`; see [tools/rt850/README.md](../tools/rt850/README.md)).
-- For `suite.py`: pkforth's checkout of the Forth 2012 test suite (`git clone --depth 1 https://github.com/gerryjackson/forth2012-test-suite pkforth/build/ext/forth2012-test-suite`).
-- For the Forth850 comparisons: `forth850-full.bin` (BSD licence, Robert van Engelen), downloaded once:
+- pkforth's own requirements: a C99 compiler, Python 3 and z88dk (see [pkforth/README.md](../../pkforth/README.md)).
+- rt850 and the ROM image: `check.py` builds the first and downloads the second.
 
-  ```sh
-  mkdir -p Sharp-PC-850VS/build/ext/forth850 && cd Sharp-PC-850VS/build/ext/forth850
-  curl -LO https://raw.githubusercontent.com/Robert-van-Engelen/Forth850/main/forth850-full.bin
-  curl -LO https://raw.githubusercontent.com/Robert-van-Engelen/Forth850/main/LICENSE.txt
-  ```
+`python3 Sharp-PC-850VS/check.py` (or `make check` at the repository root) sets these up (downloads the ROM image if needed, builds rt850 and its snapshots) and runs every script below except `f850.py` and `f850bisect.py`, which are tools for investigating. `--quick` runs only the quick ones (the kit's examples and `run_tests.py`).
 
-- For `simcheck.py`: the g800 sources that rt850 is built from (`G800`, default `~/tools/g800/g800`).
+The rest is in the repository: the Forth 2012 suite files are pkforth's ([`pkforth/tests/ext/forth2012-test-suite/`](../../pkforth/tests/ext/forth2012-test-suite/README.md)), and Forth850 v1.4 is in [`ext/forth850/`](ext/forth850/README.md) (`forth850-full.bin`, BSD licence, Robert van Engelen).
 
 Run everything from the repository root. Output goes to `Sharp-PC-850VS/build/forth/`.
 

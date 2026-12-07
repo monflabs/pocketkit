@@ -24,9 +24,7 @@ import machine  # noqa: E402
 
 
 def build_pkforth():
-    r = subprocess.run(["make", "-s", "-C", FORTH, "pkforth"], capture_output=True, text=True)
-    if r.returncode:
-        sys.exit("cannot build pkforth:\n" + r.stdout + r.stderr)
+    machine.build.ensure_pkforth()
 
 
 def run_one(path, m, out, verbose):
@@ -49,7 +47,7 @@ def run_one(path, m, out, verbose):
     os.makedirs(out, exist_ok=True)
     asm = os.path.join(out, name + ".asm")
     opts = ["--target", m.target] + opts + os.environ.get("PKFORTH_OPTS", "").split()   # e.g. PKFORTH_OPTS=--size
-    r = subprocess.run([os.path.join(FORTH, "pkforth"), *opts, path, "-o", asm], capture_output=True, text=True)
+    r = subprocess.run([machine.PKFORTH, *opts, path, "-o", asm], capture_output=True, text=True)
     if want_error:
         return [] if r.returncode else ["compiled, but a compile error was expected"]
     if r.returncode:
