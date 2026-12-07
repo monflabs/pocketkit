@@ -4,7 +4,7 @@
     python3 pkforth/tests/suite.py                    # core coreplus coreext double exception string
     python3 pkforth/tests/suite.py core -v            # one file, list every failing test
     python3 pkforth/tests/suite.py core --no-opt      # also compile without the IR optimiser
-    python3 pkforth/tests/suite.py --suite DIR        # suite checkout (default build/pkforth/ext/...)
+    python3 pkforth/tests/suite.py --suite DIR        # suite checkout (default pkforth/build/ext/...)
 
 The suite runs its tests at the top level (T{ 1 2 + -> 3 }T). In pkforth that code would
 run at compile time in the evaluator, so each test file is converted:
@@ -12,7 +12,8 @@ run at compile time in the evaluator, so each test file is converted:
   * a test whose words can all run on the machine becomes a word of its own,
         : TST_17 #17 TESTNO ! T{ 1 2 + -> 3 }T ;
     and the program calls these words (in chunks that fit in memory, chosen with
-    --entry) on rt850. The same words also run in the evaluator (pkforth --run).
+    --entry) on a machine: z80sim by default (--target z80); Sharp-PC-850VS/forth/suite.py runs
+    them on rt850. The same words also run in the evaluator (pkforth --run).
   * a test that needs the interpreter (it defines words, uses HERE , ALLOT, POSTPONE,
     [ ], HEX ...) stays at the top level and runs at compile time, in the evaluator.
   * lines that pkforth cannot compile at all are commented out, one by one, and listed
@@ -20,26 +21,26 @@ run at compile time in the evaluator, so each test file is converted:
 
 The harness is tests/suite/tester.fs (same T{ -> }T semantics as Hayes' tester.fr).
 Get the suite once with:
-    git clone --depth 1 https://github.com/gerryjackson/forth2012-test-suite build/pkforth/ext/forth2012-test-suite
+    git clone --depth 1 https://github.com/gerryjackson/forth2012-test-suite pkforth/build/ext/forth2012-test-suite
 """
 import os, re, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FORTH = os.path.dirname(HERE)
-ROOT = os.path.dirname(FORTH)
+BUILD = os.path.join(FORTH, "build")    # pkforth test output and downloads
 PKFORTH = os.path.join(FORTH, "pkforth")
-OUT = os.path.join(ROOT, "build", "pkforth", "suite")
-SUITE = os.path.join(ROOT, "build", "pkforth", "ext", "forth2012-test-suite", "src")
-sys.path.insert(0, os.path.join(ROOT, "tools"))
-import runex  # noqa: E402
+OUT = os.path.join(BUILD, "suite")
+SUITE = os.path.join(BUILD, "ext", "forth2012-test-suite", "src")
+sys.path.insert(0, HERE)
+import machine  # noqa: E402
+MACHINE = None          # set by main(): the machine the runtime tests run on
 
 FILES = {"prelim": "prelimtest.fth", "core": "core.fr", "coreplus": "coreplustest.fth",
          "coreext": "coreexttest.fth", "double": "doubletest.fth", "exception": "exceptiontest.fth",
          "string": "stringtest.fth"}
 DEFAULT = ["core", "coreplus", "coreext", "double", "exception", "string"]
 # not run: prelimtest.fth is built on >IN / SOURCE / WORD (interpreter only); the block, file,
-# locals, memory, search-order, facility and tools word sets do not exist on the PC-G850
-MAX_BIN = 7300          # bytes of code+data; the USER area is 0100-1FFF and the stacks need room
+# locals, memory, search-order, facility and tools word sets are not in Forth850
 
 # words that need the interpreter: a test using one stays at the top level (compile time)
 COMPILE_TIME = set("""
@@ -238,7 +239,7 @@ def convert(src_lines, fname):
 
 
 def pkforth(args):
-    return subprocess.run([PKFORTH] + args, capture_output=True, text=True, errors="replace")
+    return subprocess.run([PKFORTH, "--target", MACHINE.target] + args, capture_output=True, text=True, errors="replace")
 
 
 def def_range(lines, idx):
@@ -319,9 +320,9 @@ def chunks(path, entries_src, rt_tests, opts):
         r = pkforth(opts + ["--entry", name, path, "-o", asm])
         if r.returncode:
             raise SystemExit("cannot compile %s:\n%s" % (name, r.stderr))
-        binf = runex.assemble(asm)
+        binf = machine.assemble(asm)
         size = os.path.getsize(binf) if binf and os.path.exists(binf) else 1 << 20
-        if size > MAX_BIN and len(part) > 1:
+        if size > MACHINE.max_bin and len(part) > 1:
             todo[:0] = [part[:len(part) // 2], part[len(part) // 2:]]
             continue
         result.append((name, asm, part, size))
@@ -415,7 +416,7 @@ def run_file(key, opts, verbose):
     ct_tests = [n for n, t in tests.items() if t[0] == "ct" and n not in skipped_tests]
     rt_tests = [n for n, t in tests.items() if t[0] == "rt" and n not in skipped_tests]
 
-    # runtime tests: the same chunks run in the evaluator and on rt850, each one as a
+    # runtime tests: the same chunks run in the evaluator and on the machine, each one as a
     # separate program that starts from the compiled data image
     ev_rep = [0, 0, []]
     ev_err = ""
@@ -431,10 +432,10 @@ def run_file(key, opts, verbose):
             ev_rep[2] += rep[2]
         else:
             ev_err += "%s: %s\n" % (name, (ev.stderr or out)[-300:])
-        fails, screen, outp = runex.run(asm)
-        rep = parse_report(" ".join(screen))
-        if not rep:
-            crashed.append((name, " / ".join(x.rstrip() for x in screen if x.strip())))
+        res = MACHINE.run(asm)
+        rep = parse_report(" ".join(res.lines))
+        if not rep or res.status != "returned":
+            crashed.append((name, res.status + ": " + " / ".join(x.rstrip() for x in res.lines if x.strip())))
             continue
         z_tests += rep[0]
         z_err += rep[1]
@@ -457,7 +458,7 @@ def run_file(key, opts, verbose):
         show("run time, evaluator", ev_rep[0], ev_rep[1], ev_rep[2])
     else:
         print("  run time, evaluator: no report\n" + ev_err)
-    show("run time, Z80 on rt850", z_tests, z_err, z_failed)
+    show("run time, Z80 on " + MACHINE.name, z_tests, z_err, z_failed)
     for name, scr in crashed:
         print("  %s: NO REPORT (crash or hang?) screen: %s" % (name, scr))
     if verbose and skipped:
@@ -468,8 +469,11 @@ def run_file(key, opts, verbose):
     return ok
 
 
-def main():
-    global SUITE
+def main(m=None, out=None):
+    """Run the suite files named on the command line (default: all) on machine m."""
+    global SUITE, MACHINE, OUT
+    MACHINE = m or machine.Z80Sim()
+    OUT = out or OUT
     args = sys.argv[1:]
     verbose = "-v" in args
     opts = (["--no-opt"] if "--no-opt" in args else []) + os.environ.get("PKFORTH_OPTS", "").split()
@@ -484,8 +488,8 @@ def main():
     ok = True
     for k in keys:
         ok &= bool(run_file(k, opts, verbose))
-    sys.exit(0 if ok else 1)
+    return ok
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(0 if main() else 1)

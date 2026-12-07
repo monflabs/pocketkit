@@ -1,4 +1,4 @@
-\ tester850.fs - the Hayes test harness (T{ ... -> ... }T) for Forth850 on rt850 (tests/f850.py).
+\ tester850.fs - the Hayes test harness (T{ ... -> ... }T) for Forth850 on rt850 (f850.py).
 \ Same semantics as tester.fr by John Hayes (C) 1995 Johns Hopkins University / APL
 \ ("may be distributed freely as long as this copyright notice remains"). ERROR records
 \ the source line of the failing test (f850.py stores it at $7002) in the list at $7200,

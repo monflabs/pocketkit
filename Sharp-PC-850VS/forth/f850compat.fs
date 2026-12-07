@@ -1,5 +1,5 @@
 \ f850compat.fs - words that pkforth provides and Forth850 does not, defined in Forth850
-\ (tests/f850.py) so that the same programs run on both. Forth 2012 definitions.
+\ (f850.py) so that the same programs run on both. Forth 2012 definitions.
 : 0<> 0= 0= ;
 : 0> 0 > ;
 : D2* 2DUP D+ ;

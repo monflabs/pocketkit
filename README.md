@@ -1,26 +1,12 @@
-# PC-G850VS ROM: developer kit
+# PocketPlayground
 
-How to call the routines of the Sharp PC-G850VS ROM from your own Z80 machine code, with tested examples.
+Tools and documentation for programming the Sharp PC-G850VS pocket computer.
 
 | Folder | What is in it |
 |---|---|
-| [`docs/`](docs/00-introduction.md) | The developer guide, one Markdown file per chapter. Start at [`docs/00-introduction.md`](docs/00-introduction.md); [`docs/01-getting-started.md`](docs/01-getting-started.md) builds and runs a first program. |
-| `inc/` | Include files for z88dk-z80asm: [`g850.inc`](inc/g850.inc) (every constant: IOCS entries, RAM variables, ports, key codes, far-call vectors), [`g850mac.inc`](inc/g850mac.inc) (helper macros) and [`math.inc`](inc/math.inc) (math far-call stubs and print helpers). |
-| [`examples/`](examples/README.md) | 193 small programs, one or more per topic, each tested on the emulator. [`examples/README.md`](examples/README.md) lists them by category. |
-| [`tools/`](tools/README.md) | `runex.py`, which assembles and tests a program on the emulator, and `rt850/`, a command-line emulator that runs the real ROM image. |
-| [`roms/`](roms/README.md) | The ROM image that the emulator runs. Not included: [`roms/README.md`](roms/README.md) gives a `curl` command that fetches it from the PockEmul project, and the checksums to check it. |
-| `build/` | Generated files: the RAM snapshots made by `tools/rt850/mkboot.sh` and the assembled examples. It can be rebuilt at any time. |
-| [`research/`](research/README.md) | How the content was made: the reverse-engineering notes, the ROM-analysis scripts, and the name tables the include file and guide are generated from. A developer does not need it. |
+| [`Sharp-PC-850VS/`](Sharp-PC-850VS/README.md) | The PC-G850VS ROM developer kit: how to call the routines of the ROM from your own Z80 machine code. A developer guide ([`Sharp-PC-850VS/docs/`](Sharp-PC-850VS/docs/00-introduction.md)), include files for z88dk, 193 tested example programs, and tools: `rt850`, a command-line emulator that runs the real ROM, a test runner, and build and transfer scripts. |
+| [`pkforth/`](pkforth/README.md) | pkforth (Pocket Forth): a Forth850-compatible compiler that turns a Forth program into native Z80 code, for the PC-G850V(S) (`--target g850`) or a plain Z80 (`--target z80`). Its guide is in [`pkforth/docs/`](pkforth/docs/00-introduction.md). It stands alone: it tests itself on its own Z80 emulator and needs nothing from `Sharp-PC-850VS/`. |
 
-## Quick start
+The dependency goes one way: [`Sharp-PC-850VS/forth/`](Sharp-PC-850VS/forth/README.md) uses pkforth, and tests its PC-G850VS target on the kit's emulator against the real Forth850.
 
-You need [z88dk](https://z88dk.org) (`z88dk-z80asm`), a C compiler, and the source of maruhiro's g800 emulator for its Z80 core (download and build in [`tools/rt850/README.md`](tools/rt850/README.md)). The same source builds g800 itself, an emulator with a window, which runs your programs by hand and emulates the serial transfer.
-
-```sh
-(cd tools/rt850 && make && ./mkboot.sh)            # build the emulator and the RAM snapshots
-python3 tools/runex.py ex_hello -v                  # assemble, run and check one example
-python3 tools/runex.py                              # all of them
-python3 tools/g850build.py examples/ex_hello.asm   # .bin, Intel HEX and type-in listing in build/
-```
-
-[Getting started](docs/01-getting-started.md) takes Hello world to a real PC-G850V(S) (typed in or over a serial cable) and to the g800 and PockEmul emulators, step by step.
+Start with [`Sharp-PC-850VS/docs/01-getting-started.md`](Sharp-PC-850VS/docs/01-getting-started.md), which builds a first program and runs it on a real machine and on the emulators. The commands of the kit run from `Sharp-PC-850VS/`; those of pkforth run from this folder.

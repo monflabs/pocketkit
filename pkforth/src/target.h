@@ -20,8 +20,10 @@ extern const Target target_z80;
 typedef struct { const char *name; const char *text; } EmbeddedFile;
 extern const EmbeddedFile z80_rt_modules[];      /* generic Z80 modules (rt/z80/) */
 extern const int z80_rt_nmodules;
-extern const EmbeddedFile g850_rt_modules[];     /* PC-G850 modules (rt/g850/) */
-extern const int g850_rt_nmodules;
+extern const EmbeddedFile target_g850_modules[]; /* PC-G850V(S) (rt/z80/targets/g850/) */
+extern const int target_g850_nmodules;
+extern const EmbeddedFile target_z80_modules[];  /* plain Z80 machine (rt/z80/targets/z80/) */
+extern const int target_z80_nmodules;
 extern const EmbeddedFile forth_lib_files[];
 extern const int forth_lib_nfiles;
 

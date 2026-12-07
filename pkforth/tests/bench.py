@@ -1,102 +1,74 @@
 #!/usr/bin/env python3
-"""Benchmarks: pkforth against the real Forth850, both timed on rt850 in T-states.
+"""Benchmarks: the programs in tests/bench/, timed in T-states on a machine (z80sim by default).
 
     python3 pkforth/tests/bench.py                 # all of tests/bench/*.fs
     python3 pkforth/tests/bench.py nqueens fib     # some of them
-    python3 pkforth/tests/bench.py --no-f850       # pkforth only (no Forth850 binary needed)
-    PKFORTH_OPTS="--no-break" python3 pkforth/tests/bench.py
+    PKFORTH_OPTS="--size" python3 pkforth/tests/bench.py
 
-Each benchmark defines BENCH ( -- n ) and has an "\\ expect n" line; both systems must
-print that n. The time of one BENCH is measured as the difference between a run that calls
-it and a run that does not, so loading, typing and start-up are not counted. 8 MHz is the
-PC-G850VS clock (Forth850's n-queens takes 0.865 s here, the time its README gives for the real machine).
+Each benchmark defines BENCH ( -- n ) and has an "\\ expect n" line; the program must
+print that n. The time of one BENCH is the difference between a run that calls it and a
+run that does not, so start-up and output are not counted. Seconds are for a 8 MHz Z80
+(the PC-G850VS clock).
+
+As a module: main(machine, baseline) times on another machine and adds a column for
+another system: baseline(name, source) returns its T-states (Sharp-PC-850VS/forth/bench.py compares
+with Forth850 on rt850 this way).
 """
 import os, re, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FORTH = os.path.dirname(HERE)
-ROOT = os.path.dirname(FORTH)
 BENCH = os.path.join(HERE, "bench")
-OUT = os.path.join(ROOT, "build", "pkforth", "bench")
-RT = os.path.join(ROOT, "tools", "rt850", "rt850")
-SNAP = os.path.join(ROOT, "build", "bench.ram")     # booted, USER75FF: 0100-75FF for the program
-sys.path.insert(0, os.path.join(ROOT, "tools"))
+OUT = os.path.join(FORTH, "build", "bench")
 sys.path.insert(0, HERE)
-import runex  # noqa: E402
-import f850   # noqa: E402
+import machine  # noqa: E402
 
 CLOCK = 8e6
 
 
-def rt(cmds):
-    return subprocess.run([RT, os.path.join(ROOT, "roms")], input="\n".join(cmds) + "\n",
-                          capture_output=True, text=True, cwd=os.path.dirname(RT)).stdout
-
-
-def snapshot():
-    if not os.path.exists(SNAP) or os.path.getmtime(SNAP) < os.path.getmtime(f850.BOOTED):
-        rt(["load " + f850.BOOTED, "bank 3", "reg hl 7600", "reg de 0100", "call EFDC", "bank 1",
-            "save " + SNAP])
-
-
-def pkforth(name, src, main, opts):
-    os.makedirs(OUT, exist_ok=True)
-    fs = os.path.join(OUT, name + ".fs")
-    asm = os.path.join(OUT, name + ".asm")
+def compile_run(m, name, src, main, opts, out):
+    os.makedirs(out, exist_ok=True)
+    fs = os.path.join(out, name + ".fs")
+    asm = os.path.join(out, name + ".asm")
     open(fs, "w").write(src + "\n: MAIN %s ;\n" % main)
-    r = subprocess.run([os.path.join(FORTH, "pkforth"), *opts, fs, "-o", asm], capture_output=True, text=True)
+    r = subprocess.run([os.path.join(FORTH, "pkforth"), "--target", m.target, *opts, fs, "-o", asm],
+                       capture_output=True, text=True)
     if r.returncode:
         sys.exit(r.stderr)
-    b = runex.assemble(asm)
-    out = rt(["load " + SNAP, "loadbin 0100 " + os.path.abspath(b), "call 0100 7FFFFFFF", "screen"])
-    m = re.search(r"call 0100: (\w+) states=(\d+)", out)
-    if m.group(1) != "returned":
-        sys.exit("%s: the program did not return (%s)" % (name, m.group(1)))
-    screen = [l.strip("|").strip() for l in out.split("\n") if l.startswith("|")]
-    return int(m.group(2)), os.path.getsize(b), screen
+    res = m.run(asm, max_states=2000000000)
+    if res.status != "returned":
+        sys.exit("%s: the program did not return (%s)" % (name, res.status))
+    return res
 
 
-def states(log):
-    return sum(int(m) for l in log for m in re.findall(r"states=(\d+)", l))
-
-
-def main():
+def main(m=None, baseline=None, baseline_name="", out=OUT):
+    m = m or machine.Z80Sim()
     args = sys.argv[1:]
     names = [a for a in args if not a.startswith("-")] or \
         sorted(f[:-3] for f in os.listdir(BENCH) if f.endswith(".fs"))
-    use_f850 = "--no-f850" not in args
     opts = os.environ.get("PKFORTH_OPTS", "").split()
     subprocess.run(["make", "-s", "-C", FORTH, "pkforth"], check=True)
-    snapshot()
-    print("%-10s %12s %12s %8s %8s %6s" % ("", "Forth850", "pkforth", "", "", "pkforth"))
-    print("%-10s %12s %12s %8s %8s %6s" % ("benchmark", "T-states", "T-states", "seconds", "speed", "bytes"))
+    print("pkforth --target %s on %s%s" % (m.target, m.name, ", against " + baseline_name if baseline else ""))
+    print("%-10s %12s %12s %8s %8s %6s" % ("", baseline_name[:12], "pkforth", "", "", "pkforth"))
+    print("%-10s %12s %12s %8s %8s %6s" % ("benchmark", "T-states" if baseline else "", "T-states", "seconds",
+                                           "speed" if baseline else "", "bytes"))
     bad = 0
     for nm in names:
         src = open(os.path.join(BENCH, nm + ".fs")).read()
         want = re.search(r"\\ expect (-?\d+)", src).group(1)
-        t0, _, _ = pkforth(nm, src, "", opts)
-        t1, size, screen = pkforth(nm, src, "BENCH DROP", opts)
-        _, _, screen = pkforth(nm, src, "BENCH .", opts)
-        ok = bool(screen) and screen[0].split() == [want]
-        tc = t1 - t0
-        tf = None
-        if use_f850:
-            lines = src.split("\n")
-            r = f850.run(lines + ["BENCH ."], name="bench")
-            ok850 = any(l.split()[-3:-2] == [want] or (" %s " % want) in l for l in r.screen) and not r.caught
-            a = states(f850.run(lines, name="bench").log)
-            b = states(f850.run(lines + ["BENCH DROP"], name="bench").log)
-            tf = b - a
-            if not ok850:
-                print("  Forth850 did not print %s: %s %s" % (want, r.caught, [l for l in r.screen if l.strip()]))
-                bad += 1
-        if not ok:
-            print("  pkforth printed %s, expected %s" % (screen[:1], want))
+        t0 = compile_run(m, nm, src, "", opts, out).states
+        r1 = compile_run(m, nm, src, "BENCH DROP", opts, out)
+        r2 = compile_run(m, nm, src, "BENCH .", opts, out)
+        got = " ".join(r2.lines).split()
+        if got[:1] != [want]:
+            print("  pkforth printed %s, expected %s" % (got[:1], want))
             bad += 1
-        print("%-10s %12s %12d %8.3f %8s %6d" % (nm, tf if tf else "-", tc, tc / CLOCK,
-                                                 "%.1fx" % (tf / tc) if tf else "-", size))
-    sys.exit(1 if bad else 0)
+        tc = r1.states - t0
+        tb = baseline(nm, src) if baseline else None
+        print("%-10s %12s %12d %8.3f %8s %6d" % (nm, tb if tb else "", tc, tc / CLOCK,
+                                                 "%.1fx" % (tb / tc) if tb else "", r1.size))
+    return bad == 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(0 if main() else 1)

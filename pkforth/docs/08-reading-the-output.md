@@ -2,7 +2,7 @@
 
 A generated file has these parts, in order:
 
-1. **Header:** the target, `include "g850.inc"` (the target's include file), then `org`.
+1. **Header:** the target, then `org`. The file includes nothing: the ROM addresses a target needs are defined in its runtime modules.
 2. **Start-up and exit code** (`forth_start`, `rt_exit`).
 3. **The words.** Each word starts with `; ---- NAME (file:line) [class]`. Source comments follow the `--comments` option ([8.1](#81-source-comments)).
 4. **`; ======== data`:** the data space built at compile time, with a label for each owning word.
@@ -21,7 +21,7 @@ The labels follow these patterns:
 | `s_N` | A string literal |
 | `rt_…` | Runtime routines |
 
-The output assembles with `z88dk-z80asm -b -I<repo>/inc`, which is what `g850build.py` does.
+The output assembles on its own with `z88dk-z80asm -b file.asm`. For the PC-G850VS, the kit's `Sharp-PC-850VS/tools/g850build.py` also makes the `.hex` and `.txt` files.
 
 ## 8.1 Source comments
 

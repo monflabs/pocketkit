@@ -1,21 +1,22 @@
 #!/usr/bin/env python3
 """Differential fuzzing: random straight-line and branching Forth words are run in the
-compiler's own evaluator (pkforth --run) and as compiled Z80 code on rt850; the results,
-stored at PAD (7B00h), must be identical.
+compiler's own evaluator (pkforth --run) and as compiled Z80 code on a machine (z80sim by
+default); the results, stored at PAD, must be identical.
 
-    python3 pkforth/tests/fuzz.py [count] [seed] [--f850]
+    python3 pkforth/tests/fuzz.py [count] [seed]
 
-With --f850, each program also runs in the real Forth850 on rt850 (tests/f850.py, with
-tests/f850compat.fs for the few words Forth850 lacks), and all three results must agree.
+As a module: main(machine, check) runs the same programs on another machine, and check
+(source, result hex) can compare them with a third engine; Sharp-PC-850VS/forth/fuzz.py uses this
+for rt850 and the real Forth850.
 """
 import os, random, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FORTH = os.path.dirname(HERE)
-ROOT = os.path.dirname(FORTH)
-OUT = os.path.join(ROOT, "build", "pkforth", "fuzz")
-sys.path.insert(0, os.path.join(ROOT, "tools"))
-import runex  # noqa: E402
+BUILD = os.path.join(FORTH, "build")
+OUT = os.path.join(BUILD, "fuzz")
+sys.path.insert(0, HERE)
+import machine  # noqa: E402
 
 NRES = 48          # result cells at PAD
 
@@ -135,7 +136,7 @@ def gen_word(rnd, name, depth_target=3, callees=()):
 
 # templates outside Forth 2012: R@ inside DO ... LOOP reading a value pushed with >R before
 # the loop. pkforth keeps the loop control elsewhere, so R@ sees that value; Forth850 keeps
-# the index and limit on the return stack, so R@ gets loop data. Left out with --f850.
+# the index and limit on the return stack, so R@ gets loop data. Left out when standard_only is set (a comparison with Forth850).
 NONSTANDARD = {"DUP >R 3 0 DO R@ + LOOP R> -"}
 STANDARD_ONLY = False
 
@@ -158,47 +159,42 @@ def gen_program(rnd, nwords=8):
     return "\n".join(lines) + "\n"
 
 
-def run_f850(src, want):
-    import f850
-    pre = open(os.path.join(HERE, "f850compat.fs")).read().split("\n")
-    r = f850.run(pre + src.split("\n") + ["MAIN"], dump=[(0x7B00, NRES * 2)], name="fuzz")
-    if r.caught:
-        return "Forth850: exception %d on line %d" % (r.caught[0][1], r.caught[0][0] - len(pre))
-    got = r.dumps[0x7B00].hex().upper()
-    return None if got == want else "Forth850 differs:\n    pkforth   %s\n    Forth850 %s" % (want, got)
-
-
-def run_case(src, idx, keep=False, f850=False):
-    os.makedirs(OUT, exist_ok=True)
-    fs = os.path.join(OUT, f"f{idx}.fs")
+def run_case(src, idx, m, check=None, out=OUT):
+    """None if the evaluator and the machine (and check, if given) agree, else a message."""
+    os.makedirs(out, exist_ok=True)
+    fs = os.path.join(out, "f%d.fs" % idx)
     open(fs, "w").write(src)
-    r = subprocess.run([os.path.join(FORTH, "pkforth"), "--run", "--dump", "7B00h", str(NRES * 2), fs],
-                       capture_output=True, text=True)
+    r = subprocess.run([os.path.join(FORTH, "pkforth"), "--target", m.target, "--run",
+                        "--dump", "%Xh" % m.pad, str(NRES * 2), fs], capture_output=True, text=True)
     if r.returncode:
         return "host: " + r.stderr.strip()
     want = r.stdout.strip().splitlines()[-1]
-    if f850:
-        err = run_f850(src, want)
+    if check:
+        err = check(src, want)
         if err:
             return err
-    asm = os.path.join(OUT, f"f{idx}.asm")
-    r = subprocess.run([os.path.join(FORTH, "pkforth"), "--no-break", *os.environ.get("PKFORTH_OPTS", "").split(), fs, "-o", asm], capture_output=True, text=True)
+    asm = os.path.join(out, "f%d.asm" % idx)
+    r = subprocess.run([os.path.join(FORTH, "pkforth"), "--target", m.target, "--no-break",
+                        *os.environ.get("PKFORTH_OPTS", "").split(), fs, "-o", asm], capture_output=True, text=True)
     if r.returncode:
         return "compile: " + r.stderr.strip()
-    body = open(asm).read()
-    open(asm, "w").write(f"; @setup w 7B00 {'00' * (NRES * 2)}\n; @expect mem 7B00 {want}\n" + body)
     try:
-        fails, _, _ = runex.run(asm)
-    except RuntimeError as e:
+        res = m.run(asm, dumps=[(m.pad, NRES * 2)])
+    except (RuntimeError, ValueError) as e:
         return str(e)
-    return "; ".join(fails) if fails else None
+    if res.status != "returned":
+        return "the program did not return (%s)" % res.status
+    got = res.dumps[m.pad].hex().upper()
+    return None if got == want else "%s differs:\n    evaluator %s\n    %-9s %s" % (m.name, want, m.name, got)
 
 
-def main():
-    args = [a for a in sys.argv[1:] if not a.startswith("--")]
-    f850 = "--f850" in sys.argv
+def main(m=None, check=None, standard_only=False, out=OUT):
+    """count and seed from the command line; standard_only leaves out the templates that
+    need pkforth's extensions (for a comparison with Forth850)."""
     global STANDARD_ONLY
-    STANDARD_ONLY = f850
+    STANDARD_ONLY = standard_only
+    m = m or machine.Z80Sim()
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
     n = int(args[0]) if len(args) > 0 else 50
     seed = int(args[1]) if len(args) > 1 else 1
     subprocess.run(["make", "-s", "-C", FORTH, "pkforth"], check=True)
@@ -206,13 +202,13 @@ def main():
     for i in range(n):
         rnd = random.Random(seed * 100003 + i)
         src = gen_program(rnd)
-        err = run_case(src, i, f850=f850)
+        err = run_case(src, i, m, check, out)
         if err:
             bad += 1
-            print(f"case {i}: {err}\n  source: {os.path.join(OUT, f'f{i}.fs')}")
-    print(f"{n - bad}/{n} agree")
-    sys.exit(1 if bad else 0)
+            print("case %d: %s\n  source: %s" % (i, err, os.path.join(out, "f%d.fs" % i)))
+    print("%d/%d agree (evaluator and %s%s)" % (n - bad, n, m.name, check and ", " + getattr(check, "label", "check") or ""))
+    return bad == 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(0 if main() else 1)

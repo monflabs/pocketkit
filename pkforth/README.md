@@ -1,6 +1,6 @@
-# pkforth (Pocket Forth): a Forth compiler for the PC-G850VS
+# pkforth (Pocket Forth): a Forth compiler for the PC-G850VS and the Z80
 
-`pkforth` (Pocket Forth) runs on a Mac, Linux or Windows PC. It compiles a Forth program, using the words and behaviour of [Forth850](https://github.com/Robert-van-Engelen/Forth850), into a single readable Z80 assembly file. z88dk assembles that file, and the result runs as native code on the PC-G850V(S) with no Forth system in memory.
+`pkforth` (Pocket Forth) runs on a Mac, Linux or Windows PC. It compiles a Forth program, using the words and behaviour of [Forth850](https://github.com/Robert-van-Engelen/Forth850), into a single readable Z80 assembly file. z88dk assembles that file, and the result runs as native code with no Forth system in memory: on the PC-G850V(S) (`--target g850`, the default) or on a plain Z80 (`--target z80`).
 
 ```forth
 \ hello.fs
@@ -8,11 +8,11 @@
 ```
 
 ```sh
-pkforth/pkforth hello.fs -o build/hello.asm
-python3 tools/g850build.py build/hello.asm     # -> build/hello.bin / .hex / .txt
+pkforth/pkforth hello.fs -o pkforth/build/hello.asm
+python3 Sharp-PC-850VS/tools/g850build.py pkforth/build/hello.asm   # -> Sharp-PC-850VS/build/hello.bin / .hex / .txt
 ```
 
-Load the program at 0100h and start it with `G100` in the monitor, or with `CALL &H100` from BASIC.
+Load the program at 0100h and start it with `G100` in the monitor, or with `CALL &H100` from BASIC. `g850build.py` is part of the PC-G850VS kit in [`Sharp-PC-850VS/`](../Sharp-PC-850VS/README.md); pkforth itself needs nothing from it. With `--target z80`, `z88dk-z80asm -b hello.asm` makes the binary, and pkforth's emulator runs it: `pkforth/tools/z80sim hello.bin`.
 
 ## Main points
 
@@ -35,6 +35,7 @@ Load the program at 0100h and start it with `G100` in the monitor, or with `CALL
 - **Portable.**
   - Plain C99 with only the standard library, no dependencies.
   - The code is split into a front end, a target-independent analyser and optimiser, and a Z80 back end, so other processors can be added later.
+  - Each machine is one entry in a platform table plus a folder of runtime modules ([4.8](docs/04-runtime-model.md#48-platforms)).
 
 The full guide is in `docs/`, one file per chapter; start with [the introduction and contents](docs/00-introduction.md). It covers how to use the compiler, the runtime model, the word list, the differences from Forth850, every optimisation, and testing.
 
@@ -45,27 +46,29 @@ make -C pkforth          # builds pkforth/pkforth
 ```
 
 Any C99 compiler works, for example `cc` or `gcc` on macOS and Linux, or MinGW and MSVC on Windows.
-- The Makefile first builds `tools/embed`, which turns `rt/z80/*.asm`, `rt/g850/*.asm` and `lib/prelude.fs` into `src/embedded.c`. That way `pkforth` is a single file with nothing to install.
+- The Makefile first builds `tools/embed`, which turns `rt/z80/*.asm`, `rt/z80/targets/*/*.asm` and `lib/prelude.fs` into `src/embedded.c`. That way `pkforth` is a single file with nothing to install.
 - Without make, run these three commands in `pkforth/`:
   ```sh
   cc -std=c99 -O2 -o tools/embed tools/embed.c
-  tools/embed src/embedded.c -a z80_rt_modules rt/z80/*.asm -a g850_rt_modules rt/g850/*.asm -a forth_lib_files lib/prelude.fs
+  tools/embed src/embedded.c -a z80_rt_modules rt/z80/*.asm -a target_g850_modules rt/z80/targets/g850/*.asm \
+              -a target_z80_modules rt/z80/targets/z80/*.asm -a forth_lib_files lib/prelude.fs
   cc -std=c99 -O2 -Isrc -o pkforth src/*.c src/*/*.c
   ```
 
-To assemble the output you need z88dk's `z88dk-z80asm` and the repository's `inc/` folder (see [Getting started](../docs/01-getting-started.md)).
+To assemble the output you need z88dk's `z88dk-z80asm`. The output includes no file.
 
 ## Status
 
 | Part | State |
 |---|---|
-| Core language: stack, arithmetic, double cells, logic, memory, control structures, defining words, strings, CATCH/THROW, DEFER, CREATE/DOES>, compile-time evaluator | Done, tested on rt850 |
+| Core language: stack, arithmetic, double cells, logic, memory, control structures, defining words, strings, CATCH/THROW, DEFER, CREATE/DOES>, compile-time evaluator | Done, tested on z80sim, and on the PC-G850VS emulator by `Sharp-PC-850VS/forth/` |
 | Optimiser: inlining, constant folding, compile-time execution of pure words, virtual stack, registers kept across branches and loops, compare-and-branch, byte tests after `C@`, loop index or count in BC, `>R` in BC, word classes, tail calls, asm peephole | Done, checked with a differential fuzzer |
 | Keyboard and sound: `KEY` `KEY?` `GETKEY` `INKEY` `KEY-CLEAR` `BEEP`, plus `TMP` `UMD*` `MD*` | Not yet. Their names are reserved and rejected in compiled code |
 | String and extra words: `COMPARE` `SEARCH` `/STRING` `-TRAILING` `>NUMBER` `ROLL` `2ROT` `M*/` `DMAX` … | Done, checked with the Forth 2012 test suite |
 | `ACCEPT` `EDIT` `DRAW` `VIEW` `REVERSE` | Not yet |
 | Floating point (a port of Forth850's `mathr.asm`) | Planned |
-| Comparison with Forth850 itself running on rt850 | Planned |
+| Comparison with Forth850 itself, running on the PC-G850VS emulator | Done, in [`Sharp-PC-850VS/forth/`](../Sharp-PC-850VS/forth/README.md) |
+| Other processors | Planned: the targets so far are Z80 machines |
 
 ## Layout
 
@@ -84,34 +87,34 @@ pkforth/
     target.h          the interface between the analyser and a back end
     platform.c/.h     the machines (--target): start and exit code, BREAK test, buffers, runtime folder
   rt/z80/*.asm        generic Z80 runtime modules, each included only if it is used
-  rt/g850/*.asm       PC-G850 runtime modules (EMIT through the ROM, the BREAK handler)
+  rt/z80/targets/     each machine's own modules: g850/ (EMIT through the ROM, the BREAK handler),
+                      z80/ (EMIT to I/O port 1)
   lib/prelude.fs      Forth850 words that are written in Forth (. U. .R <# # #S #> SPACES ...)
   tools/embed.c       build-time tool that embeds rt/ and lib/ in the binary
-  tests/              *.fs tests run on rt850, run_tests.py, fuzz.py, suite.py (Forth 2012 test suite),
-                      f850.py (the real Forth850 on rt850, as a reference),
-                      bench.py and bench/ (benchmarks against Forth850)
+  tools/z80sim.c      the Z80 emulator the tests run on (plain Z80, console on port 1, T-states)
+  tests/              *.fs tests, run_tests.py, fuzz.py, suite.py (Forth 2012 test suite),
+                      bench.py and bench/ (benchmarks), machine.py (how the scripts run a program)
 ```
 
 ## Tests
 
 ```sh
-python3 pkforth/tests/run_tests.py        # compile every tests/*.fs, run it on rt850, check the screen
-python3 pkforth/tests/fuzz.py 300 1       # 300 random programs: compiler evaluator vs. Z80 code on rt850
+python3 pkforth/tests/run_tests.py        # compile every tests/*.fs, run it on z80sim, check the output
+python3 pkforth/tests/fuzz.py 300 1       # 300 random programs: compiler evaluator vs. Z80 code on z80sim
 python3 pkforth/tests/suite.py            # Forth 2012 test suite (core, core ext, double, exception, string)
-python3 pkforth/tests/fuzz.py 300 1 --f850   # the same random programs also in the real Forth850
-python3 pkforth/tests/f850.py --suite     # the Forth 2012 files in Forth850, for comparison
-python3 pkforth/tests/bench.py            # benchmarks (n-queens, sieve, fib, bubble sort): pkforth vs. Forth850
+python3 pkforth/tests/bench.py            # benchmarks (n-queens, sieve, fib, bubble sort), in T-states
 ```
 
-All three need z88dk and the rt850 snapshot `build/user.ram` (see `tools/README.md`). `suite.py` also needs a checkout of
-[forth2012-test-suite](https://github.com/gerryjackson/forth2012-test-suite) in `build/pkforth/ext/` (see [docs/10-testing.md](docs/10-testing.md)).
-`f850.py` needs `forth850-full.bin` in `build/pkforth/ext/forth850/` (download commands in [docs/10-testing.md](docs/10-testing.md)).
+They need Python 3 and z88dk; the Makefile builds `tools/z80sim`. `suite.py` also needs a checkout of
+[forth2012-test-suite](https://github.com/gerryjackson/forth2012-test-suite) in `pkforth/build/ext/` (see [docs/10-testing.md](docs/10-testing.md)).
 On the files it runs, all 1137 tests converted to Z80 code pass, plus 171 run at compile time.
+
+The same scripts run with `--target g850` on the PC-G850VS emulator, and against the real Forth850, from [`Sharp-PC-850VS/forth/`](../Sharp-PC-850VS/forth/README.md).
 
 ## Licence and attribution
 
 Some files are ported from Forth850 v1.4 by Robert van Engelen:
-- `rt/g850/emit.asm`: EMIT and its cursor, wrap and scroll logic.
+- `rt/z80/targets/g850/emit.asm`: EMIT and its cursor, wrap and scroll logic.
 - `rt/z80/umdiv.asm`: UM/MOD.
 - `rt/z80/umstar.asm`: UM*.
 - `lib/prelude.fs`: the Forth definitions of the pictured-number words and `.`, `U.`, `.R`, `D.R`.

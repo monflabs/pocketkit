@@ -152,21 +152,24 @@ The test costs 25 T-states when BREAK is not pressed. Code without loops pays no
 
 The code generator emits plain Z80 code. Everything that depends on the machine is collected in one entry of the platform table in `src/platform.c`, chosen with `--target`:
 
-| Field | `g850` (PC-G850V / PC-G850VS) |
-|---|---|
-| Include file with the ROM symbols | `g850.inc` |
-| Default load address | 0100h |
-| Start-up: set SP | `ld sp,(7FFEh)`, the top of the USER area |
-| Exit, before returning to the caller | fill 7D00h–7DFFh with 0Dh |
-| BREAK test on backward branches | `in a,(1Fh)` / `add a,a` / `call c,rt_break` (none on a machine without one, as with `--no-break`) |
-| `PAD`, `TIB` | 7B00h, 7C00h |
-| Runtime modules of its own | `rt/g850/`: `emit.asm` (EMIT, PAGE, AT-XY and the cursor, through the ROM's PUTCHR, RPTCHR, SCROLL and INSLN) and `brk.asm` (`rt_break`) |
+| Field | `g850` (PC-G850V / PC-G850VS, the default) | `z80` (plain Z80) |
+|---|---|---|
+| Default load address | 0100h | 0100h |
+| Start-up: set SP | `ld sp,(7FFEh)`, the top of the USER area | `ld sp,0`: the stacks at the top of the 64 KB |
+| Exit, before returning to the caller | fill 7D00h–7DFFh with 0Dh | nothing |
+| BREAK test on backward branches | `in a,(1Fh)` / `add a,a` / `call c,rt_break` | none (as with `--no-break`) |
+| `PAD`, `TIB` | 7B00h, 7C00h | FB00h, FC00h |
+| Runtime modules of its own | `rt/z80/targets/g850/`: `emit.asm` (EMIT, PAGE, AT-XY and the cursor, through the ROM's PUTCHR, RPTCHR, SCROLL and INSLN) and `brk.asm` (`rt_break`) | `rt/z80/targets/z80/console.asm`: `rt_emit` is `out (1),a` |
 
-The other runtime modules, in `rt/z80/`, are plain Z80 and shared by all platforms: multiplication and division, CATCH and THROW, MOVE and FILL, TYPE, the double-cell words and the uncaught-error message (which prints through `rt_emit`). The linker looks for a routine in the shared modules first, then in the platform's.
+The `z80` target is the machine of pkforth's own tests: `tools/z80sim` emulates it ([chapter 10](10-testing.md)). Its EMIT has no cursor: a program that uses `AT-XY`, `X!`, `Y!`, `X@` or `Y@` does not compile ("no runtime module of target z80 provides rt_xy"), and `PAGE` sends a form feed (0Ch).
 
-Adding a machine takes:
+The other runtime modules, in `rt/z80/`, are plain Z80 and shared by all targets: multiplication and division, CATCH and THROW, MOVE and FILL, TYPE, the double-cell words and the uncaught-error message (which prints through `rt_emit`). The linker looks for a routine in the shared modules first, then in the target's.
+
+The output includes no file. A target's modules define the ROM addresses they call: `emit.asm` has `PUTCHR equ 0BE62h` and the others. The PC-G850VS kit checks these values against its `Sharp-PC-850VS/inc/g850.inc` ([`Sharp-PC-850VS/forth/run_tests.py`](../../Sharp-PC-850VS/forth/README.md)).
+
+Adding a Z80 machine takes:
 1. an entry in `src/platform.c`;
-2. a folder `rt/<name>/` with at least `rt_emit` and `rt_xy` (and `rt_break` if it has a BREAK test);
-3. an `-a <name>_rt_modules rt/<name>/*.asm` group in the `Makefile`, and its declaration in `src/target.h`.
+2. a folder `rt/z80/targets/<name>/` with at least `rt_emit` (and `rt_xy` and `rt_break` if the machine has a cursor or a BREAK test);
+3. an `-a target_<name>_modules rt/z80/targets/<name>/*.asm` group in the `Makefile`, and its declaration in `src/target.h`.
 
-The front end, the analyser, the optimiser and the code generator need no change.
+The front end, the analyser, the optimiser and the code generator need no change. Another processor would add a back end next to `src/z80/` and its own `rt/<cpu>/`.

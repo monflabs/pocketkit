@@ -1,0 +1,105 @@
+"""Machines that run pkforth's compiled programs for the tests.
+
+A machine compiles nothing: it takes the assembly file pkforth wrote for its target,
+assembles it, runs it, and returns what the program printed, how long it took and the
+memory asked for. pkforth's own tests run on Z80Sim, the plain Z80 machine of
+tools/z80sim.c (--target z80). Other folders can run the same tests on their own
+machine: Sharp-PC-850VS/forth/ adds the PC-G850VS emulator rt850 (--target g850).
+
+    m = Z80Sim()
+    r = m.run("prog.asm", dumps=[(0xFB00, 8)])
+    r.status    "returned", "halt" or "timeout"
+    r.states    T-states from the call to the return
+    r.lines     the output as lines (z80sim) or the screen rows (a machine with a screen)
+    r.dumps     {address: bytes}
+    r.size      size of the binary in bytes
+
+A machine also gives: name (for reports), target (pkforth --target), pad (the address of
+PAD on that target), max_bin (the largest program that fits with its stacks).
+"""
+import os, shutil, subprocess
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+FORTH = os.path.dirname(HERE)
+BUILD = os.path.join(FORTH, "build")
+Z80SIM = os.path.join(FORTH, "tools", "z80sim")
+
+
+def z88dk_env():
+    """z88dk-z80asm from $Z88DK, else from ~/tools/z88dk, else from the PATH."""
+    root = os.environ.get("Z88DK") or os.path.expanduser("~/tools/z88dk")
+    env = dict(os.environ)
+    if os.path.isdir(os.path.join(root, "bin")):
+        env["PATH"] = os.path.join(root, "bin") + os.pathsep + env.get("PATH", "")
+        env.setdefault("ZCCCFG", os.path.join(root, "lib", "config"))
+    if not shutil.which("z88dk-z80asm", path=env["PATH"]):
+        raise RuntimeError("z88dk-z80asm not found: install z88dk (https://z88dk.org) and put it on the "
+                           "PATH, or set Z88DK to its folder")
+    return env
+
+
+def assemble(asm, incdirs=()):
+    """Assemble asm into a .bin next to it; returns the path of the .bin."""
+    binf = os.path.splitext(asm)[0] + ".bin"
+    r = subprocess.run(["z88dk-z80asm", "-b", *["-I" + d for d in incdirs], "-o" + binf, asm],
+                       capture_output=True, text=True, env=z88dk_env())
+    if r.returncode:
+        raise RuntimeError("assembly failed:\n" + r.stdout + r.stderr)
+    obj = os.path.splitext(asm)[0] + ".o"
+    if os.path.exists(obj):
+        os.remove(obj)
+    return binf
+
+
+class Run:
+    def __init__(self):
+        self.status = ""
+        self.states = 0
+        self.lines = []
+        self.dumps = {}
+        self.size = 0
+        self.log = ""
+
+
+class Machine:
+    name = "?"
+    target = "?"
+    pad = 0
+    max_bin = 0
+
+    def run(self, asm, dumps=(), setup=(), max_states=None):
+        raise NotImplementedError
+
+
+class Z80Sim(Machine):
+    """pkforth's plain Z80 machine: 64 KB of RAM, console on port 1 (tools/z80sim.c)."""
+    name = "z80sim"
+    target = "z80"
+    pad = 0xFB00
+    max_bin = 0xF000            # 0100h up to PAD, leaving room for the data
+
+    def __init__(self):
+        if not os.path.exists(Z80SIM) or os.path.getmtime(Z80SIM) < os.path.getmtime(Z80SIM + ".c"):
+            subprocess.run(["make", "-s", "-C", FORTH, "tools/z80sim"], check=True)
+
+    def run(self, asm, dumps=(), setup=(), max_states=None):
+        if setup:
+            raise ValueError("z80sim has no setup commands: %s" % (setup,))
+        binf = assemble(asm)
+        args = [Z80SIM, "--max", str(max_states or 4000000000)]
+        for a, n in dumps:
+            args += ["--dump", str(a), str(n)]
+        p = subprocess.run(args + [binf], capture_output=True)
+        res = Run()
+        res.size = os.path.getsize(binf)
+        err = p.stderr.decode("latin-1")
+        res.log = err
+        for line in err.splitlines():
+            w = line.split()
+            if line.startswith("z80sim:"):
+                res.status = w[1]
+                res.states = int(line.rsplit("states=", 1)[1])
+            elif w and w[0] == "dump":
+                res.dumps[int(w[1], 16)] = bytes.fromhex(w[2]) if len(w) > 2 else b""
+        res.lines = p.stdout.decode("latin-1").replace("\r", "").split("\n")
+        return res

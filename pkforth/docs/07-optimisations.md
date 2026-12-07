@@ -99,7 +99,7 @@ At labels, the stack keeps up to two items in registers ([7.7](#77-registers-acr
 | `2/`, `NEGATE`, `INVERT`, `ABS` | in place, in whichever register holds the item (`sra`/`rr`, `cpl`, `sub`/`sbc`) |
 | `n *` with n = 2, 4, 8, 16, 32 or 256 | 1 to 5 × `add hl,hl`, or `ld h,l` / `ld l,0` |
 | `CR` `SPACE` `PAGE` | `ld a,0Ah` (or `' '`, `0Ch`) / `call rt_emit`, without flushing the virtual stack |
-| `PAD` `TIB` | constants (7B00h, 7C00h on `g850`), so `PAD 2 +` folds |
+| `PAD` `TIB` | constants (7B00h, 7C00h on `g850`; FB00h, FC00h on `z80`), so `PAD 2 +` folds |
 
 Constants are folded a second time here, for values that only become constant after inlining. A fast path either finishes or leaves the model untouched, and the generic code then takes over. Every primitive has a generic version written for the standard stack form, so any combination is handled correctly.
 

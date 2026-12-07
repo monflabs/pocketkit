@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
 """Run Forth source in the real Forth850 on the rt850 emulator: a reference for pkforth.
 
-    python3 pkforth/tests/f850.py prog.fs [-v]      # run a file, show errors, screen and HERE
-    python3 pkforth/tests/f850.py --rebuild         # rebuild the snapshot
-    python3 pkforth/tests/f850.py --suite core      # a Forth 2012 suite file, unmodified
-    python3 pkforth/tests/f850.py --suite --compat  # all files, with tests/f850compat.fs first
+    python3 Sharp-PC-850VS/forth/f850.py prog.fs [-v]      # run a file, show errors, screen and HERE
+    python3 Sharp-PC-850VS/forth/f850.py --rebuild         # rebuild the snapshot
+    python3 Sharp-PC-850VS/forth/f850.py --suite core      # a Forth 2012 suite file, unmodified
+    python3 Sharp-PC-850VS/forth/f850.py --suite --compat  # all files, with f850compat.fs first
 
 As a module:  r = run(lines, dump=[(0x7B00, 96)])  ->  Result (see below).
 
 Forth850 (c) Robert van Engelen, BSD 3-Clause, https://github.com/Robert-van-Engelen/Forth850.
-The binary forth850-full.bin is downloaded once into build/pkforth/ext/forth850/ (see SETUP).
+The binary forth850-full.bin is downloaded once into Sharp-PC-850VS/build/ext/forth850/ (see SETUP).
+The Forth 2012 suite files come from pkforth's checkout (pkforth/tests/suite.py).
 
-How it works. A snapshot (build/forth850.ram) holds a booted PC-G850VS with USER75FF
+How it works. A snapshot (Sharp-PC-850VS/build/forth850.ram) holds a booted PC-G850VS with USER75FF
 reserved, forth850-full.bin at 0100h, and a small word RUNSRC typed in once with keys.
 For a run, the source lines are written into RAM at 6000h as records
     line number (2 bytes), length (2 bytes), text
@@ -29,25 +30,26 @@ RAM used besides Forth850's own (its dictionary must stay below 6000h; checked):
     7006       HERE at the end
     7008       number of T{ }T tests run
     7010-710F  64 x (line, exception code)
-    7200       number of failed tests (the T{ }T harness of tests/suite/tester850.fs)
+    7200       number of failed tests (the T{ }T harness of tester850.fs)
     7202-738F  200 x line of a failed test
 """
 import os, subprocess, sys
 
 HERE_DIR = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(os.path.dirname(HERE_DIR))
-RT = os.path.join(ROOT, "tools", "rt850", "rt850")
-ROMS = os.path.join(ROOT, "roms")
-EXT = os.path.join(ROOT, "build", "pkforth", "ext", "forth850")
+sys.path.insert(0, HERE_DIR)
+import rt850machine as rm  # noqa: E402
+KIT = rm.KIT
+RT = rm.RT
+ROMS = rm.ROMS
+EXT = os.path.join(KIT, "build", "ext", "forth850")
 BIN = os.path.join(EXT, "forth850-full.bin")
-BOOTED = os.path.join(ROOT, "build", "booted.ram")
-SNAP = os.path.join(ROOT, "build", "forth850.ram")
-WORK = os.path.join(ROOT, "build", "pkforth", "f850")
-sys.path.insert(0, os.path.join(ROOT, "tools"))
-sys.path.insert(0, os.path.join(ROOT, "research", "tools"))
+BOOTED = os.path.join(KIT, "build", "booted.ram")
+SNAP = os.path.join(KIT, "build", "forth850.ram")
+WORK = os.path.join(rm.OUT, "f850")
+sys.path.insert(0, os.path.join(KIT, "research", "tools"))
 
 SETUP = """Forth850 is not downloaded yet. Get it once with:
-    mkdir -p build/pkforth/ext/forth850 && cd build/pkforth/ext/forth850
+    mkdir -p Sharp-PC-850VS/build/ext/forth850 && cd Sharp-PC-850VS/build/ext/forth850
     curl -LO https://raw.githubusercontent.com/Robert-van-Engelen/Forth850/main/forth850-full.bin
     curl -LO https://raw.githubusercontent.com/Robert-van-Engelen/Forth850/main/LICENSE.txt"""
 
@@ -121,7 +123,7 @@ def make_snapshot():
     if not os.path.exists(BIN):
         sys.exit(SETUP)
     if not os.path.exists(BOOTED):
-        sys.exit("build/booted.ram is missing: run tools/rt850/mkboot.sh")
+        sys.exit("Sharp-PC-850VS/build/booted.ram is missing: run Sharp-PC-850VS/tools/rt850/mkboot.sh")
     rt = Rt850()
     typed = " ".join(key_codes(l) + " 28" for l in BOOT)
     rt.do("load " + BOOTED)
@@ -222,13 +224,12 @@ HARNESS_LINE = 60000        # harness lines are numbered from here, to tell them
 
 def suite_lines(name, compat=False):
     """The harness, then (for files after core) the core constants, then the suite file."""
-    import suite
-    sd = os.path.join(HERE_DIR, "suite")
-    pre = open(os.path.join(sd, "tester850.fs")).read().split("\n")
+    suite = rm.pkforth_module("suite")
+    pre = open(os.path.join(HERE_DIR, "tester850.fs")).read().split("\n")
     if compat:
         pre += open(os.path.join(HERE_DIR, "f850compat.fs")).read().split("\n")
     if name != "core":
-        pre += open(os.path.join(sd, "coredefs.fs")).read().split("\n")
+        pre += open(os.path.join(rm.PKTESTS, "suite", "coredefs.fs")).read().split("\n")
     src = open(os.path.join(suite.SUITE, suite.FILES[name]), encoding="latin-1").read().split("\n")
     return [(HARNESS_LINE + i, l) for i, l in enumerate(pre)] + [(i + 1, l) for i, l in enumerate(src)]
 
@@ -236,7 +237,7 @@ def suite_lines(name, compat=False):
 def main():
     args = sys.argv[1:]
     if "--suite" in args:
-        import suite
+        suite = rm.pkforth_module("suite")
         names = [a for a in args if not a.startswith("-")] or suite.DEFAULT
         for nm in names:
             r = run(suite_lines(nm, "--compat" in args), name=nm)

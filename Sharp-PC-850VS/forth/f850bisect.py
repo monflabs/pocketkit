@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Find where a fuzz program first differs between pkforth --run and Forth850.
 
-    python3 pkforth/tests/f850bisect.py build/pkforth/fuzz/f53.fs W5
+    python3 Sharp-PC-850VS/forth/f850bisect.py Sharp-PC-850VS/build/forth/fuzz/f53.fs W5
 
 The word is cut after each token where no control structure is open; MAIN then stores the
 whole stack (depth first) at PAD, and both engines must agree."""
@@ -16,9 +16,10 @@ DUMP = ": SNAP DEPTH DUP PAD ! 0 ?DO PAD I 1+ CELLS + ! LOOP ;"
 
 
 def both(src):
+    os.makedirs(f850.WORK, exist_ok=True)
     fs = os.path.join(f850.WORK, "bisect.fs")
     open(fs, "w").write(src)
-    r = subprocess.run([os.path.join(os.path.dirname(HERE), "pkforth"), "--run", "--dump", "7B00h", "24", fs],
+    r = subprocess.run([os.path.join(f850.rm.PKFORTH, "pkforth"), "--target", "g850", "--run", "--dump", "7B00h", "24", fs],
                        capture_output=True, text=True)
     a = r.stdout.strip().splitlines()[-1] if r.returncode == 0 else "error: " + r.stderr.strip()
     pre = open(os.path.join(HERE, "f850compat.fs")).read().split("\n")
