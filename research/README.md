@@ -8,7 +8,7 @@ How the developer kit was made. None of this is needed to use the guide, the inc
 | `PC-G850VSEng_V3_0.pdf` | *Sharp PC-G850V(S) Users Guide*, the unofficial English translation V3.0 (from J. Wrabetz's German version), used as a source. Not in the repository: download it from the Internet Archive ([PC-G850VSEng_V3_0.pdf](https://archive.org/download/pc-g850vs-manual-english-v1_1/PC-G850VSEng_V3_0.pdf), 5.5 MB) with `curl -fL -o research/PC-G850VSEng_V3_0.pdf https://archive.org/download/pc-g850vs-manual-english-v1_1/PC-G850VSEng_V3_0.pdf` |
 | `csv/` | Name tables: `iocs_names.csv` (all 258 IOCS entries, with inputs, outputs and confidence), and the vector tables of the other banks (`bank02_functions.csv`, `bank0d0e_vectors.csv`, `bank13_vectors.csv`, `other_bank_vectors.csv`). `inc/g850.inc` and appendix B of the guide are generated from `iocs_names.csv`. |
 | `tools/` | The scripts below. |
-| `work/` | Working files from writing the guide: helper-agent briefs and their CSV results, chapter fragments, disassembly chunks, probe programs, `vecscan.py` (checks that every vector of every bank is documented; run it from the project folder), and builds of examples that no longer exist (`old_example_builds/`). Kept for reference only. |
+| `work/` | Working files from writing the guide: helper-agent briefs and their CSV results, chapter fragments, disassembly chunks, probe programs, `vecscan.py` (checks that every vector of every bank is documented; run it from the project folder), and builds of examples that no longer exist (`old_example_builds/`). Kept for reference only, on the author's machine: the folder is not in the repository (`.gitignore`). |
 
 ## Scripts (`tools/`)
 

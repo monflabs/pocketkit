@@ -10,7 +10,7 @@ How to call the routines of the Sharp PC-G850VS ROM from your own Z80 machine co
 | [`tools/`](tools/README.md) | `runex.py`, which assembles and tests a program on the emulator, and `rt850/`, a command-line emulator that runs the real ROM image. |
 | [`roms/`](roms/README.md) | The ROM image that the emulator runs. Not included: [`roms/README.md`](roms/README.md) gives a `curl` command that fetches it from the PockEmul project, and the checksums to check it. |
 | `build/` | Generated files: the RAM snapshots made by `tools/rt850/mkboot.sh` and the assembled examples. It can be rebuilt at any time. |
-| [`research/`](research/README.md) | How the content was made: the reverse-engineering notes, the ROM-analysis scripts, the name tables the include file and guide are generated from, and old working files. A developer does not need it. |
+| [`research/`](research/README.md) | How the content was made: the reverse-engineering notes, the ROM-analysis scripts, and the name tables the include file and guide are generated from. A developer does not need it. |
 
 ## Quick start
 
