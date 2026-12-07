@@ -1,0 +1,158 @@
+/* ir.h - the target-independent program representation.
+ *
+ * A program is a dictionary of Words. Colon definitions (and DOES> bodies) carry a Def:
+ * a linear list of IR instructions with numbered labels. Structured control flow has
+ * already been resolved by the front end into labels and branches; DO loops keep their
+ * own instructions so that back ends can choose the loop representation.
+ */
+#ifndef IR_H
+#define IR_H
+
+#include "../util.h"
+#include "prims.h"
+
+struct Word;
+
+/* ---- symbols and link-time values ---- */
+typedef enum {
+    SYM_DATA,   /* the data space built at compile time (VARIABLE, CREATE, VALUE, DEFER...) */
+    SYM_WORD,   /* the code address (xt) of a word */
+    SYM_STR,    /* a string literal */
+    SYM_RT      /* a named runtime variable or routine (e.g. rt_base) */
+} SymKind;
+
+typedef struct Sym {
+    SymKind kind;
+    struct Word *word;          /* SYM_WORD */
+    unsigned char *bytes;       /* SYM_STR */
+    int len;                    /* SYM_STR */
+    const char *name;           /* SYM_RT; also the label of SYM_STR once assigned */
+    int id;
+    int used;
+} Sym;
+
+/* A cell value. With sym == NULL it is a plain number; otherwise it is the address sym + n
+ * (resolved by the assembler). */
+typedef struct { int n; Sym *sym; } Value;
+
+static inline Value val_num(int n) { Value v; v.n = (int)(short)n; v.sym = NULL; return v; }
+static inline Value val_addr(Sym *s, int off) { Value v; v.n = off; v.sym = s; return v; }
+
+/* ---- IR ---- */
+typedef enum {
+    I_LIT,      /* push v */
+    I_PRIM,     /* primitive a (Prim) */
+    I_CALL,     /* call word w */
+    I_LABEL,    /* label a */
+    I_BRANCH,   /* jump to label a */
+    I_0BRANCH,  /* pop flag; jump to label a if it is 0 */
+    I_DO,       /* loop a: ( limit index -- ) start; b = 1 for ?DO, c = exit label */
+    I_LOOP,     /* loop a: LOOP back to label b, exit label c */
+    I_PLOOP,    /* loop a: +LOOP back to label b, exit label c */
+    I_LEAVE,    /* leave loop a (jump to its exit label c) */
+    I_UNLOOP,   /* discard loop a */
+    I_LOOPI,    /* push the index of loop a (I, J, K) */
+    I_RPUSH,    /* >R into return slot a */
+    I_RPOP,     /* R> from return slot a */
+    I_RFETCH,   /* R@ of return slot a */
+    I_SLIT,     /* push string v (address) and length b */
+    I_EXIT,     /* return from the word */
+    I_BREAK,    /* BREAK-key check point (backward branches) */
+    I_DOES,     /* compile time only: the rest of the definition is the DOES> part of word w */
+    I_COMPILE,  /* compile time only: append "call w" (or its inline form) to the word being compiled */
+    I_COMPLIT,  /* compile time only: pop x and compile it as a literal (LITERAL) */
+    I_SPECIAL,  /* compile time only: run compiler word a (CREATE, CONSTANT, ...) when executed */
+    I_NOP
+} IrOp;
+
+typedef struct {
+    IrOp op;
+    int a, b, c;
+    Value v;
+    struct Word *w;
+    Loc loc;
+    int ecol;               /* last source column folded into this op (same line), 0 = loc.col */
+} Ir;
+
+typedef struct Def {
+    VEC(Ir) code;
+    int nlabels;            /* labels are 0 .. nlabels-1 */
+    int nslots;             /* return-stack cells used (>R, DO loops) */
+    int rsplit;             /* the branches of an IF do their own R> (or >R) */
+    int nloops;
+    int *labpos;            /* label -> instruction index (built on demand) */
+} Def;
+
+/* ---- words ---- */
+typedef enum {
+    W_PRIM,     /* built-in primitive (prim) */
+    W_COLON,    /* : definition (def) */
+    W_CONST,    /* CONSTANT (val) */
+    W_2CONST,   /* 2CONSTANT (val, val2) */
+    W_CREATE,   /* VARIABLE / CREATE / BUFFER: (val = data address; does = DOES> word or NULL) */
+    W_VALUE,    /* VALUE (val = address of the cell) */
+    W_2VALUE,   /* 2VALUE */
+    W_DEFER,    /* DEFER (val = address of the 3-byte "jp target" stub) */
+    W_SPECIAL   /* compiler word handled by the front end (IF, :, CREATE, ...) */
+} WordKind;
+
+typedef struct Word {
+    char *name;
+    WordKind kind;
+    int immediate;
+    int compile_only;
+    Prim prim;              /* W_PRIM */
+    int special;            /* W_SPECIAL code */
+    Def *def;               /* W_COLON and DOES> bodies */
+    Value val, val2;
+    struct Word *does;      /* W_CREATE with DOES> */
+    struct Word *next_same; /* older word with the same name */
+    int id;
+    int from_prelude;
+    Loc loc;
+    /* filled by the analyser and the back end */
+    char *label;            /* asm label */
+    int reachable;
+    int xt_taken;           /* used through ' ['] IS DEFER, so it must exist as a callable word */
+    int recursive;          /* part of a call-graph cycle (may be re-entered) */
+    int ncalls;             /* static call sites */
+    int inlined_everywhere;
+    int est_size;           /* back-end size estimate of the body, bytes */
+    int scc, lowlink, onstack; /* Tarjan */
+    int fx_state, fx_min, fx_net, fx_peek;  /* stackfx.c: lowest depth, depth at exit, uses DEPTH/PICK/SP@ */
+    int fx_throw;           /* stackfx.c: can throw (itself or a word it calls) */
+} Word;
+
+/* ---- the whole program ---- */
+typedef struct {
+    VEC(Word *) words;      /* every word ever defined, in definition order */
+    Word *entry;
+    /* compile-time data space (emitted as the data section) */
+    unsigned char *dmem;
+    Sym **dreloc;           /* dreloc[off] = symbol of the cell stored at off, or NULL */
+    int dsize;
+    Sym *dsym;              /* SYM_DATA */
+    VEC(Sym *) syms;
+    /* options */
+    int opt;                /* optimisation on */
+    int brk_mode;           /* 0 none, 1 backward branches, 2 also calls */
+    int opt_size;           /* --size: prefer smaller code (jp -> jr) */
+    int comments;           /* source comments in the asm: 0 none, 1 lines, 2 lines + Forth code per snippet */
+    int org;
+    int dstack, rstack;
+    const struct Platform *plat;    /* --target (platform.h) */
+    int listing;
+} Program;
+
+Sym *sym_new(Program *p, SymKind k);
+Sym *sym_rt(Program *p, const char *name);      /* named runtime symbol (unique per name) */
+Sym *sym_word(Program *p, Word *w);             /* the xt symbol of a word (unique per word) */
+Sym *sym_str(Program *p, const unsigned char *s, int len);
+
+Def *def_new(void);
+Ir *def_emit(Def *d, IrOp op, Loc loc);
+int def_label(Def *d);
+void ir_dump(FILE *f, Program *p, Word *w);
+const char *ir_opname(IrOp op);
+
+#endif

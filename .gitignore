@@ -10,6 +10,10 @@
 
 # Built emulator and object files
 /tools/rt850/rt850
+/tools/rt850/z80fix.c
+/pkforth/pkforth
+/pkforth/tools/embed
+/pkforth/src/embedded.c
 *.o
 *.lis
 

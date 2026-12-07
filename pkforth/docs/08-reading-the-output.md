@@ -1,0 +1,65 @@
+# 8. Reading the output
+
+A generated file has these parts, in order:
+
+1. **Header:** the target, `include "g850.inc"` (the target's include file), then `org`.
+2. **Start-up and exit code** (`forth_start`, `rt_exit`).
+3. **The words.** Each word starts with `; ---- NAME (file:line) [class]`. Source comments follow the `--comments` option ([8.1](#81-source-comments)).
+4. **`; ======== data`:** the data space built at compile time, with a label for each owning word.
+5. **String literals** (`s_N`) and **static cells**: return addresses, `>R` cells and loop cells.
+6. **`; ======== runtime library`:** the runtime modules that are used, copied with their comments.
+7. **`forth_end:`**
+
+The labels follow these patterns:
+
+| Label | Meaning |
+|---|---|
+| `w_name` | A word. Symbols in the name are spelled out: `.` → `w_dot`, `HOLD-AREA` → `v_hold_minus_area` |
+| `w_name__N`, `w_name__kN` | Internal labels |
+| `w_name__ret`, `__r0`, `__i0`, `__l0` | Static return address, `>R` cell, loop index, loop limit |
+| `v_name` | Data owned by a `CREATE`, `VARIABLE`, `VALUE` or `BUFFER:` word |
+| `s_N` | A string literal |
+| `rt_…` | Runtime routines |
+
+The output assembles with `z88dk-z80asm -b -I<repo>/inc`, which is what `g850build.py` does.
+
+## 8.1 Source comments
+
+`--comments` chooses how much of the Forth source is copied into the asm. It changes only comment lines: the instructions are identical in all three modes.
+
+- **`none`**: no source comments. The `; ---- NAME` header of each word stays.
+- **`lines`** (the default): each source line appears once, as `; LINE  text`, above the first code it generates. When code from another line is inlined, that line's header appears as well.
+- **`code`**: in addition, each piece of code is preceded by the exact Forth words that generated it, on a line starting with `;` and indented to the instruction column:
+
+```forth
+: SQUARE ( n -- n*n ) DUP * ;
+VARIABLE TOTAL
+: MAIN ... CR ." SUM " TOTAL @ . ;
+```
+```
+; 5  CR ." SUM " TOTAL @ . ;
+;       CR
+        ld      a, 0Ah
+        call    rt_emit
+;       ." SUM "
+        ld      bc, 4
+        ld      de, s_1
+        call    rt_type
+;       TOTAL @
+        ld      de, (v_total)
+;       . ;
+        push    hl
+        ex      de, hl
+        call    w_dot
+        ld      ix, (w_main__ret)
+        jp      (ix)
+```
+
+How to read the `code` comments:
+
+- **Delayed code.** Words that produce no code on their own are shown with the code that finally uses them. A literal or a variable address waits in the virtual stack ([7.4](07-optimisations.md#74-virtual-stack-direct-compilation)), so `3 STARS` appears as one comment above `push hl` / `ld hl,3` / `call w_stars`.
+- **Folded words.** Words removed by constant folding or by a peephole stay in the comment of the word they were folded into. For example, `3 4 + .` appears above `ld hl,7` / `call w_dot`.
+- **Inlined words.** Inlined words show the words of their own body, under their own line header. For example, `DUP * ;` from `SQUARE` appears inside `MAIN`. Words from different places that end up in one piece of code are separated by `|`.
+- **Parsing words.** A parsing word is shown with what it parsed: `." SUM "`, `['] FOO`, `[CHAR] x`, `TO X`.
+- **Repeats.** A word that produces several pieces of code, such as `LOOP` (the BREAK test, then the loop end), is printed once.
+- **Removed code.** Code later removed by the assembly peephole can leave a comment with nothing under it.

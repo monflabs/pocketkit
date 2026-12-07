@@ -49,7 +49,8 @@ static uint8 outlast[256];
 static int beeps;                    /* number of 0->1 transitions of port 18h bits 6/7 */
 static uint8 port18;
 /* queued key presses: pressed when the CPU halts waiting for input */
-static int keyq[256], keyqn, keyqh, keydown = -1;
+#define KEYQ_MAX 65536
+static int keyq[KEYQ_MAX], keyqn, keyqh, keydown = -1;
 static long keyhold;
 static int brk, timeron, shiftdown;
 static long keybusy, sincekey;          /* keybusy>0: also press queued keys after N busy states */                       /* ON/BREAK held (port 1Fh bit 7) */
@@ -228,7 +229,7 @@ int main(int argc, char **argv)
 	z.i.emulate_subroutine = 0;
 	z.i.stack_under = 0xFFFF;
 	loadrom(argc > 1 ? argv[1] : "../../roms");
-	while (fgets(line, sizeof line, stdin)) {
+	while (fflush(stdout), fgets(line, sizeof line, stdin)) {   /* flushed: usable through a pipe */
 		char *rest;
 		if (sscanf(line, "%63s", cmd) != 1 || cmd[0] == '#') continue;
 		rest = line + strspn(line, " \t") + strlen(cmd);
@@ -276,6 +277,14 @@ int main(int argc, char **argv)
 			printf("call %04lX: %s states=%d ", ad,
 			       r == Z80_UNDERFLOW ? "returned" : r == Z80_HALT ? "HALT" : "TIMEOUT", z.i.total_states);
 			printregs();
+		} else if (!strcmp(cmd, "cont")) {     /* cont [MAX]: resume where the last call/jump/cont
+		                                          stopped (e.g. in HALT after new keys or memory) */
+			long mx = strtol(rest, NULL, 16);
+			if (mx <= 0) mx = 0x4000000;
+			int r = run(mx);
+			printf("cont: %s states=%d ", r == Z80_UNDERFLOW ? "returned" : r == Z80_HALT ? "HALT" : "TIMEOUT",
+			       z.i.total_states);
+			printregs();
 		} else if (!strcmp(cmd, "jump")) {    /* jump ADDR [MAX]: like call, but no return sentinel
 		                                          (for programs that exit to BASIC); runs to HALT or MAX */
 			char *p; long ad = strtol(rest, &p, 16); long mx = strtol(p, NULL, 16);
@@ -321,7 +330,11 @@ int main(int argc, char **argv)
 			}
 		} else if (!strcmp(cmd, "keys")) {        /* keys CODE...: queue keys (100 = BREAK) for the next call */
 			char *p = rest; long k;
-			while ((k = strtol(p, &p, 16)) > 0) keyq[keyqn++] = k;
+			if (keyqh == keyqn) keyqh = keyqn = 0;   /* all pressed: start again at the front */
+			while ((k = strtol(p, &p, 16)) > 0) {
+				if (keyqn >= KEYQ_MAX) { fprintf(stderr, "rt850: key queue full\n"); break; }
+				keyq[keyqn++] = k;
+			}
 		} else if (!strcmp(cmd, "brk")) brk = strtol(rest, NULL, 16);
 		else if (!strcmp(cmd, "timer")) timeron = strtol(rest, NULL, 16);
 		else if (!strcmp(cmd, "keybusy")) keybusy = strtol(rest, NULL, 16);

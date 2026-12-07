@@ -1,0 +1,521 @@
+/* eval.c - the compile-time evaluator.
+ *
+ * Runs Forth on the host while the program is being compiled: code outside definitions,
+ * IMMEDIATE words, defining words with CREATE ... DOES>. Cells are Values, so an address
+ * of the data space, of a string or of a word stays symbolic and is emitted as a label
+ * expression. Plain numeric addresses go to a scratch 64 KB RAM that is not emitted.
+ */
+#include "compile.h"
+#include "../platform.h"
+#include <string.h>
+#include <stdlib.h>
+#include <setjmp.h>
+
+/* ---------------------------------------------------------------- data stack */
+
+void ds_push(Compiler *c, Value v)
+{
+    if (c->dsp >= DSTACK_MAX) diag_fatal(c->loc, "compile-time stack overflow");
+    v.n = (int)(short)v.n;
+    c->ds[c->dsp++] = v;
+}
+
+Value ds_pop(Compiler *c)
+{
+    if (c->dsp <= 0) diag_fatal(c->loc, "compile-time stack underflow");
+    return c->ds[--c->dsp];
+}
+
+static int num(Compiler *c, Value v)
+{
+    if (v.sym) diag_fatal(c->loc, "an address cannot be used as a number at compile time");
+    return (int)(short)v.n;
+}
+
+static int pop_n(Compiler *c) { return num(c, ds_pop(c)); }
+static unsigned pop_u(Compiler *c) { return (unsigned)pop_n(c) & 0xFFFFu; }
+static void push_n(Compiler *c, long n) { ds_push(c, val_num((int)(n & 0xFFFF))); }
+static void push_flag(Compiler *c, int f) { push_n(c, f ? -1 : 0); }
+
+static long pop_d(Compiler *c)       /* double: high cell on top */
+{
+    unsigned hi = pop_u(c), lo = pop_u(c);
+    unsigned long u = ((unsigned long)hi << 16) | lo;
+    return (long)(u & 0x80000000ul ? (long)u - 0x100000000L : (long)u);
+}
+
+static void push_d(Compiler *c, long d)
+{
+    unsigned long u = (unsigned long)d & 0xFFFFFFFFul;
+    push_n(c, (long)(u & 0xFFFF));
+    push_n(c, (long)(u >> 16));
+}
+
+/* ---------------------------------------------------------------- memory */
+
+static int rt_base_cell(Compiler *c, Value a)
+{
+    return a.sym && a.sym->kind == SYM_RT && strcmp(a.sym->name, "rt_base") == 0 && a.n == 0;
+    (void)c;
+}
+
+static unsigned char *mem_ptr(Compiler *c, Value a, int n, int write)
+{
+    Program *p = c->p;
+    if (!a.sym) return &c->hram[(unsigned)a.n & 0xFFFFu];
+    switch (a.sym->kind) {
+    case SYM_DATA:
+        if (a.n < 0 || a.n + n > 65536) diag_fatal(c->loc, "data space address out of range");
+        return &p->dmem[a.n];
+    case SYM_STR:
+        if (write) diag_fatal(c->loc, "cannot write into a string literal at compile time");
+        if (a.n < 0 || a.n + n > a.sym->len + 1) diag_fatal(c->loc, "string address out of range");
+        return &a.sym->bytes[a.n];
+    default:
+        diag_fatal(c->loc, "this address cannot be read or written at compile time");
+    }
+    return NULL;
+}
+
+Value eval_fetch(Compiler *c, Value a)
+{
+    unsigned char *m;
+    Value v;
+    if (rt_base_cell(c, a)) return val_num(c->base);
+    m = mem_ptr(c, a, 2, 0);
+    v = val_num(m[0] | (m[1] << 8));
+    if (a.sym && a.sym->kind == SYM_DATA && c->p->dreloc[a.n]) {
+        v.sym = c->p->dreloc[a.n];
+        v.n = (int)(short)(m[0] | (m[1] << 8));
+    }
+    return v;
+}
+
+void eval_store(Compiler *c, Value a, Value x)
+{
+    unsigned char *m;
+    if (rt_base_cell(c, a)) {
+        c->base = num(c, x);
+        if (c->base < 2 || c->base > 36) diag_fatal(c->loc, "BASE out of range");
+        return;
+    }
+    m = mem_ptr(c, a, 2, 1);
+    m[0] = (unsigned char)(x.n & 0xFF);
+    m[1] = (unsigned char)((x.n >> 8) & 0xFF);
+    if (a.sym && a.sym->kind == SYM_DATA) {
+        Sym **r = c->p->dreloc;
+        if (a.n > 0) r[a.n - 1] = NULL;
+        r[a.n] = x.sym;
+        r[a.n + 1] = NULL;
+        if (x.sym) x.sym->used = 1;
+    } else if (x.sym) diag_fatal(c->loc, "an address can only be stored in the data space at compile time");
+}
+
+int eval_cfetch(Compiler *c, Value a) { return *mem_ptr(c, a, 1, 0); }
+
+void eval_cstore(Compiler *c, Value a, int x)
+{
+    *mem_ptr(c, a, 1, 1) = (unsigned char)x;
+    if (a.sym && a.sym->kind == SYM_DATA) {
+        c->p->dreloc[a.n] = NULL;
+        if (a.n > 0) c->p->dreloc[a.n - 1] = NULL;
+    }
+}
+
+static Value addr_add(Compiler *c, Value a, int n)
+{
+    (void)c;
+    a.n += n;
+    if (!a.sym) a.n = (int)(short)a.n;
+    return a;
+}
+
+/* ---------------------------------------------------------------- CATCH / THROW */
+
+typedef struct Catch { jmp_buf jb; int dsp; struct Catch *prev; } Catch;
+static Catch *catch_top;
+static int thrown;
+
+static void do_throw(Compiler *c, int n)
+{
+    if (!n) return;
+    if (!catch_top) diag_fatal(c->loc, "uncaught THROW %d at compile time", n);
+    thrown = n;
+    longjmp(catch_top->jb, 1);
+}
+
+/* ---------------------------------------------------------------- output (to stderr) */
+
+FILE *eval_out;
+
+static void host_emit(int ch)
+{
+    FILE *f = eval_out ? eval_out : stderr;
+    if (ch == 10 || ch == 13) fputc('\n', f);
+    else if (ch >= 32) fputc(ch, f);
+}
+
+/* ---------------------------------------------------------------- primitives */
+
+static void too_early(Compiler *c, Prim p)
+{
+    diag_fatal(c->loc, "%s is not available at compile time (it needs the machine)", prim_info[p].name);
+}
+
+void eval_prim(Compiler *c, Prim p)
+{
+    Value a, b, x;
+    int n, m;
+    unsigned u, v;
+    long d, e;
+    switch (p) {
+    case P_DUP: a = ds_pop(c); ds_push(c, a); ds_push(c, a); break;
+    case P_DROP: ds_pop(c); break;
+    case P_SWAP: b = ds_pop(c); a = ds_pop(c); ds_push(c, b); ds_push(c, a); break;
+    case P_OVER: b = ds_pop(c); a = ds_pop(c); ds_push(c, a); ds_push(c, b); ds_push(c, a); break;
+    case P_ROT: x = ds_pop(c); b = ds_pop(c); a = ds_pop(c); ds_push(c, b); ds_push(c, x); ds_push(c, a); break;
+    case P_MROT: x = ds_pop(c); b = ds_pop(c); a = ds_pop(c); ds_push(c, x); ds_push(c, a); ds_push(c, b); break;
+    case P_NIP: b = ds_pop(c); ds_pop(c); ds_push(c, b); break;
+    case P_TUCK: b = ds_pop(c); a = ds_pop(c); ds_push(c, b); ds_push(c, a); ds_push(c, b); break;
+    case P_QDUP: a = ds_pop(c); ds_push(c, a); if (a.sym || a.n) ds_push(c, a); break;
+    case P_TWODUP: b = ds_pop(c); a = ds_pop(c); ds_push(c, a); ds_push(c, b); ds_push(c, a); ds_push(c, b); break;
+    case P_TWODROP: ds_pop(c); ds_pop(c); break;
+    case P_TWOSWAP: {
+        Value d4 = ds_pop(c), d3 = ds_pop(c), d2 = ds_pop(c), d1 = ds_pop(c);
+        ds_push(c, d3); ds_push(c, d4); ds_push(c, d1); ds_push(c, d2);
+        break;
+    }
+    case P_TWOOVER: {
+        Value d4 = ds_pop(c), d3 = ds_pop(c), d2 = ds_pop(c), d1 = ds_pop(c);
+        ds_push(c, d1); ds_push(c, d2); ds_push(c, d3); ds_push(c, d4); ds_push(c, d1); ds_push(c, d2);
+        break;
+    }
+    case P_PICK:
+        n = pop_n(c);
+        if (n < 0 || n >= c->dsp) diag_fatal(c->loc, "PICK out of range");
+        ds_push(c, c->ds[c->dsp - 1 - n]);
+        break;
+    case P_DEPTH: push_n(c, c->dsp); break;
+    case P_CLEAR: c->dsp = 0; break;
+
+    case P_PLUS:
+        b = ds_pop(c); a = ds_pop(c);
+        if (a.sym && b.sym) diag_fatal(c->loc, "cannot add two addresses");
+        if (b.sym) { x = a; a = b; b = x; }
+        ds_push(c, addr_add(c, a, b.n));
+        break;
+    case P_MINUS:
+        b = ds_pop(c); a = ds_pop(c);
+        if (a.sym && b.sym) {
+            if (a.sym != b.sym) diag_fatal(c->loc, "cannot subtract addresses of different areas");
+            push_n(c, a.n - b.n);
+        } else if (b.sym) diag_fatal(c->loc, "cannot subtract an address from a number");
+        else ds_push(c, addr_add(c, a, -b.n));
+        break;
+    case P_STAR: b = ds_pop(c); a = ds_pop(c); push_n(c, (long)num(c, a) * num(c, b)); break;
+    case P_SLASH: case P_MOD: case P_SLMOD:
+        m = pop_n(c); n = pop_n(c);
+        if (!m) diag_fatal(c->loc, "division by zero at compile time");
+        if (p != P_SLASH) push_n(c, n % m);
+        if (p != P_MOD) push_n(c, n / m);
+        break;
+    case P_STARSLASH: case P_STARSLMOD:
+        m = pop_n(c); n = pop_n(c); d = (long)pop_n(c) * n;
+        if (!m) diag_fatal(c->loc, "division by zero at compile time");
+        if (p == P_STARSLMOD) push_n(c, d % m);
+        push_n(c, d / m);
+        break;
+    case P_NEGATE: push_n(c, -pop_n(c)); break;
+    case P_ABS: n = pop_n(c); push_n(c, n < 0 ? -n : n); break;
+    case P_MAX: m = pop_n(c); n = pop_n(c); push_n(c, n > m ? n : m); break;
+    case P_MIN: m = pop_n(c); n = pop_n(c); push_n(c, n < m ? n : m); break;
+    case P_UMAX: v = pop_u(c); u = pop_u(c); push_n(c, u > v ? u : v); break;
+    case P_UMIN: v = pop_u(c); u = pop_u(c); push_n(c, u < v ? u : v); break;
+    case P_INC: ds_push(c, addr_add(c, ds_pop(c), 1)); break;
+    case P_DEC: ds_push(c, addr_add(c, ds_pop(c), -1)); break;
+    case P_INC2: case P_CELLPLUS: ds_push(c, addr_add(c, ds_pop(c), 2)); break;
+    case P_DEC2: ds_push(c, addr_add(c, ds_pop(c), -2)); break;
+    case P_CHARPLUS: ds_push(c, addr_add(c, ds_pop(c), 1)); break;
+    case P_CHARS: case P_ALIGNED: break;
+    case P_TWOSTAR: case P_CELLS: push_n(c, (long)pop_n(c) * 2); break;
+    case P_TWOSLASH: n = pop_n(c); push_n(c, n >> 1 | (n < 0 ? -32768 : 0)); break;
+    case P_LSHIFT: m = pop_n(c); u = pop_u(c); push_n(c, m >= 16 ? 0 : (long)(u << m)); break;
+    case P_RSHIFT: m = pop_n(c); u = pop_u(c); push_n(c, m >= 16 ? 0 : (long)(u >> m)); break;
+    case P_MSTAR: m = pop_n(c); n = pop_n(c); push_d(c, (long)n * m); break;
+    case P_UMSTAR: v = pop_u(c); u = pop_u(c); push_d(c, (long)((unsigned long)u * v)); break;
+    case P_UMSLMOD: {
+        unsigned long ud;
+        v = pop_u(c);
+        ud = (unsigned long)pop_d(c) & 0xFFFFFFFFul;
+        if (!v) diag_fatal(c->loc, "division by zero at compile time");
+        push_n(c, (long)(ud % v));
+        push_n(c, (long)(ud / v));
+        break;
+    }
+    case P_SMREM: case P_FMMOD:
+        m = pop_n(c); d = pop_d(c);
+        if (!m) diag_fatal(c->loc, "division by zero at compile time");
+        e = d / m;
+        if (p == P_FMMOD && (d % m) != 0 && ((d < 0) != (m < 0))) e--;
+        push_n(c, d - e * m);
+        push_n(c, e);
+        break;
+    case P_MPLUS: n = pop_n(c); push_d(c, pop_d(c) + n); break;
+    case P_STOD: push_d(c, pop_n(c)); break;
+    case P_DPLUS: e = pop_d(c); d = pop_d(c); push_d(c, d + e); break;
+    case P_DMINUS: e = pop_d(c); d = pop_d(c); push_d(c, d - e); break;
+    case P_DNEGATE: push_d(c, -pop_d(c)); break;
+    case P_DABS: d = pop_d(c); push_d(c, d < 0 ? -d : d); break;
+    case P_DTOS:
+        d = pop_d(c);
+        if (d < -32768 || d > 65535) do_throw(c, -11);
+        push_n(c, d);
+        break;
+    case P_UMDSTAR: v = pop_u(c); d = pop_d(c); push_d(c, (long)(((unsigned long)d & 0xFFFFFFFFul) * v)); break;
+    case P_MDSTAR: n = pop_n(c); d = pop_d(c); push_d(c, d * n); break;
+    case P_D2STAR: push_d(c, pop_d(c) * 2); break;
+    case P_D2SLASH: d = pop_d(c); push_d(c, d >= 0 ? d / 2 : -((-d + 1) / 2)); break;
+
+    case P_AND: m = pop_n(c); n = pop_n(c); push_n(c, n & m); break;
+    case P_OR: m = pop_n(c); n = pop_n(c); push_n(c, n | m); break;
+    case P_XOR: m = pop_n(c); n = pop_n(c); push_n(c, n ^ m); break;
+    case P_INVERT: push_n(c, ~pop_n(c)); break;
+    case P_EQ: case P_NE:
+        b = ds_pop(c); a = ds_pop(c);
+        n = a.sym == b.sym && (short)a.n == (short)b.n;
+        push_flag(c, p == P_EQ ? n : !n);
+        break;
+    case P_LT: case P_GT: case P_ULT: case P_UGT:
+        b = ds_pop(c); a = ds_pop(c);
+        if (a.sym || b.sym) {
+            /* two addresses of the same area keep their order (the program and its data
+               are below 8000h, so signed and unsigned agree) */
+            if (a.sym != b.sym) diag_fatal(c->loc, "cannot compare addresses of different areas");
+            n = a.n; m = b.n;
+        } else if (p == P_ULT || p == P_UGT) {
+            n = a.n & 0xFFFF; m = b.n & 0xFFFF;
+        } else {
+            n = (short)a.n; m = (short)b.n;
+        }
+        push_flag(c, p == P_LT || p == P_ULT ? n < m : n > m);
+        break;
+    case P_ZEQ: case P_ZNE:
+        a = ds_pop(c);              /* an address is never 0 */
+        n = a.sym ? 1 : (short)a.n != 0;
+        push_flag(c, p == P_ZNE ? n : !n);
+        break;
+    case P_ZLT: push_flag(c, pop_n(c) < 0); break;
+    case P_ZGT: push_flag(c, pop_n(c) > 0); break;
+    case P_WITHIN: {
+        unsigned hi = pop_u(c), lo = pop_u(c), x2 = pop_u(c);
+        push_flag(c, ((x2 - lo) & 0xFFFFu) < ((hi - lo) & 0xFFFFu));
+        break;
+    }
+    case P_DZEQ: push_flag(c, pop_d(c) == 0); break;
+    case P_DZLT: push_flag(c, pop_d(c) < 0); break;
+    case P_DEQ: e = pop_d(c); d = pop_d(c); push_flag(c, d == e); break;
+    case P_DLT: e = pop_d(c); d = pop_d(c); push_flag(c, d < e); break;
+    case P_DULT: {
+        unsigned long ue = (unsigned long)pop_d(c) & 0xFFFFFFFFul, ud = (unsigned long)pop_d(c) & 0xFFFFFFFFul;
+        push_flag(c, ud < ue);
+        break;
+    }
+
+    case P_FETCH: ds_push(c, eval_fetch(c, ds_pop(c))); break;
+    case P_STORE: a = ds_pop(c); x = ds_pop(c); eval_store(c, a, x); break;
+    case P_CFETCH: push_n(c, eval_cfetch(c, ds_pop(c))); break;
+    case P_CSTORE: a = ds_pop(c); n = pop_n(c); eval_cstore(c, a, n & 0xFF); break;
+    case P_TWOFETCH: a = ds_pop(c); ds_push(c, eval_fetch(c, addr_add(c, a, 2))); ds_push(c, eval_fetch(c, a)); break;
+    case P_TWOSTORE: a = ds_pop(c); x = ds_pop(c); eval_store(c, a, x); eval_store(c, addr_add(c, a, 2), ds_pop(c)); break;
+    case P_PSTORE: a = ds_pop(c); x = ds_pop(c); eval_store(c, a, addr_add(c, eval_fetch(c, a), num(c, x))); break;
+    case P_ON: eval_store(c, ds_pop(c), val_num(-1)); break;
+    case P_OFF: eval_store(c, ds_pop(c), val_num(0)); break;
+    case P_COUNT: a = ds_pop(c); ds_push(c, addr_add(c, a, 1)); push_n(c, eval_cfetch(c, a)); break;
+    case P_CMOVE: case P_MOVE: case P_CMOVEUP: {
+        int i, cnt = pop_n(c);
+        Value dst = ds_pop(c), src = ds_pop(c);
+        if (cnt <= 0) break;
+        if (p == P_CMOVEUP || (p == P_MOVE && dst.sym == src.sym && dst.n > src.n))
+            for (i = cnt - 1; i >= 0; i--) eval_cstore(c, addr_add(c, dst, i), eval_cfetch(c, addr_add(c, src, i)));
+        else
+            for (i = 0; i < cnt; i++) eval_cstore(c, addr_add(c, dst, i), eval_cfetch(c, addr_add(c, src, i)));
+        break;
+    }
+    case P_FILL: {
+        int i, ch = pop_n(c) & 0xFF, cnt = pop_n(c);
+        Value dst = ds_pop(c);
+        for (i = 0; i < cnt; i++) eval_cstore(c, addr_add(c, dst, i), ch);
+        break;
+    }
+
+    case P_EMIT: host_emit(pop_n(c) & 0xFF); break;
+    case P_TYPE: {
+        int i, cnt = pop_n(c);
+        a = ds_pop(c);
+        for (i = 0; i < cnt; i++) host_emit(eval_cfetch(c, addr_add(c, a, i)));
+        break;
+    }
+    case P_CR: host_emit(10); break;
+    case P_SPACE: host_emit(' '); break;
+    case P_PAGE: break;
+
+    case P_EXECUTE:
+        a = ds_pop(c);
+        if (!a.sym || a.sym->kind != SYM_WORD || a.n) diag_fatal(c->loc, "EXECUTE: not an execution token");
+        eval_word(c, a.sym->word);
+        break;
+    case P_CATCH: {
+        Catch k;
+        a = ds_pop(c);
+        k.dsp = c->dsp;
+        k.prev = catch_top;
+        catch_top = &k;
+        if (setjmp(k.jb) == 0) {
+            ds_push(c, a);
+            eval_prim(c, P_EXECUTE);
+            catch_top = k.prev;
+            push_n(c, 0);
+        } else {
+            catch_top = k.prev;
+            c->dsp = k.dsp;
+            push_n(c, thrown);
+        }
+        break;
+    }
+    case P_THROW: n = pop_n(c); do_throw(c, n); break;
+    case P_BASE: ds_push(c, val_addr(sym_rt(c->p, "rt_base"), 0)); break;
+    case P_PAD: push_n(c, c->p->plat->pad); break;
+    case P_CATCHING: push_flag(c, catch_top != NULL); break;   /* ABORT" shows its message if 0 */
+    case P_TIB: push_n(c, c->p->plat->tib); break;
+    case P_UNDEF: do_throw(c, -256); break;
+
+    case P_HERE: ds_push(c, val_addr(c->p->dsym, data_here(c))); break;
+    case P_ALLOT: data_allot(c, pop_n(c)); break;
+    case P_COMMA: data_comma(c, ds_pop(c)); break;
+    case P_CCOMMA:
+        eval_cstore(c, val_addr(c->p->dsym, data_here(c)), pop_n(c) & 0xFF);
+        data_allot(c, 1);
+        break;
+    case P_ALIGN: break;
+
+    case P_TOR: case P_RFROM: case P_RFETCH: case P_RDROP: case P_DUPTOR:
+    case P_TWOTOR: case P_TWORFROM: case P_TWORFETCH:
+        diag_fatal(c->loc, "%s outside a definition", prim_info[p].name);
+        break;
+    default:
+        too_early(c, p);
+    }
+}
+
+/* ---------------------------------------------------------------- running definitions */
+
+typedef struct { int idx, lim; } LoopState;
+
+static void build_labels(Def *d)
+{
+    int i;
+    if (d->labpos) return;
+    d->labpos = xmalloc(sizeof(int) * (size_t)(d->nlabels + 1));
+    for (i = 0; i < d->code.n; i++)
+        if (d->code.a[i].op == I_LABEL) d->labpos[d->code.a[i].a] = i;
+}
+
+static void run_def(Compiler *c, Word *w)
+{
+    Def *d = w->def;
+    Value *slots = xcalloc((size_t)d->nslots + 1, sizeof(Value));
+    LoopState *loops = xcalloc((size_t)d->nloops + 1, sizeof(LoopState));
+    int pc = 0;
+    Loc saved = c->loc;
+    if (++c->eval_depth > 2000) diag_fatal(c->loc, "compile-time recursion too deep");
+    build_labels(d);
+    while (pc < d->code.n) {
+        Ir *x = &d->code.a[pc++];
+        c->loc = x->loc;
+        switch (x->op) {
+        case I_LIT: ds_push(c, x->v); break;
+        case I_PRIM: eval_prim(c, (Prim)x->a); break;
+        case I_CALL: eval_word(c, x->w); break;
+        case I_LABEL: case I_NOP: case I_BREAK: case I_UNLOOP: break;
+        case I_BRANCH: pc = d->labpos[x->a]; break;
+        case I_0BRANCH: { Value f = ds_pop(c); if (!f.sym && !f.n) pc = d->labpos[x->a]; break; }
+        case I_DO: {
+            int idx = pop_n(c), lim = pop_n(c);
+            if (x->b && idx == lim) { pc = d->labpos[x->c]; break; }
+            loops[x->a].idx = idx;
+            loops[x->a].lim = lim;
+            break;
+        }
+        case I_LOOP: {
+            LoopState *l = &loops[x->a];
+            l->idx = (short)(l->idx + 1);
+            if (l->idx != l->lim) pc = d->labpos[x->b];
+            break;
+        }
+        case I_PLOOP: {
+            LoopState *l = &loops[x->a];
+            int step = pop_n(c);
+            int dd = (short)(l->idx - l->lim);
+            long r = (long)dd + step;
+            int crossed = step >= 0 ? (dd < 0 && r >= 0) : (dd >= 0 && r < 0);
+            l->idx = (short)(l->idx + step);
+            if (!crossed) pc = d->labpos[x->b];
+            break;
+        }
+        case I_LEAVE: pc = d->labpos[x->c]; break;
+        case I_LOOPI: push_n(c, loops[x->a].idx); break;
+        case I_RPUSH: slots[x->a] = ds_pop(c); break;
+        case I_RPOP: case I_RFETCH: ds_push(c, slots[x->a]); break;
+        case I_SLIT: ds_push(c, x->v); push_n(c, x->b); break;
+        case I_EXIT: pc = d->code.n; break;
+        case I_DOES:
+            if (!c->last_created) diag_fatal(c->loc, "DOES>: no CREATE before it");
+            c->last_created->does = x->w;
+            break;
+        case I_COMPILE:
+            if (!c->state || !c->def) diag_fatal(c->loc, "POSTPONE: nothing is being compiled");
+            compile_ref(c, x->w);
+            break;
+        case I_COMPLIT: compile_lit(c, ds_pop(c)); break;
+        case I_SPECIAL: special_run(c, (Special)x->a, x->b); break;
+        }
+    }
+    free(slots);
+    free(loops);
+    c->eval_depth--;
+    c->loc = saved;
+}
+
+void eval_word(Compiler *c, Word *w)
+{
+    Value v;
+    switch (w->kind) {
+    case W_PRIM:
+        if (prim_info[w->prim].flags & PF_RSTACK) diag_fatal(c->loc, "%s outside a definition", w->name);
+        eval_prim(c, w->prim);
+        break;
+    case W_COLON:
+        if (!w->def) diag_fatal(c->loc, "%s is not finished yet", w->name);
+        run_def(c, w);
+        break;
+    case W_CONST: ds_push(c, w->val); break;
+    case W_2CONST: ds_push(c, w->val); ds_push(c, w->val2); break;
+    case W_CREATE:
+        ds_push(c, w->val);
+        if (w->does) run_def(c, w->does);
+        break;
+    case W_VALUE: ds_push(c, eval_fetch(c, w->val)); break;
+    case W_2VALUE:
+        ds_push(c, eval_fetch(c, addr_add(c, w->val, 2)));
+        ds_push(c, eval_fetch(c, w->val));
+        break;
+    case W_DEFER:
+        v = eval_fetch(c, addr_add(c, w->val, 1));
+        if (!v.sym || v.sym->kind != SYM_WORD) diag_fatal(c->loc, "%s: deferred word not set", w->name);
+        eval_word(c, v.sym->word);
+        break;
+    case W_SPECIAL:
+        special_run(c, (Special)w->special, 0);
+        break;
+    }
+}

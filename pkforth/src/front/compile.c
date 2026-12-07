@@ -1,0 +1,710 @@
+/* compile.c - outer interpreter, dictionary, control flow and defining words.
+ *
+ * Code outside definitions is executed at compile time by eval.c. Code inside
+ * definitions becomes IR (ir/ir.h). The return stack is modelled statically: every >R
+ * cell gets a slot number, every DO loop a loop number, so back ends can keep them in
+ * registers or fixed memory.
+ */
+#include "compile.h"
+#include <string.h>
+#include <stdlib.h>
+#include <ctype.h>
+
+static const struct { const char *name; int imm; } special_info[S__COUNT] = {
+#define SP(id, name, imm) { name, imm },
+    SPECIAL_LIST
+#undef SP
+};
+
+/* ---------------------------------------------------------------- dictionary */
+
+static Word *word_new(Compiler *c, const char *name, WordKind kind)
+{
+    Program *p = c->p;
+    Word *w = xcalloc(1, sizeof *w);
+    unsigned h;
+    w->name = xstrdup(name);
+    w->kind = kind;
+    w->id = p->words.n;
+    w->loc = c->loc;
+    w->from_prelude = c->in_prelude;
+    VEC_PUSH(p->words, w);
+    if (*name) {
+        h = str_hash_ci(name) & 4095u;
+        w->next_same = c->buckets[h];      /* chain: newest first, all names in the bucket */
+        c->buckets[h] = w;
+    }
+    return w;
+}
+
+Word *dict_find(Compiler *c, const char *name)
+{
+    Word *w = c->buckets[str_hash_ci(name) & 4095u];
+    for (; w; w = w->next_same)
+        if (str_ieq(w->name, name) && !(w == c->cur && c->state && w->kind == W_COLON && c->cur == c->colon_word))
+            return w;                       /* the word being defined is hidden until ; */
+    return NULL;
+}
+
+void compiler_init(Compiler *c, Program *p)
+{
+    int i;
+    memset(c, 0, sizeof *c);
+    c->p = p;
+    c->base = 10;
+    c->hram = xcalloc(65536, 1);
+    p->dmem = xcalloc(65536, 1);
+    p->dreloc = xcalloc(65536, sizeof(Sym *));
+    p->dsym = sym_new(p, SYM_DATA);
+    p->dsym->name = "forth_data";
+    for (i = 0; i < P__COUNT; i++) {
+        Word *w = word_new(c, prim_info[i].name, W_PRIM);
+        w->prim = (Prim)i;
+    }
+    for (i = 0; i < S__COUNT; i++) {
+        Word *w = word_new(c, special_info[i].name, W_SPECIAL);
+        w->special = i;
+        w->immediate = special_info[i].imm;
+    }
+    {   /* interpreter words that cannot exist in compiled code */
+        static const char *unsup[] = { "INTERPRET", "REPL", "FIND", "FIND-WORD", "WORDS", "NUMBER",
+            "PARSE", "PARSE-NAME", "PARSE-WORD", "WORD", "REFILL", "SOURCE", ">IN", "STATE", "QUIT",
+            "FORGET", "MARKER", "ANEW", ":NONAME", "TEXT", "SKIPS", "NFA,", "CFA,", "CFA:,",
+            "HIDE", "REVEAL", "LASTXT", "SEE", "DUMP", "?COMP", "?SYS", "FENCE", "CONTEXT",
+            "CURRENT", "DEFINITIONS", "VOCABULARY", "FORTH", "UNUSED", "NAME>", ">NAME",
+            "L>NAME", "NAME>STRING", "2,", NULL };
+        for (i = 0; unsup[i]; i++) {
+            Word *w = word_new(c, unsup[i], W_SPECIAL);
+            w->special = S_UNSUPPORTED;
+        }
+    }
+}
+
+/* ---------------------------------------------------------------- data space */
+
+int data_here(Compiler *c) { return c->p->dsize; }
+
+void data_allot(Compiler *c, int n)
+{
+    if (c->p->dsize + n < 0 || c->p->dsize + n > 0x8000) diag_fatal(c->loc, "data space overflow");
+    c->p->dsize += n;
+}
+
+void data_comma(Compiler *c, Value v)
+{
+    eval_store(c, val_addr(c->p->dsym, c->p->dsize), v);
+    data_allot(c, 2);
+}
+
+/* ---------------------------------------------------------------- emitting IR */
+
+static Ir *emit(Compiler *c, IrOp op)
+{
+    if (!c->def) diag_fatal(c->loc, "internal: no definition");
+    if (op == I_LABEL) c->unlooped = 0;     /* code after UNLOOP ... EXIT is dead until a label */
+    {
+        Ir *x = def_emit(c->def, op, c->loc);
+        if (op == I_LABEL) c->dead = 0;
+        else if (op == I_EXIT || op == I_BRANCH || op == I_LEAVE) c->dead = 1;
+        return x;
+    }
+}
+
+void compile_lit(Compiler *c, Value v) { emit(c, I_LIT)->v = v; }
+
+static void emit_prim(Compiler *c, Prim p) { emit(c, I_PRIM)->a = p; }
+
+static void rpush(Compiler *c)
+{
+    emit(c, I_RPUSH)->a = c->rdepth++;
+    if (c->rdepth > c->def->nslots) c->def->nslots = c->rdepth;
+}
+
+static void rpop(Compiler *c, IrOp op)
+{
+    if (c->rdepth == 0)
+        diag_error(c->loc, "return stack used across definitions (R> or R@ without >R here); not supported");
+    else if (op == I_RPOP) emit(c, I_RPOP)->a = --c->rdepth;
+    else emit(c, I_RFETCH)->a = c->rdepth - 1;
+}
+
+static void compile_prim(Compiler *c, Prim p)
+{
+    switch (p) {
+    case P_TOR: rpush(c); break;
+    case P_RFROM: rpop(c, I_RPOP); break;
+    case P_RFETCH: rpop(c, I_RFETCH); break;
+    case P_RDROP: rpop(c, I_RPOP); emit_prim(c, P_DROP); break;
+    case P_DUPTOR: emit_prim(c, P_DUP); rpush(c); break;
+    case P_TWOTOR: emit_prim(c, P_SWAP); rpush(c); rpush(c); break;
+    case P_TWORFROM: rpop(c, I_RPOP); rpop(c, I_RPOP); emit_prim(c, P_SWAP); break;
+    case P_TWORFETCH:
+        if (c->rdepth < 2) { diag_error(c->loc, "2R@ needs two cells pushed in this definition"); break; }
+        emit(c, I_RFETCH)->a = c->rdepth - 2;
+        emit(c, I_RFETCH)->a = c->rdepth - 1;
+        break;
+    default: emit_prim(c, p); break;
+    }
+}
+
+/* Append a reference to w (its compilation semantics for a non-immediate word). */
+void compile_ref(Compiler *c, Word *w)
+{
+    switch (w->kind) {
+    case W_PRIM: compile_prim(c, w->prim); break;
+    case W_COLON: emit(c, I_CALL)->w = w; break;
+    case W_CONST: compile_lit(c, w->val); break;
+    case W_2CONST: compile_lit(c, w->val); compile_lit(c, w->val2); break;
+    case W_CREATE:
+        compile_lit(c, w->val);
+        if (w->does) emit(c, I_CALL)->w = w->does;
+        break;
+    case W_VALUE: compile_lit(c, w->val); emit_prim(c, P_FETCH); break;
+    case W_2VALUE: compile_lit(c, w->val); emit_prim(c, P_TWOFETCH); break;
+    case W_DEFER: emit(c, I_CALL)->w = w; break;
+    case W_SPECIAL:
+        if (w->special == S_UNSUPPORTED) diag_error(c->loc, "%s is an interpreter word: not available in compiled code", w->name);
+        else if (w->special == S_ABORT) { compile_lit(c, val_num(-1)); emit_prim(c, P_THROW); }
+        else emit(c, I_SPECIAL)->a = w->special;     /* runs when the definition is executed (at compile time) */
+        break;
+    }
+}
+
+/* ---------------------------------------------------------------- helpers */
+
+static char tokbuf[256];
+
+static Word *parse_name_word(Compiler *c, const char *what)
+{
+    Word *w;
+    Loc l;
+    if (!lex_word(&c->lx, tokbuf, sizeof tokbuf, &l)) diag_fatal(c->loc, "%s: name expected", what);
+    w = dict_find(c, tokbuf);
+    if (!w) diag_fatal(l, "%s: undefined word %s", what, tokbuf);
+    return w;
+}
+
+static char *parse_new_name(Compiler *c, const char *what)
+{
+    if (!lex_word(&c->lx, tokbuf, sizeof tokbuf, NULL)) diag_fatal(c->loc, "%s: name expected", what);
+    return tokbuf;
+}
+
+static void cf_push(Compiler *c, int kind, int label)
+{
+    CfEntry *e;
+    if (c->ncf >= 128) diag_fatal(c->loc, "control structures nested too deeply");
+    e = &c->cf[c->ncf++];
+    memset(e, 0, sizeof *e);
+    e->kind = kind;
+    e->label = label;
+    e->rdepth = e->rdepth0 = c->rdepth;
+    e->dead = c->dead;
+    e->loc = c->loc;
+}
+
+static CfEntry cf_pop(Compiler *c, int kind, const char *what)
+{
+    CfEntry e;
+    if (c->ncf == 0 || c->cf[c->ncf - 1].kind != kind) {
+        diag_error(c->loc, "%s: unbalanced control structure", what);
+        memset(&e, 0, sizeof e);
+        e.kind = kind;
+        e.label = def_label(c->def);
+        return e;
+    }
+    e = c->cf[--c->ncf];
+    if (kind == CF_ORIG) {
+        /* THEN, ELSE, REPEAT: the paths that meet must have the same >R depth; a path that
+           ended with EXIT or a jump does not count */
+        if (c->dead) c->rdepth = e.rdepth;
+        else if (!e.dead && e.rdepth != c->rdepth)
+            diag_error(c->loc, "%s: >R / R> not balanced on the paths that meet here", what);
+        if (e.rdepth != e.rdepth0) c->def->rsplit = 1;
+        return e;
+    }
+    if (e.rdepth != c->rdepth) diag_error(c->loc, "%s: >R / R> not balanced inside the control structure", what);
+    return e;
+}
+
+static int innermost_loop(Compiler *c, int n, const char *what)
+{
+    int i;
+    for (i = c->ncf - 1; i >= 0; i--)
+        if (c->cf[i].kind == CF_DO && n-- == 0) return i;
+    diag_error(c->loc, "%s outside a DO loop", what);
+    return -1;
+}
+
+static void need_compiling(Compiler *c, const char *what)
+{
+    if (!c->state) diag_fatal(c->loc, "%s is only valid inside a definition", what);
+}
+
+static void emit_break(Compiler *c)
+{
+    if (c->p->brk_mode >= 1) emit(c, I_BREAK);
+}
+
+static void start_def(Compiler *c, Word *w)
+{
+    c->cur = w;
+    c->def = w->def = def_new();
+    c->state = 1;
+    c->rdepth = 0;
+}
+
+static Value parse_string_value(Compiler *c, char delim, int *len)
+{
+    Buf b = { 0 };
+    Sym *s;
+    if (!lex_parse(&c->lx, delim, &b)) diag_error(c->loc, "missing closing %c", delim);
+    if (b.n > 255) diag_error(c->loc, "string longer than 255 characters");
+    s = sym_str(c->p, (unsigned char *)(b.s ? b.s : ""), (int)b.n);
+    *len = (int)b.n;
+    buf_free(&b);
+    return val_addr(s, 0);
+}
+
+/* ---------------------------------------------------------------- compiler words */
+
+void special_run(Compiler *c, Special s, int compiling)
+{
+    Program *p = c->p;
+    Word *w;
+    Value v;
+    int l, len;
+    CfEntry e;
+    Ir *x;
+
+    switch (s) {
+    case S_COLON:
+        if (c->state) diag_fatal(c->loc, ": inside a definition");
+        w = word_new(c, parse_new_name(c, ":"), W_COLON);
+        c->latest = w;
+        c->colon_word = w;
+        c->ncf = 0; c->unlooped = 0; c->dead = 0;
+        start_def(c, w);
+        break;
+    case S_SEMI:
+        need_compiling(c, ";");
+        if (c->ncf) diag_error(c->cf[c->ncf - 1].loc, "unterminated control structure");
+        if (c->rdepth) diag_error(c->loc, ";: return stack not balanced (%d cells left by >R)", c->rdepth);
+        emit(c, I_EXIT);
+        c->state = 0;
+        c->cur = c->colon_word = NULL;
+        c->def = NULL;
+        c->ncf = 0; c->unlooped = 0; c->dead = 0;
+        break;
+    case S_CONSTANT:
+        w = word_new(c, parse_new_name(c, "CONSTANT"), W_CONST);
+        w->val = ds_pop(c);
+        c->latest = w;
+        break;
+    case S_TWOCONSTANT:
+        w = word_new(c, parse_new_name(c, "2CONSTANT"), W_2CONST);
+        w->val2 = ds_pop(c);
+        w->val = ds_pop(c);
+        c->latest = w;
+        break;
+    case S_VARIABLE: case S_TWOVARIABLE: case S_CREATE: case S_BUFFER:
+        len = s == S_VARIABLE ? 2 : s == S_TWOVARIABLE ? 4 : 0;
+        if (s == S_BUFFER) len = ds_pop(c).n & 0xFFFF;
+        w = word_new(c, parse_new_name(c, special_info[s].name), W_CREATE);
+        w->val = val_addr(p->dsym, data_here(c));
+        data_allot(c, len);
+        c->latest = c->last_created = w;
+        break;
+    case S_VALUE: case S_TWOVALUE:
+        w = word_new(c, parse_new_name(c, "VALUE"), s == S_VALUE ? W_VALUE : W_2VALUE);
+        w->val = val_addr(p->dsym, data_here(c));
+        if (s == S_VALUE) data_comma(c, ds_pop(c));
+        else { Value hi = ds_pop(c), lo = ds_pop(c); data_comma(c, hi); data_comma(c, lo); }
+        c->latest = w;
+        break;
+    case S_DEFER:
+        w = word_new(c, parse_new_name(c, "DEFER"), W_DEFER);
+        w->val = val_addr(p->dsym, data_here(c));
+        eval_cstore(c, w->val, 0xC3);                    /* jp target */
+        data_allot(c, 1);
+        data_comma(c, val_addr(sym_word(p, dict_find(c, "UNDEF")), 0));
+        c->latest = w;
+        break;
+    case S_DOES:
+        need_compiling(c, "DOES>");
+        if (c->cur != c->colon_word) diag_fatal(c->loc, "DOES> twice in one definition");
+        w = word_new(c, "", W_COLON);
+        {
+            Buf b = { 0 };
+            buf_printf(&b, "%s~does", c->colon_word->name);
+            w->name = b.s;
+        }
+        emit(c, I_DOES)->w = w;
+        emit(c, I_EXIT);
+        if (c->ncf) diag_error(c->loc, "DOES> inside a control structure");
+        start_def(c, w);
+        break;
+    case S_TO: case S_PLUSTO:
+        w = parse_name_word(c, "TO");
+        if (w->kind != W_VALUE && w->kind != W_2VALUE) diag_fatal(c->loc, "TO: %s is not a VALUE", w->name);
+        if (s == S_PLUSTO && w->kind != W_VALUE) diag_fatal(c->loc, "+TO: %s is not a VALUE", w->name);
+        if (c->state) {
+            compile_lit(c, w->val);
+            emit_prim(c, s == S_PLUSTO ? P_PSTORE : w->kind == W_VALUE ? P_STORE : P_TWOSTORE);
+        } else {
+            ds_push(c, w->val);
+            eval_prim(c, s == S_PLUSTO ? P_PSTORE : w->kind == W_VALUE ? P_STORE : P_TWOSTORE);
+        }
+        break;
+    case S_IS: case S_ACTIONOF:
+        w = parse_name_word(c, special_info[s].name);
+        if (w->kind != W_DEFER) diag_fatal(c->loc, "%s: %s is not a DEFER", special_info[s].name, w->name);
+        v = w->val; v.n += 1;
+        if (c->state) { compile_lit(c, v); emit_prim(c, s == S_IS ? P_STORE : P_FETCH); }
+        else { ds_push(c, v); eval_prim(c, s == S_IS ? P_STORE : P_FETCH); }
+        break;
+    case S_DEFERSTORE: case S_DEFERFETCH:     /* ( xt2 xt1 -- ) / ( xt1 -- xt2 ): the stub is "jp xt" */
+        if (compiling) {
+            compile_lit(c, val_num(1)); emit_prim(c, P_PLUS); emit_prim(c, s == S_DEFERSTORE ? P_STORE : P_FETCH);
+        } else {
+            v = ds_pop(c);                        /* the xt of a DEFER: use its action cell */
+            if (!v.sym || v.sym->kind != SYM_WORD || v.sym->word->kind != W_DEFER)
+                diag_fatal(c->loc, "%s: not the execution token of a DEFER", special_info[s].name);
+            v = v.sym->word->val; v.n += 1;
+            ds_push(c, v); eval_prim(c, s == S_DEFERSTORE ? P_STORE : P_FETCH);
+        }
+        break;
+    case S_IF:
+        need_compiling(c, "IF");
+        l = def_label(c->def);
+        emit(c, I_0BRANCH)->a = l;
+        cf_push(c, CF_ORIG, l);
+        break;
+    case S_AHEAD:
+        need_compiling(c, "AHEAD");
+        l = def_label(c->def);
+        emit(c, I_BRANCH)->a = l;
+        cf_push(c, CF_ORIG, l);
+        break;
+    case S_ELSE: {
+        int d1, dead1;
+        need_compiling(c, "ELSE");
+        if (c->ncf == 0 || c->cf[c->ncf - 1].kind != CF_ORIG) { cf_pop(c, CF_ORIG, "ELSE"); break; }
+        e = c->cf[--c->ncf];                    /* the IF: its depth starts the ELSE part */
+        d1 = c->rdepth; dead1 = c->dead;        /* where the IF part ends */
+        l = def_label(c->def);
+        emit(c, I_BRANCH)->a = l;
+        emit(c, I_LABEL)->a = e.label;
+        c->rdepth = e.rdepth;
+        c->dead = e.dead;
+        cf_push(c, CF_ORIG, l);
+        c->cf[c->ncf - 1].rdepth = d1;          /* the path that jumps to THEN */
+        c->cf[c->ncf - 1].rdepth0 = e.rdepth;
+        c->cf[c->ncf - 1].dead = dead1;
+        if (d1 != e.rdepth) c->def->rsplit = 1;
+        break;
+    }
+    case S_THEN:
+        need_compiling(c, "THEN");
+        e = cf_pop(c, CF_ORIG, "THEN");
+        emit(c, I_LABEL)->a = e.label;
+        break;
+    case S_BEGIN:
+        need_compiling(c, "BEGIN");
+        l = def_label(c->def);
+        emit(c, I_LABEL)->a = l;
+        cf_push(c, CF_DEST, l);
+        break;
+    case S_UNTIL: case S_AGAIN:
+        need_compiling(c, special_info[s].name);
+        e = cf_pop(c, CF_DEST, special_info[s].name);
+        if (s == S_UNTIL) {
+            /* the BREAK check goes on the backward path only: test the flag first */
+            if (c->p->brk_mode >= 1) {
+                int out = def_label(c->def);
+                emit(c, I_PRIM)->a = P_ZEQ;
+                emit(c, I_0BRANCH)->a = out;
+                emit_break(c);
+                emit(c, I_BRANCH)->a = e.label;
+                emit(c, I_LABEL)->a = out;
+            } else emit(c, I_0BRANCH)->a = e.label;
+        } else {
+            emit_break(c);
+            emit(c, I_BRANCH)->a = e.label;
+        }
+        break;
+    case S_WHILE:
+        need_compiling(c, "WHILE");
+        if (c->ncf == 0 || c->cf[c->ncf - 1].kind != CF_DEST) { diag_error(c->loc, "WHILE without BEGIN"); break; }
+        l = def_label(c->def);
+        emit(c, I_0BRANCH)->a = l;
+        {   /* orig goes under dest */
+            CfEntry dest = c->cf[--c->ncf];
+            cf_push(c, CF_ORIG, l);
+            c->cf[c->ncf++] = dest;
+        }
+        break;
+    case S_REPEAT:
+        need_compiling(c, "REPEAT");
+        e = cf_pop(c, CF_DEST, "REPEAT");
+        emit_break(c);
+        emit(c, I_BRANCH)->a = e.label;
+        e = cf_pop(c, CF_ORIG, "REPEAT");
+        emit(c, I_LABEL)->a = e.label;
+        break;
+    case S_DO: case S_QDO: {
+        int start, exitl, loop;
+        need_compiling(c, "DO");
+        loop = c->def->nloops++;
+        start = def_label(c->def);
+        exitl = def_label(c->def);
+        x = emit(c, I_DO);
+        x->a = loop; x->b = s == S_QDO; x->c = exitl;
+        emit(c, I_LABEL)->a = start;
+        cf_push(c, CF_DO, start);
+        c->cf[c->ncf - 1].label2 = exitl;
+        c->cf[c->ncf - 1].loop = loop;
+        break;
+    }
+    case S_LOOP: case S_PLOOP:
+        need_compiling(c, "LOOP");
+        e = cf_pop(c, CF_DO, special_info[s].name);
+        emit_break(c);                          /* LOOP jumps back: BREAK check */
+        x = emit(c, s == S_LOOP ? I_LOOP : I_PLOOP);
+        x->a = e.loop; x->b = e.label; x->c = e.label2;
+        emit(c, I_LABEL)->a = e.label2;
+        break;
+    case S_LEAVE: case S_UNLOOP: {
+        int i;
+        need_compiling(c, special_info[s].name);
+        i = innermost_loop(c, c->unlooped, special_info[s].name);
+        if (i < 0) break;
+        x = emit(c, s == S_LEAVE ? I_LEAVE : I_UNLOOP);
+        x->a = c->cf[i].loop;
+        x->c = c->cf[i].label2;
+        if (s == S_UNLOOP) c->unlooped++;   /* I now means the enclosing loop's index */
+        break;
+    }
+    case S_I: case S_J: case S_K: {
+        int i;
+        need_compiling(c, special_info[s].name);
+        i = innermost_loop(c, s - S_I + c->unlooped, special_info[s].name);
+        if (i >= 0) emit(c, I_LOOPI)->a = c->cf[i].loop;
+        break;
+    }
+    case S_CASE:
+        need_compiling(c, "CASE");
+        cf_push(c, CF_CASE, def_label(c->def));
+        break;
+    case S_OF:
+        need_compiling(c, "OF");
+        l = def_label(c->def);
+        emit_prim(c, P_OVER);
+        emit_prim(c, P_EQ);
+        emit(c, I_0BRANCH)->a = l;
+        emit_prim(c, P_DROP);
+        cf_push(c, CF_OF, l);
+        break;
+    case S_ENDOF: {
+        int i;
+        need_compiling(c, "ENDOF");
+        e = cf_pop(c, CF_OF, "ENDOF");
+        for (i = c->ncf - 1; i >= 0 && c->cf[i].kind != CF_CASE; i--) ;
+        if (i < 0) { diag_error(c->loc, "ENDOF without CASE"); break; }
+        emit(c, I_BRANCH)->a = c->cf[i].label;
+        emit(c, I_LABEL)->a = e.label;
+        break;
+    }
+    case S_ENDCASE:
+        need_compiling(c, "ENDCASE");
+        e = cf_pop(c, CF_CASE, "ENDCASE");
+        emit_prim(c, P_DROP);
+        emit(c, I_LABEL)->a = e.label;
+        break;
+    case S_EXIT:
+        need_compiling(c, "EXIT");
+        emit(c, I_EXIT);
+        break;
+    case S_RECURSE:
+        need_compiling(c, "RECURSE");
+        emit(c, I_CALL)->w = c->cur;
+        break;
+    case S_PAREN: { Buf b = { 0 }; lex_parse(&c->lx, ')', &b); buf_free(&b); break; }
+    case S_BACKSLASH: lex_skip_line(&c->lx); break;
+    case S_DOTPAREN: {
+        Buf b = { 0 };
+        lex_parse(&c->lx, ')', &b);
+        fprintf(stderr, "%s", b.s ? b.s : "");
+        buf_free(&b);
+        break;
+    }
+    case S_DOTQ: case S_SQ: case S_CQ: case S_ABORTQ:
+        v = parse_string_value(c, '"', &len);
+        if (s == S_CQ) {                       /* counted string: length byte first */
+            Sym *sym = v.sym;
+            unsigned char *nb = xmalloc((size_t)len + 2);
+            nb[0] = (unsigned char)len;
+            memcpy(nb + 1, sym->bytes, (size_t)len + 1);
+            free(sym->bytes);
+            sym->bytes = nb;
+            sym->len = len + 1;
+        }
+        if (c->state) {
+            if (s == S_CQ) { compile_lit(c, v); break; }
+            x = emit(c, I_SLIT);
+            x->v = v; x->b = len;
+            if (s == S_DOTQ) emit_prim(c, P_TYPE);
+            if (s == S_ABORTQ) {             /* flag c-addr u -- ; if flag: THROW -2, and show the
+                                                message when no CATCH is active (as Forth850) */
+                int skip = def_label(c->def), quiet = def_label(c->def);
+                emit_prim(c, P_ROT);
+                emit(c, I_0BRANCH)->a = skip;
+                emit_prim(c, P_CATCHING);
+                x = emit(c, I_0BRANCH); x->a = quiet;
+                emit_prim(c, P_TWODROP);
+                compile_lit(c, val_num(-2));
+                emit_prim(c, P_THROW);
+                x = emit(c, I_LABEL); x->a = quiet;
+                emit_prim(c, P_TYPE);
+                compile_lit(c, val_num(-2));
+                emit_prim(c, P_THROW);
+                x = emit(c, I_LABEL); x->a = skip;
+                emit_prim(c, P_TWODROP);
+                /* the TYPE/THROW path never falls through; at "skip" the string is still there */
+            }
+        } else {
+            if (s == S_DOTQ || s == S_ABORTQ) diag_error(c->loc, "%s is only valid inside a definition", special_info[s].name);
+            ds_push(c, v);
+            if (s != S_CQ) ds_push(c, val_num(len));
+        }
+        break;
+    case S_CHAR: case S_BCHAR:
+        if (!lex_word(&c->lx, tokbuf, sizeof tokbuf, NULL)) diag_fatal(c->loc, "CHAR: character expected");
+        v = val_num((unsigned char)tokbuf[0]);
+        if (s == S_BCHAR) { need_compiling(c, "[CHAR]"); compile_lit(c, v); }
+        else if (compiling) compile_lit(c, v);
+        else ds_push(c, v);
+        break;
+    case S_TICK: case S_BTICK:
+        w = parse_name_word(c, special_info[s].name);
+        if (w->kind == W_SPECIAL) diag_fatal(c->loc, "' %s: compiler words have no execution token", w->name);
+        w->xt_taken = 1;
+        v = val_addr(sym_word(p, w), 0);
+        if (s == S_BTICK) { need_compiling(c, "[']"); compile_lit(c, v); }
+        else ds_push(c, v);
+        break;
+    case S_LITERAL:
+        need_compiling(c, "LITERAL");
+        compile_lit(c, ds_pop(c));
+        break;
+    case S_TWOLITERAL: {
+        Value hi, lo;
+        need_compiling(c, "2LITERAL");
+        hi = ds_pop(c); lo = ds_pop(c);
+        compile_lit(c, lo); compile_lit(c, hi);
+        break;
+    }
+    case S_SLITERAL: {
+        Value u, a;
+        need_compiling(c, "SLITERAL");
+        u = ds_pop(c); a = ds_pop(c);
+        {   /* the string is copied now, like S" (its source may change or be compile-time only) */
+            int i, n = u.sym ? -1 : (int)(short)u.n;
+            unsigned char buf[256];
+            if (n < 0 || n > 255) diag_fatal(c->loc, "SLITERAL: bad length");
+            for (i = 0; i < n; i++) { Value ai = a; ai.n += i; if (!ai.sym) ai.n = (int)(short)ai.n; buf[i] = (unsigned char)eval_cfetch(c, ai); }
+            x = emit(c, I_SLIT);
+            x->v = val_addr(sym_str(c->p, buf, n), 0); x->b = n;
+        }
+        break;
+    }
+    case S_LBRACKET: need_compiling(c, "["); c->state = 0; break;
+    case S_RBRACKET:
+        if (!c->def) diag_fatal(c->loc, "]: no definition to return to");
+        c->state = 1;
+        break;
+    case S_IMMEDIATE:
+        if (!c->latest) diag_fatal(c->loc, "IMMEDIATE: no word defined yet");
+        c->latest->immediate = 1;
+        break;
+    case S_POSTPONE: {
+        need_compiling(c, "POSTPONE");
+        w = parse_name_word(c, "POSTPONE");
+        if (w->kind == W_SPECIAL && w->immediate) { x = emit(c, I_SPECIAL); x->a = w->special; x->b = 1; }
+        else if (w->immediate) emit(c, I_CALL)->w = w;
+        else emit(c, I_COMPILE)->w = w;
+        break;
+    }
+    case S_BCOMPILE:
+        need_compiling(c, "[COMPILE]");
+        w = parse_name_word(c, "[COMPILE]");
+        if (w->kind == W_SPECIAL) { x = emit(c, I_SPECIAL); x->a = w->special; x->b = 1; }
+        else compile_ref(c, w);
+        break;
+    case S_COMPILECOMMA:
+        v = ds_pop(c);
+        if (!v.sym || v.sym->kind != SYM_WORD) diag_fatal(c->loc, "COMPILE,: not an execution token");
+        compile_ref(c, v.sym->word);
+        break;
+    case S_INCLUDE: {
+        char *name = parse_new_name(c, "INCLUDE");
+        int i, ok = lex_push_file(&c->lx, name);
+        for (i = 0; !ok && i < c->incdirs.n; i++) {
+            Buf b = { 0 };
+            buf_printf(&b, "%s/%s", c->incdirs.a[i], name);
+            ok = lex_push_file(&c->lx, b.s);
+            buf_free(&b);
+        }
+        if (!ok) diag_fatal(c->loc, "INCLUDE: cannot open %s", name);
+        break;
+    }
+    case S_ABORT:
+        if (compiling) { compile_lit(c, val_num(-1)); emit_prim(c, P_THROW); }
+        else diag_fatal(c->loc, "ABORT at compile time");
+        break;
+    case S_TOBODY:          /* at compile time only: the data field of a CREATEd word */
+        v = ds_pop(c);
+        if (!v.sym || v.sym->kind != SYM_WORD || v.sym->word->kind != W_CREATE)
+            diag_fatal(c->loc, ">BODY: not the execution token of a CREATEd word");
+        ds_push(c, v.sym->word->val);
+        break;
+    case S_UNSUPPORTED:
+        diag_error(c->loc, "this interpreter word is not available in compiled code");
+        break;
+    default:
+        diag_fatal(c->loc, "internal: special %d", (int)s);
+    }
+}
+
+/* ---------------------------------------------------------------- outer interpreter */
+
+static void do_number(Compiler *c, const char *tok)
+{
+    long v;
+    int dbl;
+    if (!parse_number(tok, c->base, &v, &dbl)) { diag_error(c->loc, "undefined word %s", tok); return; }
+    if (c->state) {
+        compile_lit(c, val_num((int)(v & 0xFFFF)));
+        if (dbl) compile_lit(c, val_num((int)((v >> 16) & 0xFFFF)));
+    } else {
+        ds_push(c, val_num((int)(v & 0xFFFF)));
+        if (dbl) ds_push(c, val_num((int)((v >> 16) & 0xFFFF)));
+    }
+}
+
+void compile_source(Compiler *c)
+{
+    char tok[256];
+    while (lex_word(&c->lx, tok, sizeof tok, &c->loc)) {
+        Word *w = dict_find(c, tok);
+        if (!w) { do_number(c, tok); continue; }
+        if (w->kind == W_SPECIAL) {
+            if (c->state && !w->immediate) compile_ref(c, w);
+            else special_run(c, (Special)w->special, 0);
+            continue;
+        }
+        if (!c->state || w->immediate) eval_word(c, w);
+        else compile_ref(c, w);
+    }
+    if (c->state) diag_error(c->loc, "end of input inside a definition");
+}

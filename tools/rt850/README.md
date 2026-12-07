@@ -22,6 +22,12 @@ make
                  # then reserve 0100-1FFF like MON USER1FFF and save ../../build/user.ram
 ```
 
+### The CPI/CPD fix
+
+g800's `z80.c` sets the flags of `cpi`, `cpd`, `cpir` and `cpdr` wrongly. It sets carry and P/V from the subtraction. A real Z80 leaves carry unchanged and sets P/V when BC is not 0 after the decrement. A loop like `cpi` / `jp pe,loop` therefore stops after one byte. Forth850's parser is such a loop: under the unpatched core, every word was cut after its first character.
+
+The Makefile writes a corrected copy, `z80fix.c` (generated, not committed), and builds with it. The g800 sources are left unchanged. The patch matches four identical lines; if a newer g800 changes them, `make` stops with "CPI/CPD patch did not apply". The g800 emulator itself still has the bug, so Forth850 does not run correctly in g800 either.
+
 ## What it emulates
 
 | Part | Behaviour |
@@ -48,10 +54,11 @@ One command per line; all numbers are hex.
 | `bank N` | map bank N at C000 and set 7900h |
 | `call ADDR [MAX]` | SP = 7FF2 with a sentinel return address; run until the routine returns; print registers |
 | `jump ADDR [MAX]` | like `call` but without the return sentinel, for programs that leave to BASIC (BD48h) and reset SP; runs until HALT or MAX |
+| `cont [MAX]` | resume where the last `call`, `jump` or `cont` stopped, without touching PC or SP: after new `keys` or `loadbin`, a program waiting in HALT continues |
 | `r ADDR LEN` | dump memory |
 | `regs` | print registers |
 | `screen` | print the text buffer |
-| `keys CODE...` | queue key presses for the next `call`; each is pressed when the CPU waits in HALT. CODE+80h = with SHIFT (port 13h), 100 = ON/BREAK (port 1Fh bit 7 and IRQ bit 1) |
+| `keys CODE...` | queue key presses (up to 65536) for the next `call`/`cont`; each is pressed when the CPU waits in HALT. CODE+80h = with SHIFT (port 13h), 100 = ON/BREAK (port 1Fh bit 7 and IRQ bit 1) |
 | `keybusy N` | also press queued keys after N T-states without a HALT (for code that polls) |
 | `brk 0/1` | hold ON/BREAK |
 | `timer 0/1` | when 1, HALT waits for the 1 s timer instead of ending the call (`tick N` sets the half period, default 4000000 T-states) |

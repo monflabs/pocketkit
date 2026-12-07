@@ -1,0 +1,126 @@
+/* lexer.c - see lexer.h */
+#include "lexer.h"
+#include <ctype.h>
+#include <string.h>
+#include <stdlib.h>
+
+void lex_push_text(Lexer *lx, const char *name, const char *text)
+{
+    Src *s = xcalloc(1, sizeof *s);
+    s->name = xstrdup(name);
+    s->text = xstrdup(text);
+    s->len = strlen(text);
+    src_register(s->name, s->text);
+    s->line = 1;
+    s->col = 1;
+    s->prev = lx->src;
+    lx->src = s;
+}
+
+int lex_push_file(Lexer *lx, const char *path)
+{
+    char *t = read_file(path, NULL);
+    if (!t) return 0;
+    lex_push_text(lx, path, t);
+    free(t);
+    return 1;
+}
+
+static int peekc(Src *s) { return s->pos < s->len ? (unsigned char)s->text[s->pos] : -1; }
+
+static void advance(Src *s)
+{
+    if (s->pos >= s->len) return;
+    if (s->text[s->pos] == '\n') { s->line++; s->col = 1; } else s->col++;
+    s->pos++;
+}
+
+Loc lex_loc(Lexer *lx)
+{
+    Loc l = { NULL, 0, 0 };
+    if (lx->src) { l.file = lx->src->name; l.line = lx->src->line; l.col = lx->src->col; }
+    return l;
+}
+
+int lex_word(Lexer *lx, char *out, size_t cap, Loc *loc)
+{
+    size_t n = 0;
+    for (;;) {
+        Src *s = lx->src;
+        int c;
+        if (!s) { out[0] = 0; return 0; }
+        while ((c = peekc(s)) >= 0 && isspace(c)) advance(s);
+        if (c < 0) {                         /* end of this file: back to the includer */
+            lx->src = s->prev;
+            continue;
+        }
+        if (loc) { loc->file = s->name; loc->line = s->line; loc->col = s->col; }
+        while ((c = peekc(s)) >= 0 && !isspace(c)) {
+            if (n + 1 < cap) out[n++] = (char)c;
+            advance(s);
+        }
+        out[n] = 0;
+        return (int)n;
+    }
+}
+
+int lex_parse(Lexer *lx, char delim, Buf *out)
+{
+    Src *s = lx->src;
+    int c;
+    if (!s) return 0;
+    if ((c = peekc(s)) >= 0 && isspace(c) && c != '\n') advance(s);   /* the blank after the word */
+    while ((c = peekc(s)) >= 0) {
+        advance(s);
+        if (c == delim) return 1;
+        if (delim == ' ' && isspace(c)) return 1;
+        if (delim == '\n' && c == '\r') continue;
+        buf_putc(out, (char)c);
+    }
+    return 0;
+}
+
+void lex_skip_line(Lexer *lx)
+{
+    Src *s = lx->src;
+    int c;
+    if (!s) return;
+    while ((c = peekc(s)) >= 0 && c != '\n') advance(s);
+}
+
+static int digit_value(int c)
+{
+    if (c >= '0' && c <= '9') return c - '0';
+    c = toupper(c);
+    if (c >= 'A' && c <= 'Z') return c - 'A' + 10;
+    return 99;
+}
+
+int parse_number(const char *s, int base, long *value, int *is_double)
+{
+    int neg = 0, any = 0, dbl = 0;
+    unsigned long v = 0;
+    size_t len = strlen(s);
+    *is_double = 0;
+    /* character literal 'c' or 'c */
+    if (s[0] == '\'' && ((len == 3 && s[2] == '\'') || len == 2)) {
+        *value = (unsigned char)s[1];
+        return 1;
+    }
+    if (*s == '-') { neg = 1; s++; }
+    if (*s == '$') { base = 16; s++; } else if (*s == '#') { base = 10; s++; } else if (*s == '%') { base = 2; s++; }
+    if (!neg && *s == '-') { neg = 1; s++; }
+    for (; *s; s++) {
+        int d;
+        if (*s == '.') { dbl = 1; continue; }
+        d = digit_value((unsigned char)*s);
+        if (d >= base) return 0;
+        v = v * (unsigned long)base + (unsigned long)d;
+        v &= 0xFFFFFFFFul;
+        any = 1;
+    }
+    if (!any) return 0;
+    *value = neg ? -(long)v : (long)v;
+    *is_double = dbl;
+    return 1;
+}

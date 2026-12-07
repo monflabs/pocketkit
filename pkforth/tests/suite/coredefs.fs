@@ -1,0 +1,12 @@
+\ coredefs.fs - the constants core.fr defines and the later test files of the Forth 2012
+\ suite use (they are run after core.fr by runtests.fth). Same definitions as core.fr.
+0 CONSTANT 0S
+0 INVERT CONSTANT 1S
+1S 1 RSHIFT INVERT CONSTANT MSB
+0 INVERT CONSTANT MAX-UINT
+0 INVERT 1 RSHIFT CONSTANT MAX-INT
+0 INVERT 1 RSHIFT INVERT CONSTANT MIN-INT
+0 INVERT 1 RSHIFT CONSTANT MID-UINT
+0 INVERT 1 RSHIFT INVERT CONSTANT MID-UINT+1
+0S CONSTANT <FALSE>
+1S CONSTANT <TRUE>

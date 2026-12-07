@@ -1,0 +1,14 @@
+\ IMMEDIATE words, POSTPONE, [ ] LITERAL, defining words run at compile time.
+\ expect text 0 "10 A 12 7 300 5"
+\ expect text 1 "0 1 4 9 16"
+: ENDIF POSTPONE THEN ; IMMEDIATE
+: TWICE POSTPONE DUP POSTPONE + ; IMMEDIATE
+: CONST CREATE , DOES> @ ;
+7 CONST SEVEN
+: SQ, ( n -- ) 0 DO I I * , LOOP ;
+CREATE SQS 5 SQ,
+: COUNTER CREATE 0 , DOES> 1 OVER +! @ ;
+COUNTER C1
+VARIABLE CT  3 CT !  CT @ 2 + CONSTANT FIVE
+: MAIN 5 TWICE . 1 IF ." A " ENDIF [ 3 4 * ] LITERAL . SEVEN . [ 100 3 * ] LITERAL . FIVE .
+  CR 5 0 DO SQS I CELLS + @ . LOOP ;
