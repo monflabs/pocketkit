@@ -21,6 +21,8 @@
 #include <ctype.h>
 #include <stdarg.h>
 
+static int machine_provides(const Platform *pl, const char *name);
+
 /* C_KEEP: the return address stays where CALL put it, on the data stack, under everything
  * the word pushes; the word ends with RET. Only for words whose stack effect is known, that
  * leave the depth unchanged, never take more than the TOS (HL) from the caller, and do not
@@ -586,14 +588,22 @@ static void gen_prim(G *g, Prim p, Loc loc)
     case P_CR: ins(g, "ld      a, 0Ah"); ins(g, "call    rt_emit"); break;
     case P_SPACE: ins(g, "ld      a, ' '"); ins(g, "call    rt_emit"); break;
     case P_PAGE: ins(g, "ld      a, 0Ch"); ins(g, "call    rt_emit"); break;
-    case P_ATXY:
-        ins(g, "ld      a, l"); ins(g, "pop     de"); ins(g, "ld      d, a"); ins(g, "ld      (rt_xy), de");
-        ins(g, "pop     hl");
+    case P_ATXY: case P_XSTORE: case P_YSTORE: case P_XFETCH: case P_YFETCH:
+        if (!machine_provides(g->p->plat, "rt_xy")) {      /* a machine without a screen (--target z80) */
+            diag_error(loc, "%s needs a screen with a cursor, which --target %s does not have",
+                       prim_info[p].name, g->p->plat->name);
+        } else if (p == P_ATXY) {
+            ins(g, "ld      a, l"); ins(g, "pop     de"); ins(g, "ld      d, a"); ins(g, "ld      (rt_xy), de");
+            ins(g, "pop     hl");
+        } else if (p == P_XSTORE || p == P_YSTORE) {
+            ins(g, "ld      a, l"); ins(g, p == P_XSTORE ? "ld      (rt_xy), a" : "ld      (rt_xy+1), a");
+            ins(g, "pop     hl");
+        } else {
+            ins(g, "push    hl"); ins(g, "ld      hl, (rt_xy)");
+            if (p == P_YFETCH) ins(g, "ld      l, h");
+            ins(g, "ld      h, 0");
+        }
         break;
-    case P_XSTORE: ins(g, "ld      a, l"); ins(g, "ld      (rt_xy), a"); ins(g, "pop     hl"); break;
-    case P_YSTORE: ins(g, "ld      a, l"); ins(g, "ld      (rt_xy+1), a"); ins(g, "pop     hl"); break;
-    case P_XFETCH: ins(g, "push    hl"); ins(g, "ld      hl, (rt_xy)"); ins(g, "ld      h, 0"); break;
-    case P_YFETCH: ins(g, "push    hl"); ins(g, "ld      hl, (rt_xy)"); ins(g, "ld      l, h"); ins(g, "ld      h, 0"); break;
 
     /* ports */
     case P_OUT: ins(g, "ld      c, l"); ins(g, "pop     de"); ins(g, "out     (c), e"); ins(g, "pop     hl"); break;
@@ -2762,6 +2772,15 @@ static int provides(const EmbeddedFile *m, const char *name)
     return 0;
 }
 
+/* does one of the machine's own runtime modules provide name? */
+static int machine_provides(const Platform *pl, const char *name)
+{
+    int j;
+    for (j = 0; j < *pl->nrt; j++)
+        if (provides(&pl->rt[j], name)) return 1;
+    return 0;
+}
+
 /* name is a label defined at the start of a line in the module (an internal label) */
 static int defines(const EmbeddedFile *m, const char *name)
 {
@@ -2790,6 +2809,7 @@ static void gen_runtime(G *g)
         changed = 0;
         for (i = 0; i < need.n; i++) {
             int found = 0;
+            if (!need.a[i][0]) continue;          /* already reported missing */
             for (j = 0; builtin[j]; j++) if (strcmp(builtin[j], need.a[i]) == 0) found = 1;
             for (j = 0; j < mods.n && !found; j++)
                 if (done[j] && defines(mods.a[j], need.a[i])) found = 1;

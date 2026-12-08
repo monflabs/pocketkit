@@ -4,7 +4,7 @@
     python3 pkforth/check.py            # every test: test files, fuzzer, Forth 2012 suite
                                         # with and without the optimiser, benchmarks,
                                         # the same output with char signed and unsigned
-    python3 pkforth/check.py --quick    # the test files only
+    python3 pkforth/check.py --quick    # the test files and the documentation's examples only
 
 Works the same on macOS, Linux and Windows: pkforth and z80sim are built first with any C
 compiler (build.py). Needs Python 3, a C compiler and z88dk.
@@ -15,7 +15,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import build  # noqa: E402
 
-QUICK = [["tests/run_tests.py"]]
+QUICK = [["tests/run_tests.py"], ["tests/doc_examples.py"]]
 FULL = QUICK + [["tests/fuzz.py", "300", "1"], ["tests/suite.py"], ["tests/suite.py", "--no-opt"],
                 ["tests/bench.py"], ["tests/portable.py"]]
 

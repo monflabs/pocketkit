@@ -100,7 +100,8 @@ pkforth/
   tools/z80sim.c      the Z80 emulator the tests run on (plain Z80, console on port 1, T-states)
   tests/              *.fs tests, run_tests.py, fuzz.py, suite.py (Forth 2012 test suite),
                       bench.py and bench/ (benchmarks), portable.py (the same output with char
-                      signed and unsigned), machine.py (how the scripts run a program)
+                      signed and unsigned), doc_examples.py (the examples in docs/),
+                      machine.py (how the scripts run a program)
 ```
 
 ## Tests
@@ -111,9 +112,10 @@ python3 pkforth/tests/fuzz.py 300 1       # 300 random programs: compiler evalua
 python3 pkforth/tests/suite.py            # Forth 2012 test suite (core, core ext, double, exception, string)
 python3 pkforth/tests/bench.py            # benchmarks (n-queens, sieve, fib, bubble sort), in T-states
 python3 pkforth/tests/portable.py         # the compiler's output does not depend on the signedness of char
+python3 pkforth/tests/doc_examples.py     # every example in docs/ prints what the documentation says
 ```
 
-Or all of them: `python3 pkforth/check.py` (`--quick` for the test files only), or `make -C pkforth check`. They need Python 3 and z88dk; the Makefile builds `tools/z80sim`. The Forth 2012 suite files are in the repository ([`tests/ext/forth2012-test-suite/`](tests/ext/forth2012-test-suite/README.md)), so nothing is downloaded.
+Or all of them: `python3 pkforth/check.py` (`--quick` for the test files and the documentation's examples only), or `make -C pkforth check`. They need Python 3 and z88dk; the Makefile builds `tools/z80sim`. The Forth 2012 suite files are in the repository ([`tests/ext/forth2012-test-suite/`](tests/ext/forth2012-test-suite/README.md)), so nothing is downloaded.
 On the files it runs, all 1137 tests converted to Z80 code pass, plus 171 run at compile time.
 
 The same scripts run with `--target g850` on the PC-G850VS emulator, and against the real Forth850, from [`Sharp-PC-850VS/forth/`](../Sharp-PC-850VS/forth/README.md).

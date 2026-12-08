@@ -165,6 +165,10 @@ void compile_ref(Compiler *c, Word *w)
     case W_SPECIAL:
         if (w->special == S_UNSUPPORTED) diag_error(c->loc, "%s is an interpreter word: not available in compiled code", w->name);
         else if (w->special == S_ABORT) { compile_lit(c, val_num(-1)); emit_prim(c, P_THROW); }
+        else if (w->special == S_DEFERSTORE || w->special == S_DEFERFETCH) {    /* the DEFER's stub is "jp xt" */
+            compile_lit(c, val_num(1)); emit_prim(c, P_PLUS);
+            emit_prim(c, w->special == S_DEFERSTORE ? P_STORE : P_FETCH);
+        }
         else emit(c, I_SPECIAL)->a = w->special;     /* runs when the definition is executed (at compile time) */
         break;
     }
