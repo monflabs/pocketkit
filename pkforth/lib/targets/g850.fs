@@ -151,8 +151,8 @@ CREATE (FNAME) 16 ALLOT                 \ the BASIC form "NAME.EXT" + 0Dh, for F
 : PRT-TYPE  0 ?DO DUP I + C@ PRT-EMIT ?DUP IF NIP UNLOOP EXIT THEN LOOP DROP 0 ;
 
 \ ---- BASIC's string functions, on Forth strings ( c-addr u ). LEFT$ RIGHT$ MID$ give a part
-\ of the string itself; CHR$ gives a character of a 256-byte table; S+ (BASIC's +) builds its
-\ result in a ring of 1024 bytes. Arguments outside BASIC's range THROW -11 (its error
+\ of the string itself; CHR$ gives a character of a 256-byte table; S+ (BASIC's +), STR$, HEX$,
+\ DMS$ and INKEY$ give their result in a ring of 1024 bytes. Arguments outside BASIC's range THROW -11 (its error
 \ 33h), a result longer than 255 characters THROW -1085 (55h).
 
 : (B255) ( n -- n ) DUP 255 U> IF -11 THROW THEN ;
@@ -163,8 +163,7 @@ CREATE (FNAME) 16 ALLOT                 \ the BASIC form "NAME.EXT" + 0Dh, for F
 : MID$  (B255) SWAP (B255) DUP 0= IF -11 THROW THEN
   1- ROT OVER - 0 MAX ROT MIN >R + R> ;
 : ASC ( c-addr u -- char ) IF C@ ELSE DROP 0 THEN ;
-\ STR$ and VAL: B>STR and STR>B under their BASIC names
-: STR$ ( -- c-addr u ) ( B: r -- ) B>STR ;
+\ VAL: STR>B under its BASIC name
 : VAL ( c-addr u -- ) ( B: -- r ) STR>B ;
 
 CREATE (CHR$)  : (CHR$,) 256 0 DO I C, LOOP ; (CHR$,)
@@ -184,3 +183,11 @@ CREATE (S$) 1024 ALLOT
   3 PICK (S$) (S$L) + =  2 PICK (S$L) + (S$P) = AND  (S$L) R@ + 1025 < AND IF
     (S$) (S$P) + SWAP DUP (S$P) + TO (S$P) MOVE  R> NIP EXIT THEN
   R@ (S$ALLOT) TO (S$D)  2SWAP TUCK (S$D) SWAP MOVE  (S$D) + SWAP MOVE  (S$D) R> ;
+
+\ STR$ HEX$ DMS$ INKEY$: the ROM makes the text in BASIC's string buffer, which the next one
+\ reuses; it is copied into the ring, as an S+ result
+: (S$KEEP) ( c-addr u -- c-addr' u ) DUP (S$ALLOT) SWAP 2DUP 2>R MOVE 2R> ;
+: STR$ ( -- c-addr u ) ( B: r -- ) B>STR (S$KEEP) ;
+: HEX$ ( -- c-addr u ) ( B: r -- ) (HEX$) (S$KEEP) ;
+: DMS$ ( -- c-addr u ) ( B: r -- ) (DMS$) (S$KEEP) ;
+: INKEY$ ( -- c-addr u ) (INKEY$) (S$KEEP) ;

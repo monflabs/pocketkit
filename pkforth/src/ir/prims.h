@@ -104,7 +104,8 @@
  PRIM(BLT, "B<", 0, 1, 8) PRIM(BGT, "B>", 0, 1, 8) PRIM(BLE, "B<=", 0, 1, 8) \
  PRIM(BGE, "B>=", 0, 1, 8) PRIM(BZEQ, "B0=", 0, 1, 8) PRIM(BZLT, "B0<", 0, 1, 8) \
  PRIM(STOB, "S>B", 1, 0, 8) PRIM(BTOS, "B>S", 0, 1, 24) PRIM(BDOT, "B.", 0, 0, 24) \
- PRIM(BTOSTR, "B>STR", 0, 2, 24) PRIM(STRTOB, "STR>B", 2, 0, 24) PRIM(BLIT, "(B#)", 1, 0, 8) \
+ PRIM(BTOSTR, "B>STR", 0, 2, 24) PRIM(STRTOB, "STR>B", 2, 0, 24) PRIM(BHEXS, "(HEX$)", 0, 2, 24) \
+ PRIM(BDMSS, "(DMS$)", 0, 2, 24) PRIM(INKEYS, "(INKEY$)", 0, 2, 8) PRIM(BLIT, "(B#)", 1, 0, 8) \
  PRIM(BFETCH, "(B@)", 1, 0, 24) PRIM(BSTORE, "(B!)", 1, 0, 8) PRIM(BSFETCH, "(B$@)", 1, 2, 24) \
  PRIM(BSSTORE, "(B$!)", 3, 0, 8) \
  PRIM(BVREAD, "(BVR)", 1, 1, 8) PRIM(BVWRITE, "(BVW)", 1, 1, 24) PRIM(BARR1, "(BA1)", 2, 1, 24) PRIM(BARR2, "(BA2)", 3, 1, 24) PRIM(BSFETCHN, "(B$@N)", 1, 2, 8) \
@@ -175,7 +176,8 @@ extern const PrimInfo prim_info[P__COUNT];
  MCALL(BEQ, "rt_b_eq") MCALL(BNE, "rt_b_ne") MCALL(BLT, "rt_b_lt") MCALL(BGT, "rt_b_gt") \
  MCALL(BLE, "rt_b_le") MCALL(BGE, "rt_b_ge") MCALL(BZEQ, "rt_b_zeq") MCALL(BZLT, "rt_b_zlt") \
  MCALL(STOB, "rt_b_froms") MCALL(BTOS, "rt_b_tos") MCALL(BDOT, "rt_b_dot") \
- MCALL(BTOSTR, "rt_b_tostr") MCALL(STRTOB, "rt_b_val") MCALL(BLIT, "rt_b_lit") \
+ MCALL(BTOSTR, "rt_b_tostr") MCALL(STRTOB, "rt_b_val") MCALL(BHEXS, "rt_b_hexs") \
+ MCALL(BDMSS, "rt_b_dmss") MCALL(INKEYS, "rt_inkeys") MCALL(BLIT, "rt_b_lit") \
  MCALL(BFETCH, "rt_b_fetch") MCALL(BSTORE, "rt_b_store") MCALL(BSFETCH, "rt_b_sfetch") \
  MCALL(BSSTORE, "rt_b_sstore") \
  MCALL(BVREAD, "rt_bv_read") MCALL(BVWRITE, "rt_bv_write") MCALL(BARR1, "rt_ba1") MCALL(BARR2, "rt_ba2") MCALL(BSFETCHN, "rt_b_sfetchn") \

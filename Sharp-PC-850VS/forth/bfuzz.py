@@ -5,7 +5,7 @@ written once in Forth with the B-words and the string words and once as BASIC te
 Numbers: operators, functions and comparisons. pkforth's program computes each expression and
 stores it in a variable A-Z with B! (rounded to 10 digits as BASIC stores it); BASIC's EVAL
 computes the text (rounded the same way). The 8 bytes must be the same.
-Strings: LEFT$ RIGHT$ MID$ CHR$ STR$ and + (S+), with LEN and ASC in their arguments. pkforth
+Strings: LEFT$ RIGHT$ MID$ CHR$ STR$ HEX$ DMS$ and + (S+), with LEN and ASC in their arguments. pkforth
 copies each result (its length, then its characters) to a slot of 80 bytes from 6000h, in the
 USER area; BASIC's EVAL computes the text. The characters must be the same.
 In both, an expression that fails in BASIC must THROW pkforth's code for that error.
@@ -15,7 +15,8 @@ In both, an expression that fails in BASIC must THROW pkforth's code for that er
 Each round is 26 number expressions (the variables A-Z), then 26 string expressions.
 Left out, as known differences (pkforth/docs/05.1-g850-words.md): a zero written with an
 exponent (BASIC's evaluator keeps the exponent: COS 0E30 is an error), and more than one STR$
-in a string expression (BASIC's STR$ keeps the exponent form of the one before); DMS, whose
+in a string expression (BASIC's STR$ keeps the exponent form of the one before); DMS$ inside a
+string expression (BASIC's DMS$ does not keep its text in the string buffer); DMS, whose
 flag (bit 2 of byte 1) can spread through a sum in BASIC depending on the order of the ROM's
 internal calls. RND is left out too (random).
 """
@@ -84,9 +85,10 @@ def argument(r, depth):
 STR_USED = [False]
 
 
-def string_expression(r, depth):
+def string_expression(r, depth, top=False):
     """(BASIC text, Forth code). At most one STR$ per expression: BASIC's STR$ keeps the
-    exponent form of the one before in the same statement (05.1-g850-words.md)."""
+    exponent form of the one before in the same statement (05.1-g850-words.md). DMS$ only as
+    the whole expression: BASIC's DMS$ does not keep its text, the next string overwrites it."""
     t = r.random()
     if depth == 0 or t < .25:
         s = string_literal(r)
@@ -102,6 +104,11 @@ def string_expression(r, depth):
         STR_USED[0] = True
         d = literal(r)
         return "STR$ %s" % d, "B# %s STR$" % d
+    if t < .6:
+        d = literal(r)
+        d = ("-" + d) if r.random() < .3 else d
+        f = r.choice(["HEX$", "DMS$"]) if top else "HEX$"
+        return "%s (%s)" % (f, d), "B# %s %s" % (d, f)
     a, fa = string_expression(r, depth - 1)
     n, fn = argument(r, depth - 1)
     if t < .7:
@@ -325,7 +332,7 @@ def main(rounds=10, seed=1, depth=3):
         exprs = []
         for _ in range(26):
             STR_USED[0] = False
-            exprs.append(string_expression(r, depth - 1))
+            exprs.append(string_expression(r, depth - 1, top=True))
         fv, fe = run_forth_strings(m, exprs)
         for i, (e, v) in enumerate(run_basic_strings(exprs)):
             sn += 1

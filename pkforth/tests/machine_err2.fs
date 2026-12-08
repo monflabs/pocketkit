@@ -17,3 +17,6 @@
 \ error S+ is only available with --target g850
 \ error CHR$ is only available with --target g850
 : MAIN3  S" AB" 1 LEFT$ 65 CHR$ S+ TYPE ;
+\ error HEX$ is only available with --target g850
+\ error INKEY$ is only available with --target g850
+: MAIN4  HEX$ TYPE INKEY$ TYPE ;
