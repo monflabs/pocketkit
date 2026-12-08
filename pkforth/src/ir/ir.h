@@ -9,6 +9,7 @@
 #define IR_H
 
 #include "../util.h"
+#include "../cell.h"
 #include "prims.h"
 
 struct Word;
@@ -35,7 +36,7 @@ typedef struct Sym {
  * (resolved by the assembler). */
 typedef struct { int n; Sym *sym; } Value;
 
-static inline Value val_num(int n) { Value v; v.n = (int)(short)n; v.sym = NULL; return v; }
+static inline Value val_num(int n) { Value v; v.n = cell_of(n); v.sym = NULL; return v; }
 static inline Value val_addr(Sym *s, int off) { Value v; v.n = off; v.sym = s; return v; }
 
 /* ---- IR ---- */

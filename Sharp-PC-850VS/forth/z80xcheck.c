@@ -13,6 +13,10 @@
 #undef main
 #include "z80.h"
 
+/* g800's z80.h declares int8 as plain char, which is unsigned on some systems (ARM Linux):
+ * build with -fsigned-char (rtbuild.py and the Makefile do), or this stops the build. */
+typedef char int8_must_be_signed[(int8)-1 < 0 ? 1 : -1];
+
 int z80subroutine(Z80stat *s, uint16 a) { (void)s; (void)a; return -1; }
 int z80bank(const Z80stat *s, uint16 a) { (void)s; (void)a; return 0; }
 void z80log(const Z80stat *s) { (void)s; }

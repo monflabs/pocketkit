@@ -161,33 +161,33 @@ static void inline_at(Def *cd, int at, Word *callee)
 /* ---------------------------------------------------------------- folding */
 
 static int is_num(Ir *x) { return x->op == I_LIT && !x->v.sym; }
-static int num(Ir *x) { return (short)x->v.n; }
+static int num(Ir *x) { return cell_of(x->v.n); }
 
 int fold2(Prim p, Value a, Value b, Value *r)
 {
-    int x = (short)a.n, y = (short)b.n;
+    int x = cell_of(a.n), y = cell_of(b.n);
     unsigned ux = (unsigned)x & 0xFFFFu, uy = (unsigned)y & 0xFFFFu;
     if (p == P_PLUS) {
         if (a.sym && b.sym) return 0;
         *r = a.sym ? a : b;
-        r->n = (short)(x + y);
+        r->n = cell_of(x + y);
         return 1;
     }
     if (p == P_MINUS) {
         if (b.sym) return 0;
         *r = a;
-        r->n = (short)(x - y);
+        r->n = cell_of(x - y);
         return 1;
     }
     if (a.sym || b.sym) return 0;
     r->sym = NULL;
     switch (p) {
-    case P_STAR: r->n = (short)(x * y); return 1;
-    case P_AND: r->n = (short)(x & y); return 1;
-    case P_OR: r->n = (short)(x | y); return 1;
-    case P_XOR: r->n = (short)(x ^ y); return 1;
-    case P_LSHIFT: r->n = y >= 16 || y < 0 ? 0 : (short)(ux << y); return 1;
-    case P_RSHIFT: r->n = y >= 16 || y < 0 ? 0 : (short)(ux >> y); return 1;
+    case P_STAR: r->n = cell_of(x * y); return 1;
+    case P_AND: r->n = cell_of(x & y); return 1;
+    case P_OR: r->n = cell_of(x | y); return 1;
+    case P_XOR: r->n = cell_of(x ^ y); return 1;
+    case P_LSHIFT: r->n = y >= 16 || y < 0 ? 0 : cell_of(ux << y); return 1;
+    case P_RSHIFT: r->n = y >= 16 || y < 0 ? 0 : cell_of(ux >> y); return 1;
     case P_EQ: r->n = x == y ? -1 : 0; return 1;
     case P_NE: r->n = x != y ? -1 : 0; return 1;
     case P_LT: r->n = x < y ? -1 : 0; return 1;
@@ -196,33 +196,33 @@ int fold2(Prim p, Value a, Value b, Value *r)
     case P_UGT: r->n = ux > uy ? -1 : 0; return 1;
     case P_MAX: r->n = x > y ? x : y; return 1;
     case P_MIN: r->n = x < y ? x : y; return 1;
-    case P_UMAX: r->n = (short)(ux > uy ? ux : uy); return 1;
-    case P_UMIN: r->n = (short)(ux < uy ? ux : uy); return 1;
-    case P_SLASH: if (!y) return 0; r->n = (short)(x / y); return 1;
-    case P_MOD: if (!y) return 0; r->n = (short)(x % y); return 1;
+    case P_UMAX: r->n = cell_of(ux > uy ? ux : uy); return 1;
+    case P_UMIN: r->n = cell_of(ux < uy ? ux : uy); return 1;
+    case P_SLASH: if (!y) return 0; r->n = cell_of(x / y); return 1;
+    case P_MOD: if (!y) return 0; r->n = cell_of(x % y); return 1;
     default: return 0;
     }
 }
 
 int fold1(Prim p, Value a, Value *r)
 {
-    int x = (short)a.n;
+    int x = cell_of(a.n);
     *r = a;
     switch (p) {
-    case P_INC: case P_CHARPLUS: r->n = (short)(x + 1); return 1;
-    case P_DEC: r->n = (short)(x - 1); return 1;
-    case P_INC2: case P_CELLPLUS: r->n = (short)(x + 2); return 1;
-    case P_DEC2: r->n = (short)(x - 2); return 1;
+    case P_INC: case P_CHARPLUS: r->n = cell_of(x + 1); return 1;
+    case P_DEC: r->n = cell_of(x - 1); return 1;
+    case P_INC2: case P_CELLPLUS: r->n = cell_of(x + 2); return 1;
+    case P_DEC2: r->n = cell_of(x - 2); return 1;
     case P_CHARS: case P_ALIGNED: return 1;
     default: break;
     }
     if (a.sym) return 0;
     switch (p) {
-    case P_NEGATE: r->n = (short)-x; return 1;
-    case P_INVERT: r->n = (short)~x; return 1;
-    case P_ABS: r->n = (short)(x < 0 ? -x : x); return 1;
-    case P_TWOSTAR: case P_CELLS: r->n = (short)(x * 2); return 1;
-    case P_TWOSLASH: r->n = (short)(x < 0 ? ~(~x >> 1) : x >> 1); return 1;
+    case P_NEGATE: r->n = cell_of(-x); return 1;
+    case P_INVERT: r->n = cell_of(~x); return 1;
+    case P_ABS: r->n = cell_of(x < 0 ? -x : x); return 1;
+    case P_TWOSTAR: case P_CELLS: r->n = cell_of(x * 2); return 1;
+    case P_TWOSLASH: r->n = cell_of(x < 0 ? ~(~x >> 1) : x >> 1); return 1;
     case P_ZEQ: r->n = x == 0 ? -1 : 0; return 1;
     case P_ZNE: r->n = x != 0 ? -1 : 0; return 1;
     case P_ZLT: r->n = x < 0 ? -1 : 0; return 1;
@@ -304,7 +304,7 @@ static int peephole(Def *d)
                 l2 = add_const(e, f, &n2);
                 if (l2) {
                     Ir *last = l2 == 2 ? f : e;
-                    short sum = (short)(n1 + n2);
+                    cell sum = cell_of(n1 + n2);
                     int k;
                     for (k = 0; k < l1 + l2; k++) nop(a + k);
                     if (sum) {                      /* reuse the first two slots */
@@ -423,9 +423,9 @@ static void simplify(Def *d)
 #define PURE_STACK 64
 #define PURE_STEPS 200000
 
-typedef struct { short st[PURE_STACK]; int sp, min, steps; } Pure;
+typedef struct { cell st[PURE_STACK]; int sp, min, steps; } Pure;
 
-static int p_pop(Pure *m, short *x)
+static int p_pop(Pure *m, cell *x)
 {
     if (m->sp <= 0) return 0;
     *x = m->st[--m->sp];
@@ -436,13 +436,13 @@ static int p_pop(Pure *m, short *x)
 static int p_push(Pure *m, int x)
 {
     if (m->sp >= PURE_STACK) return 0;
-    m->st[m->sp++] = (short)x;
+    m->st[m->sp++] = cell_of(x);
     return 1;
 }
 
 static int pure_prim(Pure *m, Prim p)
 {
-    short a, b, c, e;
+    cell a, b, c, e;
     Value va, vb, r;
     switch (p) {
     case P_DUP: return p_pop(m, &a) && p_push(m, a) && p_push(m, a);
@@ -487,15 +487,15 @@ static int pure_prim(Pure *m, Prim p)
 static int pure_run(Pure *m, Word *w, int depth)
 {
     Def *d = w->def;
-    short slots[16];
-    struct { short idx, lim; } lp[16];
+    cell slots[16];
+    struct { cell idx, lim; } lp[16];
     int *lab, pc = 0, ok = 1, i;
     if (w->kind != W_COLON || !d || depth > 40 || d->nslots > 16 || d->nloops > 16) return 0;
     lab = xcalloc((size_t)d->nlabels + 1, sizeof(int));
     for (i = 0; i < d->code.n; i++) if (d->code.a[i].op == I_LABEL) lab[d->code.a[i].a] = i;
     while (ok && pc < d->code.n) {
         Ir *x = &d->code.a[pc++];
-        short a, b;
+        cell a, b;
         if (++m->steps > PURE_STEPS) { ok = 0; break; }
         switch (x->op) {
         case I_LIT: ok = !x->v.sym && p_push(m, x->v.n); break;
@@ -511,18 +511,18 @@ static int pure_run(Pure *m, Word *w, int depth)
             lp[x->a].idx = a; lp[x->a].lim = b;
             break;
         case I_LOOP:
-            lp[x->a].idx = (short)(lp[x->a].idx + 1);
+            lp[x->a].idx = cell_of(lp[x->a].idx + 1);
             if (lp[x->a].idx != lp[x->a].lim) pc = lab[x->b];
             break;
         case I_PLOOP: {
             int dd, crossed;
-            long long r;
+            int64_t r;
             ok = p_pop(m, &a);
             if (!ok) break;
-            dd = (short)(lp[x->a].idx - lp[x->a].lim);
-            r = (long long)dd + a;
+            dd = cell_of(lp[x->a].idx - lp[x->a].lim);
+            r = (int64_t)dd + a;
             crossed = a >= 0 ? (dd < 0 && r >= 0) : (dd >= 0 && r < 0);
-            lp[x->a].idx = (short)(lp[x->a].idx + a);
+            lp[x->a].idx = cell_of(lp[x->a].idx + a);
             if (!crossed) pc = lab[x->b];
             break;
         }
@@ -550,7 +550,7 @@ static int fold_call(Def *d, int at)
     while (k < 8 && at - k - 1 >= 0 && is_num(&d->code.a[at - k - 1])) k++;
     first = at - k;
     memset(&m, 0, sizeof m);
-    for (i = 0; i < k; i++) m.st[i] = (short)d->code.a[first + i].v.n;
+    for (i = 0; i < k; i++) m.st[i] = cell_of(d->code.a[first + i].v.n);
     m.sp = m.min = k;
     if (!pure_run(&m, call->w, 0)) return 0;
     keep = m.min;                                   /* literals the call never touched */

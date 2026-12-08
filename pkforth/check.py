@@ -2,7 +2,8 @@
 """Run pkforth's tests, on its own Z80 emulator (z80sim, --target z80).
 
     python3 pkforth/check.py            # every test: test files, fuzzer, Forth 2012 suite
-                                        # with and without the optimiser, benchmarks
+                                        # with and without the optimiser, benchmarks,
+                                        # the same output with char signed and unsigned
     python3 pkforth/check.py --quick    # the test files only
 
 Works the same on macOS, Linux and Windows: pkforth and z80sim are built first with any C
@@ -16,7 +17,7 @@ import build  # noqa: E402
 
 QUICK = [["tests/run_tests.py"]]
 FULL = QUICK + [["tests/fuzz.py", "300", "1"], ["tests/suite.py"], ["tests/suite.py", "--no-opt"],
-                ["tests/bench.py"]]
+                ["tests/bench.py"], ["tests/portable.py"]]
 
 
 def run_steps(base, steps):

@@ -84,6 +84,7 @@ pkforth/
   src/
     main.c            command line
     version.h         the version (--version)
+    cell.h            the target's cell types (16/32 bits, from stdint.h), the same on every host
     util.c/.h         buffers, vectors, diagnostics
     ir/               IR definition, the primitive table (prims.h)
     front/            lexer, compiler (dictionary, control flow, defining words), compile-time evaluator
@@ -98,7 +99,8 @@ pkforth/
   tools/embed.c       build-time tool that embeds rt/ and lib/ in the binary
   tools/z80sim.c      the Z80 emulator the tests run on (plain Z80, console on port 1, T-states)
   tests/              *.fs tests, run_tests.py, fuzz.py, suite.py (Forth 2012 test suite),
-                      bench.py and bench/ (benchmarks), machine.py (how the scripts run a program)
+                      bench.py and bench/ (benchmarks), portable.py (the same output with char
+                      signed and unsigned), machine.py (how the scripts run a program)
 ```
 
 ## Tests
@@ -108,6 +110,7 @@ python3 pkforth/tests/run_tests.py        # compile every tests/*.fs, run it on 
 python3 pkforth/tests/fuzz.py 300 1       # 300 random programs: compiler evaluator vs. Z80 code on z80sim
 python3 pkforth/tests/suite.py            # Forth 2012 test suite (core, core ext, double, exception, string)
 python3 pkforth/tests/bench.py            # benchmarks (n-queens, sieve, fib, bubble sort), in T-states
+python3 pkforth/tests/portable.py         # the compiler's output does not depend on the signedness of char
 ```
 
 Or all of them: `python3 pkforth/check.py` (`--quick` for the test files only), or `make -C pkforth check`. They need Python 3 and z88dk; the Makefile builds `tools/z80sim`. The Forth 2012 suite files are in the repository ([`tests/ext/forth2012-test-suite/`](tests/ext/forth2012-test-suite/README.md)), so nothing is downloaded.

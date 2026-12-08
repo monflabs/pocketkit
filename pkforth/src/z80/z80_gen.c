@@ -176,7 +176,7 @@ static const char *val_expr(G *g, Value v)
     char *o = buf[k++ & 3];
     const char *base;
     int off = v.n;
-    if (!v.sym) { sprintf(o, "%d", (int)(short)v.n); return o; }
+    if (!v.sym) { sprintf(o, "%d", cell_of(v.n)); return o; }
     switch (v.sym->kind) {
     case SYM_DATA: {
         DataArea *d = data_area_of(g->an, v.n);
@@ -866,7 +866,7 @@ static void flush(G *g)
 /* ---------------------------------------------------------------- operations */
 
 static int is_numc(Item *it) { return it->kind == IT_CONST && !it->v.sym; }
-static int cnum(Item *it) { return (short)it->v.n; }
+static int cnum(Item *it) { return cell_of(it->v.n); }
 
 static void inc_dec(G *g, int r, int n)
 {
@@ -885,13 +885,13 @@ static int v_add(G *g, int negate)
         int n, d;
         if (is_numc(b)) { n = cnum(b); d = 1; } else { n = cnum(a); d = 0; }
         if (negate) n = -n;
-        n = (short)n;
+        n = cell_of(n);
         if (n >= -4 && n <= 4) {
             /* adjust the other item in place, then remove the constant */
             int od = d == 1 ? 1 : 0;                /* depth of the other item */
             Item *o = top(od);
             if (o->kind == IT_CONST) {
-                o->v.n = (short)(o->v.n + n);
+                o->v.n = cell_of(o->v.n + n);
             } else {
                 r = own_any(g, od);
                 if (r < 0) return 0;
@@ -903,7 +903,7 @@ static int v_add(G *g, int negate)
         }
         if (negate) {                           /* a - n = a + (-n) */
             int saved = b->v.n;
-            b->v.n = (short)-cnum(b);
+            b->v.n = cell_of(-cnum(b));
             s = pair_hl(g, 1, 0);
             if (s < 0) { if (top(0)->kind == IT_CONST) top(0)->v.n = saved; return 0; }
             ins(g, "add     hl, %s", rn[s]);
@@ -1138,9 +1138,9 @@ static int v_compare(G *g, Prim p)
         bb = top(db);
         if (p == P_LT || p == P_GT) {
             int flip_const = is_numc(bb);
-            if (flip_const) bb->v.n = (short)(bb->v.n ^ 0x8000);   /* flipped at compile time */
+            if (flip_const) bb->v.n = cell_of(bb->v.n ^ 0x8000);   /* flipped at compile time */
             s = pair_hl(g, da, db);
-            if (s < 0) { if (flip_const && top(db)->kind == IT_CONST) top(db)->v.n = (short)(top(db)->v.n ^ 0x8000); return 0; }
+            if (s < 0) { if (flip_const && top(db)->kind == IT_CONST) top(db)->v.n = cell_of(top(db)->v.n ^ 0x8000); return 0; }
             if (!flip_const && !own(g, db, s)) return 0;
             s = top(db)->r;
             ins(g, "ld      a, h"); ins(g, "xor     80h"); ins(g, "ld      h, a");
@@ -1413,7 +1413,7 @@ static int v_unary(G *g, Prim p)
     switch (p) {
     case P_INC: case P_DEC: case P_INC2: case P_DEC2: case P_CELLPLUS: case P_CHARPLUS:
         if (top(0)->kind == IT_CONST) {
-            top(0)->v.n = (short)(top(0)->v.n + (p == P_INC || p == P_CHARPLUS ? 1 : p == P_DEC ? -1 : p == P_DEC2 ? -2 : 2));
+            top(0)->v.n = cell_of(top(0)->v.n + (p == P_INC || p == P_CHARPLUS ? 1 : p == P_DEC ? -1 : p == P_DEC2 ? -2 : 2));
             return 1;
         }
         r = own_any(g, 0);
@@ -1822,7 +1822,7 @@ static int v_cfetch_test(G *g, Def *d, int i)
     Item *t;
     if (!n1) return 0;
     if (n1->op == I_LIT && !n1->v.sym && n2 && n2->op == I_PRIM) {
-        k = (short)n1->v.n;
+        k = cell_of(n1->v.n);
         if (k >= 0 && k <= 255) {
             used = 2;
             switch (n2->a) {
@@ -2691,7 +2691,7 @@ static void gen_data(G *g)
                 Value v;
                 if (o > run) emit_bytes(g, p->dmem + run, o - run);
                 v.sym = p->dreloc[o];
-                v.n = (short)(p->dmem[o] | (p->dmem[o + 1] << 8));
+                v.n = cell_of(p->dmem[o] | (p->dmem[o + 1] << 8));
                 ins(g, "defw    %s", val_expr(g, v));
                 o += 2;
                 run = o;

@@ -4,6 +4,7 @@
 #define LEXER_H
 
 #include "../util.h"
+#include "../cell.h"
 
 typedef struct Src {
     char *name;
@@ -27,6 +28,6 @@ Loc  lex_loc(Lexer *lx);
 
 /* Forth850 number syntax: optional '-', $ # % base prefixes, 'c' character literals,
  * a '.' anywhere makes a double. Returns 0 if s is not a number. */
-int parse_number(const char *s, int base, long long *value, int *is_double);
+int parse_number(const char *s, int base, int64_t *value, int *is_double);
 
 #endif

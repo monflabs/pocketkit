@@ -609,10 +609,10 @@ void special_run(Compiler *c, Special s, int compiling)
         need_compiling(c, "SLITERAL");
         u = ds_pop(c); a = ds_pop(c);
         {   /* the string is copied now, like S" (its source may change or be compile-time only) */
-            int i, n = u.sym ? -1 : (int)(short)u.n;
+            int i, n = u.sym ? -1 : cell_of(u.n);
             unsigned char buf[256];
             if (n < 0 || n > 255) diag_fatal(c->loc, "SLITERAL: bad length");
-            for (i = 0; i < n; i++) { Value ai = a; ai.n += i; if (!ai.sym) ai.n = (int)(short)ai.n; buf[i] = (unsigned char)eval_cfetch(c, ai); }
+            for (i = 0; i < n; i++) { Value ai = a; ai.n += i; if (!ai.sym) ai.n = cell_of(ai.n); buf[i] = (unsigned char)eval_cfetch(c, ai); }
             x = emit(c, I_SLIT);
             x->v = val_addr(sym_str(c->p, buf, n), 0); x->b = n;
         }
@@ -680,7 +680,7 @@ void special_run(Compiler *c, Special s, int compiling)
 
 static void do_number(Compiler *c, const char *tok)
 {
-    long long v;
+    int64_t v;
     int dbl;
     if (!parse_number(tok, c->base, &v, &dbl)) { diag_error(c->loc, "undefined word %s", tok); return; }
     if (c->state) {

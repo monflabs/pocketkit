@@ -16,7 +16,7 @@
 void ds_push(Compiler *c, Value v)
 {
     if (c->dsp >= DSTACK_MAX) diag_fatal(c->loc, "compile-time stack overflow");
-    v.n = (int)(short)v.n;
+    v.n = cell_of(v.n);
     c->ds[c->dsp++] = v;
 }
 
@@ -29,26 +29,25 @@ Value ds_pop(Compiler *c)
 static int num(Compiler *c, Value v)
 {
     if (v.sym) diag_fatal(c->loc, "an address cannot be used as a number at compile time");
-    return (int)(short)v.n;
+    return cell_of(v.n);
 }
 
 static int pop_n(Compiler *c) { return num(c, ds_pop(c)); }
 static unsigned pop_u(Compiler *c) { return (unsigned)pop_n(c) & 0xFFFFu; }
-static void push_n(Compiler *c, long long n) { ds_push(c, val_num((int)(n & 0xFFFF))); }
+static void push_n(Compiler *c, int64_t n) { ds_push(c, val_num((int)(n & 0xFFFF))); }
 static void push_flag(Compiler *c, int f) { push_n(c, f ? -1 : 0); }
 
-static long long pop_d(Compiler *c)       /* double: high cell on top */
+static int64_t pop_d(Compiler *c)       /* double: high cell on top */
 {
     unsigned hi = pop_u(c), lo = pop_u(c);
-    unsigned long long u = ((unsigned long long)hi << 16) | lo;
-    return (long long)(u & 0x80000000ull ? (long long)u - 0x100000000LL : (long long)u);
+    return dcell_of(((int64_t)hi << 16) | lo);
 }
 
-static void push_d(Compiler *c, long long d)
+static void push_d(Compiler *c, int64_t d)
 {
-    unsigned long long u = (unsigned long long)d & 0xFFFFFFFFull;
-    push_n(c, (long long)(u & 0xFFFF));
-    push_n(c, (long long)(u >> 16));
+    uint64_t u = (uint64_t)d & UINT64_C(0xFFFFFFFF);
+    push_n(c, (int64_t)(u & 0xFFFF));
+    push_n(c, (int64_t)(u >> 16));
 }
 
 /* ---------------------------------------------------------------- memory */
@@ -86,7 +85,7 @@ Value eval_fetch(Compiler *c, Value a)
     v = val_num(m[0] | (m[1] << 8));
     if (a.sym && a.sym->kind == SYM_DATA && c->p->dreloc[a.n]) {
         v.sym = c->p->dreloc[a.n];
-        v.n = (int)(short)(m[0] | (m[1] << 8));
+        v.n = cell_of(m[0] | (m[1] << 8));
     }
     return v;
 }
@@ -126,7 +125,7 @@ static Value addr_add(Compiler *c, Value a, int n)
 {
     (void)c;
     a.n += n;
-    if (!a.sym) a.n = (int)(short)a.n;
+    if (!a.sym) a.n = cell_of(a.n);
     return a;
 }
 
@@ -167,7 +166,7 @@ void eval_prim(Compiler *c, Prim p)
     Value a, b, x;
     int n, m;
     unsigned u, v;
-    long long d, e;
+    int64_t d, e;
     switch (p) {
     case P_DUP: a = ds_pop(c); ds_push(c, a); ds_push(c, a); break;
     case P_DROP: ds_pop(c); break;
@@ -212,7 +211,7 @@ void eval_prim(Compiler *c, Prim p)
         } else if (b.sym) diag_fatal(c->loc, "cannot subtract an address from a number");
         else ds_push(c, addr_add(c, a, -b.n));
         break;
-    case P_STAR: b = ds_pop(c); a = ds_pop(c); push_n(c, (long long)num(c, a) * num(c, b)); break;
+    case P_STAR: b = ds_pop(c); a = ds_pop(c); push_n(c, (int64_t)num(c, a) * num(c, b)); break;
     case P_SLASH: case P_MOD: case P_SLMOD:
         m = pop_n(c); n = pop_n(c);
         if (!m) diag_fatal(c->loc, "division by zero at compile time");
@@ -220,7 +219,7 @@ void eval_prim(Compiler *c, Prim p)
         if (p != P_MOD) push_n(c, n / m);
         break;
     case P_STARSLASH: case P_STARSLMOD:
-        m = pop_n(c); n = pop_n(c); d = (long long)pop_n(c) * n;
+        m = pop_n(c); n = pop_n(c); d = (int64_t)pop_n(c) * n;
         if (!m) diag_fatal(c->loc, "division by zero at compile time");
         if (p == P_STARSLMOD) push_n(c, d % m);
         push_n(c, d / m);
@@ -237,19 +236,19 @@ void eval_prim(Compiler *c, Prim p)
     case P_DEC2: ds_push(c, addr_add(c, ds_pop(c), -2)); break;
     case P_CHARPLUS: ds_push(c, addr_add(c, ds_pop(c), 1)); break;
     case P_CHARS: case P_ALIGNED: break;
-    case P_TWOSTAR: case P_CELLS: push_n(c, (long long)pop_n(c) * 2); break;
+    case P_TWOSTAR: case P_CELLS: push_n(c, (int64_t)pop_n(c) * 2); break;
     case P_TWOSLASH: n = pop_n(c); push_n(c, n >> 1 | (n < 0 ? -32768 : 0)); break;
-    case P_LSHIFT: m = pop_n(c); u = pop_u(c); push_n(c, m >= 16 ? 0 : (long long)(u << m)); break;
-    case P_RSHIFT: m = pop_n(c); u = pop_u(c); push_n(c, m >= 16 ? 0 : (long long)(u >> m)); break;
-    case P_MSTAR: m = pop_n(c); n = pop_n(c); push_d(c, (long long)n * m); break;
-    case P_UMSTAR: v = pop_u(c); u = pop_u(c); push_d(c, (long long)((unsigned long long)u * v)); break;
+    case P_LSHIFT: m = pop_n(c); u = pop_u(c); push_n(c, m >= 16 ? 0 : (int64_t)(u << m)); break;
+    case P_RSHIFT: m = pop_n(c); u = pop_u(c); push_n(c, m >= 16 ? 0 : (int64_t)(u >> m)); break;
+    case P_MSTAR: m = pop_n(c); n = pop_n(c); push_d(c, (int64_t)n * m); break;
+    case P_UMSTAR: v = pop_u(c); u = pop_u(c); push_d(c, (int64_t)((uint64_t)u * v)); break;
     case P_UMSLMOD: {
-        unsigned long long ud;
+        uint64_t ud;
         v = pop_u(c);
-        ud = (unsigned long long)pop_d(c) & 0xFFFFFFFFull;
+        ud = (uint64_t)pop_d(c) & UINT64_C(0xFFFFFFFF);
         if (!v) diag_fatal(c->loc, "division by zero at compile time");
-        push_n(c, (long long)(ud % v));
-        push_n(c, (long long)(ud / v));
+        push_n(c, (int64_t)(ud % v));
+        push_n(c, (int64_t)(ud / v));
         break;
     }
     case P_SMREM: case P_FMMOD:
@@ -271,7 +270,7 @@ void eval_prim(Compiler *c, Prim p)
         if (d < -32768 || d > 65535) do_throw(c, -11);
         push_n(c, d);
         break;
-    case P_UMDSTAR: v = pop_u(c); d = pop_d(c); push_d(c, (long long)(((unsigned long long)d & 0xFFFFFFFFull) * v)); break;
+    case P_UMDSTAR: v = pop_u(c); d = pop_d(c); push_d(c, (int64_t)(((uint64_t)d & UINT64_C(0xFFFFFFFF)) * v)); break;
     case P_MDSTAR: n = pop_n(c); d = pop_d(c); push_d(c, d * n); break;
     case P_D2STAR: push_d(c, pop_d(c) * 2); break;
     case P_D2SLASH: d = pop_d(c); push_d(c, d >= 0 ? d / 2 : -((-d + 1) / 2)); break;
@@ -282,7 +281,7 @@ void eval_prim(Compiler *c, Prim p)
     case P_INVERT: push_n(c, ~pop_n(c)); break;
     case P_EQ: case P_NE:
         b = ds_pop(c); a = ds_pop(c);
-        n = a.sym == b.sym && (short)a.n == (short)b.n;
+        n = a.sym == b.sym && cell_of(a.n) == cell_of(b.n);
         push_flag(c, p == P_EQ ? n : !n);
         break;
     case P_LT: case P_GT: case P_ULT: case P_UGT:
@@ -295,13 +294,13 @@ void eval_prim(Compiler *c, Prim p)
         } else if (p == P_ULT || p == P_UGT) {
             n = a.n & 0xFFFF; m = b.n & 0xFFFF;
         } else {
-            n = (short)a.n; m = (short)b.n;
+            n = cell_of(a.n); m = cell_of(b.n);
         }
         push_flag(c, p == P_LT || p == P_ULT ? n < m : n > m);
         break;
     case P_ZEQ: case P_ZNE:
         a = ds_pop(c);              /* an address is never 0 */
-        n = a.sym ? 1 : (short)a.n != 0;
+        n = a.sym ? 1 : cell_of(a.n) != 0;
         push_flag(c, p == P_ZNE ? n : !n);
         break;
     case P_ZLT: push_flag(c, pop_n(c) < 0); break;
@@ -316,7 +315,7 @@ void eval_prim(Compiler *c, Prim p)
     case P_DEQ: e = pop_d(c); d = pop_d(c); push_flag(c, d == e); break;
     case P_DLT: e = pop_d(c); d = pop_d(c); push_flag(c, d < e); break;
     case P_DULT: {
-        unsigned long long ue = (unsigned long long)pop_d(c) & 0xFFFFFFFFull, ud = (unsigned long long)pop_d(c) & 0xFFFFFFFFull;
+        uint64_t ue = (uint64_t)pop_d(c) & UINT64_C(0xFFFFFFFF), ud = (uint64_t)pop_d(c) & UINT64_C(0xFFFFFFFF);
         push_flag(c, ud < ue);
         break;
     }
@@ -448,17 +447,17 @@ static void run_def(Compiler *c, Word *w)
         }
         case I_LOOP: {
             LoopState *l = &loops[x->a];
-            l->idx = (short)(l->idx + 1);
+            l->idx = cell_of(l->idx + 1);
             if (l->idx != l->lim) pc = d->labpos[x->b];
             break;
         }
         case I_PLOOP: {
             LoopState *l = &loops[x->a];
             int step = pop_n(c);
-            int dd = (short)(l->idx - l->lim);
-            long long r = (long long)dd + step;
+            int dd = cell_of(l->idx - l->lim);
+            int64_t r = (int64_t)dd + step;
             int crossed = step >= 0 ? (dd < 0 && r >= 0) : (dd >= 0 && r < 0);
-            l->idx = (short)(l->idx + step);
+            l->idx = cell_of(l->idx + step);
             if (!crossed) pc = d->labpos[x->b];
             break;
         }
