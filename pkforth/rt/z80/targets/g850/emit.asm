@@ -5,7 +5,7 @@
 ; Ported from Forth850 v1.4 (EMIT, get_xy, emit_control).
 ; Copyright (c) 2022, Robert van Engelen. BSD 3-Clause License (see pkforth/README.md).
 
-; PC-G850V(S) ROM routines (the same values as Sharp-PC-850VS/inc/g850.inc, which the kit checks)
+; PC-G850V(S) ROM routines (the same values as Sharp-PC-G850VS/inc/g850.inc, which the kit checks)
 PUTCHR  equ     0BE62h                  ; A = character, D = row, E = column; keeps DE
 RPTCHR  equ     0BFEEh                  ; A = character, B = count, from D,E
 SCROLL  equ     0BFEBh                  ; scroll up one text row; keeps DE

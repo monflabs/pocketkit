@@ -4,7 +4,7 @@ A machine compiles nothing: it takes the assembly file pkforth wrote for its tar
 assembles it, runs it, and returns what the program printed, how long it took and the
 memory asked for. pkforth's own tests run on Z80Sim, the plain Z80 machine of
 tools/z80sim.c (--target z80). Other folders can run the same tests on their own
-machine: Sharp-PC-850VS/forth/ adds the PC-G850VS emulator rt850 (--target g850).
+machine: Sharp-PC-G850VS/forth/ adds the PC-G850VS emulator rt850 (--target g850).
 
     m = Z80Sim()
     r = m.run("prog.asm", dumps=[(0xFB00, 8)])

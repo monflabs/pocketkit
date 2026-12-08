@@ -24,6 +24,6 @@ Behaviour that is kept on purpose:
 - Floating point is computed by Forth850's own library (`mathr.asm`), so the results are the same to the bit. This includes `>FLOAT` and `REPRESENT`, the rounding of `FROUND` (halves go up), the floats on the data stack, and a literal read as a double before a float (`1.5` is a double).
 - Division rounds toward zero.
 - EMIT's wrapping and control codes are the same.
-- The keyboard and screen words `KEY` `GETKEY` `INKEY` `KEY?` `KEY-CLEAR` `BEEP` `DRAW` `VIEW` `REVERSE`, and the line editor `EDIT` and `ACCEPT`, ported from Forth850: the same programs with the same keys give the same screen (`Sharp-PC-850VS/forth/machinecheck.py`).
+- The keyboard and screen words `KEY` `GETKEY` `INKEY` `KEY?` `KEY-CLEAR` `BEEP` `DRAW` `VIEW` `REVERSE`, and the line editor `EDIT` and `ACCEPT`, ported from Forth850: the same programs with the same keys give the same screen (`Sharp-PC-G850VS/forth/machinecheck.py`).
 - `ERROR n` is printed for an uncaught THROW.
 - 7D00h is cleaned on exit.

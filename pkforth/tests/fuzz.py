@@ -6,7 +6,7 @@ default); the results, stored at PAD, must be identical.
     python3 pkforth/tests/fuzz.py [count] [seed]
 
 As a module: main(machine, check) runs the same programs on another machine, and check
-(source, result hex) can compare them with a third engine; Sharp-PC-850VS/forth/fuzz.py uses this
+(source, result hex) can compare them with a third engine; Sharp-PC-G850VS/forth/fuzz.py uses this
 for rt850 and the real Forth850.
 """
 import os, random, subprocess, sys

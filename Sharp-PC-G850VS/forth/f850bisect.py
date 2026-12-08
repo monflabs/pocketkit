@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Find where a fuzz program first differs between pkforth --run and Forth850.
 
-    python3 Sharp-PC-850VS/forth/f850bisect.py Sharp-PC-850VS/build/forth/fuzz/f53.fs W5
+    python3 Sharp-PC-G850VS/forth/f850bisect.py Sharp-PC-G850VS/build/forth/fuzz/f53.fs W5
 
 The word is cut after each token where no control structure is open; MAIN then stores the
 whole stack (depth first) at PAD, and both engines must agree."""

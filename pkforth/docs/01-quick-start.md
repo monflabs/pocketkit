@@ -27,11 +27,11 @@ pkforth/tools/z80sim pkforth/build/squares.bin              # 1 4 9 16 25 36 49 
                                                             # SUM 285
 ```
 
-For the PC-G850V(S), compile with the default target, `g850`. The kit in `Sharp-PC-850VS/` makes the files to load:
+For the PC-G850V(S), compile with the default target, `g850`. The kit in `Sharp-PC-G850VS/` makes the files to load:
 
 ```sh
 pkforth/pkforth squares.fs -o pkforth/build/squares.asm
-python3 Sharp-PC-850VS/tools/g850build.py pkforth/build/squares.asm   # Sharp-PC-850VS/build/squares.bin, .hex, .txt
+python3 Sharp-PC-G850VS/tools/g850build.py pkforth/build/squares.asm   # Sharp-PC-G850VS/build/squares.bin, .hex, .txt
 ```
 
 - **On the machine:**
@@ -40,6 +40,6 @@ python3 Sharp-PC-850VS/tools/g850build.py pkforth/build/squares.asm   # Sharp-PC
   3. Start the program with `G100`.
 
   You can also start it from BASIC with `CALL &H100`.
-- **On g800 or rt850:** the same files work. See [Getting started](../../Sharp-PC-850VS/docs/01-getting-started.md).
+- **On g800 or rt850:** the same files work. See [Getting started](../../Sharp-PC-G850VS/docs/01-getting-started.md).
 
 The program returns to the monitor, to BASIC or (on z80sim) to the end of the run when the entry word ends, when it runs `BYE`, or after an uncaught error. An uncaught error prints `ERROR n` first.

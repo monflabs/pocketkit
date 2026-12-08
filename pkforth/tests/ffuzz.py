@@ -10,7 +10,7 @@ computes at compile time, and with its operands in variables ("V3 2@ V4 2@ F+"),
 the program. Every result is stored by REC: the exception code (CATCH), then the result as
 two cells. All three use Forth850's library (rt/z80/fmath_*.asm), so they must agree to the
 bit. As a module, main(machine, check) runs the same programs on another machine, and check
-can compare them with a third engine: Sharp-PC-850VS/forth/ffuzz.py uses it for rt850 and the
+can compare them with a third engine: Sharp-PC-G850VS/forth/ffuzz.py uses it for rt850 and the
 real Forth850, which must agree too.
 """
 import os, random, sys

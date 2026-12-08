@@ -1702,7 +1702,7 @@ static void code_note_flush(Buf *out)
         }
         last_note = *a;
     } else last_note.file = NULL;
-    {   /* test runners (Sharp-PC-850VS/tools/runex.py) read "; @word" as a test directive: never start the text with @word */
+    {   /* test runners (Sharp-PC-G850VS/tools/runex.py) read "; @word" as a test directive: never start the text with @word */
         char t[256];
         Span *sp = &pend.a[0];
         int at = src_line_raw(sp->file, sp->line, t, sizeof t) && sp->s - 1 < (int)strlen(t)

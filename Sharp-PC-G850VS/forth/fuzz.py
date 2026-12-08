@@ -2,7 +2,7 @@
 """pkforth's differential fuzzer on the PC-G850VS: the evaluator against the compiled code
 on rt850 (--target g850), and with --f850 against the real Forth850 too.
 
-    python3 Sharp-PC-850VS/forth/fuzz.py [count] [seed] [--f850]
+    python3 Sharp-PC-G850VS/forth/fuzz.py [count] [seed] [--f850]
 
 The programs are those of pkforth/tests/fuzz.py. With --f850 each one also runs in
 Forth850 (f850.py, with f850compat.fs for the few words Forth850 lacks), the templates

@@ -11,7 +11,7 @@ run that does not, so start-up and output are not counted. Seconds are for a 8 M
 (the PC-G850VS clock).
 
 As a module: main(machine, baseline) times on another machine and adds a column for
-another system: baseline(name, source) returns its T-states (Sharp-PC-850VS/forth/bench.py compares
+another system: baseline(name, source) returns its T-states (Sharp-PC-G850VS/forth/bench.py compares
 with Forth850 on rt850 this way).
 """
 import os, re, subprocess, sys

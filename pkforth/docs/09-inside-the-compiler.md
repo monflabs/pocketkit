@@ -489,7 +489,7 @@ Then `use_djnz()` turns `dec b / jp nz,L` into `djnz L` when L is in reach. With
 - All modules end up in one file, so every label starts with `rt_` and must be unique across all of them. The float modules use `rt_m_`.
 - A module included in the output is written whole, so a module should hold only what goes together.
 - Routines take their arguments in registers, and a comment says which registers they keep. Most keep IX, which holds return addresses ([4.1](04-runtime-model.md#41-registers-and-stacks)). A routine that calls the ROM saves IX around the call unless the ROM is known to keep it (`CIRCLE` and `PAINT` change it).
-- ROM addresses are `equ`s in the module that uses them. Since all modules share one file, an `equ` name may appear in one module only; another module uses the number (`call 0BB6Bh` for FARCALL). The kit checks each name and value against `Sharp-PC-850VS/inc/g850.inc`.
+- ROM addresses are `equ`s in the module that uses them. Since all modules share one file, an `equ` name may appear in one module only; another module uses the number (`call 0BB6Bh` for FARCALL). The kit checks each name and value against `Sharp-PC-G850VS/inc/g850.inc`.
 
 **Embedded files.** The modules and the prelude are compiled into pkforth, so it is one program with nothing to install. `tools/embed.c` turns each group of files into a C array of `EmbeddedFile { name, text }` and a count, in `src/embedded.c`. The arrays are `z80_rt_modules`, `target_g850_modules`, `target_z80_modules`, `forth_lib_files` and `target_g850_lib`, declared in `src/target.h`.
 
@@ -526,7 +526,7 @@ When a stage reports errors, `main()` stops before the next one. So the analyser
 **A machine word.** Add it as a primitive with flag 8 (`PF_MACHINE`), plus 16 (`PF_THROWS`) if it can throw, and no evaluator case, plus:
 - an `MCALL(word, "routine")` line in `MACHINE_LIST`, and the routine, following the `MCALL` convention, in the modules of each target that has it. (Or a `NEED` line and the word's own code in `gen_prim()`.) A word with more arguments, or easier in Forth, goes in `lib/targets/<name>.fs` on top of such words;
 - its entry in the chapter of that platform's words ([5.1](05.1-g850-words.md) for the PC-G850VS), in its summary table; the examples there are run on rt850, not z80sim;
-- a test in the kit, `Sharp-PC-850VS/forth/tests/`, which runs on rt850.
+- a test in the kit, `Sharp-PC-G850VS/forth/tests/`, which runs on rt850.
 
 **A compiler word** (one that parses, or acts at compile time): an `SP` line in `SPECIAL_LIST` (`src/front/compile.h`) and its case in `special_run()` (`src/front/compile.c`).
 

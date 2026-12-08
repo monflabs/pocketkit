@@ -17,7 +17,7 @@ How to call the routines of the Sharp PC-G850VS ROM from your own Z80 machine co
 
 You need [z88dk](https://z88dk.org) (`z88dk-z80asm`), Python 3 and a C compiler. The Z80 core of maruhiro's g800 emulator, which rt850 is built on, is in the repository ([`tools/rt850/README.md`](tools/rt850/README.md)); to run g800 itself you need its full source. The same source builds g800 itself, an emulator with a window, which runs your programs by hand and emulates the serial transfer.
 
-Run the commands of this kit, here and in the guide, from the `Sharp-PC-850VS/` folder:
+Run the commands of this kit, here and in the guide, from the `Sharp-PC-G850VS/` folder:
 
 ```sh
 python3 roms/fetch.py                               # download and check the ROM image (once)

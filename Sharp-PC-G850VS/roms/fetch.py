@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Download the PC-G850VS ROM image from the PockEmul project into this folder.
 
-    python3 Sharp-PC-850VS/roms/fetch.py
+    python3 Sharp-PC-G850VS/roms/fetch.py
 
 The files come from a pinned PockEmul commit and are checked against SHA1SUMS; they are
 installed only if all of them match. Nothing is done if the image is already here and

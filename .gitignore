@@ -1,19 +1,19 @@
-# Generated: RAM snapshots (Sharp-PC-850VS/tools/rt850/mkboot.sh), assembled examples (Sharp-PC-850VS/tools/runex.py),
+# Generated: RAM snapshots (Sharp-PC-G850VS/tools/rt850/mkboot.sh), assembled examples (Sharp-PC-G850VS/tools/runex.py),
 # test output and downloads (Forth850, the Forth 2012 test suite)
-/Sharp-PC-850VS/build/
+/Sharp-PC-G850VS/build/
 /pkforth/build/
 /pkforth/dist/
 
-# Sharp ROM images and emulator pictures: not distributable, see Sharp-PC-850VS/roms/README.md
-/Sharp-PC-850VS/roms/*.bin
-/Sharp-PC-850VS/roms/*.png
+# Sharp ROM images and emulator pictures: not distributable, see Sharp-PC-G850VS/roms/README.md
+/Sharp-PC-G850VS/roms/*.bin
+/Sharp-PC-G850VS/roms/*.png
 
-# The manual (a download link is in Sharp-PC-850VS/research/README.md)
-/Sharp-PC-850VS/research/*.pdf
+# The manual (a download link is in Sharp-PC-G850VS/research/README.md)
+/Sharp-PC-G850VS/research/*.pdf
 
 # Built emulator and object files
-/Sharp-PC-850VS/tools/rt850/rt850
-/Sharp-PC-850VS/tools/rt850/z80fix.c
+/Sharp-PC-G850VS/tools/rt850/rt850
+/Sharp-PC-G850VS/tools/rt850/z80fix.c
 /pkforth/pkforth
 /pkforth/tools/embed
 /pkforth/tools/z80sim
@@ -31,4 +31,4 @@ __pycache__/
 .DS_Store
 
 # Local working files from writing the guide (not published)
-/Sharp-PC-850VS/research/work/
+/Sharp-PC-G850VS/research/work/

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """pkforth's benchmarks on the PC-G850VS, against the real Forth850, both on rt850.
 
-    python3 Sharp-PC-850VS/forth/bench.py                 # all of pkforth/tests/bench/*.fs
-    python3 Sharp-PC-850VS/forth/bench.py nqueens fib     # some of them
-    python3 Sharp-PC-850VS/forth/bench.py --no-f850       # pkforth only
+    python3 Sharp-PC-G850VS/forth/bench.py                 # all of pkforth/tests/bench/*.fs
+    python3 Sharp-PC-G850VS/forth/bench.py nqueens fib     # some of them
+    python3 Sharp-PC-G850VS/forth/bench.py --no-f850       # pkforth only
 
 pkforth compiles with --target g850 (with its BREAK checks) and runs from build/bench.ram
 (USER area 0100-75FF). Forth850 runs the same source (f850.py); its time for one BENCH is

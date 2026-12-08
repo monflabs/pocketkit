@@ -9,7 +9,7 @@ C compiler: $CC if set, else cc, gcc, clang or cl on the PATH. On Windows, if th
 none, it finds Visual Studio's C compiler itself (vswhere and vcvars64.bat), so a normal
 command prompt works. The test scripts call ensure_pkforth() and ensure_z80sim().
 
-Also used by Sharp-PC-850VS/ to build rt850: compile(out, sources, ...).
+Also used by Sharp-PC-G850VS/ to build rt850: compile(out, sources, ...).
 """
 import glob, os, shutil, subprocess, sys, tempfile
 

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Run the PC-G850VS kit's tests: the ROM examples and pkforth's g850 target on rt850.
 
-    python3 Sharp-PC-850VS/check.py            # every test
-    python3 Sharp-PC-850VS/check.py --quick    # the examples and pkforth's test files on rt850
+    python3 Sharp-PC-G850VS/check.py            # every test
+    python3 Sharp-PC-G850VS/check.py --quick    # the examples and pkforth's test files on rt850
 
 First it sets up what the tests need: the ROM image (downloaded from PockEmul and checked,
 roms/fetch.py), rt850 and its RAM snapshots (tools/rt850/rtbuild.py). Works the same on
@@ -40,5 +40,5 @@ def main(quick=False):
 
 if __name__ == "__main__":
     failed = main("--quick" in sys.argv)
-    print("\nSharp-PC-850VS: " + ("all passed" if not failed else "FAILED: " + "; ".join(failed)))
+    print("\nSharp-PC-G850VS: " + ("all passed" if not failed else "FAILED: " + "; ".join(failed)))
     sys.exit(1 if failed else 0)

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Run Forth source in the real Forth850 on the rt850 emulator: a reference for pkforth.
 
-    python3 Sharp-PC-850VS/forth/f850.py prog.fs [-v]      # run a file, show errors, screen and HERE
-    python3 Sharp-PC-850VS/forth/f850.py --rebuild         # rebuild the snapshot
-    python3 Sharp-PC-850VS/forth/f850.py --suite core      # a Forth 2012 suite file, unmodified
-    python3 Sharp-PC-850VS/forth/f850.py --suite --compat  # all files, with f850compat.fs first
+    python3 Sharp-PC-G850VS/forth/f850.py prog.fs [-v]      # run a file, show errors, screen and HERE
+    python3 Sharp-PC-G850VS/forth/f850.py --rebuild         # rebuild the snapshot
+    python3 Sharp-PC-G850VS/forth/f850.py --suite core      # a Forth 2012 suite file, unmodified
+    python3 Sharp-PC-G850VS/forth/f850.py --suite --compat  # all files, with f850compat.fs first
 
 As a module:  r = run(lines, dump=[(0x7B00, 96)])  ->  Result (see below).
 
@@ -12,7 +12,7 @@ Forth850 (c) Robert van Engelen, BSD 3-Clause, https://github.com/Robert-van-Eng
 The binary forth850-full.bin (BSD licence) is in ext/forth850/ here.
 The Forth 2012 suite files are pkforth's (pkforth/tests/ext/forth2012-test-suite/).
 
-How it works. A snapshot (Sharp-PC-850VS/build/forth850.ram) holds a booted PC-G850VS with USER75FF
+How it works. A snapshot (Sharp-PC-G850VS/build/forth850.ram) holds a booted PC-G850VS with USER75FF
 reserved, forth850-full.bin at 0100h, and a small word RUNSRC typed in once with keys.
 For a run, the source lines are written into RAM at 6000h as records
     line number (2 bytes), length (2 bytes), text
@@ -48,7 +48,7 @@ SNAP = os.path.join(KIT, "build", "forth850.ram")
 WORK = os.path.join(rm.OUT, "f850")
 sys.path.insert(0, os.path.join(KIT, "research", "tools"))
 
-SETUP = "forth850-full.bin is missing from Sharp-PC-850VS/forth/ext/forth850/ (it is part of the repository)"
+SETUP = "forth850-full.bin is missing from Sharp-PC-G850VS/forth/ext/forth850/ (it is part of the repository)"
 
 BUF, BUF_END = 0x6000, 0x6F00
 RES, FAIL, FAIL_MAX, CAUGHT_MAX = 0x7000, 0x7200, 200, 64
@@ -120,7 +120,7 @@ def make_snapshot():
     if not os.path.exists(BIN):
         sys.exit(SETUP)
     if not os.path.exists(BOOTED):
-        sys.exit("Sharp-PC-850VS/build/booted.ram is missing: run Sharp-PC-850VS/tools/rt850/mkboot.sh")
+        sys.exit("Sharp-PC-G850VS/build/booted.ram is missing: run Sharp-PC-G850VS/tools/rt850/mkboot.sh")
     rt = Rt850()
     typed = " ".join(key_codes(l) + " 28" for l in BOOT)
     rt.do("load " + BOOTED)

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check pkforth's Z80 emulator (pkforth/tools/z80sim.c) against the PC-G850VS emulator.
 
-    python3 Sharp-PC-850VS/forth/simcheck.py [N]
+    python3 Sharp-PC-G850VS/forth/simcheck.py [N]
 
 pkforth's own tests run on z80sim, so z80sim must behave like a real Z80. Two checks:
   1. z80xcheck.c: N random single instructions (default 300000) on z80sim and on the Z80

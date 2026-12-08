@@ -1,7 +1,7 @@
 /* z80cpu.h - a Z80 CPU in C99: every documented instruction with its flags and T-states,
  * and the undocumented ones that compilers meet (IXH/IXL/IYH/IYL, SLL, DD CB copies to a
  * register, the X and Y flag bits). Checked instruction by instruction, on random registers
- * and memory, against the Z80 core of maruhiro's g800 (Sharp-PC-850VS/forth/simcheck.py).
+ * and memory, against the Z80 core of maruhiro's g800 (Sharp-PC-G850VS/forth/simcheck.py).
  *
  * Used by tools/z80sim.c (the test machine) and by the compiler, which runs the floating-
  * point library on it at compile time (src/fmath.c). Everything is static: include it in

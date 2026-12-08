@@ -7,7 +7,7 @@
 ; The operators go through APPLYOP, BASIC's own "apply" step, so that every result is BASIC's,
 ; with the 12 digits BASIC keeps between operations; as BASIC, a comparison rounds both numbers
 ; to 10 digits, and a variable gets the number rounded to 10 digits.
-; Sharp-PC-850VS/forth/bfuzz.py checks the results against BASIC's EVAL.
+; Sharp-PC-G850VS/forth/bfuzz.py checks the results against BASIC's EVAL.
 ; Machine-word convention (src/ir/prims.h): arguments in BC, DE, HL (top last), results in
 ; HL or DE, HL; IX kept. ROM errors throw: 20h -43, 21h -42, 22h -46, 33h -11, others -(1000+e).
 

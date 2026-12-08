@@ -3,8 +3,8 @@
 pkforth's default options, --size and --no-opt. Prints the Markdown tables of
 pkforth/docs/07.2-g850-performance.md.
 
-    python3 Sharp-PC-850VS/forth/perf.py                 # all of pkforth/tests/bench/*.fs
-    python3 Sharp-PC-850VS/forth/perf.py nqueens fib     # some of them
+    python3 Sharp-PC-G850VS/forth/perf.py                 # all of pkforth/tests/bench/*.fs
+    python3 Sharp-PC-G850VS/forth/perf.py nqueens fib     # some of them
 
 Time: T-states of one BENCH (a run that calls it minus a run that does not), at 8 MHz.
 Memory:

@@ -10,7 +10,7 @@ copies each result (its length, then its characters) to a slot of 80 bytes from 
 USER area; BASIC's EVAL computes the text. The characters must be the same.
 In both, an expression that fails in BASIC must THROW pkforth's code for that error.
 
-    python3 Sharp-PC-850VS/forth/bfuzz.py [rounds] [seed] [depth]
+    python3 Sharp-PC-G850VS/forth/bfuzz.py [rounds] [seed] [depth]
 
 Each round is 26 number expressions (the variables A-Z), then 26 string expressions.
 Left out, as known differences (pkforth/docs/05.1-g850-words.md): a zero written with an

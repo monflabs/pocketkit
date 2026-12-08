@@ -1,5 +1,5 @@
 ;! provides: rt_finit rt_fopen rt_fgetc rt_fputc rt_fclose rt_fkill
-; The RAM disk's DAT files, through the ROM (Sharp-PC-850VS/docs/06, 6.4), for the File-Access
+; The RAM disk's DAT files, through the ROM (Sharp-PC-G850VS/docs/06, 6.4), for the File-Access
 ; words of lib/targets/g850.fs. Each returns an ior: 0, or the ROM's error code (the BASIC error
 ; byte, as in 7F34h; the driver codes of FGETC/FPUTC are converted with SIOERR).
 ; Machine-word convention (src/ir/prims.h): arguments in BC, DE, HL (top last), results in HL

@@ -17,7 +17,7 @@ exactly that. Blocks without such a line are not run.
 
 Examples of the PC-G850VS pages (docs/05.1-g850-words.md and docs/platforms/g850.md), and any
 in a heading marked (G), are
-skipped here: Sharp-PC-850VS/forth/doc_examples.py compiles them with --target g850 and runs
+skipped here: Sharp-PC-G850VS/forth/doc_examples.py compiles them with --target g850 and runs
 those that say what they print on rt850, comparing the screen.
 
 Links: every link to #id (Markdown or <a href>) must have an <a id="id"></a> or a heading of that

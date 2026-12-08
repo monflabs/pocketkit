@@ -14,7 +14,7 @@ for (zeroed before the run), r.states the T-states of the call.
 import importlib.util, os, re, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-KIT = os.path.dirname(HERE)                      # Sharp-PC-850VS/
+KIT = os.path.dirname(HERE)                      # Sharp-PC-G850VS/
 ROOT = os.path.dirname(KIT)
 PKFORTH = os.path.join(ROOT, "pkforth")          # the compiler, used as is
 PKTESTS = os.path.join(PKFORTH, "tests")
@@ -51,7 +51,7 @@ def big_snapshot():
     snap = os.path.join(BUILD, "bench.ram")
     booted = os.path.join(BUILD, "booted.ram")
     if not os.path.exists(booted):
-        sys.exit("Sharp-PC-850VS/build/booted.ram is missing: run Sharp-PC-850VS/tools/rt850/mkboot.sh")
+        sys.exit("Sharp-PC-G850VS/build/booted.ram is missing: run Sharp-PC-G850VS/tools/rt850/mkboot.sh")
     if not os.path.exists(snap) or os.path.getmtime(snap) < os.path.getmtime(booted):
         rt850(["load " + booted, "bank 3", "reg hl 7600", "reg de 0100", "call EFDC", "bank 1", "save " + snap])
     return snap

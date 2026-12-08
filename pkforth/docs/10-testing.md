@@ -7,7 +7,7 @@ pkforth tests itself on a plain Z80. Its tests need only a C compiler, Python 3 
   - It counts T-states for every documented instruction, plus the undocumented ones that use IXH/IXL/IYH/IYL.
   - The programs are compiled with `--target z80` ([4.8](04-runtime-model.md#48-platforms)). The program is loaded at 0100h, called with a return to a HALT at 0000h, and stopped when it returns there.
   - `pkforth/tools/z80sim --dump 7B00 16 prog.bin` also prints memory after the run, in hex.
-  - The scripts reach it through `tests/machine.py`, which assembles and runs a program and returns the output lines, the memory dumps, the T-states and the size. Another emulator can be plugged in the same way: [`Sharp-PC-850VS/forth/`](../../Sharp-PC-850VS/forth/README.md) does this for rt850, the PC-G850VS emulator, and runs all of these scripts with `--target g850`. It also checks z80sim against that emulator, instruction by instruction and on whole programs.
+  - The scripts reach it through `tests/machine.py`, which assembles and runs a program and returns the output lines, the memory dumps, the T-states and the size. Another emulator can be plugged in the same way: [`Sharp-PC-G850VS/forth/`](../../Sharp-PC-G850VS/forth/README.md) does this for rt850, the PC-G850VS emulator, and runs all of these scripts with `--target g850`. It also checks z80sim against that emulator, instruction by instruction and on whole programs.
 
 - **`tests/run_tests.py`** compiles each `tests/*.fs`, assembles it, runs it on z80sim, and checks the expectations written in the source:
 
@@ -30,7 +30,7 @@ pkforth tests itself on a plain Z80. Its tests need only a C compiler, Python 3 
 - **`tests/ffuzz.py N SEED`** does the same for floating point.
   - Each program has about 20 random float operations: the four operations, rounding, conversions, comparisons, `>FLOAT` on good and bad strings, and `REPRESENT`.
   - Each operation is compiled twice. With literal operands (`1.5E 2E F+`), the optimiser computes it at compile time. With operands in variables, the program computes it. `CATCH` records the exception codes too.
-  - The evaluator, the compile-time results and the compiled code must agree to the bit. All three use Forth850's library, but the compiler runs it on its own Z80 emulator. [`Sharp-PC-850VS/forth/ffuzz.py`](../../Sharp-PC-850VS/forth/README.md) runs the same programs in the real Forth850 and on rt850, an independent emulator.
+  - The evaluator, the compile-time results and the compiled code must agree to the bit. All three use Forth850's library, but the compiler runs it on its own Z80 emulator. [`Sharp-PC-G850VS/forth/ffuzz.py`](../../Sharp-PC-G850VS/forth/README.md) runs the same programs in the real Forth850 and on rt850, an independent emulator.
   - `tools/fmath.py --check` checks that the floating-point runtime is what the script makes from `mathr.asm`.
 
 - **`tests/suite.py`** runs the Forth 2012 test suite: Gerry Jackson's [forth2012-test-suite](https://github.com/gerryjackson/forth2012-test-suite), built on John Hayes' tests. The six files it runs are in the repository, in `tests/ext/forth2012-test-suite/` (with their notices and the upstream commit):
@@ -57,7 +57,7 @@ pkforth tests itself on a plain Z80. Its tests need only a C compiler, Python 3 
 
   The tests in neither column were skipped. In `stringtest.fth`, most of them use `$"`, which needs `PARSE`, or the Forth 2012 words `REPLACES`, `SUBSTITUTE` and `UNESCAPE`, which Forth850 does not have. `prelimtest.fth` cannot be converted: it is built on `>IN` and `SOURCE`. The other word sets (block, file, locals, memory, search order, facility, tools) are not in Forth850.
 
-  How the same files fare in the real Forth850 is in [`Sharp-PC-850VS/forth/README.md`](../../Sharp-PC-850VS/forth/README.md).
+  How the same files fare in the real Forth850 is in [`Sharp-PC-G850VS/forth/README.md`](../../Sharp-PC-G850VS/forth/README.md).
 
 - **`tests/bench.py`** times the programs in `tests/bench/` on z80sim. Each defines `BENCH ( -- n )` and an `\ expect n` line, and the program must print that n. The time of one `BENCH` is the difference between a run that calls it and one that does not, so start-up and output are not counted. With `--target z80`:
 
@@ -68,7 +68,7 @@ pkforth tests itself on a plain Z80. Its tests need only a C compiler, Python 3 
   | `fib` | recursive `20 FIB` | 2265743 | 0.283 | 75 |
   | `bubble` | bubble sort of 300 cells | 14938485 | 1.867 | 964 |
 
-  The z80 target has no BREAK test in its loops, so it is a little faster than `--target g850`. The comparison with Forth850 on the PC-G850VS is in [`Sharp-PC-850VS/forth/README.md`](../../Sharp-PC-850VS/forth/README.md#benchmarks): pkforth is 4.4 to 7.3 times faster.
+  The z80 target has no BREAK test in its loops, so it is a little faster than `--target g850`. The comparison with Forth850 on the PC-G850VS is in [`Sharp-PC-G850VS/forth/README.md`](../../Sharp-PC-G850VS/forth/README.md#benchmarks): pkforth is 4.4 to 7.3 times faster.
 
 - **`tests/doc_examples.py`** checks the documentation. Every ```` ```forth ```` block in `docs/` and `docs/platforms/` that is followed by a line saying what it prints ("Prints `…`.", or "Prints:" and a ```` ```text ```` block) is compiled with `--target z80` and run on z80sim, and its output must be exactly that. The examples of the PC-G850VS pages ([chapter 5.1](05.1-g850-words.md) and [11.1](platforms/g850.md)) are left to the kit, which runs them on rt850 ([11.1](platforms/g850.md#testing)). It also checks the links: every link to an anchor, in its page or in another one, and every link to a file, must lead somewhere, and every word entry in [chapters 5](05-words.md) and [5.1](05.1-g850-words.md) must be linked from a summary table.
 

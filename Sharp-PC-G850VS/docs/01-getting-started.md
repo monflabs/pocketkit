@@ -15,7 +15,7 @@ This page takes one program, `examples/ex_hello.asm`, from the Mac to a real PC-
 
 Assemble with z88dk's assembler. Each example includes `g850.inc`, which defines every constant in this guide, and usually `g850mac.inc`, which defines helper macros ([chapter 2.7](02-basics.md#27-the-include-files-and-helper-macros)). The source starts with `org 0100h`, the start of the machine-code area.
 
-The commands in this guide are run from the `Sharp-PC-850VS/` folder of the repository. `tools/g850build.py` assembles a source and writes every file a transfer needs into `build/`:
+The commands in this guide are run from the `Sharp-PC-G850VS/` folder of the repository. `tools/g850build.py` assembles a source and writes every file a transfer needs into `build/`:
 
 ```sh
 python3 tools/g850build.py examples/ex_hello.asm

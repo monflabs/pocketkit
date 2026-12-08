@@ -21,7 +21,7 @@ The labels follow these patterns:
 | `s_N` | A string literal |
 | `rt_…` | Runtime routines |
 
-The output assembles on its own with `z88dk-z80asm -b file.asm`. For the PC-G850VS, the kit's `Sharp-PC-850VS/tools/g850build.py` also makes the `.hex` and `.txt` files.
+The output assembles on its own with `z88dk-z80asm -b file.asm`. For the PC-G850VS, the kit's `Sharp-PC-G850VS/tools/g850build.py` also makes the `.hex` and `.txt` files.
 
 ## 8.1 Source comments
 

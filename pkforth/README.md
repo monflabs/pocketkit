@@ -9,10 +9,10 @@
 
 ```sh
 pkforth/pkforth hello.fs -o pkforth/build/hello.asm
-python3 Sharp-PC-850VS/tools/g850build.py pkforth/build/hello.asm   # -> Sharp-PC-850VS/build/hello.bin / .hex / .txt
+python3 Sharp-PC-G850VS/tools/g850build.py pkforth/build/hello.asm   # -> Sharp-PC-G850VS/build/hello.bin / .hex / .txt
 ```
 
-Load the program at 0100h and start it with `G100` in the monitor, or with `CALL &H100` from BASIC. `g850build.py` is part of the PC-G850VS kit in [`Sharp-PC-850VS/`](../Sharp-PC-850VS/README.md); pkforth itself needs nothing from it. With `--target z80`, `z88dk-z80asm -b hello.asm` makes the binary, and pkforth's emulator runs it: `pkforth/tools/z80sim hello.bin`.
+Load the program at 0100h and start it with `G100` in the monitor, or with `CALL &H100` from BASIC. `g850build.py` is part of the PC-G850VS kit in [`Sharp-PC-G850VS/`](../Sharp-PC-G850VS/README.md); pkforth itself needs nothing from it. With `--target z80`, `z88dk-z80asm -b hello.asm` makes the binary, and pkforth's emulator runs it: `pkforth/tools/z80sim hello.bin`.
 
 ## Main points
 
@@ -63,14 +63,14 @@ To assemble the output you need z88dk's `z88dk-z80asm`. The output includes no f
 
 | Part | State |
 |---|---|
-| Core language: stack, arithmetic, double cells, logic, memory, control structures, defining words, strings, CATCH/THROW, DEFER, CREATE/DOES>, compile-time evaluator | Done, tested on z80sim, and on the PC-G850VS emulator by `Sharp-PC-850VS/forth/` |
+| Core language: stack, arithmetic, double cells, logic, memory, control structures, defining words, strings, CATCH/THROW, DEFER, CREATE/DOES>, compile-time evaluator | Done, tested on z80sim, and on the PC-G850VS emulator by `Sharp-PC-G850VS/forth/` |
 | Optimiser: inlining, constant folding, compile-time execution of pure words, virtual stack, registers kept across branches and loops, compare-and-branch, byte tests after `C@`, loop index or count in BC, `>R` in BC, word classes, tail calls, asm peephole | Done, checked with a differential fuzzer |
 | PC-G850VS machine words: Forth850's keyboard and screen words (`KEY` `GETKEY` `INKEY` `BEEP` `DRAW` `REVERSE` `EDIT` `ACCEPT`…), and new ones for the graphics (`PSET` `LINE` `CIRCLE` `PAINT`…), sound, time, files (`OPEN-FILE` `READ-LINE`…), the serial port and the printer | Done, tested on the PC-G850VS emulator; Forth850's words are compared with Forth850. The serial port and the printer are tested only without a device (the emulator has none) |
 | `TMP` `UMD*` `MD*` | Not yet. Their names are reserved and rejected in compiled code |
 | String and extra words: `COMPARE` `SEARCH` `/STRING` `-TRAILING` `>NUMBER` `ROLL` `2ROT` `M*/` `DMAX` … | Done, checked with the Forth 2012 test suite |
 | BASIC's numbers on the PC-G850VS: BASIC's 10-digit decimal arithmetic and functions through the ROM, on a B-stack (`B+` `BSQR` `B.`…), BASIC's variables and arrays (`B@ AB`, `DIM`), and its string functions (`MID$` `S+`…) | Done, compared with BASIC's own `EVAL` by a fuzzer on the PC-G850VS emulator. |
 | Floating point: Forth850's words, computed by its own library (`mathr.asm`, translated for z88dk by `tools/fmath.py`), also at compile time | Done. Compared to the bit with Forth850 by a fuzzer, on the PC-G850VS emulator |
-| Comparison with Forth850 itself, running on the PC-G850VS emulator | Done, in [`Sharp-PC-850VS/forth/`](../Sharp-PC-850VS/forth/README.md) |
+| Comparison with Forth850 itself, running on the PC-G850VS emulator | Done, in [`Sharp-PC-G850VS/forth/`](../Sharp-PC-G850VS/forth/README.md) |
 | Other processors | Planned: the targets so far are Z80 machines |
 
 ## Layout
@@ -129,7 +129,7 @@ python3 pkforth/tools/fmath.py --check    # the floating-point runtime is what t
 Or all of them: `python3 pkforth/check.py` (`--quick` for the test files and the documentation's examples only), or `make -C pkforth check`. They need Python 3 and z88dk; the Makefile builds `tools/z80sim`. The Forth 2012 suite files are in the repository ([`tests/ext/forth2012-test-suite/`](tests/ext/forth2012-test-suite/README.md)), so nothing is downloaded.
 On the files it runs, all 1137 tests converted to Z80 code pass, plus 171 run at compile time.
 
-The same scripts run with `--target g850` on the PC-G850VS emulator, and against the real Forth850, from [`Sharp-PC-850VS/forth/`](../Sharp-PC-850VS/forth/README.md).
+The same scripts run with `--target g850` on the PC-G850VS emulator, and against the real Forth850, from [`Sharp-PC-G850VS/forth/`](../Sharp-PC-G850VS/forth/README.md).
 
 ## Licence and attribution
 

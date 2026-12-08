@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """pkforth's tests on the PC-G850VS: compile with --target g850 and run on rt850.
 
-    python3 Sharp-PC-850VS/forth/run_tests.py            # pkforth/tests/*.fs and Sharp-PC-850VS/forth/tests/*.fs
-    python3 Sharp-PC-850VS/forth/run_tests.py break -v   # tests whose name contains "break", verbose
+    python3 Sharp-PC-G850VS/forth/run_tests.py            # pkforth/tests/*.fs and Sharp-PC-G850VS/forth/tests/*.fs
+    python3 Sharp-PC-G850VS/forth/run_tests.py break -v   # tests whose name contains "break", verbose
 
 The tests are pkforth's own (any target) plus the ones in tests/ here, which need the
 PC-G850VS (the BREAK key). First, the ROM addresses pkforth's g850 runtime defines

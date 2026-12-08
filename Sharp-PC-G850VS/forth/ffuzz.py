@@ -3,7 +3,7 @@
 on rt850 (--target g850) and against the real Forth850, whose floating-point library pkforth
 uses (pkforth/rt/z80/ext/forth850/mathr.asm).
 
-    python3 Sharp-PC-850VS/forth/ffuzz.py [count] [seed]
+    python3 Sharp-PC-G850VS/forth/ffuzz.py [count] [seed]
 
 The programs are those of pkforth/tests/ffuzz.py: float operations on literals (computed by
 pkforth at compile time) and on variables (computed by the program), each result stored at

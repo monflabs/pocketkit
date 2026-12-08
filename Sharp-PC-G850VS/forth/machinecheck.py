@@ -2,7 +2,7 @@
 """pkforth's PC-G850VS machine words against the real Forth850: the same programs, with the
 same keys, compiled by pkforth (--target g850) and run in Forth850, both on rt850.
 
-    python3 Sharp-PC-850VS/forth/machinecheck.py [name...] [-v]
+    python3 Sharp-PC-G850VS/forth/machinecheck.py [name...] [-v]
 
 Each program ends with SNAP, which copies the six rows of the LCD (144 bytes each, read with
 VIEW) to 5000h; the two copies must be identical. Forth850 prints its OK prompt after the

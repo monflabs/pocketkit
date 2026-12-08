@@ -9,11 +9,11 @@ The dependency goes one way: these scripts use the pkforth compiler and its test
 - pkforth's own requirements: a C99 compiler, Python 3 and z88dk (see [pkforth/README.md](../../pkforth/README.md)).
 - rt850 and the ROM image: `check.py` builds the first and downloads the second.
 
-`python3 Sharp-PC-850VS/check.py` (or `make check` at the repository root) sets these up (downloads the ROM image if needed, builds rt850 and its snapshots) and runs every script below except `f850.py` and `f850bisect.py`, which are tools for investigating. `--quick` runs only the quick ones (the kit's examples and `run_tests.py`).
+`python3 Sharp-PC-G850VS/check.py` (or `make check` at the repository root) sets these up (downloads the ROM image if needed, builds rt850 and its snapshots) and runs every script below except `f850.py` and `f850bisect.py`, which are tools for investigating. `--quick` runs only the quick ones (the kit's examples and `run_tests.py`).
 
 The rest is in the repository: the Forth 2012 suite files are pkforth's ([`pkforth/tests/ext/forth2012-test-suite/`](../../pkforth/tests/ext/forth2012-test-suite/README.md)), and Forth850 v1.4 is in [`ext/forth850/`](ext/forth850/README.md) (`forth850-full.bin`, BSD licence, Robert van Engelen).
 
-Run everything from the repository root. Output goes to `Sharp-PC-850VS/build/forth/`.
+Run everything from the repository root. Output goes to `Sharp-PC-G850VS/build/forth/`.
 
 ## Scripts
 
@@ -29,7 +29,7 @@ Run everything from the repository root. Output goes to `Sharp-PC-850VS/build/fo
 | `f850.py` | Runs Forth source in the real Forth850 on rt850 (see below). |
 | `ffuzz.py N SEED` | pkforth's floating-point fuzzer (`pkforth/tests/ffuzz.py`): float operations on literals (computed at compile time) and on variables (computed by the program), run in the evaluator, compiled on rt850, and in Forth850, whose floating-point library pkforth uses. The three must agree to the bit. |
 | `bfuzz.py N SEED DEPTH` | BASIC's numbers and strings: N rounds of 26 random number expressions (operators, functions, comparisons) and 26 string expressions (`LEFT$` `RIGHT$` `MID$` `CHR$` `STR$` `S+`, with `LEN` and `ASC`), computed by pkforth on rt850 and by BASIC's own `EVAL`. The numbers stored by `B!` and by BASIC must be the same 8 bytes, the strings the same characters, and an expression that fails in BASIC must `THROW` pkforth's code for that error. |
-| `f850bisect.py` | For a fuzz program where Forth850 and pkforth disagree, finds the first token of a word where they differ: `python3 Sharp-PC-850VS/forth/f850bisect.py Sharp-PC-850VS/build/forth/fuzz/f53.fs W5`. |
+| `f850bisect.py` | For a fuzz program where Forth850 and pkforth disagree, finds the first token of a word where they differ: `python3 Sharp-PC-G850VS/forth/f850bisect.py Sharp-PC-G850VS/build/forth/fuzz/f53.fs W5`. |
 | `simcheck.py [N]` | Checks pkforth's Z80 emulator against rt850's, so that pkforth's own tests on z80sim can be trusted (see below). |
 | `rt850machine.py` | The module behind the others: rt850 as a "machine" for pkforth's test scripts (`pkforth/tests/machine.py`). |
 
@@ -37,10 +37,10 @@ Run everything from the repository root. Output goes to `Sharp-PC-850VS/build/fo
 
 Forth850 is a second reference that shares no code with pkforth.
 
-- The first run builds the snapshot `Sharp-PC-850VS/build/forth850.ram`: the booted machine with `USER75FF`, Forth850 at 0100h, and a small loader word `RUNSRC` typed in with keys.
+- The first run builds the snapshot `Sharp-PC-G850VS/build/forth850.ram`: the booted machine with `USER75FF`, Forth850 at 0100h, and a small loader word `RUNSRC` typed in with keys.
 - For each run, the source is written into RAM at 6000h, and `RUNSRC` passes each line to `EVALUATE` under `CATCH`. Forth850's own interpreter compiles the source line by line, as if it were typed, and records the lines that raise an exception. Longer sources are loaded in chunks.
-- `python3 Sharp-PC-850VS/forth/f850.py prog.fs -v` runs a file and shows the exceptions and the screen.
-- `python3 Sharp-PC-850VS/forth/f850.py --suite` runs the Forth 2012 files unmodified, with the harness `tester850.fs`. `--compat` first loads `f850compat.fs`, which defines the few words pkforth has and Forth850 lacks.
+- `python3 Sharp-PC-G850VS/forth/f850.py prog.fs -v` runs a file and shows the exceptions and the screen.
+- `python3 Sharp-PC-G850VS/forth/f850.py --suite` runs the Forth 2012 files unmodified, with the harness `tester850.fs`. `--compat` first loads `f850compat.fs`, which defines the few words pkforth has and Forth850 lacks.
 
 The suite in Forth850, with `--compat`. Every remaining failure is one of the differences in [pkforth's chapter 6](../../pkforth/docs/06-differences-from-forth850.md):
 
@@ -57,7 +57,7 @@ Setting this up found a bug in the emulator: g800's Z80 core got the flags of `c
 
 ## Benchmarks
 
-`python3 Sharp-PC-850VS/forth/bench.py`, pkforth with `--target g850`:
+`python3 Sharp-PC-G850VS/forth/bench.py`, pkforth with `--target g850`:
 
 | Benchmark | What it does | Forth850 (T-states) | pkforth (T-states) | pkforth (s at 8 MHz) | Speed-up | pkforth bytes |
 |---|---|---|---|---|---|---|
@@ -66,7 +66,7 @@ Setting this up found a bug in the emulator: g800's Z80 core got the flags of `c
 | `fib` | recursive `20 FIB` | 16461008 | 2265743 | 0.283 | 7.3× | 89 |
 | `bubble` | bubble sort of 300 cells | 70855275 | 14153333 | 1.769 | 5.0× | 1573 |
 
-`python3 Sharp-PC-850VS/forth/perf.py` also measures `--size` and `--no-opt`, and the memory each program takes in both systems: the results are in pkforth's [7.2 PC-G850VS performance](../../pkforth/docs/07.2-g850-performance.md).
+`python3 Sharp-PC-G850VS/forth/perf.py` also measures `--size` and `--no-opt`, and the memory each program takes in both systems: the results are in pkforth's [7.2 PC-G850VS performance](../../pkforth/docs/07.2-g850-performance.md).
 
 Forth850's n-queens time on rt850, 6923319 T-states or 0.865 s, is the time its README gives for the real machine, so rt850's timing can be trusted.
 

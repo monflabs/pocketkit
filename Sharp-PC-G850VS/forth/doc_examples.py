@@ -5,7 +5,7 @@ compiled; those followed by "Prints ..." are also run, and the screen, without t
 and blank rows, must be exactly that. pkforth/tests/doc_examples.py runs the other examples on
 z80sim.
 
-    python3 Sharp-PC-850VS/forth/doc_examples.py [-v]
+    python3 Sharp-PC-G850VS/forth/doc_examples.py [-v]
 """
 import os, sys
 

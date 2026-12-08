@@ -12,7 +12,7 @@ run at compile time in the evaluator, so each test file is converted:
   * a test whose words can all run on the machine becomes a word of its own,
         : TST_17 #17 TESTNO ! T{ 1 2 + -> 3 }T ;
     and the program calls these words (in chunks that fit in memory, chosen with
-    --entry) on a machine: z80sim by default (--target z80); Sharp-PC-850VS/forth/suite.py runs
+    --entry) on a machine: z80sim by default (--target z80); Sharp-PC-G850VS/forth/suite.py runs
     them on rt850. The same words also run in the evaluator (pkforth --run).
   * a test that needs the interpreter (it defines words, uses HERE , ALLOT, POSTPONE,
     [ ], HEX ...) stays at the top level and runs at compile time, in the evaluator.

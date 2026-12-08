@@ -17,7 +17,7 @@ Directives in the Forth source:
     \\ setup ...               a machine-specific setup command (only machines that have it)
 
 The tests here are for any target. Other folders run them on their own machine and add
-their own tests: main(machine, dirs) (see Sharp-PC-850VS/forth/run_tests.py).
+their own tests: main(machine, dirs) (see Sharp-PC-G850VS/forth/run_tests.py).
 """
 import os, re, subprocess, sys
 

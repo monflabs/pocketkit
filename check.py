@@ -4,7 +4,7 @@
     python3 check.py                  # every test: pkforth on z80sim, then the PC-G850VS kit
     python3 check.py --quick          # the quick tests of both
     python3 check.py pkforth          # only pkforth (add --quick for its test files only)
-    python3 check.py kit              # only the kit (Sharp-PC-850VS)
+    python3 check.py kit              # only the kit (Sharp-PC-G850VS)
     python3 check.py clean            # remove what the builds and tests made
 
 On Windows use "py" for "python3". Needs Python 3, a C compiler ($CC, cc, gcc, clang, or
@@ -14,7 +14,7 @@ The kit downloads the ROM image once. "make check" and "make test" run this scri
 import os, shutil, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-KIT = os.path.join(HERE, "Sharp-PC-850VS")
+KIT = os.path.join(HERE, "Sharp-PC-G850VS")
 PKFORTH = os.path.join(HERE, "pkforth")
 
 
@@ -43,7 +43,7 @@ def main():
     if "pkforth" in parts:
         results["pkforth"] = run(os.path.join(PKFORTH, "check.py"), quick)
     if "kit" in parts:
-        results["Sharp-PC-850VS"] = run(os.path.join(KIT, "check.py"), quick)
+        results["Sharp-PC-G850VS"] = run(os.path.join(KIT, "check.py"), quick)
     print("\n" + ", ".join("%s: %s" % (k, "passed" if v else "FAILED") for k, v in results.items()))
     return all(results.values())
 

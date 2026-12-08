@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Build rt850 and its RAM snapshots, on macOS, Linux or Windows.
 
-    python3 Sharp-PC-850VS/tools/rt850/rtbuild.py            # rt850, then build/booted.ram and user.ram
-    python3 Sharp-PC-850VS/tools/rt850/rtbuild.py clean
+    python3 Sharp-PC-G850VS/tools/rt850/rtbuild.py            # rt850, then build/booted.ram and user.ram
+    python3 Sharp-PC-G850VS/tools/rt850/rtbuild.py clean
 
 The Makefile and mkboot.sh do the same on systems with make and sh. The C compiler is found
 by pkforth/build.py ($CC, cc, gcc, clang or MSVC's cl). g800's Z80 core is in g800/ here;
@@ -66,7 +66,7 @@ def ensure_snapshots():
     if os.path.exists(booted) and os.path.exists(user) and not cbuild.stale(booted, [RT]):
         return
     if not os.path.exists(os.path.join(ROMS, "rom00.bin")):
-        sys.exit("the ROM image is missing: python3 Sharp-PC-850VS/roms/fetch.py")
+        sys.exit("the ROM image is missing: python3 Sharp-PC-G850VS/roms/fetch.py")
     os.makedirs(BUILD, exist_ok=True)
     rt850(["boot 4000000", "screen", "key 07", "save " + booted])
     rt850(["load " + booted, "bank 3", "reg hl 2000", "reg de 0100", "call EFDC", "bank 1", "reg a 20",

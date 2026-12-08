@@ -1,5 +1,5 @@
 /* z80xcheck.c - pkforth's Z80 emulator (pkforth/tools/z80sim.c) against the Z80 core of
- * g800 that rt850 uses (Sharp-PC-850VS/tools/rt850/z80fix.c, g800's z80.c with the CPI fix): random
+ * g800 that rt850 uses (Sharp-PC-G850VS/tools/rt850/z80fix.c, g800's z80.c with the CPI fix): random
  * registers and memory, one random instruction, then registers, the documented flags
  * (S Z H P/V N C), memory below 8000h and T-states are compared. Built and run by
  * simcheck.py.
