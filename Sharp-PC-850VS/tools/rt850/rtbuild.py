@@ -23,6 +23,12 @@ RT = cbuild.exe(os.path.join(HERE, "rt850"))
 Z80FIX = os.path.join(HERE, "z80fix.c")
 DEFINES = ["Z80_LITTLEENDIAN", "Z80_TRACE"]
 
+
+def cflags():
+    """g800's z80.h declares its signed byte as plain char (typedef char int8). char is
+    unsigned on ARM Linux, which breaks relative jumps and (IX+d): make it signed."""
+    return [] if cbuild.compiler()[1] else ["-fsigned-char"]
+
 # g800's z80.c sets carry and P/V of CPI, CPD, CPIR and CPDR from the subtraction; a real Z80
 # leaves carry unchanged and sets P/V when BC <> 0 afterwards (the same patch as the Makefile)
 CP_FLAGS_G800 = b"SET_CYS(_acc) | MASK_N | SET_VS8(_acc, A, MEM8(HL))"
@@ -42,9 +48,9 @@ def z80fix():
 
 def ensure_rt850():
     srcs = [os.path.join(HERE, "rt850.c"), z80fix()]
-    if cbuild.stale(RT, srcs + [os.path.join(G800, "z80.h")]):
+    if cbuild.stale(RT, srcs + [os.path.join(G800, "z80.h"), __file__]):      # also when the flags change
         cbuild.compile(os.path.join(HERE, "rt850"), srcs, includes=[G800], defines=DEFINES, std="gnu99",
-                       warnings=False)
+                       warnings=False, extra=cflags())
     return RT
 
 

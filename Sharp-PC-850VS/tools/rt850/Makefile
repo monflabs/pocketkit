@@ -1,7 +1,8 @@
 # Builds rt850 against the Z80 core of the g800 emulator (g800/: z80.c, z80.h and z80memory.h
 # from maruhiro's g800, BSD licence). rtbuild.py does the same without make.
 G800 ?= g800
-CFLAGS = -O2 -DZ80_LITTLEENDIAN -DZ80_TRACE -Wall -Wno-unused -Wno-return-mismatch -I$(G800)
+# -fsigned-char: z80.h has "typedef char int8", and char is unsigned on ARM Linux
+CFLAGS = -O2 -fsigned-char -DZ80_LITTLEENDIAN -DZ80_TRACE -Wall -Wno-unused -Wno-return-mismatch -I$(G800)
 
 # g800's z80.c gets the flags of CPI, CPD, CPIR and CPDR wrong: it sets carry and P/V from the
 # subtraction, while a real Z80 leaves carry unchanged and sets P/V when BC <> 0 afterwards

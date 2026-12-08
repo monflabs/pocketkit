@@ -26,7 +26,7 @@ def instructions(n):
     rb = rm.rtbuild
     exe = rb.cbuild.compile(os.path.join(rm.OUT, "z80xcheck"), [os.path.join(HERE, "z80xcheck.c"), rb.z80fix()],
                             includes=[rb.G800, os.path.join(rm.PKFORTH, "tools")], defines=rb.DEFINES,
-                            std="gnu99", warnings=False)
+                            std="gnu99", warnings=False, extra=rb.cflags())
     r = subprocess.run([exe, str(n)], capture_output=True, text=True)
     print(("ok    " if r.returncode == 0 else "FAIL  ") + r.stderr.strip().splitlines()[-1])
     if r.returncode:
