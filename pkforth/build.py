@@ -70,8 +70,9 @@ def compiler():
     return _cc
 
 
-def compile(out, sources, includes=(), defines=(), std="c99", warnings=True):
-    """Compile and link sources into the program out (give it without .exe)."""
+def compile(out, sources, includes=(), defines=(), std="c99", warnings=True, extra=(), env_extra=None):
+    """Compile and link sources into the program out (give it without .exe). extra: more
+    compiler flags; env_extra: more environment variables (release.py uses both)."""
     out = exe(out)
     cc, msvc, env = compiler()
     tmp = tempfile.mkdtemp()
@@ -83,11 +84,17 @@ def compile(out, sources, includes=(), defines=(), std="c99", warnings=True):
         else:
             args = cc + ["-std=" + std, "-O2"] + (["-Wall", "-Wextra", "-pedantic"] if warnings else ["-w"])
             args += ["-I" + i for i in includes] + ["-D" + d for d in defines] + ["-o", out] + list(sources)
+        args[len(cc):len(cc)] = list(extra)
+        if env_extra:
+            env = dict(env or os.environ, **env_extra)
         r = subprocess.run(args, capture_output=True, text=True, errors="replace", env=env, cwd=tmp)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     if r.returncode:
         sys.exit("compiling %s failed:\n%s\n%s%s" % (os.path.basename(out), " ".join(args), r.stdout, r.stderr))
+    msgs = r.stderr.strip() if not msvc else "\n".join(l for l in r.stdout.splitlines() if "warning" in l)
+    if warnings and msgs:                       # show warnings: another compiler may see more
+        print("%s: compiler warnings:\n%s" % (os.path.basename(out), msgs), file=sys.stderr)
     return out
 
 

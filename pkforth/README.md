@@ -76,10 +76,14 @@ To assemble the output you need z88dk's `z88dk-z80asm`. The output includes no f
 ```
 pkforth/
   README.md           this file
+  CHANGES.md          what changed in each version
+  RELEASING.md        how to make a release (release.py builds the packages)
+  build.py, check.py  build pkforth and z80sim with any C compiler; run the tests (any system)
   docs/*.md           the compiler guide, one file per chapter (00-introduction.md has the contents)
   Makefile
   src/
     main.c            command line
+    version.h         the version (--version)
     util.c/.h         buffers, vectors, diagnostics
     ir/               IR definition, the primitive table (prims.h)
     front/            lexer, compiler (dictionary, control flow, defining words), compile-time evaluator

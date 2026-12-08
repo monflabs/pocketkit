@@ -20,5 +20,6 @@ pkforth [options] prog.fs [-o out.asm]
 | `--dump-ir` | Print the optimised IR of every compiled word on stderr. |
 | `--run` | Do not generate code. Instead, run the entry word in the compiler's own evaluator and print its output on stdout. Useful for checking a program on the PC. |
 | `--dump ADDR LEN` | With `--run`: afterwards, print LEN bytes of the simulated memory from ADDR, in hex. |
+| `--version` | Print the version of pkforth (`pkforth 0.1.0`) and stop. The version is also in the first line of every generated file. |
 
 Errors are reported as `file:line:col: error: ...`, and pkforth exits with status 1. Output from compile-time code (`.`, `EMIT`, `.(`) goes to stdout or stderr.

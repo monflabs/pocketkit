@@ -6,6 +6,7 @@
 #include "analyze/analyze.h"
 #include "target.h"
 #include "platform.h"
+#include "version.h"
 #include <string.h>
 #include <stdlib.h>
 
@@ -25,7 +26,8 @@ static void usage(void)
           "  -I DIR           add DIR to the INCLUDE search path\n"
           "  --dump-ir        print the IR of every compiled word to stderr\n"
           "  --run            run the entry word in the compiler's evaluator (output to stdout)\n"
-          "  --dump ADDR LEN  with --run: print LEN bytes of memory from ADDR in hex afterwards\n", stderr);
+          "  --dump ADDR LEN  with --run: print LEN bytes of memory from ADDR in hex afterwards\n"
+          "  --version        print the version of pkforth\n", stderr);
     exit(2);
 }
 
@@ -41,7 +43,8 @@ static int parse_int(const char *s)
 static char *default_output(const char *in)
 {
     const char *dot = strrchr(in, '.');
-    const char *slash = strrchr(in, '/');
+    const char *slash = strrchr(in, '/'), *bslash = strrchr(in, '\\');   /* both work on Windows */
+    if (bslash && (!slash || bslash > slash)) slash = bslash;
     size_t n = (dot && (!slash || dot > slash)) ? (size_t)(dot - in) : strlen(in);
     char *o = xmalloc(n + 5);
     memcpy(o, in, n);
@@ -73,7 +76,8 @@ int main(int argc, char **argv)
 
     for (i = 1; i < argc; i++) {
         const char *a = argv[i];
-        if (!strcmp(a, "-o") && i + 1 < argc) outname = argv[++i];
+        if (!strcmp(a, "--version")) { printf("pkforth " PKFORTH_VERSION "\n"); return 0; }
+        else if (!strcmp(a, "-o") && i + 1 < argc) outname = argv[++i];
         else if (!strcmp(a, "--entry") && i + 1 < argc) entry = argv[++i];
         else if (!strcmp(a, "--target") && i + 1 < argc) {
             const char *t = argv[++i];

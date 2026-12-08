@@ -2,6 +2,7 @@
 # test output and downloads (Forth850, the Forth 2012 test suite)
 /Sharp-PC-850VS/build/
 /pkforth/build/
+/pkforth/dist/
 
 # Sharp ROM images and emulator pictures: not distributable, see Sharp-PC-850VS/roms/README.md
 /Sharp-PC-850VS/roms/*.bin
