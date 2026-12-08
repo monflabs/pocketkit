@@ -11,12 +11,14 @@
 | IY | never used |
 | The alternate registers | used only inside the floating-point routines (Forth850's library), which call no ROM routine |
 | Cells | 16 bits, little-endian; true is -1 |
+| BASIC's numbers (`--target g850`) | the B-stack, 8 bytes per number, in memory below the other stacks; `rt_bp` holds the address of the top one ([5.1.10](05.1-g850-words.md#5110-basics-numbers)) |
 
 At start-up the code at `--org` (shown for `--target g850`):
 1. saves the SP of BASIC or the monitor,
 2. sets SP to the top of the user area (the word at 7FFEh),
 3. sets the memory return stack `rt_rp` to `--dstack` bytes below that, if the program needs one,
-4. calls the entry word.
+4. sets the B-stack pointer `rt_bp` below the return stack, if the program uses BASIC's numbers,
+5. calls the entry word.
 
 On exit it puts SP back, fills 7D00h–7DFFh with 0Dh (as Forth850 does when it quits) and returns.
 

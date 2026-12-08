@@ -4,6 +4,19 @@ pkforth's optimisations come in two layers, each with its own chapter:
 - **This chapter** is the target-independent layer (`src/analyze/`). It works on the program itself, before any machine code exists: which words and data are kept, inlining, constant folding, rewriting the intermediate code, running pure words at compile time, and computing stack effects. It is the same for every target, and a back end for another processor would get it for free.
 - **[Chapter 7.1](07.1-z80-optimisations.md)** is the Z80 code generator (`src/z80/z80_gen.c`): how calls are compiled, which values stay in registers, how comparisons and loops become Z80 instructions, and a final pass on the assembly text.
 
+**Where the techniques come from.** Forth is a stack machine, like the Java virtual machine's bytecode or .NET's, and compiling it to registers is the problem the compilers of these virtual machines solve. pkforth uses their techniques:
+
+| Technique | In stack-VM compilers | In pkforth |
+|---|---|---|
+| Simulating the stack at compile time | JIT compilers run the bytecode's operand stack abstractly, so that stack slots become registers and pushes and pops disappear; native-code Forth compilers keep the top stack items in registers the same way | the virtual stack of the back end ([7.1.3](07.1-z80-optimisations.md#713-virtual-stack)) |
+| Knowing each method's stack use | the JVM's verifier computes the stack depth at every instruction | the stack effect of every word ([7.9](#79-stack-effects)), which chooses how each word handles its return address and allows tail calls |
+| Inlining and constant folding | JITs inline small methods and propagate constants through them | [7.4](#74-inlining) and [7.5](#75-constant-folding) |
+| Rewriting instruction sequences | peephole rewriting of frequent bytecode sequences into one operation | IR rewriting ([7.6](#76-ir-rewriting)), compare-and-branch ([7.1.4](07.1-z80-optimisations.md#714-compare-and-branch)) |
+| Loop optimisation | counted loops in registers, strength reduction of the induction variable | loop counters in BC, loops over tables that run on the address ([7.1.6](07.1-z80-optimisations.md#716-loops-and-the-return-stack)) |
+| Redundant load elimination | a field or local read twice is loaded once | reloads of what a register holds are removed ([7.1.10](07.1-z80-optimisations.md#7110-assembly-peephole)) |
+
+The difference is that pkforth compiles ahead of time and sees the whole program. A JIT inlines and specialises on what it has seen so far, and must keep guards and a way back for code loaded later or a call target that changes. pkforth knows every word and every caller: it removes what is never called ([7.3](#73-dead-code-removal)), inlines with no guard, and runs at compile time what depends only on constants ([7.8](#78-pure-calls-run-at-compile-time)). What it cannot use is a JIT's knowledge of the running program (the values actually seen, the hot paths); the benchmarks on the machine ([7.2 PC-G850VS performance](07.2-g850-performance.md)) stand in for it.
+
 All the examples below are real output of pkforth 0.1.0. They were compiled with `--comments none` to keep them short; most use `--target z80`, and those that show BREAK checks use `--target g850`.
 
 ## 7.1 The stages, and how to watch them

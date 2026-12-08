@@ -85,6 +85,28 @@
  PRIM(SIOOPEN, "SIO-OPEN", 0, 1, 8) PRIM(SIOCLOSE, "SIO-CLOSE", 0, 1, 8) PRIM(SIOEMIT, "SIO-EMIT", 1, 1, 8) \
  PRIM(SIOKEY, "SIO-KEY", 0, 2, 8) PRIM(SIOKEYQ, "SIO-KEY?", 0, 1, 8) \
  PRIM(PRTOPEN, "PRT-OPEN", 0, 1, 8) PRIM(PRTEMIT, "PRT-EMIT", 1, 1, 8) PRIM(PRTCR, "PRT-CR", 0, 1, 8) \
+ /* BASIC's numbers (B-stack, rt/z80/targets/g850/bcd*.asm); B@ B! B# are parsing words of the front end */ \
+ PRIM(BDUP, "BDUP", 0, 0, 8) PRIM(BDROP, "BDROP", 0, 0, 8) PRIM(BSWAP, "BSWAP", 0, 0, 8) \
+ PRIM(BOVER, "BOVER", 0, 0, 8) PRIM(BPLUS, "B+", 0, 0, 24) PRIM(BMINUS, "B-", 0, 0, 24) \
+ PRIM(BSTAR, "B*", 0, 0, 24) PRIM(BSLASH, "B/", 0, 0, 24) PRIM(BPOW, "B^", 0, 0, 24) \
+ PRIM(BMOD, "BMOD", 0, 0, 24) PRIM(BNEGATE, "BNEGATE", 0, 0, 8) PRIM(BABS, "BABS", 0, 0, 8) \
+ PRIM(BINT, "BINT", 0, 0, 24) PRIM(BSGN, "BSGN", 0, 0, 24) PRIM(BPI, "BPI", 0, 0, 8) \
+ PRIM(BSQR, "BSQR", 0, 0, 24) PRIM(BSIN, "BSIN", 0, 0, 24) PRIM(BCOS, "BCOS", 0, 0, 24) \
+ PRIM(BTAN, "BTAN", 0, 0, 24) PRIM(BASN, "BASN", 0, 0, 24) PRIM(BACS, "BACS", 0, 0, 24) \
+ PRIM(BATN, "BATN", 0, 0, 24) PRIM(BLN, "BLN", 0, 0, 24) PRIM(BLOG, "BLOG", 0, 0, 24) \
+ PRIM(BEXP, "BEXP", 0, 0, 24) PRIM(BTEN, "BTEN", 0, 0, 24) PRIM(BCUR, "BCUR", 0, 0, 24) \
+ PRIM(BSQU, "BSQU", 0, 0, 24) PRIM(BCUB, "BCUB", 0, 0, 24) PRIM(BRCP, "BRCP", 0, 0, 24) \
+ PRIM(BFACT, "BFACT", 0, 0, 24) PRIM(BRND, "BRND", 0, 0, 24) PRIM(BDEG, "BDEG", 0, 0, 24) \
+ PRIM(BDMS, "BDMS", 0, 0, 24) PRIM(BHSN, "BHSN", 0, 0, 24) PRIM(BHCS, "BHCS", 0, 0, 24) \
+ PRIM(BHTN, "BHTN", 0, 0, 24) PRIM(BAHS, "BAHS", 0, 0, 24) PRIM(BAHC, "BAHC", 0, 0, 24) \
+ PRIM(BAHT, "BAHT", 0, 0, 24) PRIM(DEGREE, "DEGREE", 0, 0, 8) PRIM(RADIAN, "RADIAN", 0, 0, 8) \
+ PRIM(GRAD, "GRAD", 0, 0, 8) PRIM(BEQ, "B=", 0, 1, 8) PRIM(BNE, "B<>", 0, 1, 8) \
+ PRIM(BLT, "B<", 0, 1, 8) PRIM(BGT, "B>", 0, 1, 8) PRIM(BLE, "B<=", 0, 1, 8) \
+ PRIM(BGE, "B>=", 0, 1, 8) PRIM(BZEQ, "B0=", 0, 1, 8) PRIM(BZLT, "B0<", 0, 1, 8) \
+ PRIM(STOB, "S>B", 1, 0, 8) PRIM(BTOS, "B>S", 0, 1, 24) PRIM(BDOT, "B.", 0, 0, 24) \
+ PRIM(BTOSTR, "B>STR", 0, 2, 24) PRIM(STRTOB, "STR>B", 2, 0, 24) PRIM(BLIT, "(B#)", 1, 0, 8) \
+ PRIM(BFETCH, "(B@)", 1, 0, 24) PRIM(BSTORE, "(B!)", 1, 0, 8) PRIM(BSFETCH, "(B$@)", 1, 2, 24) \
+ PRIM(BSSTORE, "(B$!)", 3, 0, 8) \
  /* system */ \
  PRIM(EXECUTE, "EXECUTE", -1, -1, 1) PRIM(CATCH, "CATCH", -1, -1, 0) PRIM(THROW, "THROW", -1, -1, 17) \
  PRIM(BYE, "BYE", 0, 0, 0) PRIM(BASE, "BASE", 0, 1, 1) \
@@ -135,7 +157,25 @@ extern const PrimInfo prim_info[P__COUNT];
  MCALL(FCLOSE, "rt_fclose") MCALL(FKILL, "rt_fkill") \
  MCALL(SIOOPEN, "rt_sioopen") MCALL(SIOCLOSE, "rt_sioclose") MCALL(SIOEMIT, "rt_sioemit") \
  MCALL(SIOKEY, "rt_siokey") MCALL(SIOKEYQ, "rt_siokeyq") \
- MCALL(PRTOPEN, "rt_prtopen") MCALL(PRTEMIT, "rt_prtemit") MCALL(PRTCR, "rt_prtcr")
+ MCALL(PRTOPEN, "rt_prtopen") MCALL(PRTEMIT, "rt_prtemit") MCALL(PRTCR, "rt_prtcr") \
+ MCALL(BDUP, "rt_b_dup") MCALL(BDROP, "rt_b_drop") MCALL(BSWAP, "rt_b_swap") \
+ MCALL(BOVER, "rt_b_over") MCALL(BPLUS, "rt_b_add") MCALL(BMINUS, "rt_b_sub") \
+ MCALL(BSTAR, "rt_b_mul") MCALL(BSLASH, "rt_b_div") MCALL(BPOW, "rt_b_pow") MCALL(BMOD, "rt_b_mod") \
+ MCALL(BNEGATE, "rt_b_negate") MCALL(BABS, "rt_b_abs") MCALL(BINT, "rt_b_int") \
+ MCALL(BSGN, "rt_b_sgn") MCALL(BPI, "rt_b_pi") MCALL(BSQR, "rt_b_sqr") MCALL(BSIN, "rt_b_sin") \
+ MCALL(BCOS, "rt_b_cos") MCALL(BTAN, "rt_b_tan") MCALL(BASN, "rt_b_asn") MCALL(BACS, "rt_b_acs") \
+ MCALL(BATN, "rt_b_atn") MCALL(BLN, "rt_b_ln") MCALL(BLOG, "rt_b_log") MCALL(BEXP, "rt_b_exp") \
+ MCALL(BTEN, "rt_b_ten") MCALL(BCUR, "rt_b_cur") MCALL(BSQU, "rt_b_squ") MCALL(BCUB, "rt_b_cub") \
+ MCALL(BRCP, "rt_b_rcp") MCALL(BFACT, "rt_b_fact") MCALL(BRND, "rt_b_rnd") MCALL(BDEG, "rt_b_deg") \
+ MCALL(BDMS, "rt_b_dms") MCALL(BHSN, "rt_b_hsn") MCALL(BHCS, "rt_b_hcs") MCALL(BHTN, "rt_b_htn") \
+ MCALL(BAHS, "rt_b_ahs") MCALL(BAHC, "rt_b_ahc") MCALL(BAHT, "rt_b_aht") \
+ MCALL(DEGREE, "rt_b_degree") MCALL(RADIAN, "rt_b_radian") MCALL(GRAD, "rt_b_grad") \
+ MCALL(BEQ, "rt_b_eq") MCALL(BNE, "rt_b_ne") MCALL(BLT, "rt_b_lt") MCALL(BGT, "rt_b_gt") \
+ MCALL(BLE, "rt_b_le") MCALL(BGE, "rt_b_ge") MCALL(BZEQ, "rt_b_zeq") MCALL(BZLT, "rt_b_zlt") \
+ MCALL(STOB, "rt_b_froms") MCALL(BTOS, "rt_b_tos") MCALL(BDOT, "rt_b_dot") \
+ MCALL(BTOSTR, "rt_b_tostr") MCALL(STRTOB, "rt_b_val") MCALL(BLIT, "rt_b_lit") \
+ MCALL(BFETCH, "rt_b_fetch") MCALL(BSTORE, "rt_b_store") MCALL(BSFETCH, "rt_b_sfetch") \
+ MCALL(BSSTORE, "rt_b_sstore")
 
 const char *prim_needs(Prim p);     /* the routine a machine word needs, or NULL */
 int prim_mcall(Prim p);             /* 1 if the back end calls it with the machine-word convention */

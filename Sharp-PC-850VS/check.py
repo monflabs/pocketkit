@@ -20,7 +20,8 @@ pkcheck = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(pkcheck)
 
 QUICK = [["tools/runex.py"], ["forth/run_tests.py"]]
-FULL = QUICK + [["forth/fuzz.py", "200", "1"], ["forth/fuzz.py", "100", "2", "--f850"], ["forth/ffuzz.py", "100", "1"], ["forth/suite.py"],
+FULL = QUICK + [["forth/fuzz.py", "200", "1"], ["forth/fuzz.py", "100", "2", "--f850"], ["forth/ffuzz.py", "100", "1"],
+                ["forth/bfuzz.py", "40", "1", "4"], ["forth/suite.py"],
                 ["forth/bench.py"], ["forth/simcheck.py"], ["forth/machinecheck.py"], ["forth/doc_examples.py"]]
 
 

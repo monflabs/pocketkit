@@ -28,6 +28,7 @@ Run everything from the repository root. Output goes to `Sharp-PC-850VS/build/fo
 | `perf.py` | the same benchmarks, time and memory, with pkforth's default options, `--size` and `--no-opt`, against Forth850: prints the tables of pkforth's [7.2](../../pkforth/docs/07.2-g850-performance.md). |
 | `f850.py` | Runs Forth source in the real Forth850 on rt850 (see below). |
 | `ffuzz.py N SEED` | pkforth's floating-point fuzzer (`pkforth/tests/ffuzz.py`): float operations on literals (computed at compile time) and on variables (computed by the program), run in the evaluator, compiled on rt850, and in Forth850, whose floating-point library pkforth uses. The three must agree to the bit. |
+| `bfuzz.py N SEED DEPTH` | BASIC's numbers: N rounds of 26 random expressions (numbers, operators, functions, comparisons), computed by pkforth's B-words on rt850 and by BASIC's own `EVAL`. The values stored by `B!` and by BASIC must be the same 8 bytes, and an expression that fails in BASIC must `THROW` pkforth's code for that error. |
 | `f850bisect.py` | For a fuzz program where Forth850 and pkforth disagree, finds the first token of a word where they differ: `python3 Sharp-PC-850VS/forth/f850bisect.py Sharp-PC-850VS/build/forth/fuzz/f53.fs W5`. |
 | `simcheck.py [N]` | Checks pkforth's Z80 emulator against rt850's, so that pkforth's own tests on z80sim can be trusted (see below). |
 | `rt850machine.py` | The module behind the others: rt850 as a "machine" for pkforth's test scripts (`pkforth/tests/machine.py`). |
@@ -60,10 +61,10 @@ Setting this up found a bug in the emulator: g800's Z80 core got the flags of `c
 
 | Benchmark | What it does | Forth850 (T-states) | pkforth (T-states) | pkforth (s at 8 MHz) | Speed-up | pkforth bytes |
 |---|---|---|---|---|---|---|
-| `nqueens` | all 8-queens solutions with backtracking (`examples/NQUEENS.FTH` from Forth850) | 6923319 | 1357897 | 0.170 | 5.1× | 832 |
+| `nqueens` | all 8-queens solutions with backtracking (`examples/NQUEENS.FTH` from Forth850) | 6923319 | 1308591 | 0.164 | 5.3× | 823 |
 | `sieve` | primes below 16384, byte flags | 23308193 | 3948612 | 0.494 | 5.9× | 8895 |
 | `fib` | recursive `20 FIB` | 16461008 | 2265743 | 0.283 | 7.3× | 89 |
-| `bubble` | bubble sort of 300 cells | 70855275 | 14156333 | 1.770 | 5.0× | 1579 |
+| `bubble` | bubble sort of 300 cells | 70855275 | 14153333 | 1.769 | 5.0× | 1573 |
 
 `python3 Sharp-PC-850VS/forth/perf.py` also measures `--size` and `--no-opt`, and the memory each program takes in both systems: the results are in pkforth's [7.2 PC-G850VS performance](../../pkforth/docs/07.2-g850-performance.md).
 

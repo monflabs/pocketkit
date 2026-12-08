@@ -159,7 +159,10 @@ static void walk_word(Walk *k, Word *w)
                 diag_error(x->loc, "%s is only available at compile time (outside definitions)", prim_info[x->a].name);
             if ((prim_info[x->a].flags & PF_MACHINE) && !platform_provides(k->p->plat, prim_needs((Prim)x->a))) {
                 char buf[200];
-                diag_error(x->loc, "%s is only available with %s", prim_info[x->a].name,
+                /* the primitives of the parsing words B# B@ B! are named after them */
+                const char *nm = x->a == P_BLIT ? "B#" : x->a == P_BFETCH || x->a == P_BSFETCH ? "B@"
+                               : x->a == P_BSTORE || x->a == P_BSSTORE ? "B!" : prim_info[x->a].name;
+                diag_error(x->loc, "%s is only available with %s", nm,
                            platforms_providing(prim_needs((Prim)x->a), buf, sizeof buf));
             }
             break;

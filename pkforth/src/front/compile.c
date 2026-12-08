@@ -287,6 +287,60 @@ static Value parse_string_value(Compiler *c, char delim, int *len)
 
 /* ---------------------------------------------------------------- compiler words */
 
+/* ---------------------------------------------------------------- BASIC's numbers and variables */
+
+/* A decimal number as BASIC reads it, into its 8-byte BCD form: digits with an optional
+ * point and E exponent, and here an optional sign. As BASIC, the digits after the tenth are
+ * dropped (not rounded), and a number below 1E-99 is 0. NULL, or why it is not a number. */
+static const char *bcd_parse(const char *t, unsigned char out[8])
+{
+    char dig[64];
+    int nd = 0, dp = -1, neg = 0, lz, e10, i, ex = 0, exneg = 0, any = 0, E;
+    memset(out, 0, 8);
+    if (*t == '-' || *t == '+') neg = *t++ == '-';
+    for (; *t; t++) {
+        if (isdigit((unsigned char)*t)) { if (nd < 60) dig[nd++] = (char)(*t - '0'); else if (dp < 0) return "too many digits"; any = 1; }
+        else if (*t == '.' && dp < 0) dp = nd;
+        else break;
+    }
+    if (!any) return "digits expected";
+    if (dp < 0) dp = nd;
+    if (*t == 'E' || *t == 'e') {
+        int ed = 0;
+        t++;
+        if (*t == '-' || *t == '+') exneg = *t++ == '-';
+        for (; isdigit((unsigned char)*t); t++, ed++) if (ex < 1000) ex = ex * 10 + (*t - '0');
+        if (!ed) return "exponent digits expected";
+    }
+    if (*t) return "not a number";
+    for (lz = 0; lz < nd && !dig[lz]; lz++) ;
+    if (lz == nd) return NULL;                          /* 0 */
+    e10 = dp - lz - 1 + (exneg ? -ex : ex);
+    if (e10 > 99) return "out of range (more than 9.999999999E99)";
+    if (e10 < -99) return NULL;                         /* below 1E-99: 0, as BASIC */
+    E = e10 < 0 ? 1000 + e10 : e10;
+    out[0] = (unsigned char)((E / 100) << 4 | (E / 10 % 10));
+    out[1] = (unsigned char)((E % 10) << 4 | (neg ? 8 : 0));
+    for (i = 0; i < 10 && lz + i < nd; i++)
+        out[2 + i / 2] |= (unsigned char)(dig[lz + i] << (i % 2 ? 0 : 4));
+    return NULL;
+}
+
+/* B@ B!: the name of a BASIC variable, after the word: the address of A-Z (and A$-Z$), and 1
+ * if it is a string variable */
+static int basic_var(Compiler *c, const char *what, int *str)
+{
+    char tok[256];
+    int n;
+    if (!lex_word(&c->lx, tok, sizeof tok, NULL)) diag_fatal(c->loc, "%s: the name of a BASIC variable expected", what);
+    n = (int)strlen(tok);
+    *str = n == 2 && tok[1] == '$';
+    if ((n == 1 || *str) && isalpha((unsigned char)tok[0]))
+        return 0x78C8 - 8 * (toupper((unsigned char)tok[0]) - 'A');
+    diag_fatal(c->loc, "%s %s: only BASIC's fixed variables A to Z and A$ to Z$ can be used yet", what, tok);
+    return 0;
+}
+
 void special_run(Compiler *c, Special s, int compiling)
 {
     Program *p = c->p;
@@ -691,6 +745,25 @@ void special_run(Compiler *c, Special s, int compiling)
     case S_UNSUPPORTED:
         diag_error(c->loc, "this interpreter word is not available in compiled code");
         break;
+    case S_BLIT: {                  /* B# 1.5E3: a BASIC number, converted now */
+        unsigned char b[8];
+        const char *err;
+        need_compiling(c, "B#");
+        if (!lex_word(&c->lx, tokbuf, sizeof tokbuf, NULL)) diag_fatal(c->loc, "B#: a number expected");
+        if ((err = bcd_parse(tokbuf, b)) != NULL) diag_fatal(c->loc, "B# %s: %s", tokbuf, err);
+        compile_lit(c, val_addr(sym_str(c->p, b, 8), 0));
+        emit_prim(c, P_BLIT);
+        break;
+    }
+    case S_BFETCH: case S_BSTORE: { /* B@ A, B! A, B@ A$, B! A$ */
+        const char *nm = special_info[s].name;
+        int str, addr;
+        need_compiling(c, nm);
+        addr = basic_var(c, nm, &str);
+        compile_lit(c, val_num(addr));
+        emit_prim(c, s == S_BFETCH ? (str ? P_BSFETCH : P_BFETCH) : (str ? P_BSSTORE : P_BSTORE));
+        break;
+    }
     default:
         diag_fatal(c->loc, "internal: special %d", (int)s);
     }

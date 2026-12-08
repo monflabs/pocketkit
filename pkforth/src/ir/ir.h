@@ -139,6 +139,7 @@ typedef struct {
     int comments;           /* source comments in the asm: 0 none, 1 lines, 2 lines + Forth code per snippet */
     int org;
     int dstack, rstack;
+    int bstack;             /* numbers on the B-stack (BASIC's BCD numbers, --target g850) */
     const struct Platform *plat;    /* --target (platform.h) */
     int listing;
 } Program;

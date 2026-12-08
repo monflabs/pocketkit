@@ -2551,6 +2551,382 @@ static void peephole_asm(Lines *ls)
     }
 }
 
+/* ---------------------------------------------------------------- redundant loads
+ * A forward dataflow over the final lines of one word: what HL, DE and BC are known to hold,
+ * a constant (ld rr, n) or the value of a memory cell (ld rr, (X) or ld (X), rr). Then
+ *     ld rr, (X)  when rr already holds (X)            -> removed
+ *     ld rr, (X)  when another pair holds (X)          -> ld r, q / ld r', q' (8 T-states, 2 bytes)
+ *     ld rr, n    when rr already holds n              -> removed
+ * Facts go through labels when every jump to the label agrees. A memory fact is kept only
+ * for X a plain label of a cell of 2 bytes or more (a VARIABLE, VALUE or CREATE area, or a
+ * static cell of the word): two of them never overlap. Every call, every store through a
+ * pointer or to another address, and every instruction not known here forgets them. */
+
+enum { RL_BC, RL_DE, RL_HL, RL_N };
+typedef struct { char k[48], m[48]; } RFact;              /* the constant, the memory cell ("" unknown) */
+typedef struct { int top; RFact r[RL_N]; } RState;
+
+static G *rl_g;
+
+static int rl_pair(const char *s)
+{
+    if (!strcmp(s, "bc")) return RL_BC;
+    if (!strcmp(s, "de")) return RL_DE;
+    if (!strcmp(s, "hl")) return RL_HL;
+    return -1;
+}
+
+static int rl_reg8(const char *s)       /* the pair that an 8-bit register is half of */
+{
+    if (strlen(s) != 1) return -1;
+    switch (s[0]) {
+    case 'b': case 'c': return RL_BC;
+    case 'd': case 'e': return RL_DE;
+    case 'h': case 'l': return RL_HL;
+    default: return -1;
+    }
+}
+
+static int rl_ident(const char *s)
+{
+    if (!(isalpha((unsigned char)*s) || *s == '_')) return 0;
+    for (; *s; s++) if (!(isalnum((unsigned char)*s) || *s == '_')) return 0;
+    return 1;
+}
+
+/* Is X the plain label of a cell of 2 bytes or more that nothing else overlaps? */
+static int rl_cell(const char *x)
+{
+    G *g = rl_g;
+    size_t n = strlen(g->wl);
+    int i, found = 0;
+    if (!rl_ident(x)) return 0;
+    if (!strncmp(x, g->wl, n) && x[n] == '_' && x[n + 1] == '_') {   /* static cells: defw */
+        const char *s = x + n + 2;
+        if (!strcmp(s, "ret")) return 1;
+        if ((*s == 'i' || *s == 'l' || *s == 'r') && s[1]) {
+            for (s++; *s; s++) if (!isdigit((unsigned char)*s)) return 0;
+            return 1;
+        }
+        return 0;
+    }
+    for (i = 0; i < g->an->areas.n; i++) {
+        DataArea *d = &g->an->areas.a[i];
+        if (!d->owner || d->owner->kind == W_DEFER || !d->owner->label || strcmp(d->owner->label, x)) continue;
+        if (found || !d->reachable || d->end - d->start < 2) return 0;
+        found = 1;
+    }
+    return found;
+}
+
+static void rl_forget_mem(RState *s)
+{
+    int r;
+    for (r = 0; r < RL_N; r++) s->r[r].m[0] = 0;
+}
+
+static void rl_forget_cell(RState *s, const char *x)
+{
+    int r;
+    for (r = 0; r < RL_N; r++) if (!strcmp(s->r[r].m, x)) s->r[r].m[0] = 0;
+}
+
+static void rl_kill(RState *s, int r) { s->r[r].k[0] = s->r[r].m[0] = 0; }
+
+/* r now holds: the constant t (kind 'k', nothing else known) or the cell t (kind 'm'; with
+ * keep, the constant it held stays known: ld (X), rr) */
+static void rl_set(RState *s, int r, char kind, const char *t, int keep)
+{
+    char *d = kind == 'k' ? s->r[r].k : s->r[r].m;
+    if (!keep) rl_kill(s, r);
+    if (strlen(t) >= sizeof s->r[r].k) { d[0] = 0; return; }
+    strcpy(d, t);
+}
+
+static void rl_clear(RState *s) { memset(s, 0, sizeof *s); }
+
+static void rl_meet(RState *a, const RState *b)       /* a = a ∩ b */
+{
+    int r;
+    if (b->top) return;
+    if (a->top) { *a = *b; return; }
+    for (r = 0; r < RL_N; r++) {
+        if (strcmp(a->r[r].k, b->r[r].k)) a->r[r].k[0] = 0;
+        if (strcmp(a->r[r].m, b->r[r].m)) a->r[r].m[0] = 0;
+    }
+}
+
+static int rl_same(const RState *a, const RState *b)
+{
+    int r;
+    if (a->top != b->top) return 0;
+    if (a->top) return 1;
+    for (r = 0; r < RL_N; r++)
+        if (strcmp(a->r[r].k, b->r[r].k) || strcmp(a->r[r].m, b->r[r].m)) return 0;
+    return 1;
+}
+
+/* Split a code line into mnemonic and up to two operands, without its comment. */
+static int rl_parse(const char *line, char *m, char *a1, char *a2)
+{
+    char t[200];
+    const char *p = op_of(line);
+    size_t i, n = 0;
+    int q = 0;
+    char *c;
+    for (i = 0; p[i] && n < sizeof t - 1; i++) {
+        if (p[i] == '\'') q = !q;
+        if (p[i] == ';' && !q) break;
+        t[n++] = p[i];
+    }
+    while (n && t[n - 1] == ' ') n--;
+    t[n] = 0;
+    *m = *a1 = *a2 = 0;
+    if (!t[0]) return 0;
+    c = t;
+    i = strcspn(c, " ");
+    if (i > 15) return 0;
+    memcpy(m, c, i); m[i] = 0;
+    c += i;
+    while (*c == ' ') c++;
+    if (*c) {
+        char *comma = NULL, *s;
+        q = 0;
+        for (s = c; *s; s++) { if (*s == '\'') q = !q; if (*s == ',' && !q) { comma = s; break; } }
+        if (comma) {
+            *comma = 0;
+            strcpy(a2, comma + 1 + (comma[1] == ' '));
+        }
+        strcpy(a1, c);
+        n = strlen(a1);
+        while (n && a1[n - 1] == ' ') a1[--n] = 0;
+    }
+    return 1;
+}
+
+static int rl_in(const char *m, const char *const *list)
+{
+    for (; *list; list++) if (!strcmp(m, *list)) return 1;
+    return 0;
+}
+
+/* The effect of one instruction on the state. Returns 0: falls through, 1: a jump that may
+ * fall through (cc), 2: never falls through. *target: the label it may jump to, or "". */
+static int rl_step(RState *s, const char *line, char *target)
+{
+    static const char *const nothing[] = { "cp", "bit", "out", "rla", "rra", "rlca", "rrca", "cpl", "neg", "daa",
+                                           "scf", "ccf", "nop", "di", "ei", "push", NULL };
+    static const char *const acc[] = { "sub", "and", "or", "xor", NULL };
+    static const char *const shifts[] = { "rl", "rr", "rlc", "rrc", "sla", "sra", "srl", "sll", "set", "res", NULL };
+    char m[16], a1[100], a2[100];
+    int r;
+    *target = 0;
+    if (s->top) return 0;
+    if (!rl_parse(line, m, a1, a2)) return 0;
+    if (!strcmp(m, "ld")) {
+        if (a1[0] == '(') {                                     /* a store */
+            char x[100];
+            size_t n = strlen(a1);
+            if (n < 3 || a1[n - 1] != ')') { rl_clear(s); return 0; }
+            memcpy(x, a1 + 1, n - 2); x[n - 2] = 0;
+            if (!rl_cell(x)) { rl_forget_mem(s); return 0; }
+            rl_forget_cell(s, x);
+            if ((r = rl_pair(a2)) >= 0) rl_set(s, r, 'm', x, 1);
+            return 0;
+        }
+        if ((r = rl_pair(a1)) >= 0) {
+            size_t n = strlen(a2);
+            if (a2[0] == '(') {
+                char x[100];
+                if (n < 3 || a2[n - 1] != ')') { rl_kill(s, r); return 0; }
+                memcpy(x, a2 + 1, n - 2); x[n - 2] = 0;
+                if (rl_cell(x)) rl_set(s, r, 'm', x, 0); else rl_kill(s, r);
+            } else if (rl_pair(a2) >= 0 || !strcmp(a2, "sp") || a2[0] == 'i') rl_kill(s, r);
+            else rl_set(s, r, 'k', a2, 0);
+            return 0;
+        }
+        if ((r = rl_reg8(a1)) >= 0) { rl_kill(s, r); return 0; }
+        if (!strcmp(a1, "a") || !strcmp(a1, "sp") || !strcmp(a1, "ix") || !strcmp(a1, "iy") || !strcmp(a1, "i")
+            || !strcmp(a1, "r") || !strncmp(a1, "ix", 2) || !strncmp(a1, "iy", 2)) return 0;
+        rl_clear(s);
+        return 0;
+    }
+    if (rl_in(m, nothing)) return 0;
+    if (rl_in(m, acc)) return 0;                                /* A and the flags only */
+    if (!strcmp(m, "pop")) {
+        if ((r = rl_pair(a1)) >= 0) rl_kill(s, r);
+        else if (strcmp(a1, "af") && strcmp(a1, "ix") && strcmp(a1, "iy")) rl_clear(s);
+        return 0;
+    }
+    if (!strcmp(m, "ex")) {
+        if (!strcmp(a1, "de") && !strcmp(a2, "hl")) { RFact t = s->r[RL_DE]; s->r[RL_DE] = s->r[RL_HL]; s->r[RL_HL] = t; }
+        else if (!strcmp(a1, "(sp)") && !strcmp(a2, "hl")) rl_kill(s, RL_HL);
+        else if (!strcmp(a1, "af")) ;
+        else if (!strcmp(a1, "(sp)") && (!strcmp(a2, "ix") || !strcmp(a2, "iy"))) ;
+        else rl_clear(s);
+        return 0;
+    }
+    if (!strcmp(m, "exx")) { rl_kill(s, RL_BC); rl_kill(s, RL_DE); rl_kill(s, RL_HL); return 0; }
+    if (!strcmp(m, "inc") || !strcmp(m, "dec") || rl_in(m, shifts)) {
+        const char *x = rl_in(m, shifts) && a2[0] ? a2 : a1;
+        if (x[0] == '(') rl_forget_mem(s);
+        else if ((r = rl_pair(x)) >= 0 || (r = rl_reg8(x)) >= 0) rl_kill(s, r);
+        else if (strcmp(x, "a") && strcmp(x, "sp") && strncmp(x, "ix", 2) && strncmp(x, "iy", 2)) rl_clear(s);
+        return 0;
+    }
+    if (!strcmp(m, "add") || !strcmp(m, "adc") || !strcmp(m, "sbc")) {
+        if (a2[0] && (r = rl_pair(a1)) >= 0) rl_kill(s, r);
+        return 0;                                               /* else A, IX, IY */
+    }
+    if (!strcmp(m, "in")) {
+        if ((r = rl_reg8(a1)) >= 0) rl_kill(s, r);
+        return 0;
+    }
+    if (!strcmp(m, "ldi") || !strcmp(m, "ldir") || !strcmp(m, "ldd") || !strcmp(m, "lddr")
+        || !strcmp(m, "ini") || !strcmp(m, "inir") || !strcmp(m, "ind") || !strcmp(m, "indr")) {
+        rl_clear(s);
+        return 0;
+    }
+    if (!strcmp(m, "cpi") || !strcmp(m, "cpir") || !strcmp(m, "cpd") || !strcmp(m, "cpdr")
+        || !strcmp(m, "outi") || !strcmp(m, "otir") || !strcmp(m, "outd") || !strcmp(m, "otdr")) {
+        rl_kill(s, RL_BC); rl_kill(s, RL_HL);
+        return 0;
+    }
+    if (!strcmp(m, "djnz")) { rl_kill(s, RL_BC); strcpy(target, a1); return 1; }
+    if (!strcmp(m, "jp") || !strcmp(m, "jr")) {
+        if (a1[0] == '(') return 2;
+        if (a2[0]) { strcpy(target, a2); return 1; }
+        strcpy(target, a1);
+        return 2;
+    }
+    if (!strcmp(m, "ret")) return a1[0] ? 1 : 2;
+    if (!strcmp(m, "reti") || !strcmp(m, "retn") || !strcmp(m, "halt")) return 2;
+    rl_clear(s);                                                /* call, rst, anything else */
+    return 0;
+}
+
+static int rl_label(const char *l, char *name)           /* "name:" line -> 1 */
+{
+    size_t n;
+    if (!l[0] || l[0] == ' ' || l[0] == ';') return 0;
+    n = strcspn(l, ":");
+    if (!l[n] || n >= 100) return 0;
+    memcpy(name, l, n); name[n] = 0;
+    return 1;
+}
+
+static void redundant_loads(G *g, Lines *ls)
+{
+    VEC(char *) labs = { 0 };
+    RState *in;                 /* per label: the state at the label */
+    char *open;                 /* per label: reached only by the jumps of this word */
+    RState s;
+    int i, k, pass, changed;
+    size_t wn = strlen(g->wl);
+    char name[100], target[100];
+    rl_g = g;
+    for (i = 0; i < ls->n; i++)
+        if (rl_label(ls->a[i], name)) VEC_PUSH(labs, xstrdup(name));
+    if (!labs.n) return;
+    in = xcalloc((size_t)labs.n, sizeof *in);
+    open = xcalloc((size_t)labs.n, 1);
+    /* a label can carry facts only when it is local to the word and only jumps use it */
+    for (k = 0; k < labs.n; k++) {
+        open[k] = !strncmp(labs.a[k], g->wl, wn) && labs.a[k][wn] == '_' && labs.a[k][wn + 1] == '_';
+        in[k].top = 1;
+    }
+    for (i = 0; i < ls->n; i++) {
+        char m[16], a1[100], a2[100];
+        const char *l = ls->a[i];
+        if (!is_code(l) || op_of(l)[0] == ';' || !rl_parse(l, m, a1, a2)) continue;
+        for (k = 0; k < labs.n; k++) {
+            if (!open[k]) continue;
+            if ((!strcmp(m, "jp") || !strcmp(m, "jr") || !strcmp(m, "djnz"))
+                && (!strcmp(a2[0] ? a2 : a1, labs.a[k]))) continue;
+            if (strstr(a1, labs.a[k]) || strstr(a2, labs.a[k])) {
+                const char *p = strstr(a1, labs.a[k]) ? strstr(a1, labs.a[k]) : strstr(a2, labs.a[k]);
+                size_t n = strlen(labs.a[k]);
+                if (!(isalnum((unsigned char)p[n]) || p[n] == '_')) open[k] = 0;
+            }
+        }
+    }
+    for (k = 0; k < labs.n; k++) if (!open[k]) { in[k].top = 0; rl_clear(&in[k]); }
+    /* iterate to a fixed point: in[L] = meet of the fall-through and the jumps to L */
+    for (pass = 0, changed = 1; changed && pass < 50; pass++) {
+        RState *acc = xcalloc((size_t)labs.n, sizeof *acc);
+        int lab_i = 0, live = 0;
+        changed = 0;
+        for (k = 0; k < labs.n; k++) acc[k].top = 1;
+        rl_clear(&s);
+        for (i = 0; i < ls->n; i++) {
+            const char *l = ls->a[i];
+            if (rl_label(l, name)) {
+                k = lab_i++;
+                if (open[k]) { if (live) rl_meet(&acc[k], &s); s = in[k]; }
+                else rl_clear(&s);
+                live = 1;
+                continue;
+            }
+            if (!is_code(l) || op_of(l)[0] == ';' || !l[0]) continue;
+            if (!live) { rl_clear(&s); live = 1; }      /* dead code after a jump: nothing known */
+            {
+                int f = rl_step(&s, l, target);
+                if (target[0])
+                    for (k = 0; k < labs.n; k++)
+                        if (open[k] && !strcmp(labs.a[k], target)) rl_meet(&acc[k], &s);
+                if (f == 2) live = 0;
+            }
+        }
+        for (k = 0; k < labs.n; k++)
+            if (open[k] && !rl_same(&acc[k], &in[k])) { in[k] = acc[k]; changed = 1; }
+        free(acc);
+    }
+    /* rewrite, with the states of the fixed point (an unreached label knows nothing) */
+    {
+        int lab_i = 0;
+        rl_clear(&s);
+        for (i = 0; i < ls->n; i++) {
+            const char *l = ls->a[i];
+            char m[16], a1[100], a2[100];
+            if (rl_label(l, name)) {
+                k = lab_i++;
+                s = in[k];
+                if (s.top || changed) rl_clear(&s);
+                continue;
+            }
+            if (!is_code(l) || op_of(l)[0] == ';' || !l[0]) continue;
+            if (!strncmp(op_of(l), "ld", 2) && rl_parse(l, m, a1, a2) && !strcmp(m, "ld")) {
+                int r = rl_pair(a1), q;
+                size_t n = strlen(a2);
+                if (r >= 0 && a2[0] == '(' && n >= 3 && a2[n - 1] == ')') {
+                    char x[100];
+                    memcpy(x, a2 + 1, n - 2); x[n - 2] = 0;
+                    if (rl_cell(x)) {
+                        if (!strcmp(s.r[r].m, x)) { kill_line(ls, i); continue; }
+                        for (q = 0; q < RL_N; q++)
+                            if (q != r && !strcmp(s.r[q].m, x)) {
+                                static const char *hi = "bdh", *lo = "cel";
+                                char t[64];
+                                sprintf(t, "        ld      %c, %c\n        ld      %c, %c", hi[r], hi[q], lo[r], lo[q]);
+                                set_line(ls, i, t);
+                                break;
+                            }
+                        if (q < RL_N) { s.r[r] = s.r[q]; continue; }
+                    }
+                } else if (r >= 0 && a2[0] != '(' && rl_pair(a2) < 0 && s.r[r].k[0] && !strcmp(s.r[r].k, a2)) {
+                    kill_line(ls, i);
+                    continue;
+                }
+            }
+            if (rl_step(&s, ls->a[i], target) == 2) rl_clear(&s);
+        }
+    }
+    for (k = 0; k < labs.n; k++) free(labs.a[k]);
+    free(labs.a);
+    free(in);
+    free(open);
+}
+
 /* Can the index of the DO loop starting at i live in BC? Only for innermost loops
  * whose body calls nothing and uses only operations that leave BC alone. */
 static int bc_safe_prim(int p)
@@ -2900,6 +3276,7 @@ static void gen_word(G *g, Word *w)
     expand_body(g, body.s ? body.s : "", &full);
     split_lines(full.s, &ls);
     peephole_asm(&ls);
+    redundant_loads(g, &ls);
     use_djnz(&ls);
     if (g->p->opt_size) use_jr(&ls);
     for (i = 0; i < ls.n; i++) {
@@ -3025,7 +3402,7 @@ static int defines(const EmbeddedFile *m, const char *name)
 
 static void gen_runtime(G *g)
 {
-    static const char *builtin[] = { "rt_exit", "rt_bsp", "rt_sp0", "rt_rp", NULL };
+    static const char *builtin[] = { "rt_exit", "rt_bsp", "rt_sp0", "rt_rp", "rt_bp", NULL };
     const Platform *pl = g->p->plat;
     NameList need = { 0 };
     VEC(const EmbeddedFile *) mods = { 0 };     /* the generic modules, then the machine's */
@@ -3116,6 +3493,11 @@ static int z80_generate(Program *p, Analysis *an, FILE *out)
         buf_puts(&head, "        add     hl, sp\n");
         buf_puts(&head, "        ld      (rt_rp), hl             ; return stack below the data stack\n");
     }
+    if (strstr(g.o.s, "rt_bp")) {       /* BASIC's numbers: the B-stack below the other stacks */
+        buf_printf(&head, "        ld      hl, %d\n", -(p->dstack + (an->uses_rstack ? p->rstack : 0) + 8 * p->bstack + 8));
+        buf_puts(&head, "        add     hl, sp\n");
+        buf_printf(&head, "        ld      (rt_bp), hl             ; B-stack: %d numbers, rt_bp = the top one\n", p->bstack);
+    }
     buf_printf(&head, "        call    %s\n", word_label(&g, p->entry));
     buf_puts(&head, "rt_exit:\n");
     buf_puts(&head, "        ld      sp, (rt_bsp)\n");
@@ -3124,6 +3506,7 @@ static int z80_generate(Program *p, Analysis *an, FILE *out)
     buf_puts(&head, "rt_bsp: defw    0\n");
     buf_puts(&head, "rt_sp0: defw    0\n");
     if (an->uses_rstack || strstr(g.o.s, "rt_rp")) buf_puts(&head, "rt_rp:  defw    0\n");
+    if (strstr(g.o.s, "rt_bp")) buf_puts(&head, "rt_bp:  defw    0\n");
 
     fputs(head.s, out);
     fputs(g.o.s ? g.o.s : "", out);

@@ -18,6 +18,8 @@ static void usage(void)
           "  --org ADDR       load address (default: the machine's, 0100h for g850; 0x.. or ..h for hex)\n"
           "  --dstack N       data stack bytes reserved below the top (default 256)\n"
           "  --rstack N       memory return stack bytes, used by recursion and CATCH (default 128)\n"
+          "  --bstack N       numbers on the B-stack of BASIC's numbers (default 16, 8 bytes each);\n"
+          "                   only programs that use BASIC's numbers have one\n"
           "  --no-break       no BREAK-key checks\n"
           "  --size           smaller code: jr instead of jp where the target is in reach, floating-point\n"
           "                   words called instead of inline, table loops with a variable count not\n"
@@ -69,6 +71,7 @@ int main(int argc, char **argv)
     prog.plat = platforms[0];
     prog.dstack = 256;
     prog.rstack = 128;
+    prog.bstack = 16;
     prog.brk_mode = 1;
     prog.opt = 1;
     prog.comments = 1;
@@ -94,6 +97,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--org") && i + 1 < argc) prog.org = parse_int(argv[++i]);
         else if (!strcmp(a, "--dstack") && i + 1 < argc) prog.dstack = parse_int(argv[++i]);
         else if (!strcmp(a, "--rstack") && i + 1 < argc) prog.rstack = parse_int(argv[++i]);
+        else if (!strcmp(a, "--bstack") && i + 1 < argc) prog.bstack = parse_int(argv[++i]);
         else if (!strcmp(a, "--no-break")) prog.brk_mode = 0;
         else if (!strcmp(a, "--size")) prog.opt_size = 1;
         else if (!strcmp(a, "--no-opt")) prog.opt = 0;
