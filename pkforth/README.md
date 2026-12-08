@@ -8,9 +8,10 @@
 ```
 
 ```sh
-pkforth/pkforth hello.fs -o pkforth/build/hello.asm
-python3 Sharp-PC-G850VS/tools/g850build.py pkforth/build/hello.asm   # -> Sharp-PC-G850VS/build/hello.bin / .hex / .txt
+python3 Sharp-PC-G850VS/tools/g850build.py hello.fs   # -> Sharp-PC-G850VS/build/hello.bin / .hex / .txt
 ```
+
+`g850build.py` builds pkforth if needed, compiles the file with it and assembles the result. To see the assembly, or to compile for another target, call pkforth itself: `pkforth/pkforth hello.fs -o hello.asm`.
 
 Load the program at 0100h and start it with `G100` in the monitor, or with `CALL &H100` from BASIC. `g850build.py` is part of the PC-G850VS kit in [`Sharp-PC-G850VS/`](../Sharp-PC-G850VS/README.md); pkforth itself needs nothing from it. With `--target z80`, `z88dk-z80asm -b hello.asm` makes the binary, and pkforth's emulator runs it: `pkforth/tools/z80sim hello.bin`.
 
@@ -23,7 +24,7 @@ Load the program at 0100h and start it with `G100` in the monitor, or with `CALL
   - The generated code is meant to read like hand-written assembler. Each line of Forth source appears as a comment above its code. With `--comments code`, the exact Forth words also appear above each piece of code they generate.
 - **Only what is used.**
   - The compiler starts from the entry word and emits only the words, data and runtime routines that can be reached from it.
-  - `: MAIN ." HELLO" ;` assembles to 214 bytes, start-up code included.
+  - `: MAIN ." HELLO" ;` assembles to 214 bytes for the PC-G850VS (Forth850's terminal output included) and 56 bytes with `--target z80`, start-up code included.
 - **Forth850 behaviour.**
   - Same number syntax, 16-bit arithmetic, `/` rounding toward zero, and the same error codes for CATCH/THROW.
   - EMIT behaves like Forth850's terminal: the cursor, wrapping, scrolling and control codes are the same.
@@ -40,24 +41,34 @@ Load the program at 0100h and start it with `G100` in the monitor, or with `CALL
 
 The full guide is in `docs/`, one file per chapter; start with [the introduction and contents](docs/00-introduction.md). It covers how to use the compiler, the runtime model, the word list, the differences from Forth850, every optimisation (target-independent, then Z80), testing, and one page per platform with its own words.
 
+For whole programs, see the [example applications](../Sharp-PC-G850VS/examples/forth/README.md) for the PC-G850VS: statistics, a loan table, a fuel logbook kept in a file, sunrise and sunset with a graph, a Mandelbrot explorer, the Game of Life and more, each tested on the emulator. `python3 tools/play.py`, run from the `Sharp-PC-G850VS/` folder, compiles one and opens it in the g800 emulator ([how](../Sharp-PC-G850VS/docs/01-getting-started.md#17-run-any-example-in-g800-with-playpy)).
+
 ## Building
 
 ```sh
 make -C pkforth             # builds pkforth/pkforth (macOS, Linux)
-python3 pkforth/build.py    # the same on any system, without make (Windows: py pkforth\build.py)
+python3 pkforth/build.py    # the same on any system, without make, and also tools/z80sim (Windows: py pkforth\build.py)
 ```
 
 Any C99 compiler works. `build.py` uses `$CC`, else `cc`, `gcc`, `clang` or `cl`; on Windows it also finds Visual Studio's compiler by itself. pkforth has been built and tested with clang on macOS, gcc on Linux and MSVC on Windows.
-- The Makefile first builds `tools/embed`, which turns `rt/z80/*.asm`, `rt/z80/targets/*/*.asm` and `lib/prelude.fs` into `src/embedded.c`. That way `pkforth` is a single file with nothing to install.
+- The Makefile first builds `tools/embed`, which turns `rt/z80/*.asm`, `rt/z80/targets/*/*.asm`, `lib/prelude.fs` and `lib/targets/g850.fs` into `src/embedded.c`. That way `pkforth` is a single file with nothing to install.
 - Without make, run these three commands in `pkforth/`:
   ```sh
   cc -std=c99 -O2 -o tools/embed tools/embed.c
   tools/embed src/embedded.c -a z80_rt_modules rt/z80/*.asm -a target_g850_modules rt/z80/targets/g850/*.asm \
-              -a target_z80_modules rt/z80/targets/z80/*.asm -a forth_lib_files lib/prelude.fs
+              -a target_z80_modules rt/z80/targets/z80/*.asm -a forth_lib_files lib/prelude.fs \
+              -a target_g850_lib lib/targets/g850.fs
   cc -std=c99 -O2 -Isrc -o pkforth src/*.c src/*/*.c
   ```
 
 To assemble the output you need z88dk's `z88dk-z80asm`. The output includes no file.
+
+**Calling `pkforth` from any folder.** `pkforth` is a single file that holds its runtime and prelude, so it runs from anywhere. To type `pkforth` instead of its path, put its folder on the PATH, or link it into a folder that is already there:
+```sh
+export PATH="$PWD/pkforth:$PATH"          # in ~/.zshrc or ~/.bashrc, with the full path of pkforth/
+ln -s "$PWD/pkforth/pkforth" ~/bin/pkforth   # or a link, if ~/bin is on the PATH
+```
+On Windows, add the `pkforth` folder to the user's Path (Settings → System → About → Advanced system settings → Environment Variables). The PC-G850VS kit's scripts do not need this: they find pkforth in the repository.
 
 ## Status
 
@@ -103,6 +114,7 @@ pkforth/
   rt/z80/targets/     each machine's own modules: g850/ (EMIT through the ROM, the BREAK handler),
                       z80/ (EMIT to I/O port 1)
   lib/prelude.fs      Forth850 words that are written in Forth (. U. .R <# # #S #> SPACES ...)
+  lib/targets/g850.fs the PC-G850VS machine words written in Forth (KEY LINE OPEN-FILE MID$ ...)
   tools/embed.c       build-time tool that embeds rt/ and lib/ in the binary
   tools/z80sim.c      the Z80 emulator the tests run on (plain Z80, console on port 1, T-states);
                       its CPU is src/z80/z80cpu.h, which the compiler also uses
@@ -126,12 +138,14 @@ python3 pkforth/tests/doc_examples.py     # every example in docs/ prints what t
 python3 pkforth/tools/fmath.py --check    # the floating-point runtime is what tools/fmath.py makes from mathr.asm
 ```
 
-Or all of them: `python3 pkforth/check.py` (`--quick` for the test files and the documentation's examples only), or `make -C pkforth check`. They need Python 3 and z88dk; the Makefile builds `tools/z80sim`. The Forth 2012 suite files are in the repository ([`tests/ext/forth2012-test-suite/`](tests/ext/forth2012-test-suite/README.md)), so nothing is downloaded.
-On the files it runs, all 1137 tests converted to Z80 code pass, plus 171 run at compile time.
+Or all of them: `python3 pkforth/check.py` (`--quick` for the test files, the documentation's examples and the `fmath.py` check only), or `make -C pkforth check` (`make -C pkforth test` for `--quick`). They need Python 3 and z88dk; the Makefile builds `tools/z80sim`. The Forth 2012 suite files are in the repository ([`tests/ext/forth2012-test-suite/`](tests/ext/forth2012-test-suite/README.md)), so nothing is downloaded.
+On the files it runs, all 1137 tests converted to Z80 code pass, plus 167 run at compile time ([10](docs/10-testing.md)).
 
 The same scripts run with `--target g850` on the PC-G850VS emulator, and against the real Forth850, from [`Sharp-PC-G850VS/forth/`](../Sharp-PC-G850VS/forth/README.md).
 
 ## Licence and attribution
+
+pkforth is under the MIT licence ([LICENSE.txt](LICENSE.txt)), except the parts below, which keep Forth850's BSD licence. `LICENSE.txt` holds both, and goes into every release package.
 
 The floating-point library is Forth850's, by Robert van Engelen: `rt/z80/ext/forth850/mathr.asm`, unchanged, with its licence and source ([README](rt/z80/ext/forth850/README.md)). `tools/fmath.py` translates it into `rt/z80/fmath_*.asm` and `src/fmath_code.c`, which name the author and the licence in their headers. The floating-point words around it (`rt/z80/tofloat.asm`, `rt/z80/represent.asm`, and `F.` `F<` `FMAX` `FMIN` in `lib/prelude.fs`) follow Forth850's definitions.
 

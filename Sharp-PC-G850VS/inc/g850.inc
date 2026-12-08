@@ -53,7 +53,7 @@ FCLOSE       equ 0BC25h    ; Close: output/append writes 1Ah at position and sto
 FEOF         equ 0BC2Bh    ; EOF test for an input file
 FLOF         equ 0BC31h    ; Tested on input (4) and output (8 -> 1 after 7 bytes)
 IRQ          equ 0BC37h    ; IM1 interrupt handler (agrees with CSV)
-GET2INT      equ 0BC3Ah    ; Parse '(expr,expr)' (graphics (x,y)): EVAL + EVALINT on each; 2nd must
+GET2INT      equ 0BC3Ah    ; Parse '(expr,expr)' (graphics (x,y)): EVAL + FTOSINT on each; 2nd must
 LCDRDPIX     equ 0BC40h    ; Read the LCD byte containing pixel (x,y) (0E:CA08)
 LCDWRBYT     equ 0BC46h    ; Write B to column x of the page holding y; ignored off screen (0E:CA38
 LCDOFF       equ 0BC4Ch    ; LCD power-down: commands AEh, A5h, 24h (busy-wait before each), OUT 1C
@@ -143,10 +143,10 @@ DIRFIRST     equ 0BDD5h    ; File menu first page. Outside TEXT mode with (7911h
 FILELOADS    equ 0BDDBh    ; Load the selected BAS file into the BASIC area (TXT into the TEXT area
 PRTLINE      equ 0BDE1h    ; CE-126P style printer line output (bank 01)
 XSWAPM       equ 0BDE7h    ; Exchange X with the 8-byte save slot 79C8h-79CFh
-PRTVALNU     equ 0BDEAh    ; PRTVAL with USING suspended: SAVEPTRS, 7F33h=2, 79E7h=0, 79DFh bit1 du
+PRTVALNU     equ 0BDEAh    ; PRTVAL with USING suspended: USINGSAVE, 7F33h=2, 79E7h=0, 79DFh bit1 d
 EDLREDRAW    equ 0BDEDh    ; Redisplay the edit line: detokenise 7D00h -> 7C00h (needs bank 1), PUT
 SETED1       equ 0BDF0h    ; 7965h = (7965h AND E0h) OR 01h: disarms key repeat and cursor blink (b
-USINGREST    equ 0BDF3h    ; Restore the USING format saved by SAVEPTRS. Proposed name USINGREST
+USINGREST    equ 0BDF3h    ; Restore the USING format saved by USINGSAVE. Proposed name USINGREST
 EDLDISP      equ 0BDF6h    ; Start editing the tokenised line 7D00h on the next screen row (scrolls
 FILESMENU    equ 0BDF9h    ; BASIC FILES browser (03:CC4Ah): DIRFIRST page, up/down DIRPREV/DIRNEXT
 PRTLIST      equ 0BDFFh    ; Detokenise 7D00h -> 7C00h, print without indent (LLIST of one line)
@@ -166,7 +166,7 @@ INPROMPT     equ 0BE38h    ; Start a line input: clear 7C00h-7CFFh to 0Dh, reset
 PRTVALP      equ 0BE3Bh    ; PRTVAL for PRINT: clears 79DFh bits0-1 (sticky exponent flags), sets/c
 CLRTOKBUF    equ 0BE41h    ; Fill the tokenised-line buffer 7D00h-7DFFh with 0Dh (7E00h untouched)
 SYM0OFF      equ 0BE44h    ; Clear 7901h bit0 (BUSY symbol off) and redraw symbol row 5
-SAVEANS      equ 0BE47h    ; Store the ANS value recalled by the ANS key (79C8h); 79A0h = last nume
+SAVEANS      equ 0BE47h    ; Store the result: 79A0h (recalled by the ANS key) and 79C8h
 NEXTROW      equ 0BE4Ah    ; D=(7923h)+1; if 6, SCROLL and D=5. Does not store 7923h
 NUMLIT       equ 0BE4Dh    ; Number-literal parser = STR2NUM entered after its 'res 1,(7F33h)' (far
 INKEY        equ 0BE53h    ; No-wait keyboard scan, debounced (KEYSCAN twice, must match). Keeps C,
@@ -490,8 +490,8 @@ PWFLAGS     equ 79D9h       ; bit4 password set
 DISPFLG     equ 79DAh       ; bit0 show direct-mode results
 CONSTVAL    equ 7990h       ; CONST constant (8-byte BCD)
 CALCMEM     equ 7998h       ; calculator memory M (8-byte BCD)
-LASTNUM     equ 79A0h       ; last numeric result
-ANSVAL      equ 79C8h       ; ANS value (= XSAVE)
+LASTNUM     equ 79A0h       ; last numeric result, recalled by the ANS key
+ANSVAL      equ 79A0h       ; = LASTNUM (79C8h is XSAVE, a second copy)
 USINGSAV    equ 79D2h       ; saved USING format (4 bytes)
 DATAPTR     equ 79FEh       ; READ/DATA pointer
 KEYSTATE    equ 7965h       ; GETKEY state: bit0 key reported, bit1 repeat, bit2 blink

@@ -1,6 +1,7 @@
 #!/bin/sh
 # Cold-boot the real ROM in rt850, answer "MEMORY CLEAR O.K.? (Y/N)" with Y,
-# and save the idle RUN-mode RAM image used by ../mathtest.py.
+# and save the idle RUN-mode RAM image (build/booted.ram) used by the tests and
+# research/tools/mathtest.py.
 cd "$(dirname "$0")"
 make -s rt850 || exit 1
 mkdir -p ../../build

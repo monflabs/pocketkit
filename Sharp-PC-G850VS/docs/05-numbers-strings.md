@@ -9,18 +9,22 @@ functions, its variables and its expression evaluator. With these routines a pro
 - read and write BASIC variables, so that BASIC and machine code can exchange values;
 - evaluate an expression typed as text, such as `SQR 2*3+A`.
 
-The examples are in `examples/exn_*.asm` and pass `python3 tools/runex.py exn`; the
+The examples are in `examples/asm/exn_*.asm` and pass `python3 tools/runex.py exn`; the
 token-scanner and buffer examples `exh_skip.asm` and `exh_bufs.asm` pass `runex.py exh`.
+`examples/asm/exm_mathinc.asm` (`runex.py exm_mathinc`) runs the math.inc stubs that no exn
+example calls. [Chapter 7.12](07-macros.md#712-the-mathinc-routines) lists every math.inc
+routine and stub; this chapter explains what the ROM routines behind them do.
+
 The exn examples include `inc/math.inc` **at the end of the file** (it contains code; it needs `g850.inc` and
-`g850mac.inc` at the top). It holds a far-call stub `FN_xxx` for every routine outside bank 0
-(built with the FSTUB macro from the vectors `V_xxx` in g850.inc) and four helpers:
+`g850mac.inc` at the top). It holds a far-call stub `FN_xxx` for most routines outside bank 0
+(built with the FSTUB macro from the vectors `V_xxx` in g850.inc) and five helpers:
 
 | Helper | What it does |
 |---|---|
 | `LOADX` | copies the 8-byte number at HL into X |
 | `STRX` | makes X a string descriptor from HL = address and A = length |
 | `PUSHX` | pushes X onto the evaluator stack (for operators that take a left operand) |
-| `PRINTX` / `PRINTS` | print number X / string X at row D, column E |
+| `PRINTX` / `PRINTS` | print number X / string X at row D, column E. PRINTX rounds X to 10 digits first and destroys X and all registers |
 
 **Status words** in this chapter:
 
@@ -43,7 +47,7 @@ The exn examples include `inc/math.inc` **at the end of the file** (it contains 
 | **Numbers: packed routines** | | | |
 | BE7A | FADDP | X = X + Y, packed | tested |
 | BEC5 | FINT | INT (floor) | tested |
-| BBAA | FCOS | COS | tested |
+| BBAA | FCOS | COS | tested (direct probe) |
 | 13:FF5E–FF91 | SIN COS TAN ASN ACS ATN LN LOG EXP TEN SQR CUR SQU CUB RCP FACT HYP MDF | one-argument functions | tested |
 | 13:FF94 / FF97 / FF9A | POWSTK / DIVSTK / MULSTK | stack top ^ / × X | tested |
 | 13:FF9D / FFA3 | SUBP / CALCOP | X = Y − X; X = Y op X | tested |
@@ -51,8 +55,8 @@ The exn examples include `inc/math.inc` **at the end of the file** (it contains 
 | **Conversions** | | | |
 | BBB0 | I2F | signed 16-bit → X | tested |
 | BF37 | FTOUINT | X → 0..65535 | tested |
-| BEFB / BD5A | FTOBYTE / NUM2INT | X → 0..255 | tested |
-| BF55 | FTOBYTENZ | X → 1..255 | tested |
+| BEFB / BD5A | FTOBYTE / NUM2INT | X → 0..255 | tested (`exn_tobyte.asm`) |
+| BF55 | FTOBYTENZ | X → 1..255 | tested (`exn_tobyte.asm`) |
 | BF31 | FTOINTM | X → integer, range mode in 7F32h | tested |
 | BF7F | FTOLINE | X → line number 1–65279 (error 33h otherwise) | tested (chapter 9.1) |
 | BF91 | STR2NUM | decimal text → X | tested |
@@ -69,15 +73,15 @@ The exn examples include `inc/math.inc` **at the end of the file** (it contains 
 | 02:F53D / F5AF / F565 | LEFT$ / RIGHT$ / MID$ | substrings | tested |
 | 02:C000 | `+` | concatenation (adjacent strings only) | tested |
 | BB4D | OPEQ | `=` for numbers and strings | tested |
-| 02:D6C3 D760 D6AA D68F D7DF | `<` `>` `>=` `<=` `<>` | comparisons | `<` `>` tested |
-| BF0D | CHKSTR | is X a string? | tested |
+| 02:D6C3 D760 D6AA D68F D7DF | `<` `>` `>=` `<=` `<>` | comparisons | tested (`<` also on strings) |
+| BF0D | CHKSTR | is X a string? | tested (`exn_tobyte.asm`) |
 | **Variables and evaluator** | | | |
 | BE95 | CLRVARS | BASIC CLEAR | tested |
 | BF19 | VARNAME | parse a variable name | tested |
 | BF13 | VARFIND | find a dynamic variable | tested |
 | BEA1 | VARADDRP | parse a name, find or create the variable | tested |
 | BE9B | VARADDR | as BEA1, name already parsed | tested (chapter 9.2) |
-| BEEF | ARRADDR | address of an array element | tested |
+| BEEF | ARRADDR | address of an array element | tested (`exn_arraddr.asm`) |
 | BEE3 | TOKENIZE | text → tokenised text | tested |
 | BFBB | EVAL | evaluate a tokenised expression | tested |
 | BBB6 | FTOSINT (was EVALINT) | X → signed 16-bit integer | tested (chapter 9.1) |
@@ -157,15 +161,15 @@ A = 01h; LN −2 gave A = 41h).
 | 20h | overflow | 9E99² |
 | 21h | division by zero | 1/0, RCP 0, FDIV with X = 0 |
 | 22h | illegal argument | √−4, LN 0, FACT 0.5, ASN 2 |
-| 31h | array not DIMed | ARRADDR |
-| 32h | index out of range | ARRADDR |
+| 31h | array not DIMed | ARRADDR (`exn_arraddr.asm`) |
+| 32h | index out of range | ARRADDR (`exn_arraddr.asm`) |
 | 33h | value out of range | integer conversions |
 | 90h | type mismatch (number vs string) | conversions given a string |
 | 10h | syntax error | EVAL |
 
 Underflow returns 0 without an error.
 
-Example: `examples/exn_error.asm` (SQR −4 → 22, RCP 0 → 21, SQU 9E99 → 20).
+Example: `examples/asm/exn_error.asm` (SQR −4 → 22, RCP 0 → 21, SQU 9E99 → 20).
 
 ### 5.4 Core arithmetic: FADD BEDD, FSUB BED7, FMUL BED1, FDIV BECB, FSQR BEB9, FSQRT BEBF
 
@@ -181,11 +185,11 @@ Example: `examples/exn_error.asm` (SQR −4 → 22, RCP 0 → 21, SQU 9E99 → 2
   - The sign of the result is in 7F31h bit 0. Results keep 12 digits.
 - **Destroyed:** Y, AF, BC, DE, HL.
 - **Errors:** overflow 20h, division by zero 21h, √ of a negative number 22h.
-- **Tested:** `research/tools/mathtest.py` (300+ random cases each), and `examples/exn_unpacked.asm`.
+- **Tested:** `research/tools/mathtest.py` (300+ random cases each), and `examples/asm/exn_unpacked.asm`.
 - **Pitfall:** Y is overwritten by every operation. Reload it, and set or clear 7F31h bit 1,
   before the next operation.
 
-Example: `examples/exn_unpacked.asm` computes 10 / (−1.5 × 2.25):
+Example: `examples/asm/exn_unpacked.asm` computes 10 / (−1.5 × 2.25):
 
 ```
         ld   hl, m15         ; X = -1.5 (packed)
@@ -205,18 +209,21 @@ Example: `examples/exn_unpacked.asm` computes 10 / (−1.5 × 2.25):
 - **Inputs:** packed X and Y.
 - **Outputs:** X = X + Y, packed.
 - **Destroyed:** Y, all main registers.
-- **Status:** tested. Used in `examples/exn_int2txt.asm` to add 65536.
+- **Status:** tested. Used in `examples/asm/exn_int2txt.asm` to add 65536.
 
 ### FINT — BEC5
 
 - **How to call:** direct CALL.
 - **What it does:** INT, rounding toward −∞, on packed X: −2.5 → −3, 2.7 → 2.
-- **Status:** tested (`examples/exn_funcs.asm`).
+- **Status:** tested (`examples/asm/exn_funcs.asm`).
 
 ### FCOS — BBAA
 
-- **What it does:** COS of packed X in the current angle unit. Same as `FN_COS`.
-- **Status:** tested.
+- **What it does:** COS of packed X in the current angle unit (7903h, 5.5). Same as `FN_COS`
+  (far call 13:FF7Ch).
+- **Output:** 12 digits, not rounded: COS 60 in DEG gives `99 90 50 00 00 00 00 01`
+  (0.500000000001).
+- **Status:** tested (direct rt850 probe).
 
 ### 5.5 Bank-13 function vectors
 
@@ -224,7 +231,7 @@ These are far calls to bank 13. Each one is a stub in math.inc, e.g.
 `FN_SQR: CALL FARCALL / DEFB 13h / DEFW 0FF82h`. All values are packed. Full list:
 `research/csv/bank13_vectors.csv`.
 
-**One argument: X = f(X)** (all tested)
+**One argument: X = f(X)** (all tested: the exn examples below and `exm_mathinc.asm`)
 
 | Stub | Vector | Function | Stub | Vector | Function |
 |---|---|---|---|---|---|
@@ -245,6 +252,10 @@ These are far calls to bank 13. Each one is a stub in math.inc, e.g.
   `LD A,(7903h) / AND 8Fh / OR 10h / LD (7903h),A`. Restore the old value afterwards.
 - **Registers:** the stubs pass AF/BC/DE/HL through FARCALL. The outputs are whatever the
   target leaves; treat all registers as destroyed, and A as undefined on error.
+- **12 digits:** the results keep the 2 guard digits; BASIC rounds to 10 digits only when
+  it stores or prints. ACS 0.5 gives 59.9999999996 and COS 60 gives 0.500000000001
+  (`exm_mathinc.asm`). Round with `UNPACKX / ROUND10 / PACKX` before you compare or print
+  (PRINTX does it).
 - **FN_MDF:** rounds X to (79FAh) − 1 decimal places when a USING format is active. With no
   USING (79FAh = 0) it does nothing. It skips DMS values.
 
@@ -264,9 +275,11 @@ rounded to 10 digits (the guard bytes are 00).
 
 Examples:
 
-- `examples/exn_sqrtpi.asm`: √2 × π = 4.442882938, also stored in BASIC variable A.
-- `examples/exn_funcs.asm`: HSN 1, FACT 10, CUR −27, LOG 1E3, INT −2.5, SGN −7.
-- `examples/exn_trig.asm`: SIN 30 in DEG, SIN 0.5 in RAD, ATN 1 in GRAD (= 50).
+- `examples/asm/exn_sqrtpi.asm`: √2 × π = 4.442882938, also stored in BASIC variable A.
+- `examples/asm/exn_funcs.asm`: HSN 1, FACT 10, CUR −27, LOG 1E3, INT −2.5, SGN −7.
+- `examples/asm/exn_trig.asm`: SIN 30 in DEG, SIN 0.5 in RAD, ATN 1 in GRAD (= 50).
+- `examples/asm/exm_mathinc.asm`: every other stub (TEN, CUB, ACS, ASN, TAN, COS, EXP, LN,
+  DIVSTK, MULSTK, SUBP, ABS, INT, RND, NOT, AND, OR, `\`, `>=`, `<=`, `<>`, REC, VAL).
 
 ### 5.6 The evaluator stack (left operands)
 
@@ -281,23 +294,34 @@ functions take their **left operand from the evaluator stack** and the right one
 - **Argument count:** REC, POL, LEFT$, RIGHT$ and MID$ also check the count in **79F2h**
   (2, or 3 for MID$).
 
-**Bank-02 functions** (stubs in math.inc; all tested; see `research/csv/bank02_functions.csv`)
+**Bank-02 functions** (stubs in math.inc; all tested in `exn_stack.asm`, `exn_funcs.asm`, `exm_mathinc.asm`, `ex5_dmschk.asm` (DEG), except where a row says otherwise; see `research/csv/bank02_functions.csv`).
+The binary ones take the left operand from the stack, as described above.
 
 | Stub | Address | Operation |
 |---|---|---|
 | FN_ABS | 02:CAF1 | \|X\| |
 | FN_SGN | 02:D674 | −1 / 0 / 1 |
-| (FINT) | 02:CABE | INT |
+| FN_INT | 02:CABE | INT (floor), as FINT BEC5h |
 | FN_DEG | 02:C0F9 | dd.mmss → decimal degrees (30.5230 → 30.875) |
 | — | 02:C11B | DMS: sets flag nibble 4; on an already-flagged value converts to dd.mmss; error 33h if \|X\| ≥ 10000 (chapter 11.2) |
-| FN_RND | 02:C14A | random. X < 1: 0 < r < 1; integer n: 1..n. The seed advances on each call. |
+| FN_RND | 02:C14A | random. X < 2 (also 1, 1.5, 0 and negative X): a fraction 0 < r < 1. X ≥ 2: an integer 1..INT X (RND 2.5 gave 1 and 2, RND 6 gave 1–6 in 150 calls). The seed (8 bytes at 7A78h) advances on each call. Tested by direct probes |
 | FN_NOT | 02:D5FE | NOT 5 = −6 |
 | FN_AND / FN_OR / FN_XOR | 02:D61D / D614 / D66B | bitwise, stack op X |
 | FN_MOD | 02:FC16 | remainder with the sign of the dividend (−17 MOD 5 = −2) |
 | FN_IDIV | 02:FBD7 | integer division `\` (÷0 → 21h) |
-| REC / POL | 02:C17E / C197 | 79F2h = 2; first argument on the stack, second in X. Results go to X, variable Y (7808h) and variable Z (7800h). |
+| FN_REC / FN_POL | 02:C17E / C197 | 79F2h = 2; first argument on the stack, second in X. Results go to X, variable Y (7808h) and variable Z (7800h). |
+| — (`V_NCR` / `V_NPR`) | 02:D89D / D896 | NCR / NPR: 79F2h = 2, first argument on the stack, second in X. No math.inc stub: call them with `FARCALL` or the BFNN macro (chapter 7, `exm_bfn.asm`: NCR(5,2) = 10) |
 
-Example: `examples/exn_stack.asm` (2^10, −17 MOD 5, 12 XOR 10, POL(8,6)).
+Example: `examples/asm/exn_stack.asm` (2^10, −17 MOD 5, 12 XOR 10, POL(8,6)).
+
+Other ways to reach the functions:
+
+- **By token:** APPLYOP (02:FF13h, chapter 11.2) applies any function token or operator code
+  to X and the stack. The BFN and BFNN macros (chapter 7) use it with the `TK_xxx` names in
+  g850.inc.
+- **DMS and DEG helpers:** `V_DMSFN`, `V_DEGFN`, `V_DMS2DEG`, `V_DEG2DMS` (bank 02) and
+  `V_DMSCHK`, `V_DMSNORM`, `V_VDEG`, `V_DMSSTR`, `V_DMSSHOW` (bank 12) are in chapter 11.
+- **Number-literal parser:** NUMLIT (BE4Dh, chapter 9.1) is STR2NUM entered one step later.
 
 ### 5.7 Integers and BCD
 
@@ -307,7 +331,7 @@ Example: `examples/exn_stack.asm` (2^10, −17 MOD 5, 12 XOR 10, POL(8,6)).
 - **Inputs:** signed 16-bit integer **at 7F18h/7F19h** (not in HL).
 - **Outputs:** packed X.
 - **Unsigned values:** for a value ≥ 8000h, add 65536 with FADDP.
-- **Status:** tested. Example: `examples/exn_int2txt.asm`.
+- **Status:** tested. Example: `examples/asm/exn_int2txt.asm`.
 
 ### FTOUINT BF37, FTOBYTE BEFB, NUM2INT BD5A, FTOBYTENZ BF55, FTOLINE BF7F, FTOINTM BF31
 
@@ -331,24 +355,27 @@ Each routine writes a range mode into the low nibble of **7F32h**:
 | FTOLINE BF7F | 01h | 1..65279; no type check: a string is read as a number, not reported as 90h (tested) |
 | FTOINTM BF31 | whatever 7F32h holds | see below |
 
-**FTOINTM — BF31** uses the mode the caller put in 7F32h (low nibble). All tested:
+**FTOINTM — BF31** uses the mode the caller put in 7F32h (low nibble). All tested (exn_intconv
+and direct rt850 probes of every class, at 0 and at both ends of the range):
 
-- **Bit 3 = 1:** zero is allowed.
-- **Bits 0–2 = range class:**
+- **Bits 0–2 = range class**, which sets the upper limit.
+- **Bit 3 = 1:** zero is allowed. Without bit 3 the lower limit is 1, even in class 0.
 
-  | Class | Range |
-  |---|---|
-  | 0 | 0..65535 |
-  | 1 | 1..65279 (line numbers) |
-  | 2 | 1..32767 (−32768..32767 with bit 3 set, mode 0Ah) |
-  | 4 or 5 | 0..255 |
-  | 6 | 0..80 |
-  | 7 | 0..22 |
+  | Class | Upper limit | Mode used by |
+  |---|---|---|
+  | 0 | 65535 | FTOUINT (08h: 0..65535) |
+  | 1 | 65279 (line numbers) | FTOLINE (01h: 1..65279) |
+  | 2 | 32767; mode 0Ah gives −32768..32767 | FTOSINT (0Ah) |
+  | 3 | 32767 | — |
+  | 4 or 5 | 255 | FTOBYTE, NUM2INT (0Ch: 0..255); FTOBYTENZ (04h: 1..255) |
+  | 6 | 80 | — |
+  | 7 | 22 | — |
 
 - **Negative numbers** are accepted only in mode **0Ah**, which gives −32768..32767 as a
-  two's-complement value. In every other mode a negative X is an error.
+  two's-complement value, and then sets bit 7 of 7F32h (8Ah). In every other mode a negative
+  X is an error 33h.
 
-Example: `examples/exn_intconv.asm` (−1234.7 → FB2Eh in mode 0Ah; 0 in mode 04h → error 33h).
+Example: `examples/asm/exn_intconv.asm` (−1234.7 → FB2Eh in mode 0Ah; 0 in mode 04h → error 33h).
 
 ### MUL16 — BF4F
 
@@ -367,13 +394,13 @@ Example: `examples/exn_intconv.asm` (−1234.7 → FB2Eh in mode 0Ah; 0 in mode 
 
 - **How to call:** direct CALL (bank 0, A909h).
 - **What it does:** exchanges the 8 bytes of X (7F10h–7F17h) with the 8 bytes at
-  **79C8h–79CFh**, a save slot the ROM uses for a number (bank 0 also copies Y there at
-  A8FDh, and the interpreter swaps it back at 96A8h; its exact role was not determined).
+  **79C8h–79CFh**. SAVEANS (BE47h, chapter 9.4) writes a copy of each result there; the ANS
+  key itself recalls 79A0h (chapter 9).
 - **Outputs:** HL = 79D0h, DE = 7F18h, BC = 0, A = old byte 7F17h. Cy, Z and S are kept
   (the loop uses LDI).
-- **Use:** a free 8-byte place to park X between ROM calls, as long as your program does not
-  return to BASIC in between. Calling it twice restores both.
-- **Status:** tested. Example: `examples/exh_bufs.asm` (X = 1.5 and 79C8h = 2.25 are
+- **Use:** a place to park X between ROM calls. Calling it twice restores both. What you
+  leave there replaces the user's ANS value, so swap back before you return to BASIC.
+- **Status:** tested. Example: `examples/asm/exh_bufs.asm` (X = 1.5 and 79C8h = 2.25 are
   exchanged).
 
 ### 5.8 Text and numbers
@@ -387,8 +414,9 @@ Example: `examples/exn_intconv.asm` (−1234.7 → FB2Eh in mode 0Ah; 0 in mode 
 - **Notes:**
   - A leading `-` is not part of a literal (in BASIC it is an operator). Skip it, parse the
     digits, then set bit 3 of 7F11h if X ≠ 0.
-  - The quirk noted in the discovery file: "1E100" gave 1 with no error.
-- **Status:** tested. Example: `examples/exn_parse.asm` ("12.5E3" → 12500 → FTOUINT 30D4h;
+  - An exponent of 3 digits is not an error: "1E100" gives 1 (X = `00 00 10 …`), Cy = 0,
+    7F34h = 0, IX on the last `0` (tested by a direct probe). "1E99" gives 1E99.
+- **Status:** tested. Example: `examples/asm/exn_parse.asm` ("12.5E3" → 12500 → FTOUINT 30D4h;
   "-0.75").
 
 ### HEXVAL — BD42
@@ -396,7 +424,7 @@ Example: `examples/exn_intconv.asm` (−1234.7 → FB2Eh in mode 0Ah; 0 in mode 
 - **Inputs:** IX = text − 1, with the `&H` prefix already skipped.
 - **What it does:** reads up to 10 hex digits as a **signed 40-bit** number and stops at the
   first non-hex character: "FFFF" = 65535, "FFFFFFFFFF" = −1.
-- **Status:** tested. Example: `examples/exn_hex.asm`.
+- **Status:** tested. Example: `examples/asm/exn_hex.asm`.
 
 For `&H` text, the BASIC function VAL (FN_VAL) handles the prefix: VAL "&H1F" = 31.
 
@@ -430,7 +458,7 @@ To format like PRINT USING:
 4. print from 7A8Bh − (79F9h);
 5. clear 79F8h–79FAh afterwards.
 
-Example: `examples/exn_using.asm` (`"#####.##"`: 3.14159 → `    3.14`, −2.675 → `   -2.68`,
+Example: `examples/asm/exn_using.asm` (`"#####.##"`: 3.14159 → `    3.14`, −2.675 → `   -2.68`,
 1234.5 → ` 1234.50`).
 
 ### USINGCLR — BD66
@@ -441,7 +469,7 @@ Example: `examples/exn_using.asm` (`"#####.##"`: 3.14159 → `    3.14`, −2.67
 - **Outputs:** HL = 0. A and the flags are kept. Nothing else changes.
 - **Notes:** this is step 5 of the recipe above in one call. USINGEND (BE86h) and USINGSAVE
   (BF8Bh, used by STR$) call it.
-- **Status:** tested. Example: `examples/exh_bufs.asm`.
+- **Status:** tested. Example: `examples/asm/exh_bufs.asm`.
 
 ### ROUNDX — BE17
 
@@ -467,7 +495,7 @@ STR$ (FN_STR) is the easiest "number → text" routine:
   bit 0 of **79DFh** (FMTFLAGS) and does not clear it. Only the PRINT path (02:EF25h) clears
   bits 0–1. Every later STR$ then uses exponent form too: −0.5 gives `-5.E-01`. Clear the
   bits before each STR$ (`ld hl, 79DFh / ld a, (hl) / and 0FCh / ld (hl), a`), as PRINTX and the
-  PRINTNUM macro do. Tested: `examples/exm_numprint.asm`.
+  PRINTNUM macro do. Tested: `examples/asm/exm_numprint.asm`.
 - **Status:** tested.
 
 ---
@@ -516,7 +544,7 @@ All of these are far calls to bank 02 (stubs in math.inc). Status: tested on the
 | FN_LEN | 02:F44D | string X | X = length |
 | FN_ASC | 02:F431 | string X | X = code of the first character (0 if empty) |
 | FN_VAL | 02:F35D | string X | X = number (`"12.5"` → 12.5, `"&H1F"` → 31). It writes a 0Dh after the text temporarily and restores it. |
-| FN_CHR | 02:F452 | number X (0..255) | 1-character string at 7E00h + (79F7h). CHR$ 0 → empty string (read from code). |
+| FN_CHR | 02:F452 | number X (0..255) | 1-character string at 7E00h + (79F7h). CHR$ 0 → empty string, length 0 (tested, `exn_tobyte.asm`). |
 | FN_STR | 02:F4BC | number X | text in the buffer (5.8) |
 | FN_HEX | 02:F664 | number X | hex text without `&H` (255 → `FF`, 40000 → `9C40`) |
 | FN_LEFT | 02:F53D | 79F2h = 2; string on the stack; n in X | the same address, length n |
@@ -532,7 +560,7 @@ Pitfalls:
   This assumes the source is in the 7E00h page.
 - Numeric arguments are range-checked like FTOBYTE: 0..255, error 33h.
 
-Example: `examples/exn_strfn.asm` (LEN, MID$, LEFT$ + CHR$, ASC, RIGHT$).
+Example: `examples/asm/exn_strfn.asm` (LEN, MID$, LEFT$ + CHR$, ASC, RIGHT$).
 
 ### 5.11 Concatenation and comparison
 
@@ -551,12 +579,13 @@ Example: `examples/exn_strfn.asm` (LEN, MID$, LEFT$ + CHR$, ASC, RIGHT$).
 - **Outputs:** X = −1 (true) or 0 (false).
 - **Strings** are compared byte by byte, lengths included. A string against a number gives
   error 90h.
-- **Other operators** (bank 02, stubs in math.inc): `<` 02:D6C3, `>` 02:D760,
-  `>=` 02:D6AA, `<=` 02:D68F, `<>` 02:D7DF. Inside the evaluator they use the internal codes
-  3Ch, 3Eh, 61h, 62h and 63h; `=` is 3Dh.
-- **Status:** `=`, `<` (strings) and `>` (numbers) tested. The others are read from code.
+- **Other operators** (bank 02, stubs in math.inc): `<` FN_LT 02:D6C3, `>` FN_GT 02:D760,
+  `>=` FN_GE 02:D6AA, `<=` FN_LE 02:D68F, `<>` FN_NE 02:D7DF. Inside the evaluator they use
+  the internal codes 3Ch, 3Eh, 61h, 62h and 63h; `=` is 3Dh.
+- **Status:** `=`, `<` (strings) and `>` (numbers) tested in `exn_strcmp.asm`; `>=`, `<=` and
+  `<>` on numbers in `exm_mathinc.asm`. The other operators on strings are read from code.
 
-Example: `examples/exn_strcmp.asm` ("GOOD " + "MORNING", "ABC" = "ABC", "ABC" < "ABD",
+Example: `examples/asm/exn_strcmp.asm` ("GOOD " + "MORNING", "ABC" = "ABC", "ABC" < "ABD",
 3 > 5).
 
 ---
@@ -574,7 +603,7 @@ Example: `examples/exn_strcmp.asm` ("GOOD " + "MORNING", "ABC" = "ABC", "ABC" < 
   BASIC sets A, then `CALL`s the program; the program writes B and C$.
 - **Check before reading:** check for F5h first, so a string is not read as a number.
 
-Example: `examples/exn_vars.asm` (B = A × 2, C$ = "HI").
+Example: `examples/asm/exn_vars.asm` (B = A × 2, C$ = "HI").
 
 ### 5.13 Dynamic variables (AB, AB$, arrays)
 
@@ -631,23 +660,29 @@ parse, for a name already in 7F0Ah/7F0Bh and 7F33h (tested, chapter 9.2).
   - **IY = HL = address of the value − 1**, for fixed variables (78C7h for A) and dynamic
     ones alike.
   - For dynamic variables, A = element size.
-  - A missing name with bit 1 clear returns Z = 1, A = 0, IY unchanged (tested on VARADDR, which
-    shares the code).
+  - A missing name with bit 1 clear returns Cy = 0, Z = 1, A = 0, IY unchanged (tested on
+    VARADDR, and on VARADDRP by a direct probe).
 - **Creating:** a new entry is put below (79FCh) and filled with zeros: 8 bytes for a number,
   16 for a string. Running out of memory gives an error (read from code).
 - **Notes:** VARADDRP does not load X.
 - **Status:** tested.
 
-Example: `examples/exn_dynvar.asm` (CLEAR, create AB = 12.5 and AB$ = "XYZ", find them again).
+Example: `examples/asm/exn_dynvar.asm` (CLEAR, create AB = 12.5 and AB$ = "XYZ", find them again).
 
 ### ARRADDR — BEEF
 
-- **Inputs:** 7F0Ah/7F0Bh = array name (second byte with bit 7 set); **79D0h** = first index;
-  **79D1h** = second index; 7F33h = 0.
-- **Outputs:** IX = IY = element address − 1. A = element size.
-- **Errors:** index > DIM → 32h; array not DIMed → 31h.
-- **Status:** tested with `DIM C(3)`, `C(1)=7` typed in BASIC: index 1 → IY = 76E7h, the
-  value 7 at 76E8h. DIM cannot be run through EVAL, but custom code can call the DIM
+- **Inputs:**
+  - 7F0Ah/7F0Bh = array name, the second byte with the array bit (+80h; `M(` → `4D 80`);
+  - **79D0h = the last index** (j of `M(i,j)`, or i of a 1-D `C(i)`);
+  - **79D1h = the first index** (i of `M(i,j)`; 0 for a 1-D array);
+  - 7F33h = 0.
+- **Outputs:** Cy = 0, IX = IY = element address − 1, A = element size (8 or 16).
+- **Errors:** Cy = 1 and 7F34h: index > DIM → 32h; array not DIMed → 31h.
+- **Status:** tested. `examples/asm/exn_arraddr.asm` builds `DIM M(1,2)` with M(i,j) = 10i + j
+  and reads M(1,2) = 12 and M(0,1) = 1, then gets 32h for M(2,0) and 31h for an undimmed N.
+  Also tested with `DIM C(3)`, `C(1)=7` typed in BASIC: index 1 → IY = 76E7h, the value 7 at
+  76E8h.
+- **Creating an array:** DIM cannot be run through EVAL, but custom code can call the DIM
   statement handler directly with far call 01:FFC4h (V_DIMST, chapter 11.1, `ex1_dim.asm`).
 
 ### 5.14 Evaluating an expression typed as text
@@ -687,13 +722,15 @@ error 10. So the minimal sequence is:
 - **Side effects:**
   - resets the evaluator stack (79F5h = 10h) and the operator stack (79D6h = 50h);
   - resets 79F2h = 1;
-  - resets the string buffer (79F7h = 0), unless 7F37h bit 6 is set;
+  - resets the string buffer (79F7h = 0), unless 7F37h bit 6 is set. EVAL clears that bit,
+    so set it again before each call that must keep the buffer (tested by a direct probe:
+    with 79F7h = 40h and bit 6 set, `CHR$ 65+"B"` was built at 7E40h);
   - rounds numeric results to 10 digits.
 - **Notes:** reads fixed and dynamic variables, arrays, and every function.
 - **Status:** tested (`SQR 2*3+A` with A = 5 → 9.242640687; `MID$("HELLO",2,3)+CHR$33` →
   "ELL!").
 
-Example: `examples/exn_eval.asm`.
+Example: `examples/asm/exn_eval.asm`.
 
 ### FTOSINT — BBB6 (named EVALINT before)
 
@@ -709,7 +746,7 @@ in chapter 9.1.
 - **Outputs:** HL = 7DFFh, DE = 7E00h, BC = 0. A is kept.
 - **Use:** an empty, terminated token buffer before TOKENIZE or before building tokens by
   hand. Every byte is a line end, so a scanner that runs past your data stops at once.
-- **Status:** tested. Example: `examples/exh_bufs.asm`.
+- **Status:** tested. Example: `examples/asm/exh_bufs.asm`.
 
 ### 5.15 Skipping through tokenised text
 
@@ -729,7 +766,7 @@ TOKENIZE).
 - **Preserved:** B, DE, IY (tested).
 - **Next statement:** after the call, IX + 1 is the terminator. If A = 3Ah, `INC IX` and call
   again to skip the next statement.
-- **Status:** tested. Example: `examples/exh_skip.asm`.
+- **Status:** tested. Example: `examples/asm/exh_skip.asm`.
 
 ### SKIPLINE — BF79 and SKIPEOL — BBD7
 
@@ -742,7 +779,7 @@ TOKENIZE).
 - **Preserved:** BC, DE, IY (tested).
 - **Notes:** to reach the next program line, add 2 to IX (the 0Dh, then the next line's number
   high byte).
-- **Status:** tested. Example: `examples/exh_skip.asm`. Results on
+- **Status:** tested. Example: `examples/asm/exh_skip.asm`. Results on
   `A$="X:Y":GOTO 3386:PRINT` (3386 = 0D3Ah, stored as `1F 0D 3A`): SKIPSTMT stops on the
   closing quote, then on the `3A` of the line reference; SKIPLINE stops before the final 0Dh.
 
@@ -767,6 +804,9 @@ TOKENIZE).
 | `exn_strcmp.asm` | concatenation, OPEQ, `<`, `>` |
 | `exn_vars.asm` | fixed variables A, B, C$ |
 | `exn_dynvar.asm` | CLRVARS, VARADDRP (create), VARNAME, VARFIND |
+| `exn_arraddr.asm` | ARRADDR on a 2-D array: index order, errors 32h and 31h |
+| `exn_tobyte.asm` | FTOBYTE, NUM2INT, FTOBYTENZ, CHKSTR, CHR$ 0 |
 | `exn_eval.asm` | TOKENIZE + EVAL of typed expressions |
 | `exh_bufs.asm` | CLRTOKBUF, USINGCLR, XSWAPM |
 | `exh_skip.asm` | SKIPSTMT, SKIPLINE, SKIPEOL over quotes, tokens and line references |
+| `exm_mathinc.asm` | the math.inc stubs not called above |

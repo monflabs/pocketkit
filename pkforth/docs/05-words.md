@@ -146,7 +146,7 @@ This chapter lists every word pkforth knows on every target: first a summary in 
 |---|---|---|
 | [`S"`](#s-quote) | `( "text<">" -- c-addr u )` | The string up to the next `"`, stored with the program. |
 | [`C"`](#c-quote) | `( "text<">" -- c-addr )` | The same as a counted string. |
-| [`."`](#dot-quote) | `( "text<">" -- )` | Print the string up to the next `"`. |
+| [`."`](#dot-quote) (C) | `( "text<">" -- )` | Print the string up to the next `"`. |
 | [`SLITERAL`](#sliteral) (C) | `( c-addr u -- ) ( run time: -- c-addr u )` | Compile a string that was made at compile time. |
 | [`COUNT`](#count) | `( c-addr -- c-addr+1 u )` | The characters and length of a counted string. |
 | [`CHAR`](#char) (T) | `( "name" -- char )` | The first character of the next word, outside definitions. |
@@ -257,8 +257,8 @@ This chapter lists every word pkforth knows on every target: first a summary in 
 |---|---|---|
 | [`(`](#paren) | `( "text<)>" -- )` | A comment up to `)`; used for stack comments. |
 | [`\`](#backslash) | `( "text" -- )` | A comment up to the end of the line. |
-| [`.(`](#dot-paren) (T) | `( "text<)>" -- )` | Print text up to `)` while compiling (on the PC, not in the program). |
-| <a href="#lbracket"><code>[</code></a> | `( -- )` | Stop compiling: what follows runs at compile time, up to `]`. |
+| [`.(`](#dot-paren) (T) | `( "text<)>" -- )` | Print text up to `)` while compiling, to pkforth's standard error (not in the program). |
+| <a href="#lbracket"><code>[</code></a> (C) | `( -- )` | Stop compiling: what follows runs at compile time, up to `]`. |
 | <a href="#rbracket"><code>]</code></a> (T) | `( -- )` | Start compiling again. |
 | [`LITERAL`](#literal) (C) | `( x -- ) ( run time: -- x )` | Compile x, computed at compile time, as a number. |
 | [`2LITERAL`](#2literal) (C) | `( x1 x2 -- ) ( run time: -- x1 x2 )` | Compile a pair or double. |
@@ -450,6 +450,11 @@ Prints `0`.
 #### `SP@` `( -- addr )` (C)
 
 The address of the top of the data stack (in memory, before addr was pushed). Mostly useful with `SP!`, to save the stack pointer and restore it later.
+
+```forth
+: MAIN  1 2 SP@ @ .  2DROP ;
+```
+Prints `2`.
 
 <a id="sp-store"></a>
 #### `SP!` `( addr -- )` (C)
@@ -1507,9 +1512,9 @@ The same as a counted string.
 Prints `hello`.
 
 <a id="dot-quote"></a>
-#### `."` `( "text<">" -- )`
+#### `."` `( "text<">" -- )` (C)
 
-Print the string up to the next `"`.
+Print the string up to the next `"`. Only inside a definition: outside, it is a compile error (to print while compiling, use [`.(`](#dot-paren)).
 
 ```forth
 : MAIN  ." Hello" ;
@@ -1938,10 +1943,22 @@ Prints `negative positive`.
 
 Start the code that runs when the `IF` flag is false.
 
+```forth
+: PARITY ( n -- ) 2 MOD IF ." odd" ELSE ." even" THEN ;
+: MAIN  3 PARITY SPACE 4 PARITY ;
+```
+Prints `odd even`.
+
 <a id="then"></a>
 #### `THEN` `( -- )` (C)
 
 End an `IF`.
+
+```forth
+: CLIP ( n -- n' ) DUP 100 > IF DROP 100 THEN ;
+: MAIN  50 CLIP .  500 CLIP . ;
+```
+Prints `50 100`.
 
 <a id="ahead"></a>
 #### `AHEAD` `( -- )` (C)
@@ -1970,15 +1987,34 @@ Prints `one two many`.
 
 If x1 = x2, drop both and run the code up to `ENDOF`; else keep x1 and go to the next `OF`.
 
+```forth
+: KIND ( char -- )
+  CASE  'a' OF ." letter" ENDOF  '0' OF ." digit" ENDOF  ." other"  ENDCASE ;
+: MAIN  '0' KIND ;
+```
+Prints `digit`.
+
 <a id="endof"></a>
 #### `ENDOF` `( -- )` (C)
 
 End an `OF` branch: continue after `ENDCASE`.
 
+```forth
+: T ( n -- )  CASE  1 OF ." one" ENDOF  2 OF ." two" ENDOF  ENDCASE  ." ." ;
+: MAIN  1 T  2 T  3 T ;
+```
+Prints `one.two..`.
+
 <a id="endcase"></a>
 #### `ENDCASE` `( x -- )` (C)
 
 End a `CASE`, dropping x. The code just before it runs when no `OF` matched, with x on the stack.
+
+```forth
+: SHOW ( n -- )  CASE  0 OF ." zero" ENDOF  DUP .  ENDCASE ;
+: MAIN  0 SHOW SPACE  42 SHOW  DEPTH . ;
+```
+Prints `zero 42 0`.
 
 ### Loops
 
@@ -1986,6 +2022,11 @@ End a `CASE`, dropping x. The code just before it runs when no `OF` matched, wit
 #### `BEGIN` `( -- )` (C)
 
 Start a loop that ends with `UNTIL`, `AGAIN` or `WHILE … REPEAT`.
+
+```forth
+: MAIN  1 BEGIN DUP . 2* DUP 100 > UNTIL DROP ;
+```
+Prints `1 2 4 8 16 32 64`.
 
 <a id="until"></a>
 #### `UNTIL` `( flag -- )` (C)
@@ -2022,6 +2063,12 @@ Prints `0 1 2`.
 
 Go back to `BEGIN`; ends a `BEGIN … WHILE … REPEAT` loop.
 
+```forth
+: DIGITS ( u -- n ) 0 SWAP BEGIN DUP WHILE 10 / SWAP 1+ SWAP REPEAT DROP ;
+: MAIN  12345 DIGITS . ;
+```
+Prints `5`.
+
 ### Counted loops
 
 The index and limit are kept in registers or memory cells chosen by the compiler, not on the return stack.
@@ -2051,6 +2098,11 @@ Prints `none`.
 
 Add 1 to the index; repeat until it reaches the limit.
 
+```forth
+: MAIN  0  5 0 DO I + LOOP . ;
+```
+Prints `10`.
+
 <a id="plus-loop"></a>
 #### `+LOOP` `( n -- )` (C)
 
@@ -2065,6 +2117,11 @@ Prints `0 3 6 9 10 6 2`.
 #### `I` `( -- n )` (C)
 
 The index of the innermost loop.
+
+```forth
+: MAIN  5 1 DO I DUP * . LOOP ;
+```
+Prints `1 4 9 16`.
 
 <a id="j"></a>
 #### `J` `( -- n )` (C)
@@ -2152,6 +2209,12 @@ Prints `49`.
 #### `;` `( -- )` (T)
 
 End the definition.
+
+```forth
+: GREET ." hi" ;
+: MAIN  GREET GREET ;
+```
+Prints `hihi`.
 
 <a id="constant"></a>
 #### `CONSTANT` `( x "name" -- )` (T)
@@ -2302,6 +2365,12 @@ Prints `ok`.
 
 Align the data space: does nothing on the Z80.
 
+```forth
+CREATE T  'a' C, ALIGN 'b' C,
+: MAIN  T 2 TYPE ;
+```
+Prints `ab`.
+
 <a id="gt-body"></a>
 #### `>BODY` `( xt -- addr )` (T)
 
@@ -2449,14 +2518,19 @@ Prints `3`.
 <a id="dot-paren"></a>
 #### `.(` `( "text<)>" -- )` (T)
 
-Print text up to `)` while compiling (on the PC, not in the program).
+Print text up to `)` while compiling, to pkforth's standard error: the program does not print it. It is immediate, so it also works inside a definition. Compiling this file prints `compiling...inside` (tested by hand: the example checker only sees the program's output):
+
+```forth
+.( compiling...)
+: MAIN  [ .( inside) ] ;
+```
 
 ### Compile state and literals
 
 <a id="lbracket"></a>
-#### `[` `( -- )`
+#### `[` `( -- )` (C)
 
-Stop compiling: what follows runs at compile time, up to `]`.
+Stop compiling: what follows runs at compile time, up to `]`. Only inside a definition.
 
 ```forth
 : MAIN  [ 6 7 * ] LITERAL . ;
@@ -2467,6 +2541,11 @@ Prints `42`.
 #### `]` `( -- )` (T)
 
 Start compiling again.
+
+```forth
+: MAIN  [ 1 2 + ] LITERAL  [ 3 4 * ] LITERAL  + . ;
+```
+Prints `15`.
 
 <a id="literal"></a>
 #### `LITERAL` `( x -- ) ( run time: -- x )` (C)
@@ -2569,6 +2648,12 @@ Prints `yes`.
 
 Compile the next word, even if it is immediate (older form of `POSTPONE`).
 
+```forth
+: ENDIF [COMPILE] THEN ; IMMEDIATE
+: MAIN  0 IF ." yes" ENDIF ." done" ;
+```
+Prints `done`.
+
 ### Source files
 
 <a id="include"></a>
@@ -2580,7 +2665,7 @@ Compile another source file here. It is looked for in the including file's folde
 
 ### Exceptions
 
-Codes are Forth850's: -1 `ABORT`, -2 `ABORT"`, -11 result out of range, -28 BREAK pressed, -256 unset `DEFER`. An exception that nothing catches ends the program with `ERROR n` (nothing for -1 and -2; `ABORT"` shows its message).
+Codes are Forth850's: -1 `ABORT`, -2 `ABORT"`, -11 result out of range (`D>S`, `F>S`, `F>D`), -28 BREAK pressed (PC-G850VS), -42 floating-point divide by zero, -43 floating-point result out of range (see [5.12](#512-floating-point)), -256 unset `DEFER`. Some PC-G850VS words raise others: see [chapter 5.1](05.1-g850-words.md). An exception that nothing catches ends the program with `ERROR n` (nothing for -1 and -2; `ABORT"` shows its message).
 
 <a id="catch"></a>
 #### `CATCH` `( ... xt -- ... 0 | ... n )` (C)
@@ -2934,3 +3019,16 @@ These Forth850 words are planned. They are recognised, but compiled code that us
 - `TMP` `UMD*` `MD*`
 
 These words do not exist yet: `N>R` `NR>` `D*` `D/` `D/MOD` `DMOD` `UD/MOD`.
+
+The interpreter words of Forth850 (`EVALUATE`, `FIND`, `WORDS`, `STATE`, `:NONAME`, `MARKER` and about 40 others) are recognised but rejected, in compiled code and at compile time: see [3.2](03-how-a-program-is-compiled.md#32-compile-time-only-words) for the list.
+
+## 5.15 Internal names
+
+The prelude and the compiler use these names for their own work. A program can see them, but they are not meant to be used, and they may change:
+
+- `HP` and `HOLD-AREA`: the pointer and the 40-byte buffer of pictured numbers (`<#` … `#>`).
+- `F.DIGITS` and `F.PRECISION`: the 32-byte digit buffer of `F.`, and `PRECISION` limited to 1 … 32.
+- `(CMATCH)` `( c char -- flag )`: the character test of `TRIM`, `-TRIM` and `CHOP`.
+- `(CATCHING)` `( -- x )`: not zero while a `CATCH` is active; `ABORT"` uses it to decide whether to show its message.
+
+Defining a word with one of these names does not change the prelude words, which were compiled before it.

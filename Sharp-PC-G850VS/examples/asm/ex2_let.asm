@@ -6,7 +6,7 @@
 ; leaves it (and 7F33h as VARNAME sets it), IX on the "=" (EVAL starts at
 ; IX + 1). Evaluates and stores, type-checked (90h on mismatch). For a dynamic
 ; string variable B = its capacity (16); fixed A$-Z$ get F5h + 7 characters.
-; Both run EVAL and SAVEANS (Y and ANS 79C8h change), Cy + ERRCODE on error.
+; Both run EVAL and SAVEANS (Y, 79A0h and 79C8h change), Cy + ERRCODE on error.
 ; Here: LET B=2*3,C$="HI" -> B = 6, C$ = F5 "HI"; ASSIGN D=B+1 -> D = 7;
 ; ASSIGN D="X" -> error 90h.
 ; @expect mem 78C0 0000600000000000

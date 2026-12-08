@@ -3,7 +3,7 @@
 ; (79FCh = 7700h). VARADDRP (BEA1h) parses a name at IX+1 (IX = text - 1)
 ; and returns IY = HL = address of the value - 1. If 7F33h bit 1 is set it
 ; creates a missing variable (numeric: 8 bytes, string: 16 bytes of 00h);
-; otherwise a missing name returns IY = 0. VARFIND (BF13h) looks up a name
+; otherwise a missing name leaves IY unchanged. VARFIND (BF13h) looks up a name
 ; already in 7F0Ah/7F0Bh (as VARNAME BF19h leaves it): Cy=1 if absent, else
 ; IX = HL = entry + 1, value at IX+6.
 ; Table entry (grows down from 7700h): name1, name2 (+40h for a string,

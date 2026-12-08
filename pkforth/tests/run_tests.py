@@ -6,12 +6,14 @@
 
 Directives in the Forth source:
     \\ expect text 0 "HELLO"   output line 0 (on a machine with a screen: screen row 0) is HELLO
+    \\ expect text 0 10 "HI"   the same, from column 10 (the columns before hold graphics)
     \\ expect mem FB00 0102    memory at FB00h holds these bytes after the run
     \\ pkforth --size          extra compiler options
     \\ expect pixel X Y V     LCD pixel (X, Y) is V (machines with an LCD)
     \\ expect out PORT        port PORT (hex) was written (machines that count port writes)
     \\ expect beeps           the speaker sounded (rt850)
     \\ expect halt            the program ends in HALT instead of returning (POWER-OFF)
+    \\ expect size-max N      the program is at most N bytes (decimal)
     \\ error [MESSAGE]         the program must NOT compile (compile-error test); each MESSAGE
                               given must appear in the compiler's errors
     \\ setup ...               a machine-specific setup command (only machines that have it)
@@ -79,7 +81,8 @@ def run_one(path, m, out, verbose):
         w = e.split()
         if w[0] == "text":
             row, txt = int(w[1]), re.search(r'"(.*)"', e).group(1)
-            got = res.lines[row].rstrip() if row < len(res.lines) else ""
+            col = int(w[2]) if w[2].isdigit() else 0
+            got = res.lines[row][col:].rstrip() if row < len(res.lines) else ""
             if got != txt.rstrip():
                 fails.append("line %d: got %r, want %r" % (row, got, txt))
         elif w[0] == "mem":
@@ -104,6 +107,9 @@ def run_one(path, m, out, verbose):
                 fails.append("no beep")
         elif w[0] == "halt":
             pass
+        elif w[0] == "size-max":
+            if res.size > int(w[1]):
+                fails.append("%d bytes, more than %s" % (res.size, w[1]))
         else:
             fails.append("unknown expectation: " + e)
     if verbose:

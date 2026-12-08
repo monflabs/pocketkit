@@ -19,9 +19,9 @@ Status: **tested** = run on the emulator (an example or a raw `rt850` run); **re
 | BDC9 | MEMDEL | delete BC bytes at HL, fix all area pointers | tested |
 | BF97 | OPENGAP | turn all free memory into a buffer in front of the BASIC area | tested |
 | BF9D | CLOSEGAP | remove that buffer | tested |
-| BF49 | MEMCHK | compare IY with the BASIC end pointer | tested (raw) |
+| BF49 | MEMCHK | compare IY with the BASIC end pointer | tested |
 | BF5B | LINEFIND | find a BASIC line by number | tested |
-| BF61 | LINEFNDHL | same, starting at HL | tested (raw) |
+| BF61 | LINEFNDHL | same, starting at HL | tested |
 | BD7B | NEXTLINE | move the line pointer to the next line | tested |
 | BC67 | PREVLINE | last line at or before the line pointer | tested |
 | BD6F | LISTLINE | detokenise a line into 7C00h | tested |
@@ -34,14 +34,14 @@ Status: **tested** = run on the emulator (an example or a raw `rt850` run); **re
 | BC07 | FINIT | create (or re-initialise) a DAT file | tested |
 | BC13 | FOPEN | open a DAT file as #2 or #3 | tested |
 | BC19 | FGETC | read a byte | tested |
-| BB5F | FPEEKC | look at the next byte without reading it | tested (raw) |
+| BB5F | FPEEKC | look at the next byte without reading it | tested |
 | BC1F | FPUTC | write a byte | tested |
 | BC25 | FCLOSE | close a file | tested |
 | BC2B | FEOF | end-of-file test | tested |
 | BC31 | FLOF | free bytes in an open file | tested |
 | BDCF | FILESAVE | save the BASIC program as a .BAS file | tested |
 | BDBD | FILEKILL | delete a file by name | tested |
-| BDC3 | FILEALLDEL | delete all files of one list | tested (raw) |
+| BDC3 | FILEALLDEL | delete all files of one list | tested (raw; through RFINITQ in chapter 8) |
 | BDD5 / BDB7 / BDB1 | DIRFIRST / DIRNEXT / DIRPREV | file-menu list buffer at 7E00h | tested (chapter 8) |
 | BD60 | ISFNCHR | is A a valid file-name character? | tested |
 | BDDB | FILELOADS | load the selected BAS file into the BASIC area | tested |
@@ -51,19 +51,38 @@ Status: **tested** = run on the emulator (an example or a raw `rt850` run); **re
 | BCB2 / BF25 / BF1F | PRTBYTE / LPTSTR / LPTCRLF | raw printer byte output | tested (port writes only) |
 | BD81 | LPRWAIT | wait while the printer is busy | tested (not busy) |
 | BCE8 / BCEB | OPENSR / CLOSSR | open / close the legacy 11-pin serial port | tested (port writes) |
-| BFAF / BFB2 | WRASR / WSTSR | legacy serial: send a byte / a string | tested (BREAK path) |
+| BFAF / BFB2 | WRASR / WSTSR | legacy serial: send a byte / a string | tested (BREAK path; WSTSR raw) |
 | BCDF / BCE2 / BCE5 / BFAC / BD15 | RDBSR0 / RDBSR1 / RDBSR2 / RDASR / LRDSR | legacy serial receive | RDBSR0, RDASR tested (no data); others read from code |
 | BD18 / BCEE | SRBINIT / ADCRLF | receive-buffer reset / line end | tested |
 | BBF5 / BBFB | SIOOPEN / SIOCLOSE | G850V USART open / close | tested (no USART) |
-| BBE9 / BBEF / BB59 / BB65 | SIOPUT / SIOGET / SIOPEEK / SIOPEEKW | USART byte I/O | SIOPUT tested (error paths); others read from code |
+| BBE9 / BBEF / BB59 / BB65 | SIOPUT / SIOGET / SIOPEEK / SIOPEEKW | USART byte I/O | SIOPUT, SIOPEEKW tested (error paths; SIOPEEKW in chapter 8); SIOGET, SIOPEEK read from code |
 | BB53 | SIOERR | driver error code to BASIC error | tested |
 | BFC4 | SIOINIT | serial (and other system) defaults | tested |
-| BE0B / BE11 | HEXSEND / HEXRECV | Intel HEX over the legacy serial port | HEXSEND record tested (raw); HEXRECV read from code |
+| BE0B / BE11 | HEXSEND / HEXRECV | Intel HEX over the legacy serial port | HEXSEND record and BREAK tested; HEXRECV read from code |
 | BD27 / BD1B / BD8D / BD93 | CSAVE / CLOAD / TXTCSAVE / TXTCLOAD | cassette (BASIC program / TEXT lines as ASCII) | see chapter 8 |
+
+Entries for the same devices that are documented in other chapters:
+
+| Address | Name | Purpose | Chapter |
+|---|---|---|---|
+| BC91 / BC97 / BD87 | PINSET / PINGET / PINRESET | drive and read the 11-pin lines directly | 4 |
+| BD51 | IORESET | close files #2/#3 and the 11-pin channels | 8.3 |
+| BB44 / BBDD / BBE3 | COMISOPEN / COMEOF / UARTEOF | COM channel state and EOF tests | 8.3 |
+| BFA9 / BFA3 | RDPEEK / RDSKIP | legacy serial receive buffer: peek / drop a byte | 8.3 |
+| BB2F | SIOPWROFF | serial shutdown before power-off | 8.3 |
+| BD75 / BDFF / BD4B / BE05 | LPRLINE / PRTLIST / LPRSTR / PRTFLUSH | printing built on PRTLINE | 8.3 |
+| BBA4 | HDCOPY | screen hard copy to a dot printer | 8.3 |
+| BC0D | FSAVETXT | write the TEXT area into a DAT file | 8.2 |
+| BD69 | RFINITQ | "ARE YOU SURE? (Y)", then FILEALLDEL | 8.2 |
+| BDF9 | FILESMENU | the BASIC FILES browser | 8.2 |
+| BD21 / BD99 | CLOADV / TXTCLOADV | cassette verify | 8.3 |
+
+PRTCLRBUF (BE29h, fill the LPRINT buffer 7938h with 24 spaces and set its length 796Bh to 0) is
+only in [Appendix B](B-iocs-reference.md) (read from code).
 
 ## 6.1 The RAM layout
 
-The ROM keeps the areas between the machine-code area and the system work area packed together. Each area is delimited by a pointer. These values were read on `build/user.ram` (MON `USER1FFF`, no files, no program, no variables) by `examples/exf_layout.asm`:
+The ROM keeps the areas between the machine-code area and the system work area packed together. Each area is delimited by a pointer. These values were read on `build/user.ram` (MON `USER1FFF`, no files, no program, no variables) by `examples/asm/exf_layout.asm`:
 
 | Pointer | Meaning | user.ram |
 |---|---|---|
@@ -107,7 +126,7 @@ Notes:
 - Typing `AZ=1` at the RUN prompt moved (79FCh) from 7700h to 76F1h: variables take memory from the top of the free space, the program and files from the bottom.
 - 7E00h and the bytes after it are overwritten by the file routines (they copy the name to 7E00h–7E17h; DIRFIRST clears 7E00h–7E90h). Do not keep data there across file calls.
 
-Example: `examples/exf_layout.asm`.
+Example: `examples/asm/exf_layout.asm`.
 
 ## 6.2 Moving memory
 
@@ -122,7 +141,7 @@ Example: `examples/exf_layout.asm`.
 | RAM | (7FFEh), (7973h), (7975h), (79E1h), (79E3h) and (77B9h): every pointer ≥ HL gets +BC. (77B9h) is skipped while 77ABh bit 0 is set |
 | Errors | Cy = 1, 7F34h = 60h (out of memory) if (79E3h)+BC ≥ (79FCh); 7F34h = 00h if HL > (79E3h) or the sum overflows |
 | Notes | Moves everything from HL up to (79E3h). **Closes files #2 and #3 first** (an output file closed this way is truncated at its current position). Variables do not move |
-| Example | examples/exf_memins.asm |
+| Example | examples/asm/exf_memins.asm |
 
 ### MEMDEL — BDC9
 
@@ -135,7 +154,7 @@ Example: `examples/exf_layout.asm`.
 | RAM | the same pointers as MEMINS, −BC for every pointer ≥ HL |
 | Errors | Cy = 1, 7F34h = 00h if HL > (79E3h), or HL + BC overflows or reaches (79FCh). It does **not** check that HL + BC − 1 ≤ (79E3h): a range past the program end makes the move go wrong (read from code) |
 | Notes | Closes files #2/#3 first |
-| Example | examples/exf_memins.asm, examples/exf_user.asm |
+| Example | examples/asm/exf_memins.asm, examples/asm/exf_user.asm |
 
 ### Growing and shrinking the USER area
 
@@ -171,7 +190,7 @@ Pitfalls:
 | RAM | OPENGAP = MEMINS at (79E1h) with BC = (79FCh)−(79E3h)−1; CLOSEGAP = MEMDEL of (7975h)+1 .. (79E1h)−1 |
 | Errors | as MEMINS / MEMDEL |
 | Notes | The editor and the assembler use this pair for a temporary work buffer. Always call CLOSEGAP before returning to BASIC |
-| Example | examples/exf_gap.asm (buffer 201Bh..76FDh on user.ram) |
+| Example | examples/asm/exf_gap.asm (buffer 201Bh..76FDh on user.ram) |
 
 ### MEMCHK — BF49
 
@@ -180,8 +199,9 @@ Pitfalls:
 | Call | direct (far call to 02:E3BEh) |
 | Inputs | IY = pointer |
 | Outputs | flags of (79E3h) − IY: Cy = 1 if IY is beyond the BASIC end marker, Z = 1 if equal; DE = IY |
-| Preserved | HL, IY (tested raw) |
+| Preserved | HL, IY (tested) |
 | Notes | The name is historical: it compares a pointer with the program end, it does not check free memory |
+| Example | examples/asm/exf_linehl.asm |
 
 ## 6.3 BASIC program lines
 
@@ -210,11 +230,11 @@ The line routines share a **line pointer at 7F3Ah**: the address of the line-num
 | Outputs | found: Cy = 0, HL = IX = (7F3Ah) = line address, (7F3Ch) = BC = line number |
 | Errors | not found: Cy = 1, A = (7F34h) = 40h, and (7F3Ah) = the next higher line or the end marker. This is where a new line with that number belongs |
 | Preserved | IY (tested); DE destroyed |
-| Example | examples/exf_list.asm, examples/exf_addline.asm |
+| Example | examples/asm/exf_list.asm, examples/asm/exf_addline.asm |
 
 ### LINEFNDHL — BF61
 
-As LINEFIND, but the search starts at HL (address of a line's number high byte) instead of at the program start. Tested raw: from line 20, searching 10 returns Cy = 1, HL = line 20.
+As LINEFIND, but the search starts at HL (address of a line's number high byte) instead of at the program start. Tested in `examples/asm/exf_linehl.asm`: from line 20, searching 30 finds it (Cy = 0, HL = line 30); searching 10 returns Cy = 1, 7F34h = 40h, HL = line 20.
 
 ### NEXTLINE — BD7B
 
@@ -224,7 +244,7 @@ As LINEFIND, but the search starts at HL (address of a line's number high byte) 
 | Inputs | (7F3Ah) = current line |
 | Outputs | Cy = 0: (7F3Ah) = HL = next line. Cy = 1: no next line (pointer unchanged) |
 | Destroys | DE (tested), AF |
-| Example | examples/exf_walk.asm |
+| Example | examples/asm/exf_walk.asm |
 
 ### PREVLINE — BC67
 
@@ -234,7 +254,7 @@ As LINEFIND, but the search starts at HL (address of a line's number high byte) 
 | Inputs | (7F3Ah) |
 | Outputs | HL = IX = (7F3Ch) = the **last line that starts at or before (7F3Ah)** |
 | Notes | With (7F3Ah) on a line it returns that same line. To get the previous line pass (7F3Ah)−1. On the first line (or with an empty program) no line qualifies: (7F3Ch) is not written and HL = IX = its old contents (tested raw), so check for the first line yourself |
-| Example | examples/exf_list.asm |
+| Example | examples/asm/exf_list.asm |
 
 ### LISTLINE — BD6F
 
@@ -244,7 +264,7 @@ As LINEFIND, but the search starts at HL (address of a line's number high byte) 
 | Inputs | (7F3Ah) = line |
 | Outputs | 7C00h = `number:text` followed by 0Dh; the rest of the buffer up to 7CFFh is filled with 0Dh. HL = 7CFFh |
 | Notes | No `:` after the number in TEXT mode. LN2BUF (BBC8h) is a variant that writes "number space text" (read from code) |
-| Example | examples/exf_list.asm, examples/exf_addline.asm |
+| Example | examples/asm/exf_list.asm, examples/asm/exf_addline.asm |
 
 ### TOKENIZE — BEE3
 
@@ -255,7 +275,7 @@ As LINEFIND, but the search starts at HL (address of a line's number high byte) 
 | Outputs | Cy = 0: tokens at the output, ending with 0Dh; IY points at that 0Dh, IX at the 0Dh of the text |
 | Errors | Cy = 1 (error 55h path: output too long) |
 | Notes | The output must stay inside one 256-byte page (only the low byte is incremented). Keywords become `FEh xx`; the space after a keyword is dropped. A line number after GOTO/GOSUB becomes `1Fh hi lo` when it is followed by `:` or the end of the line (tested: `GOTO 10` → `FE 2B 1F 00 0A 0D`); followed by anything else it stays ASCII, as in `PRINT "HI";A:GOTO 10 'X` → `FE 60 22 48 49 22 3B 41 3A FE 2B 31 30 27 58 0D` |
-| Example | examples/exf_addline.asm |
+| Example | examples/asm/exf_addline.asm |
 
 ### TOKTXT — BEE9
 
@@ -265,7 +285,7 @@ As LINEFIND, but the search starts at HL (address of a line's number high byte) 
 | Inputs | B = token code (the byte after FEh) |
 | Outputs | DE = keyword text, B = length; Z = 1 (DE = 0) if the code is unused |
 | Notes | **DE points into ROM bank 01h** (table at 01:D03Bh). When the call returns, the caller's bank is mapped again, so map bank 01h (SETBANK + 7900h, as in `ex_bankread.asm`) to read the text. It happens to work without that when the caller already runs with bank 01h mapped (as BASIC does) |
-| Example | examples/exf_toktxt.asm |
+| Example | examples/asm/exf_toktxt.asm |
 
 ### DELLINES — BB3E
 
@@ -276,11 +296,11 @@ As LINEFIND, but the search starts at HL (address of a line's number high byte) 
 | Outputs | lines removed, (79E3h) = new end with an FFh marker |
 | Side effects | then calls CLRRUNFL (BE26h) and IORESET (BD51h), which closes files #2/#3 |
 | Notes | Memory freed at the end of the program becomes free memory directly (nothing else lies between (79E3h) and the variables) |
-| Example | examples/exf_dellines.asm |
+| Example | examples/asm/exf_dellines.asm |
 
 ### Adding a line
 
-There is no single IOCS entry that stores a line. `examples/exf_addline.asm` does it with the routines above:
+There is no single IOCS entry that stores a line. `examples/asm/exf_addline.asm` does it with the routines above:
 1. TOKENIZE the statement text.
 2. LINEFIND the new number. Cy = 1 leaves (7F3Ah) where the line must go.
 3. MEMINS 3 + token-length bytes there and write `number high, number low, length, tokens`.
@@ -314,7 +334,7 @@ The TEXT-mode menu command BASIC converts between the two areas with the next tw
 | RAM | the old TEXT area is **replaced**. Works inside OPENGAP / CLOSEGAP, so open files are closed |
 | Memory short | when the next line does not fit, it asks `BASIC DELETE OK? (Y)` on row 5 (CLRBAS). Y: the lines already copied are deleted from the program to make room, and at the end the whole program is deleted. Other key: stops with the lines copied so far; Cy = 0, Z = 0, A = the key's character. Same logic as TXT2BAS (tested there) |
 | Errors | Cy = 1 if not even one line fits (read from code); 7F34h is not set |
-| Example | examples/exh_bas2txt.asm |
+| Example | examples/asm/exh_bas2txt.asm |
 
 ### TXT2BAS — BD9F
 
@@ -328,7 +348,7 @@ The TEXT-mode menu command BASIC converts between the two areas with the next tw
 | RAM | the TEXT area is kept, unless memory runs short and the user agrees to delete it |
 | Memory short | asks `TEXT DELETE OK? (Y)` on row 5 (CLRTXT). Y: clears row 5, deletes the TEXT lines already converted, continues, does not ask again, and deletes the rest of the TEXT area at the end (Cy = 0, Z = 1). Other key: stops with the lines converted so far; Cy = 0, Z = 0, A = the key's character, TEXT untouched |
 | Errors | Cy = 1 if the first line does not fit. **7F34h is not set, and the old program is already gone** |
-| Example | examples/exh_txt2bas.asm, examples/exh_txtfull.asm (both answers, with (79FCh) lowered to leave 11 bytes free) |
+| Example | examples/asm/exh_txt2bas.asm, examples/asm/exh_txtfull.asm (both answers, with (79FCh) lowered to leave 11 bytes free) |
 
 ### CLRBAS — BCF1 and CLRTXT — BCF7
 
@@ -340,7 +360,7 @@ The TEXT-mode menu command BASIC converts between the two areas with the next tw
 | Outputs | A = the key's character. Y: Cy = 1, Z = 1. Any other key: Cy = 0, Z = 0 (BREAK gives A = 05h, RETURN 0Dh) |
 | Preserved | IX, IY (tested); AF, BC, DE, HL destroyed (HL = C456h) |
 | Pitfalls | The BASIC and TEXT mode keys are acted on as in the ROM menus and **leave your program** for that mode (tested: the call never returned). With 7903h bit 1 set they are ignored instead (read from code). The prompts are used by BAS2TXT and TXT2BAS (row 5) |
-| Example | examples/exh_delok.asm |
+| Example | examples/asm/exh_delok.asm |
 
 ## 6.4 RAM-disk files
 
@@ -396,7 +416,7 @@ The two lists are walked separately. Bit 0 of **77ABh** selects which one the na
 | 0Ch | file full | 77 |
 | 0Dh | file number not 2 or 3 | 22 |
 
-Codes 0Ah–0Dh are tested in `examples/exf_ferrors.asm`; 07h is read from code. The conversion by SIOERR was tested for every code with a raw `rt850` run.
+Codes 0Ah–0Dh are tested in `examples/asm/exf_ferrors.asm`; 07h is read from code. The conversion by SIOERR was tested for every code with a raw `rt850` run.
 
 ### FINIT — BC07
 
@@ -408,7 +428,7 @@ Codes 0Ah–0Dh are tested in `examples/exf_ferrors.asm`; 07h is read from code.
 | Errors | Cy = 1, A = (7F34h): 60h out of memory, 10h bad name syntax, 95h illegal name (read from code for the last two) |
 | Question | If the file exists it shows `FILE INITIALIZE OK? (Y)` on row 4 and waits for a key: Y resizes the file to BC and empties it; any other key returns Cy = 0 and changes nothing |
 | Notes | Uses MEMINS, so **open files are closed**. After success 7F34h may still hold 94h from the internal search; trust Cy, not 7F34h |
-| Example | examples/exf_fwrite.asm, examples/exf_finitq.asm (answers with `@keys 07`) |
+| Example | examples/asm/exf_fwrite.asm, examples/asm/exf_finitq.asm (answers with `@keys 07`) |
 
 ### FOPEN — BC13
 
@@ -420,7 +440,7 @@ Codes 0Ah–0Dh are tested in `examples/exf_ferrors.asm`; 07h is read from code.
 | Errors | Cy = 1, A = (7F34h): 94h file not found (or not a DAT file), 86h number already in use or file already open, 22h bad number or mode |
 | Preserved | IX, IY (tested); AF, BC, DE, HL destroyed |
 | Notes | Only existing DAT files can be opened; create them with FINIT |
-| Example | examples/exf_fwrite.asm, examples/exf_fread.asm, examples/exf_fround.asm |
+| Example | examples/asm/exf_fwrite.asm, examples/asm/exf_fread.asm, examples/asm/exf_fround.asm |
 
 ### FPUTC — BC1F
 
@@ -430,7 +450,7 @@ Codes 0Ah–0Dh are tested in `examples/exf_ferrors.asm`; 07h is read from code.
 | Outputs | Cy = 0 |
 | Errors | Cy = 1, A = driver code (0Ch when full) |
 | Preserved | IX, IY; BC, DE, HL destroyed (tested) |
-| Example | examples/exf_fwrite.asm |
+| Example | examples/asm/exf_fwrite.asm |
 
 ### FGETC — BC19 and FPEEKC — BB5F
 
@@ -440,7 +460,7 @@ Codes 0Ah–0Dh are tested in `examples/exf_ferrors.asm`; 07h is read from code.
 | Outputs | A = next byte. At the end A = 1Ah and the position does not move. FPEEKC returns the same byte without advancing |
 | Errors | Cy = 1, A = driver code |
 | Preserved | IX, IY; BC, DE, HL destroyed (tested) |
-| Example | examples/exf_fread.asm, examples/exf_fround.asm |
+| Example | examples/asm/exf_fread.asm, examples/asm/exf_fround.asm; FPEEKC: examples/asm/exf_fpeek.asm |
 
 ### FCLOSE — BC25
 
@@ -458,7 +478,7 @@ Codes 0Ah–0Dh are tested in `examples/exf_ferrors.asm`; 07h is read from code.
 | Inputs | B = file number (input mode) |
 | Outputs | A = FFh at the end (next byte is 1Ah or the file is full), else A = 0 |
 | Errors | Cy = 1, A = 85h not open, 12h not an input file |
-| Example | examples/exf_fread.asm |
+| Example | examples/asm/exf_fread.asm |
 
 ### FLOF — BC31
 
@@ -476,9 +496,9 @@ Codes 0Ah–0Dh are tested in `examples/exf_ferrors.asm`; 07h is read from code.
 | Inputs | IX = name − 1 (BASIC form, default extension .BAS). In TEXT mode HL = name and the TEXT area is saved as .TXT |
 | Outputs | Cy = 0: FBh file inserted at (77B9h) (end of the TXT/BAS list); (77B9h) moves up |
 | Notes | Outside TEXT mode an existing file is **replaced without a question** (TEXT mode asks `FILE OVERWRITE OK? (Y)`). An empty program is not saved (Cy = 0, nothing written). Closes open files. Tested |
-| Example | examples/exf_fsave.asm, examples/exf_dir.asm |
+| Example | examples/asm/exf_fsave.asm, examples/asm/exf_dir.asm |
 
-FSAVETXT (BC0Dh, 04:F6ECh) saves the TEXT area under a name (read from code).
+FSAVETXT (BC0Dh, 04:F6ECh) does not create a file: it writes the TEXT area, as lines without numbers, into an **existing** DAT file made with FINIT (chapter 8.2, tested in `exs_fsavetxt.asm`).
 
 ### FILEKILL — BDBD
 
@@ -490,15 +510,15 @@ FSAVETXT (BC0Dh, 04:F6ECh) saves the TEXT area under a name (read from code).
 | Errors | Cy = 1, A = (7F34h) = 94h not found |
 | Preserved | BC, DE, HL |
 | Notes | In TEXT mode the name is at HL and it asks `FILE DELETE OK? (Y)` |
-| Example | examples/exf_fkill.asm |
+| Example | examples/asm/exf_fkill.asm |
 
 ### FILEALLDEL — BDC3
 
-Deletes every file of the list selected by 77ABh bit 0, from the first header to the end of that list, with one MEMDEL. Tested raw: with bit 0 set, two DAT files were removed and a BAS file kept. The TEXT-mode file menu calls it after `ARE YOU SURE? (Y)` (RFINITQ BD69h).
+Deletes every file of the list selected by 77ABh bit 0, from the first header to the end of that list, with one MEMDEL. Tested raw: with bit 0 set, two DAT files were removed and a BAS file kept. The TEXT-mode file menu calls it after `ARE YOU SURE? (Y)` (RFINITQ BD69h, chapter 8.2, `exs_rfinitq.asm`).
 
 ### DIRFIRST — BDD5, DIRNEXT — BDB7, DIRPREV — BDB1
 
-File-menu helpers (bank 04). They fill a display buffer at 7E00h (91h bytes) with up to six `NAME    .EXT` entries plus sizes, and keep the selection in 790Eh/790Fh/7911h. The result depends on that menu state: outside TEXT mode, bit 0 of 7911h makes DIRFIRST start at the *last* file (the FILES `B` option), and a stale odd header address there sets it by accident; that is why an early test showed only the last file. Full return conventions are in chapter 8 (tested). To list files, walk the headers instead (`examples/exf_dir.asm`):
+File-menu helpers (bank 04). They fill a display buffer at 7E00h (91h bytes) with up to six `NAME    .EXT` entries plus sizes, and keep the selection in 790Eh/790Fh/7911h. The result depends on that menu state: outside TEXT mode, bit 0 of 7911h makes DIRFIRST start at the *last* file (the FILES `B` option), and a stale odd header address there sets it by accident; that is why an early test showed only the last file. Full return conventions are in chapter 8 (tested). To list files, walk the headers instead (`examples/asm/exf_dir.asm`):
 
 ```asm
         ld      hl, (7FFEh)
@@ -519,7 +539,7 @@ next:   ld      a, (hl)         ; FBh or FCh: a file; anything else: end
 | Preserved | A, BC, DE, HL, IX, IY (tested); only the flags change |
 | Allowed | `0`–`9`, `A`–`Z`, `a`–`z`, `#` `$` `%` `&` `'` `(` `)` `-` `@` `^` `_` `{` `}` and the kana codes A1h–DFh. Everything else is refused, including space, `!` `"` `*` `+` `,` `.` `/` `:` `;` `<` `=` `>` `?` `[` `\` `]` `` ` `` `|` `~` (all 256 codes tested) |
 | Notes | The bank-04 name parser (04:C441h) uses it per character and handles `*` (wildcard) separately; bank 01 calls it too (01:EBF1h and others). Lower case passes this test |
-| Example | examples/exh_fnchr.asm |
+| Example | examples/asm/exh_fnchr.asm |
 
 ### The selected file: 790Eh and 7911h
 
@@ -538,7 +558,7 @@ The file menus keep the selection in **790Eh** = number of the file in the curre
 | Errors | Cy = 1, A = 7F34h: 96h when a TXT file is loaded while 7902h bit 3 (TEXT mode) is clear, or a BAS file while it is set (tested: TXT → 96h); 60h no memory (read from code) |
 | Notes | With 7902h bit 3 set (TEXT mode) it loads a TXT file into the TEXT area instead (read from code) |
 | ROM bug | **(790Eh) = 0 crashes**: the routine has pushed BC, DE, HL and jumps to the error exit without popping them, so it "returns" to the address in HL (tested). Always set 790Eh ≥ 1 |
-| Example | examples/exh_fileload.asm (save PROG.BAS, empty the program, load it back) |
+| Example | examples/asm/exh_fileload.asm (save PROG.BAS, empty the program, load it back) |
 
 ### FLOADTXT — BC01
 
@@ -551,7 +571,7 @@ The file menus keep the selection in **790Eh** = number of the file in the curre
 | RAM | 7C00h (line buffer), 7E00h (name), 7911h, 77B5h/77B7h/7778h/777Ah (work). Works inside OPENGAP / CLOSEGAP, so open files are closed |
 | Errors | Cy = 1, A = 7F34h: 00h if (790Eh) = 0 (tested); 86h if the file is open (tested); 60h if less than 11h bytes are free or the TEXT area fills up (partial load); 55h for a line of 255 characters or more; 41h if the line number passes 65535 (read from code) |
 | Notes | This is the TEXT-mode import of a sequential data file (e.g. one written by `PRINT #` or received over the serial port) |
-| Example | examples/exh_floadtxt.asm |
+| Example | examples/asm/exh_floadtxt.asm |
 
 ## 6.5 Printer
 
@@ -564,7 +584,7 @@ The 11-pin port has two printer paths. Both bit-bang port 18h and watch IB2 (por
 | Call | direct (far calls to 01:E658h / 01:E671h) |
 | Outputs | Cy = 0: printer answered, 79BDh bit 2 set. Cy = 1: no printer (79BDh bit 2, 7902h bit 1 and 7904h bit 0 cleared, 7F34h = 0) |
 | Notes | PRTOPEN first checks that no 11-pin I/O is open (78E5h bits 0, 1, 4, 5) and port 60h = 0 (legacy mode), then falls into PRTINIT. PRTINIT sends device-select bytes LSB first and waits for acknowledges on IB2. Tested: no printer → Cy = 1 |
-| Example | examples/exf_printer.asm |
+| Example | examples/asm/exf_printer.asm |
 
 ### PRTLINE — BDE1
 
@@ -583,7 +603,7 @@ The 11-pin port has two printer paths. Both bit-bang port 18h and watch IB2 (por
 | Outputs | Cy = 0 |
 | Protocol | per byte: 8 bits MSB first on port 18h bit 1, each clocked by bit 7; then wait while IB2 is high, a pause, a strobe on bit 0. 27 writes to port 18h and about 232,000 T-states (29 ms) per byte (tested) |
 | Notes | BASIC's LPRINT uses this path when 78E5h bit 0 is set. With nothing connected IB2 is low, so the routines return Cy = 0: they do **not** detect a missing printer. Read from code: the 87h timeout exit is unreachable (`DEC D / JR NC` never sees a carry), so a printer that stays busy blocks until BREAK, and BREAK returns Cy = 0, NZ, A = 80h |
-| Example | examples/exf_printer.asm |
+| Example | examples/asm/exf_printer.asm |
 
 ### LPRWAIT — BD81
 
@@ -617,7 +637,7 @@ The legacy serial port is bit-banged: TXD is port 18h bit 7, bit 1 is held high 
 
 With nothing connected WRASR, WSTSR, HEXSEND and the RDBSR1/2 readers wait forever; only BREAK ends them.
 
-Example: `examples/exf_sio11.asm` (holds BREAK down with `@setup brk 1`).
+Example: `examples/asm/exf_sio11.asm` (holds BREAK down with `@setup brk 1`).
 
 ## 6.7 G850V USART
 
@@ -632,7 +652,7 @@ The G850V/VS has a real USART on ports 70h–74h; port 60h selects the 11-pin mo
 | Outputs | Cy = 0. Interrupts enabled |
 | Ports | 0038h = `JP BC37h` (receive interrupt), 63h = 0, 60h = 2, 74h = 1, 73h reset pulse, 70h = 08h + n (n = 0 for 300 … 5 for 9600 bps; tested for every rate), 71h = mode 4Eh (+10h parity on, +20h even), then 10h and 05h; 63h = 14h at the end |
 | Notes | Does not set 78E5h bit 5 (BASIC's OPEN does that) |
-| Example | examples/exf_uart.asm |
+| Example | examples/asm/exf_uart.asm |
 
 ### SIOPUT — BBE9, SIOGET — BBEF, SIOPEEK — BB59, SIOPEEKW — BB65
 
@@ -674,7 +694,8 @@ To change only the serial settings, write 78EDh–78EFh yourself.
 | Call | direct (far call to 0E:CEA7h) |
 | Inputs | DE = first address, HL = last address (inclusive), BC = offset added to the addresses written in the records |
 | Outputs | Cy = 0 when done; Cy = 1, A = 0 on BREAK |
-| Notes | Builds each record (16 data bytes at most) at 7B00h, adds the 78EEh line end and sends it with WSTSR (legacy serial port). Ends with `:00000001FF` and the EOF character. Tested raw: DE = 0100h, HL = 0105h gives `:06010000010203040506E4` CR LF at 7B00h; the send then waits for IB2 |
+| Notes | Builds each record (16 data bytes at most) at 7B00h, adds the 78EEh line end and sends it with WSTSR (legacy serial port). Ends with `:00000001FF` and the EOF character (read from code) |
+| Example | examples/asm/exf_hexsend.asm: the bytes 01–06 at 1000h with BC = F100h give `:06010000010203040506E4` CR LF at 7B00h (address 1000h + F100h = 0100h); the send then waits for IB2 until BREAK |
 
 ### HEXRECV — BE11
 
@@ -684,7 +705,7 @@ Receives Intel HEX through RDASR and stores the data: DE = load address, BC = of
 
 CSAVE (BD27h, BASIC program), CLOAD (BD1Bh), TXTCSAVE (BD8Dh, named BSAVE before) and TXTCLOAD (BD93h, named BLOAD before) use the bank-01 tape code: header block at 7C80h (type 02h BASIC, 04h ASCII TEXT lines, 16-byte name, 0Dh, sizes), bits as Xout tones on port 18h bit 7, input on Xin. Despite the old names, BD8D/BD93/BD99 save, load and verify **TEXT-area lines as ASCII**, not machine code. Details and test status in chapter 8.
 
-A raw run of TXTCSAVE (then named BSAVE; DE = 0100h, HL = 0103h, BC = 0-terminated name of at most 8 characters) produced several hundred thousand toggles of port 18h bit 7; a name containing `"` was rejected with 7F34h = 95h. The exact meaning of HL and the run time were not confirmed.
+A raw run of TXTCSAVE (then named BSAVE; DE = 0100h, HL = 0103h, BC = 0-terminated name of at most 8 characters) produced several hundred thousand toggles of port 18h bit 7; a name containing `"` was rejected with 7F34h = 95h. DE and HL are the first and last byte of the TEXT lines (chapter 8.3, read from code). The run time and the tape signal were not checked: rt850 has no cassette device.
 
 ## 6.10 Examples
 
@@ -716,6 +737,9 @@ All pass with `python3 tools/runex.py exf` (the `exh_` files with `runex.py exh`
 | exh_fnchr.asm | ISFNCHR on all 256 codes |
 | exh_fileload.asm | FILELOADS of a saved BAS file |
 | exh_floadtxt.asm | FLOADTXT of a DAT file with CR LF / LF lines |
+| exf_linehl.asm | LINEFNDHL, MEMCHK |
+| exf_fpeek.asm | FPEEKC: look ahead without reading |
+| exf_hexsend.asm | HEXSEND: the Intel HEX record, then BREAK |
 | exf_printer.asm | both printer paths without a printer |
 | exf_sio11.asm | legacy serial open/close, BREAK and timeout returns |
 | exf_uart.asm | USART open, timeout, close error, SIOERR |

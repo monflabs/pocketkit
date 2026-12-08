@@ -1,19 +1,55 @@
 #!/usr/bin/env python3
-"""Assemble a program for the PC-G850V(S) and write the files needed to move it to a machine.
+"""Build a program for the PC-G850V(S) and write the files needed to move it to a machine.
 
-    python3 tools/g850build.py examples/ex_hello.asm [--org 0100]
+    python3 tools/g850build.py examples/asm/ex_hello.asm [--org 0100]
+    python3 tools/g850build.py examples/forth/loan.fs [--org 0100] [PKFORTH-OPTIONS]
+
+An assembly source is assembled with z88dk; it must start with "org" at the same address
+(default 0100h). A Forth source (.fs) is first compiled by pkforth, with --target g850 and the
+options given (such as --size; --org is passed on too): pkforth, in ../pkforth/, is built first if it is missing or older
+than its sources, so it never needs to be called by its path. Its output is build/NAME.asm.
 
 Writes, next to each other in build/:
   NAME.bin   the raw code, for an emulator that loads binaries
   NAME.hex   Intel HEX (CR LF line ends), for the monitor's R command over the serial port
   NAME.txt   the bytes as monitor S/E input, 8 per line, with the D-command checksum
              of every 16-byte block so a typed-in copy can be checked
-and prints the size, the address range and the monitor USER command the program needs.
-The source must start with "org" at the same address (default 0100h). Needs z88dk in ~/tools/z88dk.
+and prints the size, the address range and the monitor USER command the program needs (for a
+Forth program, with room for its stacks). Needs z88dk in ~/tools/z88dk; a Forth source also
+needs a C compiler, to build pkforth.
 """
 import os, subprocess, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PKFORTH_DIR = os.path.join(os.path.dirname(ROOT), "pkforth")
+STACKS = {"--dstack": 256, "--rstack": 128, "--bstack": 16}   # pkforth's defaults (bstack in numbers)
+
+
+def stack_bytes(options):
+    """Bytes pkforth puts at the end of the USER area: the stacks the options ask for, the
+    B-stack at 8 bytes a number, and the 2-byte spare cell."""
+    size = dict(STACKS)
+    for i, a in enumerate(options[:-1]):
+        if a in size:
+            v = options[i + 1]
+            size[a] = int(v[2:], 16) if v.lower().startswith("0x") else int(v[:-1], 16) if v.lower().endswith("h") else int(v)
+    return size["--dstack"] + size["--rstack"] + 8 * size["--bstack"] + 2
+
+
+def pkforth():
+    """The path of the pkforth compiler, built first if it is missing or out of date."""
+    sys.path.insert(0, PKFORTH_DIR)
+    import build
+    return build.ensure_pkforth()
+
+
+def compile_forth(src, options, outdir):
+    """Compile a Forth source with pkforth for the PC-G850V(S); returns the assembly file."""
+    asm = os.path.join(outdir, os.path.splitext(os.path.basename(src))[0] + ".asm")
+    r = subprocess.run([pkforth(), "--target", "g850", *options, src, "-o", asm], capture_output=True, text=True)
+    if r.returncode:
+        sys.exit((r.stderr or r.stdout).strip())
+    return asm
 Z88 = os.path.expanduser("~/tools/z88dk")
 
 
@@ -50,13 +86,20 @@ def main():
         i = args.index("--org")
         org = int(args[i + 1], 16)
         del args[i:i + 2]
-    if len(args) != 1:
+    sources = [a for a in args if a.lower().endswith((".asm", ".fs"))]
+    if len(sources) != 1:
         sys.exit(__doc__)
-    src = args[0]
+    src = sources[0]
+    forth = src.lower().endswith(".fs")
+    options = [a for a in args if a != src]
+    if options and not forth:
+        sys.exit("unknown option %s (pkforth's options go with a .fs source)" % options[0])
     name = os.path.splitext(os.path.basename(src))[0]
     outdir = os.path.join(ROOT, "build")
     os.makedirs(outdir, exist_ok=True)
     base = os.path.join(outdir, name)
+    if forth:
+        src = compile_forth(src, options + ["--org", "%04Xh" % org], outdir)
     from runex import z88dk
     z80asm, env = z88dk()
     r = subprocess.run([z80asm, "-b", "-I" + os.path.join(ROOT, "inc"),
@@ -73,9 +116,16 @@ def main():
     open(base + ".hex", "w", newline="").write(ihex(data, org))
     open(base + ".txt", "w").write(typein(data, org))
     user_end = max(end | 0xFF, 0x01FF)          # USER takes an end address; round up to a page
+    if forth:                                   # the stacks are at the end of the USER area
+        stacks = stack_bytes(options)
+        user_end = (end + stacks) | 0xFF
     print("%s: %d bytes, %04Xh-%04Xh" % (name, len(data), org, end))
-    print("wrote build/%s.bin, build/%s.hex, build/%s.txt" % (name, name, name))
+    rel = os.path.relpath(base)
+    print("wrote %s.bin, %s.hex, %s.txt" % (rel, rel, rel))
     print("on the machine: MON, then USER%04X (or larger), then load, then G%X" % (user_end, org))
+    if forth:
+        print("(this includes %d bytes for pkforth's stacks; a program that uses files, CIRCLE or"
+              " PAINT also needs BASIC's free memory above the USER area)" % stacks)
 
 
 if __name__ == "__main__":

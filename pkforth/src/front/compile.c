@@ -114,6 +114,15 @@ static Ir *emit(Compiler *c, IrOp op)
 
 void compile_lit(Compiler *c, Value v) { emit(c, I_LIT)->v = v; }
 
+/* The data address of a CREATE word or a VALUE: a literal tagged with the word, so that
+ * callgraph.c keeps only that word's area (see mark_sym_at) */
+static void compile_addr(Compiler *c, Word *w)
+{
+    Ir *x = emit(c, I_LIT);
+    x->v = w->val;
+    x->w = w;
+}
+
 static void emit_prim(Compiler *c, Prim p) { emit(c, I_PRIM)->a = p; }
 
 static void rpush(Compiler *c)
@@ -158,11 +167,11 @@ void compile_ref(Compiler *c, Word *w)
     case W_CONST: compile_lit(c, w->val); break;
     case W_2CONST: compile_lit(c, w->val); compile_lit(c, w->val2); break;
     case W_CREATE:
-        compile_lit(c, w->val);
+        compile_addr(c, w);
         if (w->does) emit(c, I_CALL)->w = w->does;
         break;
-    case W_VALUE: compile_lit(c, w->val); emit_prim(c, P_FETCH); break;
-    case W_2VALUE: compile_lit(c, w->val); emit_prim(c, P_TWOFETCH); break;
+    case W_VALUE: compile_addr(c, w); emit_prim(c, P_FETCH); break;
+    case W_2VALUE: compile_addr(c, w); emit_prim(c, P_TWOFETCH); break;
     case W_DEFER: emit(c, I_CALL)->w = w; break;
     case W_SPECIAL:
         if (w->special == S_UNSUPPORTED) diag_error(c->loc, "%s is an interpreter word: not available in compiled code", w->name);
@@ -478,7 +487,7 @@ void special_run(Compiler *c, Special s, int compiling)
         if (w->kind != W_VALUE && w->kind != W_2VALUE) diag_fatal(c->loc, "TO: %s is not a VALUE", w->name);
         if (s == S_PLUSTO && w->kind != W_VALUE) diag_fatal(c->loc, "+TO: %s is not a VALUE", w->name);
         if (c->state) {
-            compile_lit(c, w->val);
+            compile_addr(c, w);
             emit_prim(c, s == S_PLUSTO ? P_PSTORE : w->kind == W_VALUE ? P_STORE : P_TWOSTORE);
         } else {
             ds_push(c, w->val);

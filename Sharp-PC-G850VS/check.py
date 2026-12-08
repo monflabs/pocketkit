@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Run the PC-G850VS kit's tests: the ROM examples and pkforth's g850 target on rt850.
 
-    python3 Sharp-PC-G850VS/check.py            # every test
-    python3 Sharp-PC-G850VS/check.py --quick    # the examples and pkforth's test files on rt850
+    python3 check.py            # every test
+    python3 check.py --quick    # the examples and pkforth's test files on rt850
 
 First it sets up what the tests need: the ROM image (downloaded from PockEmul and checked,
 roms/fetch.py), rt850 and its RAM snapshots (tools/rt850/rtbuild.py). Works the same on
@@ -19,7 +19,7 @@ _spec = importlib.util.spec_from_file_location("pkforth_check", os.path.join(rtb
 pkcheck = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(pkcheck)
 
-QUICK = [["tools/runex.py"], ["forth/run_tests.py"]]
+QUICK = [["tools/runex.py"], ["forth/run_tests.py"], ["forth/examples.py"]]
 FULL = QUICK + [["forth/fuzz.py", "200", "1"], ["forth/fuzz.py", "100", "2", "--f850"], ["forth/ffuzz.py", "100", "1"],
                 ["forth/bfuzz.py", "40", "1", "4"], ["forth/suite.py"],
                 ["forth/bench.py"], ["forth/simcheck.py"], ["forth/machinecheck.py"], ["forth/doc_examples.py"]]

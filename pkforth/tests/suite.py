@@ -4,7 +4,7 @@
     python3 pkforth/tests/suite.py                    # core coreplus coreext double exception string
     python3 pkforth/tests/suite.py core -v            # one file, list every failing test
     python3 pkforth/tests/suite.py core --no-opt      # also compile without the IR optimiser
-    python3 pkforth/tests/suite.py --suite DIR        # suite checkout (default pkforth/build/ext/...)
+    python3 pkforth/tests/suite.py --suite DIR        # suite checkout (default pkforth/tests/ext/forth2012-test-suite)
 
 The suite runs its tests at the top level (T{ 1 2 + -> 3 }T). In pkforth that code would
 run at compile time in the evaluator, so each test file is converted:

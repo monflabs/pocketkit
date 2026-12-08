@@ -11,7 +11,45 @@ Section 10.4 gives the complete tables. All addresses are hex.
 
 Every vector must be far-called, with `FAR v` or an `FSTUB v` stub (chapter 2.7). Vector v = bank × 10000h + address. The `V_xxx` names are defined in `g850.inc`.
 
-**How the callers were found.** Three kinds of caller:
+## How to call a vector
+
+A **vector** is a 3-byte `JP nnnn` instruction at a fixed address near the top of a ROM bank. The **target** is the routine the `JP` goes to, in the same bank. Call the vector, not the target: the vector is the entry point the ROM's own code uses.
+
+Only one bank at a time is mapped at C000h–FFFFh. Your program usually runs with bank 01h there (the BASIC state). A plain `CALL FFF4h` therefore runs the vector FFF4h of whichever bank is mapped, which is not the one you meant. Use the far-call trampoline FARCALL (93CBh):
+- `CALL FARCALL / DEFB bank / DEFW vector` saves the current bank (the copy in 7900h) on the stack, maps the new bank, and calls the vector;
+- when the routine returns, it maps the previous bank again and returns to your code;
+- A, flags, BC, DE, HL, IX and IY pass both ways.
+
+The macros in `g850mac.inc` write this for you (chapter 2.7):
+- `FAR v` puts an inline far call in your code (11 bytes);
+- `label: FSTUB v` makes a stub. Each `CALL label` then costs 3 bytes.
+
+Statement handlers take their argument as text: IX = the byte before the text, which ends with 0Dh. They return Cy = 1 on error, with the code in ERRCODE (7F34h). This program runs `USING "##.##^"`, then `USING "###.##"` through a stub:
+
+```asm
+        include "g850.inc"
+        include "g850mac.inc"
+        org     0100h
+
+        ld      ix, fmt - 1     ; IX = the byte before the argument text
+        FAR     V_USINGST       ; USING statement (vector 0F:FFF4)
+        ret     c               ; Cy = 1: the error code is in ERRCODE (7F34h)
+                                ; 79F8h-79FBh = 08 02 03 00
+        ld      ix, fmt2 - 1
+        call    using           ; the same vector through a stub
+        ret                     ; 79F8h-79FAh = 00 03 03
+
+using:  FSTUB   V_USINGST       ; CALL FARCALL / DEFB 0Fh / DEFW 0FFF4h
+
+fmt:    defb    '"', "##.##^", '"', 0Dh
+fmt2:   defb    '"', "###.##", '"', 0Dh
+```
+
+Tested on rt850 (the results in the comments were checked). `examples/asm/exv_tusing.asm` is the full example. The GSTMT macro (chapter 7) sets IX and makes the far call in one line: `GSTMT V_USINGST, "\"###.##\""`.
+
+## How the callers were found
+
+The "Caller" rows name the ROM code that uses each vector. There are three kinds of caller:
 - **Far-call stubs** (`CALL BB6Bh/BB3Bh/BC85h/93CBh` + bank + address) in all banks. Bank 0Fh calls bank 03h through stubs at 0F:D775h–D7CFh. Bank 03h calls bank 0Fh through 03:FF46h and 03:FF4Ch.
 - **The statement table** at 00:B039h + 3·token. The first byte holds the bank in **bits 0–5**. Bit 7 means the statement is allowed in a program, bit 6 that it is allowed in direct mode (00:A33Fh–A36Fh, A5A4h). So AUTO (flags 53h) is in bank 13h, not 03h.
 - **Direct `CALL FFxxh` from bank 0.** Bank 0 maps a bank itself (94A1h bank 1, 94ACh 2, 94B1h 3, 94B6h 4, 94BBh 5, 94C0h 7, 94C5h 8, 94CAh 0Dh, 94CFh 0Eh, 94D4h 0Fh; each stores A in 7900h and calls BAB2h), then calls the vector directly.
@@ -69,7 +107,7 @@ Bank 01h holds the BASIC editor, the tokeniser and lister, the RUN-mode calculat
 | Difference from TOKENIZE (01:D8FBh) | TOKENIZE stores the output start (E) in 79F1h and goes through the leading-space skipper first; FF34 stores 0 in 79F1h and looks at the first character itself (space → skipper, `*` → label). At the end both clear 79DAh bit 5 when E = (79F1h), i.e. when the line produced nothing |
 | Caller | 00:9FB1h, the PRO-mode line entry: after the line number has been read from 7C00h, the rest of the line is tokenised with FF34 (or copied raw in TEXT mode, 7902h bit 3), then stored |
 | Status | tested: same output as TOKENIZE for ` PRINT "HI":GOTO 10` |
-| Example | `examples/exv_tokline.asm` |
+| Example | `examples/asm/exv_tokline.asm` |
 
 ### LNUM2ASC — 01:FF88 (CA4Fh): binary line number to decimal text
 
@@ -81,7 +119,7 @@ Bank 01h holds the BASIC editor, the tokeniser and lister, the RUN-mode calculat
 | Destroyed | AF, BC, DE, HL; the math work registers 7F0Eh–7F17h and 7F1Ch (the conversion goes through the BCD routines 8062h/8053h/80F0h) |
 | Callers | LISTLINE (01:D860h), LN2BUF (01:D898h), bank 0 A79Dh/A8C1h |
 | Status | tested (3039h → `12345`) |
-| Example | `examples/exv_detok.asm` |
+| Example | `examples/asm/exv_detok.asm` |
 
 ### DETOKBODY — 01:FF97 (D87Bh): list the tokenised body of a line
 
@@ -94,7 +132,7 @@ Bank 01h holds the BASIC editor, the tokeniser and lister, the RUN-mode calculat
 | Notes | This is the second half of LISTLINE (BD6Fh = 01:D860h: number with FF88, then `:` unless TEXT mode, then this). Because the rest of the page is filled, use a page-aligned buffer such as INBUF − 1 |
 | Callers | LISTLINE; bank 0 AE6Fh and AF54h (editor redisplay) |
 | Status | tested (`FE 94 32 2A 41 0D` → `SQR 2*A`, tracked `2` → A = 0Ah) |
-| Example | `examples/exv_detok.asm` |
+| Example | `examples/asm/exv_detok.asm` |
 
 **Line-editor row table**
 
@@ -109,7 +147,7 @@ The RUN/PRO line editor keeps, at **7913h**, the index in INBUF where each scree
 | Outputs | 7913h = 0, then 24, 24 + C, 24 + 2C, … as long as the value is ≤ (7925h); the remaining entries up to 791Fh = FFh |
 | Destroyed | AF, B, D, HL |
 | Status | tested (end 50, C = 24 → `00 18 30 FF…`) |
-| Example | `examples/exv_rows.asm` |
+| Example | `examples/asm/exv_rows.asm` |
 
 ### EDCURROW — 01:FF94 (CA2Dh): find the row and column of the cursor
 
@@ -121,7 +159,7 @@ The RUN/PRO line editor keeps, at **7913h**, the index in INBUF where each scree
 | Destroyed | AF, HL |
 | Notes | The bank-0 line redisplay (00:AE83h) calls FF91 then FF94, then scrolls if 792Ah ≥ 6. The other `CALL FF94h` in bank 0 go to bank 02h |
 | Status | tested (cursor 30 → row 1, column 6) |
-| Example | `examples/exv_rows.asm` |
+| Example | `examples/asm/exv_rows.asm` |
 
 **RUN-mode calculator keys (read from code)**
 
@@ -133,7 +171,7 @@ They work on the RUN-mode input line and the displayed result (79DAh, 7F38h, 79E
 
 | Vector | Target | Key | What it does |
 |---|---|---|---|
-| 01:FF67 | C401 | 16h sign change (only when a result is shown, 79DAh bit 0) | load the ANS value (79C8h, via 8256h), flip its sign, store it with SAVEANS and show it with SHOWANS; error display on Cy |
+| 01:FF67 | C401 | 16h sign change (only when a result is shown, 79DAh bit 0) | load the saved result (79C8h, via 8256h; read from code), flip its sign, store it with SAVEANS and show it with SHOWANS; error display on Cy |
 | 01:FF6A | C48A | 0Fh F↔E | when a result is shown: toggle 79DFh bit 0 (exponent display) and display it again |
 | 01:FF6D | C536 | 19h R·CM (first press) | recall M (7998h) into the input line as text (same code as the ANS key, 01:FFE2 → C4D6h with 79A0h) |
 | 01:FF70 | C6A4 | 19h R·CM (second press) | **clear M**: 7998h–799Fh = 0, SYSFLAGS bit 2 = 0, redraw symbols (SYMREDRAW BFE8h). Tested |
@@ -145,7 +183,7 @@ They work on the RUN-mode input line and the displayed result (79DAh, 7F38h, 79E
 | 01:FF82 | C771 | 17h CONST (default branch of the dispatcher) | evaluate the input line and store it as the constant: value → 7990h, operator → 796Dh, 796Eh bits, SYSFLAGS bit 3, symbols |
 | 01:FF85 | C886 | 0Bh CA (via 00:A203h) | **clear the constant**: 796Eh bits 3–4 = 0, 7990h–7997h = 0, 796Ch–796Dh = 0, SYSFLAGS bit 3 = 0, redraw symbols. Tested |
 
-Example: `examples/exv_calcclr.asm` (FF70 and FF85 on a set M and constant).
+Example: `examples/asm/exv_calcclr.asm` (FF70 and FF85 on a set M and constant).
 
 **Statement handlers: OPEN, CLOSE, NEW**
 
@@ -160,7 +198,7 @@ Called like the graphics statement handlers (chapter 3.9): **IX = the byte befor
 | Devices (read from code) | `LPRT:` (nothing after it): port 18h = 0, port 60h = 0, 78E5h bit 0. `COM:` [`AS #1`]: legacy serial, port 60h = 0, receive buffer 7B00h (78E7h), open via BCE8h, 78E5h bit 1. `PIO:`: port 62h = 0, port 60h = 1, 78E5h bit 4. `COM1:` [`AS #1`]: port 63h = 0, port 60h = 2, SIOOPEN (BBF5h), 78E5h bit 5. A device is refused (01:FDF1h) when 78E5h & 3Fh ≠ 0 (something already open) |
 | Errors | 10h syntax (missing FOR/AS, wrong token); 95h bad name or unknown device (839Ch); 94h file not found; 86h already open (from FOPEN); for non-E devices 86h (01:FDF1h) when another 11-pin device is already open (78E5h & 3Fh ≠ 0) |
 | Status | `E:` tested (open for output, write with FPUTC, missing file → 94h); devices read from code (no serial/printer/cassette in the emulator) |
-| Example | `examples/exv_open.asm` |
+| Example | `examples/asm/exv_open.asm` |
 
 ### CLOSEST — 01:FF49 (F8D7h): CLOSE statement, token 22h
 
@@ -170,7 +208,7 @@ Called like the graphics statement handlers (chapter 3.9): **IX = the byte befor
 | What it does | clears 779Dh bit 0; for #2/#3 FCLOSE (BC25h); #1 or no argument also closes the 11-pin device (stored in 77A8h) |
 | Errors | 10h for a bad list (via F9CAh) |
 | Status | tested (`CLOSE #2` after OPEN: 1Ah written, 78E5h = 0) |
-| Example | `examples/exv_open.asm` |
+| Example | `examples/asm/exv_open.asm` |
 
 ### NEWST — 01:FFA3 (DF36h): NEW statement, token 11h
 
@@ -180,7 +218,7 @@ Called like the graphics statement handlers (chapter 3.9): **IX = the byte befor
 | Conditions | PRO mode only (7902h bit 5), else error **12h**. With a password set (79D9h bit 4) it returns Cy = 0 **without deleting anything** |
 | What it does | (BASSTART) = FF FF, BASEND = BASSTART + 1, 79FEh = BASEND + 2; CLRVARS (BE95h); clears flag bits in 79D9h, 79D8h, 7F35h; CLRRUNFL (BE26h); IORESET (01:F9DAh); 01:C26Fh with A = 0. RAM files and the TEXT area are kept |
 | Status | tested (error 12h in RUN mode; with 7902h = 20h a one-line program is deleted) |
-| Example | `examples/exv_new.asm` |
+| Example | `examples/asm/exv_new.asm` |
 
 ## 10.2 Bank 03h (messages, monitor, menus, serial setup)
 
@@ -216,7 +254,7 @@ Shared helpers used by many of these routines:
 | What it does | This is GETCHR (BCC4h) built on KEY2AS2 instead of KEY2ASC:<br>• letters always come back in upper case, whatever the CAPS state; SHIFT gives the symbol;<br>• CAPS, 2ndF and DRG are toggled (LOCKKEY plus a symbol redraw), then it waits again;<br>• the kana key is ignored;<br>• TAB returns 20h;<br>• OFF goes to PWROFF2; P↔NP toggles;<br>• mode keys leave the program, as in GETCHR, unless SYSFLAGS bit 1 is set |
 | Callers | The TEXT menus through stub 0F:D799h; 04:F9CBh; many places in bank 3 |
 | Status | Tested: CAPS then A gives `A`; kana is ignored; SHIFT+A gives `[` |
-| Example | `examples/exv_mgetkey.asm` |
+| Example | `examples/asm/exv_mgetkey.asm` |
 
 ### FERRMSG — 03:FFAF (CD1Bh): file and I/O error message
 
@@ -228,7 +266,7 @@ Shared helpers used by many of these routines:
 | Destroyed | AF, BC, DE, HL |
 | Callers | 0F:D3E9h and 0F:D583h, with C = 5, after a menu action fails |
 | Status | Tested: 94h on row 2, 82h on row 3, and A = 0 |
-| Example | `examples/exv_merrmsg.asm` |
+| Example | `examples/asm/exv_merrmsg.asm` |
 
 ### TXTCLR — 03:FF9A (C9DDh): empty the TEXT area without asking
 
@@ -239,7 +277,7 @@ Shared helpers used by many of these routines:
 | Destroyed | AF, BC, DE, HL |
 | Callers | FFD0 (the TEXT menu's Del); 14:FE5Ch |
 | Status | Tested |
-| Example | `examples/exv_mtxtclr.asm` |
+| Example | `examples/asm/exv_mtxtclr.asm` |
 
 CLRTXT (BCF7h) only asks the question. TXTDELMENU (FFD0) asks, then calls TXTCLR.
 
@@ -254,7 +292,7 @@ CLRTXT (BCF7h) only asks the question. TXTDELMENU (FFD0) asks, then calls TXTCLR
 | Destroyed | all main registers |
 | Callers | BASIC FILES with no argument (04:C04Ch → BDF9h); the TEXT File menu through stub 0F:D7B7h (keys L and F) |
 | Status | Tested: list with ↓ ↓ ↑ CLS; load of a saved program with RETURN |
-| Examples | `examples/exv_mfiles.asm`, `examples/exv_mfload.asm` |
+| Examples | `examples/asm/exv_mfiles.asm`, `examples/asm/exv_mfload.asm` |
 
 ### FSAVEMENU — 03:FFDC (CC36h): File > Save
 
@@ -265,7 +303,7 @@ CLRTXT (BCF7h) only asks the question. TXTDELMENU (FFD0) asks, then calls TXTCLR
 | Outputs | Cy = 0 when saved (A is undefined).<br>Cy = 1 on error or BREAK (BREAK gives A = 0) |
 | Caller | Stub 0F:D7B1h, from 0F:D565h |
 | Status | Tested: keys `X`, RETURN give file `X.TXT`, size 7 |
-| Example | `examples/exv_mfsave.asm` |
+| Example | `examples/asm/exv_mfsave.asm` |
 
 **TEXT-editor menu actions (read from code)**
 
@@ -316,7 +354,7 @@ Call these like the graphics handlers (chapter 3.9):
 | Outputs | The format in **79F8h–79FBh**: flags (bit 3 = `^`), number of `#`, decimals + 1, number of `&` |
 | Errors | 10h (not a string, syntax) |
 | Status | Tested: `"###.##"` → 00 03 03, `"##.##^"` → 08 02 03, plain USING → 00 00 00 with 79D2h = 08 02 03, `USING 5` → error 10h |
-| Example | `examples/exv_tusing.asm` |
+| Example | `examples/asm/exv_tusing.asm` |
 
 ### LCOPYST — 0F:FFDF (C959h): LCOPY statement, token 1Fh
 
@@ -327,7 +365,7 @@ Call these like the graphics handlers (chapter 3.9):
 | Silent cases | With a password set (79D9h bit 4), or with an empty program, it skips the statement without an error |
 | Notes | In TEXT mode (7902h bit 3) the line-range code at CB90h uses the TEXT area bounds instead, so the TEXT editor's copy command can share it (read from code). RAM used: 7F20h–7F2Ch |
 | Status | Tested: `10,20,100` adds lines 100 and 110. Errors 12h, 44h and 43h tested |
-| Example | `examples/exv_tlcopy.asm` |
+| Example | `examples/asm/exv_tlcopy.asm` |
 
 ### SPOUTST — 0F:FFD9 (D231h) and SPINPST — 0F:FFDC (D1AFh): SPOUT and SPINP statements, tokens 4Ah and 4Bh
 
@@ -339,7 +377,7 @@ Call these like the graphics handlers (chapter 3.9):
 | Both | The interrupt mask (port 17h) is cleared during the transfer and then restored. RAM used: 7F28h–7F2Ah |
 | Errors | 33h: a value is out of range.<br>10h: a comma is missing.<br>93h: direct mode with a password set (PWCHECK).<br>72h: port 60h AND 3 ≠ 0 (11-pin port not in SIO mode) |
 | Status | SPOUT tested (writes to port 18h logged). SPINP argument errors tested |
-| Example | `examples/exv_tsp.asm` |
+| Example | `examples/asm/exv_tsp.asm` |
 
 ### HDCOPYST — 0F:FFEE (C000h): HDCOPY statement, token 4Ch
 
@@ -348,7 +386,7 @@ Call these like the graphics handlers (chapter 3.9):
 | Syntax | `HDCOPY [0\|1]`. The default is 0; anything else gives error 10h |
 | What it does | Checks port 60h AND 3 = 0 (else error 72h), then runs the core 0F:FFFD (IOCS HDCOPY BBA4h). If the core returns Cy = 1: NZ → error 86h; A = 1 → error 84h; otherwise 7F35h bit 5 (BREAK) is set without an error |
 | Status | Tested. Without a printer it does nothing and returns Cy = 0 |
-| Example | `examples/exv_thdcopy.asm` |
+| Example | `examples/asm/exv_thdcopy.asm` |
 
 **Menus**
 
@@ -361,7 +399,7 @@ Call these like the graphics handlers (chapter 3.9):
 | Keys | E: edit (TEXTLOOP, BE1Dh)<br>D: 03:FFD0 (delete)<br>P: 03:FFCA (print)<br>S: 03:FFFA (Sio)<br>B: 03:FFF7 (Basic)<br>L: 03:FFCD (hidden key)<br>F: program-file submenu (D556h)<br>R: RFILEMENU (0F:FFD3) |
 | Callers | 03:C9C4h jumps here through stub 03:FF46h. That code is the target of 03:FFE2, which C (08:CC6Dh, 10:C066h) uses to return to the TEXT editor |
 | Status | Tested (`@jump`, screen and 7902h = 08h checked) |
-| Example | `examples/exv_ttext.asm` |
+| Example | `examples/asm/exv_ttext.asm` |
 
 ### RFILEMENU — 0F:FFD3 (D3B7h): the RAM data-file menu
 
@@ -373,7 +411,7 @@ Call these like the graphics handlers (chapter 3.9):
 | Errors | If a subroutine returns Cy = 1, the menu calls 03:FFAF with C = 5 (error message) and redraws itself |
 | Caller | 03:FC48h, through stub 03:FF4Ch |
 | Status | Tested (left with BREAK) |
-| Example | `examples/exv_tmenu.asm` |
+| Example | `examples/asm/exv_tmenu.asm` |
 
 The program-file submenu (D556h, key F of TEXTMENU) has these keys:
 - S: 03:FFDC
@@ -393,7 +431,7 @@ The program-file submenu (D556h, key F of TEXTMENU) has these keys:
 | Preserved | IX. AF, BC, DE and HL are destroyed |
 | Caller | The bank-04h file list (04:C14Ah through stub 04:F9D1h), after it builds `NAME.EXT` at 7E00h |
 | Status | Tested |
-| Example | `examples/exv_tfile.asm` |
+| Example | `examples/asm/exv_tfile.asm` |
 
 ### DATEMPTY — 0F:FFCD (D762h): is the selected file an empty DAT file?
 
@@ -404,7 +442,7 @@ The program-file submenu (D556h, key F of TEXTMENU) has these keys:
 | Destroyed | AF, BC, HL |
 | Caller | 04:F722h through stub 04:F9D7h. When the target file is empty, the "file to DAT" copy skips the `FILE OVERWRITE OK? (Y)` question |
 | Status | Tested |
-| Example | `examples/exv_tfile.asm` |
+| Example | `examples/asm/exv_tfile.asm` |
 
 **TEXT-editor search and replace (read from code; not for custom code)**
 
@@ -429,6 +467,8 @@ The bank-0 line editor maps bank 0Fh (94D4h) and calls these vectors directly. A
 | FFEB | D171 | TXSRCHEND | EDENTER 00:B41Eh | Sets bits 5 and 2, runs FFE8, then sets 7E00h = 0 (search ended). AF is kept |
 
 ## 10.4 The complete vector tables
+
+Every row of these tables was checked against the ROM image with a script: the vector holds `JP target`, with the target shown. The tables list every vector of each run, with no gaps.
 
 The status column uses these terms:
 - **tested**: run on the emulator with the example named in the section above.
@@ -511,7 +551,7 @@ Bank 03h, JP table at FF9Ah–FFFFh:
 | FFDC | CC36 | FSAVEMENU | File > Save (TEXT mode) | tested |
 | FFDF | CD09 | RFINITQ | `ARE YOU SURE? (Y)`, then delete all RAM files (IOCS BD69) | see ch. 8.2 |
 | FFE2 | C9C4 | TEXTKEY | TEXT key → text editor | read from code |
-| FFE5 | D610 | CASLMODE | CASL mode (IOCS BC7F) | read from code |
+| FFE5 | D610 | CASLMODE | CASL mode (IOCS BC7F → 00:9614h → here) | read from code |
 | FFE8 | D5A8 | STATKEY | STAT key | read from code |
 | FFEB | EE39 | MONST | MON statement (0Fh) | read from code |
 | FFEE | CC4A | FILESLIST | file list browser (IOCS BDF9) | tested |

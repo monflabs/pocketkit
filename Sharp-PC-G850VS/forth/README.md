@@ -9,28 +9,29 @@ The dependency goes one way: these scripts use the pkforth compiler and its test
 - pkforth's own requirements: a C99 compiler, Python 3 and z88dk (see [pkforth/README.md](../../pkforth/README.md)).
 - rt850 and the ROM image: `check.py` builds the first and downloads the second.
 
-`python3 Sharp-PC-G850VS/check.py` (or `make check` at the repository root) sets these up (downloads the ROM image if needed, builds rt850 and its snapshots) and runs every script below except `f850.py` and `f850bisect.py`, which are tools for investigating. `--quick` runs only the quick ones (the kit's examples and `run_tests.py`).
+`python3 Sharp-PC-G850VS/check.py` (or `make check` at the repository root) sets these up (downloads the ROM image if needed, builds rt850 and its snapshots) and runs every script below except `f850.py` and `f850bisect.py` (tools for investigating), `perf.py` (it prints pkforth's tables) and `rt850machine.py` (a module). The fuzzers run with fixed arguments: `fuzz.py 200 1`, `fuzz.py 100 2 --f850`, `ffuzz.py 100 1` and `bfuzz.py 40 1 4`. `--quick` runs only the quick ones (the kit's assembly examples, `run_tests.py` and `examples.py`).
 
 The rest is in the repository: the Forth 2012 suite files are pkforth's ([`pkforth/tests/ext/forth2012-test-suite/`](../../pkforth/tests/ext/forth2012-test-suite/README.md)), and Forth850 v1.4 is in [`ext/forth850/`](ext/forth850/README.md) (`forth850-full.bin`, BSD licence, Robert van Engelen).
 
-Run everything from the repository root. Output goes to `Sharp-PC-G850VS/build/forth/`.
+The command lines below are written from the repository root; the scripts find their files from their own location, so they also run from `Sharp-PC-G850VS/` (e.g. `python3 forth/examples.py`). Output goes to `Sharp-PC-G850VS/build/forth/`.
 
 ## Scripts
 
 | Script | What it does |
 |---|---|
-| `run_tests.py` | Checks that the ROM addresses in pkforth's g850 runtime (`pkforth/rt/z80/targets/g850/`) match `inc/g850.inc`. Then it runs pkforth's tests (`pkforth/tests/*.fs`) and the PC-G850-only tests in `tests/` on rt850: BREAK, and the machine words (keyboard, screen, sound, graphics, files, serial port, printer). The screen is read back from LCD memory. Besides pkforth's directives, a test can check `\ expect pixel X Y V`, `\ expect out PORT` (a port was written), `\ expect beeps` and `\ expect halt`, and type keys with `\ setup keys …` (rt850's key codes). |
-| `machinecheck.py` | The machine words that pkforth and Forth850 both have (`KEY` `GETKEY` `INKEY` `KEY?` `KEY-CLEAR` `DRAW` `VIEW` `REVERSE` `ACCEPT` `EDIT`): the same programs, with the same keys, in pkforth and in Forth850. The six rows of the LCD must be identical. |
-| `doc_examples.py` | The examples of pkforth's PC-G850VS pages (`pkforth/docs/05.1-g850-words.md` and `platforms/g850.md`) and any other entry marked (G): each is compiled with `--target g850`, and those that say what they print are run on rt850. |
-| `fuzz.py N SEED` | pkforth's differential fuzzer: the evaluator (`pkforth --run`) against the compiled code on rt850. `--f850` also runs every program in Forth850, leaves out the templates that are not Forth 2012, and requires all three results to agree. |
-| `suite.py` | The Forth 2012 test suite through pkforth, with the runtime tests on rt850 in chunks that fit the USER area (0100h–1FFFh). The options are those of `pkforth/tests/suite.py` (`core`, `-v`, `--no-opt`). |
-| `bench.py` | pkforth's benchmarks (`pkforth/tests/bench/`), compiled with `--target g850` (BREAK checks included) and timed on rt850 against Forth850 running the same source. `--no-f850` times pkforth only. |
-| `perf.py` | the same benchmarks, time and memory, with pkforth's default options, `--size` and `--no-opt`, against Forth850: prints the tables of pkforth's [7.2](../../pkforth/docs/07.2-g850-performance.md). |
-| `f850.py` | Runs Forth source in the real Forth850 on rt850 (see below). |
-| `ffuzz.py N SEED` | pkforth's floating-point fuzzer (`pkforth/tests/ffuzz.py`): float operations on literals (computed at compile time) and on variables (computed by the program), run in the evaluator, compiled on rt850, and in Forth850, whose floating-point library pkforth uses. The three must agree to the bit. |
-| `bfuzz.py N SEED DEPTH` | BASIC's numbers and strings: N rounds of 26 random number expressions (operators, functions, comparisons) and 26 string expressions (`LEFT$` `RIGHT$` `MID$` `CHR$` `STR$` `S+`, with `LEN` and `ASC`), computed by pkforth on rt850 and by BASIC's own `EVAL`. The numbers stored by `B!` and by BASIC must be the same 8 bytes, the strings the same characters, and an expression that fails in BASIC must `THROW` pkforth's code for that error. |
-| `f850bisect.py` | For a fuzz program where Forth850 and pkforth disagree, finds the first token of a word where they differ: `python3 Sharp-PC-G850VS/forth/f850bisect.py Sharp-PC-G850VS/build/forth/fuzz/f53.fs W5`. |
-| `simcheck.py [N]` | Checks pkforth's Z80 emulator against rt850's, so that pkforth's own tests on z80sim can be trusted (see below). |
+| `run_tests.py [NAME...] [-v]` | Checks that the ROM addresses in pkforth's g850 runtime (`pkforth/rt/z80/targets/g850/`) match `inc/g850.inc`. Then it runs pkforth's tests (`pkforth/tests/*.fs`) and the PC-G850-only tests in `tests/` on rt850: BREAK, and the machine words (keyboard, screen, sound, graphics, files, serial port, printer). The screen is read back from LCD memory. Besides pkforth's directives, a test can check `\ expect pixel X Y V`, `\ expect out PORT` (a port was written), `\ expect beeps` and `\ expect halt`. `\ setup CMD` runs an rt850 command before the program: `keys …` (rt850's key codes), `keybusy`, `timer`, `brk` or `w ADDR BYTES`. NAME runs only the tests whose file name contains one of them, e.g. `run_tests.py break -v`; `-v` shows the screen. |
+| `examples.py [NAME...] [-v]` | The Forth applications of [`examples/forth/`](../examples/forth/README.md): each is compiled with `--target g850` and run on rt850, in a machine prepared with `MON USER3FFF`, with the keys and the expected screen, dots and sound given in its header. NAME picks the examples whose name contains it (`examples.py loan -v`); `-v` shows the screen. |
+| `machinecheck.py [NAME...] [-v]` | The machine words that pkforth and Forth850 both have (`KEY` `GETKEY` `INKEY` `KEY?` `KEY-CLEAR` `DRAW` `VIEW` `REVERSE` `ACCEPT` `EDIT`): the same programs, with the same keys, in pkforth and in Forth850. The six rows of the LCD must be identical. NAME picks programs by name (`machinecheck.py inkey`). |
+| `doc_examples.py [-v]` | The examples of pkforth's PC-G850VS pages (`pkforth/docs/05.1-g850-words.md` and `platforms/g850.md`) and any other entry marked (G): each is compiled with `--target g850`, and those that say what they print are run on rt850. |
+| `fuzz.py [N] [SEED] [--f850]` | pkforth's differential fuzzer (N programs, default 50; SEED default 1): the evaluator (`pkforth --run`) against the compiled code on rt850. `--f850` also runs every program in Forth850, leaves out the templates that are not Forth 2012, and requires all three results to agree. |
+| `suite.py [FILE...] [-v] [--no-opt]` | The Forth 2012 test suite through pkforth, with the runtime tests on rt850 in chunks that fit the USER area (0100h–1FFFh). The options are those of `pkforth/tests/suite.py`: a file name (`core`, `coreplus`, `coreext`, `double`, `exception`, `string`; all by default), `-v` to list every failing test, `--no-opt` to turn off pkforth's optimiser. |
+| `bench.py [NAME...] [--no-f850]` | pkforth's benchmarks (`pkforth/tests/bench/`), compiled with `--target g850` (BREAK checks included) and timed on rt850 against Forth850 running the same source. `--no-f850` times pkforth only. |
+| `perf.py [NAME...]` | The same benchmarks, time and memory, with pkforth's default options, `--size` and `--no-opt`, against Forth850: prints the tables of pkforth's [7.2](../../pkforth/docs/07.2-g850-performance.md). |
+| `f850.py FILE [-v]`, `--suite [FILE...] [--compat]`, `--rebuild` | Runs Forth source in the real Forth850 on rt850 (see below). `--rebuild` rebuilds its snapshot. |
+| `ffuzz.py [N] [SEED]` | pkforth's floating-point fuzzer (`pkforth/tests/ffuzz.py`; N programs, default 20; SEED default 1): float operations on literals (computed at compile time) and on variables (computed by the program), run in the evaluator, compiled on rt850, and in Forth850, whose floating-point library pkforth uses. The three must agree to the bit. |
+| `bfuzz.py [N] [SEED] [DEPTH]` | BASIC's numbers and strings (defaults 10, 1, 3): N rounds of 26 random number expressions (operators, functions, comparisons) and 26 string expressions (`LEFT$` `RIGHT$` `MID$` `CHR$` `STR$` `HEX$` `DMS$` `S+`, with `LEN` and `ASC`), computed by pkforth on rt850 and by BASIC's own `EVAL`. The numbers stored by `B!` and by BASIC must be the same 8 bytes, the strings the same characters, and an expression that fails in BASIC must `THROW` pkforth's code for that error. |
+| `f850bisect.py FILE WORD` | For a fuzz program where Forth850 and pkforth disagree, finds the first token of a word where they differ. The fuzz programs are written to `Sharp-PC-G850VS/build/forth/fuzz/` by `fuzz.py`: `python3 Sharp-PC-G850VS/forth/f850bisect.py Sharp-PC-G850VS/build/forth/fuzz/f53.fs W5`. |
+| `simcheck.py [N]` | Checks pkforth's Z80 emulator against rt850's (N random instructions, default 300000), so that pkforth's own tests on z80sim can be trusted (see below). |
 | `rt850machine.py` | The module behind the others: rt850 as a "machine" for pkforth's test scripts (`pkforth/tests/machine.py`). |
 
 ## Forth850 on rt850 (`f850.py`)
@@ -57,14 +58,14 @@ Setting this up found a bug in the emulator: g800's Z80 core got the flags of `c
 
 ## Benchmarks
 
-`python3 Sharp-PC-G850VS/forth/bench.py`, pkforth with `--target g850`:
+`python3 Sharp-PC-G850VS/forth/bench.py`, pkforth with `--target g850` (measured 2026-12-08; "pkforth bytes" is the size of the program file):
 
 | Benchmark | What it does | Forth850 (T-states) | pkforth (T-states) | pkforth (s at 8 MHz) | Speed-up | pkforth bytes |
 |---|---|---|---|---|---|---|
-| `nqueens` | all 8-queens solutions with backtracking (`examples/NQUEENS.FTH` from Forth850) | 6923319 | 1308591 | 0.164 | 5.3× | 823 |
-| `sieve` | primes below 16384, byte flags | 23308193 | 3948612 | 0.494 | 5.9× | 8895 |
+| `nqueens` | all 8-queens solutions with backtracking (`examples/NQUEENS.FTH` from Forth850) | 6923319 | 1308591 | 0.164 | 5.3× | 694 |
+| `sieve` | primes below 16384, byte flags | 23308193 | 3948612 | 0.494 | 5.9× | 8766 |
 | `fib` | recursive `20 FIB` | 16461008 | 2265743 | 0.283 | 7.3× | 89 |
-| `bubble` | bubble sort of 300 cells | 70855275 | 14153333 | 1.769 | 5.0× | 1573 |
+| `bubble` | bubble sort of 300 cells | 70855275 | 14153333 | 1.769 | 5.0× | 1444 |
 
 `python3 Sharp-PC-G850VS/forth/perf.py` also measures `--size` and `--no-opt`, and the memory each program takes in both systems: the results are in pkforth's [7.2 PC-G850VS performance](../../pkforth/docs/07.2-g850-performance.md).
 

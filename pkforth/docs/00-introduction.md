@@ -1,6 +1,6 @@
 # pkforth (Pocket Forth): compiler guide
 
-`pkforth` (Pocket Forth) is an ahead-of-time compiler. It reads a Forth program written for [Forth850](https://github.com/Robert-van-Engelen/Forth850) and writes one Z80 assembly file for z88dk. That file holds native code for the Sharp PC-G850V(S): only the words the program uses, the data it needs, and the runtime routines they call. Nothing is interpreted at run time.
+`pkforth` (Pocket Forth) is an ahead-of-time compiler. It reads a Forth program written for [Forth850](https://github.com/Robert-van-Engelen/Forth850) and writes one Z80 assembly file for z88dk. That file holds native code for the Sharp PC-G850V(S), or for a plain Z80 with `--target z80`: only the words the program uses, the data it needs, and the runtime routines they call. Nothing is interpreted at run time.
 
 For the PC-G850V(S), pkforth adds the machine's own words ([chapter 5.1](05.1-g850-words.md)): keyboard, screen, sound, graphics, time, files, serial port and printer, and BASIC's own decimal numbers, variables, arrays and string functions. Where the machine's BASIC has the command, the word **keeps BASIC's name** (`PSET`, `LINE`, `CIRCLE`, `PAINT`, `GPRINT`…), with BASIC's arguments in Forth's order, so that they are easy to find and to use for anyone who knows the machine.
 
@@ -40,6 +40,7 @@ The guide is one Markdown file per chapter in `pkforth/docs/`; the contents belo
   - [5.12 Floating point](05-words.md#512-floating-point)
   - [5.13 Number syntax](05-words.md#513-number-syntax)
   - [5.14 Not available yet](05-words.md#514-not-available-yet)
+  - [5.15 Internal names](05-words.md#515-internal-names)
 - [5.1 PC-G850VS words](05.1-g850-words.md)
   - [5.1.1 Summary](05.1-g850-words.md#511-summary)
   - [5.1.2 Cursor](05.1-g850-words.md#512-cursor)
@@ -84,8 +85,26 @@ The guide is one Markdown file per chapter in `pkforth/docs/`; the contents belo
 - [8. Reading the output](08-reading-the-output.md)
   - [8.1 Source comments](08-reading-the-output.md#81-source-comments)
 - [9. Inside the compiler](09-inside-the-compiler.md)
+  - [9.1 The stages](09-inside-the-compiler.md#91-the-stages)
+  - [9.2 Where things are](09-inside-the-compiler.md#92-where-things-are)
+  - [9.3 Foundations](09-inside-the-compiler.md#93-foundations)
+  - [9.4 The program representation](09-inside-the-compiler.md#94-the-program-representation)
+  - [9.5 The primitive table](09-inside-the-compiler.md#95-the-primitive-table)
+  - [9.6 The front end](09-inside-the-compiler.md#96-the-front-end)
+  - [9.7 The compile-time evaluator](09-inside-the-compiler.md#97-the-compile-time-evaluator)
+  - [9.8 Floating point at compile time](09-inside-the-compiler.md#98-floating-point-at-compile-time)
+  - [9.9 The analyser](09-inside-the-compiler.md#99-the-analyser)
+  - [9.10 The optimiser](09-inside-the-compiler.md#910-the-optimiser)
+  - [9.11 The Z80 back end](09-inside-the-compiler.md#911-the-z80-back-end)
+  - [9.12 Platforms and runtime modules](09-inside-the-compiler.md#912-platforms-and-runtime-modules)
+  - [9.13 Building](09-inside-the-compiler.md#913-building)
+  - [9.14 Errors](09-inside-the-compiler.md#914-errors)
+  - [9.15 Extending pkforth](09-inside-the-compiler.md#915-extending-pkforth)
 - [10. Testing](10-testing.md)
 - [11. Platforms](11-platforms.md)
-  - [11.1 PC-G850V and PC-G850VS](platforms/g850.md): running a program, memory map, screen, BREAK, the ROM, errors
-  - [11.2 Plain Z80](platforms/z80.md): the test machine and z80sim
+  - [What differs between platforms](11-platforms.md#what-differs-between-platforms)
+  - [Machine words](11-platforms.md#machine-words)
+  - [Adding a platform](11-platforms.md#adding-a-platform)
+  - [11.1 PC-G850V and PC-G850VS](platforms/g850.md): the machine, running a program, memory map, screen output, BREAK, the ROM, errors, memory the ROM uses, limits, testing
+  - [11.2 Plain Z80](platforms/z80.md): the test machine, its start and end, memory map, console, and z80sim
 

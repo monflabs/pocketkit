@@ -14,6 +14,30 @@ The conventions are those of chapter 10:
 - statement handlers take **IX = the byte before the argument text** (ending with 0Dh, keywords as tokens) and return Cy = 1 with the code in ERRCODE (7F34h) on error;
 - **tested** means run on the emulator with the example named; **read from code** means taken from the disassembly only.
 
+Chapter 10 ([How to call a vector](10-bank-vectors.md#how-to-call-a-vector)) explains why a vector needs a far call. Routines that are not statements take their inputs in registers or RAM, like IOCS entries. This program converts the romaji `KA` to katakana with ROMAKANA (04:FFD6, section 11.3):
+
+```asm
+        include "g850.inc"
+        include "g850mac.inc"
+        org     0100h
+
+        ld      hl, 1F00h
+        ld      (hl), 'K'
+        inc     hl
+        ld      (hl), 'A'
+        inc     hl
+        ld      (hl), 0
+        inc     hl
+        ld      (hl), 0         ; 4 bytes: the result is copied back with LDIR
+        ld      hl, 1F00h       ; HL = the buffer
+        FAR     V_ROMAKANA      ; vector 04:FFD6
+        ret                     ; Cy = 1, A = 0: 1F00h = B6h (ｶ), 00h
+```
+
+Tested on rt850. `examples/asm/ex4_romaji.asm` tries eight letter sequences.
+
+Each complete table below was checked against the ROM image with a script: every vector holds `JP target`, with the target shown, and every vector of each run is listed.
+
 **Pitfalls common to the statement handlers.**
 - Several check the mode or flags before doing anything. LIST, RENUM and DELETE need PRO mode and do nothing (Cy = 0) when a password is set or the program is empty. DELETE also needs 7F36h bit 1 (direct mode) set.
 - Without a printer, LPRINT, LLIST and LFILES skip silently with Cy = 0.
@@ -74,7 +98,7 @@ Line numbers are looked up with FINDLINE (chapter 9.3). Set RUNFLAGS (7F36h) bit
 | Outputs | Cy = 0, IX = 7DFEh, (7F3Ah) = the first line shown; 79DAh bit 2 set, bit 5 cleared (editor state, see LISTCMD) |
 | Errors | 12h not in PRO mode; 40h, 10h as LISTCMD |
 | Status | tested (error 12h in RUN mode; with 7902h = 20h, `LIST` shows `100:A=5` / `110:GOTO 100`) |
-| Example | `examples/ex1_prostmt.asm` |
+| Example | `examples/asm/ex1_prostmt.asm` |
 
 ### RENUMST — 01:FFB2 (E043h): RENUM statement, token 17h
 
@@ -84,7 +108,7 @@ Line numbers are looked up with FINDLINE (chapter 9.3). Set RUNFLAGS (7F36h) bit
 | Inputs | `[new][,[old][,step]]`, as for RENUM (BB98h) |
 | What it does | PRO-mode, password and empty-program checks (above), then the RENUM command at 01:E053h, which BB98h calls directly. Errors, defaults and side effects are described under RENUM in chapter 9.3 |
 | Status | tested (12h in RUN mode; `100,,5` → 100/105/110 and `GOTO 100`) |
-| Example | `examples/ex1_prostmt.asm` |
+| Example | `examples/asm/ex1_prostmt.asm` |
 
 ### DELETEST — 01:FFB5 (E3E9h): DELETE statement, token 1Bh
 
@@ -96,7 +120,7 @@ Line numbers are looked up with FINDLINE (chapter 9.3). Set RUNFLAGS (7F36h) bit
 | Errors | 12h not in PRO mode; 40h a line that does not exist; 44h m < n; 10h syntax |
 | Destroyed | AF, BC, DE, HL, IX; 7F0Ah, 7F3Ah |
 | Status | tested (`DELETE 105` removes the middle line; error 44h through FF2C). Error 40h read from code |
-| Example | `examples/ex1_prostmt.asm`, `examples/ex1_delnochk.asm` |
+| Example | `examples/asm/ex1_prostmt.asm`, `examples/asm/ex1_delnochk.asm` |
 
 **Printer statements**
 
@@ -108,7 +132,7 @@ Line numbers are looked up with FINDLINE (chapter 9.3). Set RUNFLAGS (7F36h) bit
 | What it does | 1. port 60h AND 3 ≠ 0 (another 11-pin device is open): error **72h**.<br>2. **78E5h bit 0 set** (after `OPEN "LPRT:"`): the line is formatted into 7D00h (as PRINT does, ending with 0Dh) and sent as raw bytes on port 18h (the LPTSTR path, chapter 6.5).<br>3. Otherwise the CE-126P printer is used. In direct mode (7F36h bit 1) PRTOPEN runs first. If 79BDh bit 2 is clear (no printer answered), the statement is **skipped** (SKIPSTMT) and Cy = 0 |
 | Pitfall | With 7F36h bit 1 set it treats the text as the typed command line: it copies 7D00h to 7C00h and keeps only the low byte of IX (IX = 7Cxxh). Text elsewhere then gives error 10h. From custom code, **leave 7F36h bit 1 clear**, or put the text in TOKBUF |
 | Status | tested: no printer → Cy = 0, nothing sent; with 78E5h bit 0 set, `"HI"` → 7D00h = `48 49 0D` and port 18h toggled; error 10h seen with bit 1 set. Error 72h read from code |
-| Example | `examples/ex1_lprint.asm` |
+| Example | `examples/asm/ex1_lprint.asm` |
 
 ### LLISTST — 01:FFAC (E488h): LLIST statement, token 15h
 
@@ -119,7 +143,7 @@ Line numbers are looked up with FINDLINE (chapter 9.3). Set RUNFLAGS (7F36h) bit
 | What it does | error 72h if port 60h AND 3 ≠ 0. Then, unless 78E5h bit 0 is set, it runs PRTOPEN: **with no printer it skips the statement and returns Cy = 0**. Same skip with a password or an empty program. Otherwise each line is listed with LISTLINE (01:D860h) and printed (01:E5AAh) until the range ends or BREAK. At the end on the CE-126P path: LPRWAIT, then PINRESET |
 | Errors | 72h; 40h missing line; 10h syntax. Printer errors come from 01:FDE5h/FDE9h |
 | Status | tested without a printer (Cy = 0) |
-| Example | `examples/ex1_lprint.asm` |
+| Example | `examples/asm/ex1_lprint.asm` |
 
 ### LPRTEXT — 01:FFC7 (E5DAh): print a text on the printer
 
@@ -131,7 +155,7 @@ Line numbers are looked up with FINDLINE (chapter 9.3). Set RUNFLAGS (7F36h) bit
 | Outputs | Cy = 0 printed; Cy = 1 and ERRCODE = 84h when PRTLINE fails (no printer) |
 | Caller | the RUN-mode key loop (00:AA77h) prints the evaluated line when PRINT=LPRINT is on (7904h bit 6), with 7F08h = 10h, IX = (79CDh) − 1 |
 | Status | tested without a printer: Cy = 1, 84h, the first 24 characters in 7F10h |
-| Example | `examples/ex1_lprtext.asm` |
+| Example | `examples/asm/ex1_lprtext.asm` |
 
 **Other statements**
 
@@ -143,7 +167,7 @@ Line numbers are looked up with FINDLINE (chapter 9.3). Set RUNFLAGS (7F36h) bit
 | What they do | TRON sets RUNFLAGS (7F36h) **bit 2**, the trace flag; TROFF clears it |
 | Destroyed | HL; flags not changed |
 | Status | tested |
-| Example | `examples/ex1_tron.asm` |
+| Example | `examples/asm/ex1_tron.asm` |
 
 ### DIMST — 01:FFC4 (DF92h): DIM statement, token 30h
 
@@ -157,7 +181,7 @@ Line numbers are looked up with FINDLINE (chapter 9.3). Set RUNFLAGS (7F36h) bit
 | Destroyed | all registers; 7F08h–7F0Dh, 7A9Eh, 7F33h |
 | Status | tested: `C(3)` → `43 80 00 23 03 00 08` + 32 zero bytes; second `C(2)` → 30h; `B$(1,2)*4` → `42 A0 00 1B 02 01 04` + 24 zero bytes |
 | Notes | DIM cannot be run through EVAL (chapter 5.13); through this vector, custom code can run it |
-| Example | `examples/ex1_dim.asm` |
+| Example | `examples/asm/ex1_dim.asm` |
 
 ### BLOADST — 01:FFAF (E8E3h) and BSAVEST — 01:FFB8 (EAAAh): cassette statements, tokens 16h and 20h
 
@@ -169,7 +193,7 @@ Line numbers are looked up with FINDLINE (chapter 9.3). Set RUNFLAGS (7F36h) bit
 
 ### INPUTST — 01:FFDC (CE85h): INPUT statement, token 61h
 
-See chapter 4.4. Program-only statement (flags 81h). The keyboard form prepares the prompt and hands control to the main loop; 00:9BF0h calls it again after RETURN. That form is **not for custom code**. The file form `INPUT #n, var[, var…]` (01:F2DFh) works from custom code. It reads one line and splits it at commas. Tested in `examples/ex1_lninput.asm`: `INPUT #3,B$,C$` on `AB,CD` gives `AB` and `CD`.
+See chapter 4.4. Program-only statement (flags 81h). The keyboard form prepares the prompt and hands control to the main loop; 00:9BF0h calls it again after RETURN. That form is **not for custom code**. The file form `INPUT #n, var[, var…]` (01:F2DFh) works from custom code. It reads one line and splits it at commas. Tested in `examples/asm/ex1_lninput.asm`: `INPUT #3,B$,C$` on `AB,CD` gives `AB` and `CD`.
 
 PRINT (01:FFD9 → CC33h) is in chapter 3.9 (not for custom code), and the ANS key (01:FFE2 → C4D6h) in chapter 10.1.
 
@@ -184,7 +208,7 @@ PRINT (01:FFD9 → CC33h) is in chapter 3.9 (not for custom code), and the ANS k
 | Outputs | AF preserved. **Returns with interrupts disabled**: put an `EI` after it. The key is not read: call GETCHR or INKEY next |
 | Notes | Any enabled interrupt ends the HALT, the 1 s timer included. No caller in the ROM |
 | Status | tested (key A: returns, then GETCHR gives 41h) |
-| Example | `examples/ex1_keyhalt.asm` |
+| Example | `examples/asm/ex1_keyhalt.asm` |
 
 ### NUMCOPY — 01:FFE8 (DB36h): copy an integer literal
 
@@ -196,7 +220,7 @@ PRINT (01:FFD9 → CC33h) is in chapter 3.9 (not for custom code), and the ANS k
 | Outputs | X (7F10h) = the value; HL = next source character; DE = next output byte; A = last character copied; Cy = 0. If E wraps to 00h it stops with Cy = 1, A = 0 |
 | Notes | Siblings used by TOKENIZE: 01:DB45h (`&H` literals, HEXVAL) and 01:DB4Fh (decimal literals, STR2NUM). This integer variant has no caller |
 | Status | tested (`1 2.5` → `12`, X = 12, HL on `.`; `X` → nothing) |
-| Example | `examples/ex1_numcopy.asm` |
+| Example | `examples/asm/ex1_numcopy.asm` |
 
 **System entries (not for custom code, except FFCD)**
 
@@ -208,7 +232,7 @@ PRINT (01:FFD9 → CC33h) is in chapter 3.9 (not for custom code), and the ANS k
 | What it does | SP = 7FFEh, IORESET (closes files and devices), 7901h bit 1 set, **MODEFLAGS (7902h) = 40h (RUN mode, also when called in PRO mode)**, 7904h bits 5–6 cleared (STAT, PRINT=LPRINT), 7F10h–7F27h = spaces. Then SP = 7FFEh again and RUNLOOP (BFB8h): `RUN MODE` and the `>` prompt. Never returns |
 | Callers | BD48h; 00:9AA3h (after the mode keys); 00:A221h (BASE-N load failed) |
 | Status | tested from PRO mode (`RUN MODE`, `>`, 7902h = 40h) |
-| Example | `examples/ex1_tobasic.asm` |
+| Example | `examples/asm/ex1_tobasic.asm` |
 
 ### Cold start — 01:FFFA (C000h), restart — 01:FFFD (C0CCh), and 01:FFA6
 
@@ -266,7 +290,7 @@ A second `JP` run just before the main table. FF11, FF14, FF1A and FF2F are IOCS
 | What it does | sets 7777h = 0Fh and enters INPUT (01:CE89h). The `#` form goes to the file input code (01:F2DFh) and reads a **whole line, commas included**, into the string variable. Without `#` the 7777h bit 0 test gives error 10h: there is no keyboard LNINPUT |
 | Errors | 10h no `#`, bad n or missing comma; file errors from the stream code (e.g. 85h not open) |
 | Status | tested: `LNINPUT #3,A$` on `HI, YO` CR LF → A$ = `HI, YO`; `LNINPUT A$` → 10h |
-| Example | `examples/ex1_lninput.asm` |
+| Example | `examples/asm/ex1_lninput.asm` |
 
 ### AUTOSTART — 01:FF23 (C39Fh): RUN-mode autostart hook
 
@@ -276,7 +300,7 @@ A second `JP` run just before the main table. FF11, FF14, FF1A and FF2F are IOCS
 | What it does | Looks for the 17-byte signature `MACHINE LANGUAGE` + C3h (stored at 01:C3DAh) in two places:<br>1. With port 19h bit 6 set (external memory at 8000h) and `OUT 69h,1`, at 8000h. If found, it drops its return address and jumps to **8010h**.<br>2. Else it writes port 19h = 01h (internal ROM) and runs SETBANK with A = 1. Then it looks at **0040h** in RAM. If found, it drops its return address and jumps to **0050h**, the C3h byte, which is a `JP` to the program.<br>Not found: returns |
 | Use | The `AUTOSTART addr` / `AUTOSTOP` macros do this (chapter 7.9). Write `MACHINE LANGUAGE` at 0040h–004Fh and `C3 lo hi` at 0050h. The program then starts by itself whenever BASIC reaches its prompt, with bank 01h mapped and SP near 7FFEh. Clear 0040h in the program, or it runs again at every prompt. End it with `JP BASMODE` |
 | Status | tested: the signature written, `JP BASMODE`, the hook ran, cleared 0040h and printed |
-| Example | `examples/ex1_autostart.asm` |
+| Example | `examples/asm/ex1_autostart.asm` |
 
 ### EDSHOWAT — 01:FF26 (C93Ch): show a program line in the editor
 
@@ -289,7 +313,7 @@ A second `JP` run just before the main table. FF11, FF14, FF1A and FF2F are IOCS
 | Destroyed | all registers |
 | Caller | 00:B3F5h (PRO-mode editor, after 79DAh bits are set). EDSHOWLN (01:FFA0 = D5D3h) is the larger version of the same job |
 | Status | tested (line 20 on row 2: `20:PRINT A`, row 3 blanked, 7924h = 7925h = 0Ah, 7923h = 2) |
-| Example | `examples/ex1_showln.asm` |
+| Example | `examples/asm/ex1_showln.asm` |
 
 ### EDENTERLN — 01:FF29 (C9AAh): start editing a listed line (read from code)
 
@@ -309,7 +333,7 @@ Editor state only: **not for custom code**.
 | What it is | the DELETE statement (01:FFB5) entered after its PRO-mode (12h) and password tests. It works in RUN mode and on a protected program. An empty program still returns Cy = 0 doing nothing |
 | Errors | 40h missing line, 44h m < n (the program is unchanged), 10h syntax |
 | Status | tested in RUN mode: `30-10` → 44h; `20-` deletes lines 20 and 30, BASEND = 2023h. No caller in the ROM |
-| Example | `examples/ex1_delnochk.asm` |
+| Example | `examples/asm/ex1_delnochk.asm` |
 
 ### Complete table, bank 01h FF0Eh–FF2Fh
 
@@ -391,14 +415,16 @@ All vectors are far calls: `FAR v` or an `FSTUB v` stub, with v = 02xxxxh. The `
 | Destroyed | X, Y, AF, BC, DE, HL |
 | Notes | These are the conversion cores (UNPACKX, 02:CF61h or 02:CF35h, PACKX) of DEG and DMS. They have no checks: they do not test the DMS flag, have no range limit (DEG and DMS give error 33h for \|X\| ≥ 10000) and do not validate the digits (1.63 → 2.05). The result keeps 12 digits, so round it with ROUND10 before you display it. Callers: banks 12h and 13h |
 | Status | tested |
-| Example | `examples/ex2_dms.asm` |
+| Example | `examples/asm/ex2_dms.asm` |
 
 ### DMS — 02:FEE9 (C11Bh) and DEG — 02:FF04 (C0F9h)
 
 These are the vectors of the DMS and DEG functions (tokens 9Ch and 9Bh), whose real addresses are given in chapter 5.6. They are documented here for the DMS flag (sign-nibble bit 2):
 - **DMS** of a plain number only sets the flag; the value stays the same (2.5 → `00 04 25 …`). DMS of a value that already has the flag converts it with DEG2DMS and keeps the flag.
 - **DEG** of a flagged value only clears the flag. DEG of a plain value converts it with DMS2DEG.
-- Both return Cy = 1 and ERRCODE 33h when \|X\| ≥ 10000. Tested, `examples/ex2_dms.asm`.
+- Both return Cy = 1 and ERRCODE 33h when \|X\| ≥ 10000. Tested, `examples/asm/ex2_dms.asm`.
+
+In `g850.inc` the vectors are `V_DMSFN` (02FEE9h) and `V_DEGFN` (02FF04h). `V_DEG` (02C0F9h) and `V_VAL` (02F35Dh) are the real addresses of DEG and VAL, the targets of FF04 and FF01. Far-calling either name runs the same code.
 
 ### APPLYOP — 02:FF13 (E4FBh): apply a function or operator by its code
 
@@ -411,7 +437,7 @@ These are the vectors of the DMS and DEG functions (tokens 9Ch and 9Bh), whose r
 | Errors | 10h: an operator with an empty stack, or an unknown code. 90h: wrong type (LEN of a number, a string to SQR). The function's own errors |
 | Notes | This is the evaluator's "apply" step. The RUN-mode calculator uses it to apply a pending function key to the displayed number (00:977Bh). It calls most functions by token, including REC/POL (set EVALARGC). Its table at 02:E4DCh marks MID$, LEFT$, RIGHT$, NCR, NPR, PI and FRE with 0200h, and INKEY$ and INP with 0000h: these give error 10h. BASIC calls the multi-argument ones directly at `)` (02:DFB5h). The BFN/BFNN macros (chapter 7.6) handle this |
 | Status | tested: SQR 16 = 4, 10 − 3 = 7, 2^10 = 1024, 5 < 3 = 0, unary − 3 = −3, `+` with an empty stack → 10h, LEN of a number → 90h |
-| Example | `examples/ex2_applyop.asm` |
+| Example | `examples/asm/ex2_applyop.asm` |
 
 ### PRTVALF — 02:FF16 (EF47h): PRTVAL with an explicit format
 
@@ -423,7 +449,7 @@ These are the vectors of the DMS and DEG functions (tokens 9Ch and 9Bh), whose r
 | Notes | PRTVAL (BF85h = 02:EF33h) copies 79F8h–79FBh into 7F0Eh/7F3Ch and continues here, so this entry formats without touching the USING setting. The RUN-mode calculator uses it with a zero format (00:A705h). The sticky exponent flag 79DFh bit 0 is honoured, so clear it first (chapter 5.8) |
 | Pitfall | PRTVAL swaps IX with (7F38h) at both ends. This entry skips the first swap, so on return **IX = the old (7F38h)** and (7F38h) = the routine's internal pointer. Save IX yourself |
 | Status | tested |
-| Example | `examples/ex2_prtfmt.asm` |
+| Example | `examples/asm/ex2_prtfmt.asm` |
 
 ### HEXMANT — 02:FF1F (C15Ch): hex-digit mantissa to number
 
@@ -434,7 +460,7 @@ These are the vectors of the DMS and DEG functions (tokens 9Ch and 9Bh), whose r
 | Outputs | packed X = the signed 40-bit value: FF → 255, ABCD → 43981, FFFFFFFFFF (10 digits) → −1. Cy = 0 |
 | Notes | This is function token 85h and the second half of HEXVAL (BD42h). It swaps IX with (7F38h) and skips a `.` and the `0`s after it in that text, so `&HFF.00` reads as FF. (7F38h) is left after them. IX itself is restored. Point (7F38h) at harmless text such as a 0Dh. Also used by the evaluator (02:DBFAh) and the calculator (00:A8E8h) when 79D8h bit 4 marks a pending hex value. For text input, HEXVAL is simpler |
 | Status | tested |
-| Example | `examples/ex2_hexmant.asm` |
+| Example | `examples/asm/ex2_hexmant.asm` |
 
 ### MANTRND — 02:FF37 (C45Ch): round the mantissa to 11 − A digits
 
@@ -446,7 +472,7 @@ These are the vectors of the DMS and DEG functions (tokens 9Ch and 9Bh), whose r
 | Pitfall | It also zeroes 7 bytes after the last byte it keeps, which runs into Y (7F18h…) |
 | Notes | The RUN-mode calculator uses it for exponent display with A = 0Bh − (79FAh) (00:AB2Fh). For ordinary rounding use ROUND10 (chapter 5.2) or FN_MDF |
 | Status | tested |
-| Example | `examples/ex2_mantrnd.asm` |
+| Example | `examples/asm/ex2_mantrnd.asm` |
 
 ### Variables
 
@@ -458,10 +484,10 @@ These are the vectors of the DMS and DEG functions (tokens 9Ch and 9Bh), whose r
 | Inputs | IY = value address − 1 and 7F33h as VARADDRP (BEA1h, chapter 5.13) leaves them; IX on the `=` (EVAL starts at IX + 1). For a dynamic string variable `AB$`, B = its capacity (16) |
 | Outputs | the variable holds the value. A number is stored as 8 bytes. A fixed `A$`–`Z$` gets F5h + up to 7 characters. A dynamic string is copied up to B characters, with a 00h after it if shorter. IX on the last character evaluated |
 | Errors | EVAL's errors; 90h on a type mismatch (`D="X"`) |
-| Destroyed | all registers, X, Y, the string buffer; SAVEANS (BE47h) is called, so the ANS value 79C8h changes |
+| Destroyed | all registers, X, Y, the string buffer; SAVEANS (BE47h) is called, so the result slots 79A0h (the ANS key's value) and 79C8h change |
 | Notes | Uses 79EBh (IY) and 79EDh. LET and bank 0 (00:A4C9h, on text in the input buffer 7C00h) call it |
 | Status | tested (`D=B+1` → 7; `D="X"` → 90h) |
-| Example | `examples/ex2_let.asm` |
+| Example | `examples/asm/ex2_let.asm` |
 
 ### LETST — 02:FF6D (EC2Bh): LET statement, token 58h
 
@@ -472,7 +498,7 @@ These are the vectors of the DMS and DEG functions (tokens 9Ch and 9Bh), whose r
 | Outputs | Cy = 0; IX before the terminator |
 | Errors | 10h no `=`; others as ASSIGN |
 | Status | tested (B = 6, C$ = `F5 48 49 00…`) |
-| Example | `examples/ex2_let.asm` |
+| Example | `examples/asm/ex2_let.asm` |
 
 ### Statements usable from custom code
 
@@ -485,7 +511,7 @@ These are the vectors of the DMS and DEG functions (tokens 9Ch and 9Bh), whose r
 | Outputs | Cy = 0 |
 | Notes | This is the safe way to change the angle unit for the trigonometric functions (chapter 5.5). Bank 08h calls these (bank 10h only has unused stubs) |
 | Status | tested |
-| Example | `examples/ex2_stmts.asm` |
+| Example | `examples/asm/ex2_stmts.asm` |
 
 ### WAITST — 02:FF49 (E9C2h): WAIT statement, token 2Ah
 
@@ -495,7 +521,7 @@ These are the vectors of the DMS and DEG functions (tokens 9Ch and 9Bh), whose r
 | What it does | No argument (only spaces before `:` or 0Dh): sets 79D8h bit 2 (PRINT waits for a key). With an expression: FTOUINT, GWAIT (79E5h) = n, clears 79D8h bit 2 |
 | Errors | EVAL's; 33h out of 0–65535 |
 | Status | tested (`300` → 79E5h = 012Ch; no argument → bit 2 set) |
-| Example | `examples/ex2_stmts.asm` |
+| Example | `examples/asm/ex2_stmts.asm` |
 
 ### RANDOMST — 02:FF3D (EA26h): RANDOMIZE statement, token 25h
 
@@ -506,7 +532,7 @@ These are the vectors of the DMS and DEG functions (tokens 9Ch and 9Bh), whose r
 | Destroyed | X, Y, the math work registers |
 | Notes | The result is deterministic: the same seed and counter give the same RND sequence. To get a repeatable sequence, write a fixed seed to 7A78h instead |
 | Status | tested (same seed and counter → same RND 0.5; counter + 1 → different) |
-| Example | `examples/ex2_random.asm` |
+| Example | `examples/asm/ex2_random.asm` |
 
 ### OUTST — 02:FF5B (FA10h): OUT statement, token 45h
 
@@ -516,7 +542,7 @@ These are the vectors of the DMS and DEG functions (tokens 9Ch and 9Bh), whose r
 | `OUT n` | n = 0–7 (one digit, else 10h). Only when the 11-pin interface is in pin mode (port 60h bits 0–1 = 0, else error 72h). Port 18h = (18h AND 7Ch) + n bit 2 → bit 0, n bit 1 → bit 1, n bit 0 → bit 7. This is the same mapping as PINSET (chapter 4.9); bit 7 also drives the buzzer |
 | `OUT p,v` | `OUT (C),A` with BC = p (FTOUINT) and A = v (0–255) |
 | Status | tested (`OUT 6` → port 18h bits 0–1 set; `OUT 24,0` clears them; `OUT 8` → 10h) |
-| Example | `examples/ex2_out.asm` |
+| Example | `examples/asm/ex2_out.asm` |
 
 ### RESTOREST — 02:FF82 (E841h): RESTORE statement, token 66h
 
@@ -526,7 +552,7 @@ These are the vectors of the DMS and DEG functions (tokens 9Ch and 9Bh), whose r
 | What it does | No argument: DATAPTR (79FEh) = (BASSTART) + 3, the length byte of the first line (its body starts one byte later). With a line reference: PARSELREF and GOTOLINE (chapter 9.3), DATAPTR = that line. Both set 79D8h bit 1, so the next READ searches for a DATA statement from there |
 | Errors | 40h line not found, 10h |
 | Status | tested without an argument |
-| Example | `examples/ex2_stmts.asm` |
+| Example | `examples/asm/ex2_stmts.asm` |
 
 ### CALLR — 02:FEFB (FB39h): the end of `CALL #R,address`
 
@@ -536,7 +562,7 @@ These are the vectors of the DMS and DEG functions (tokens 9Ch and 9Bh), whose r
 | What it does | Saves IX in 79B5h. Sets port 19h = (19h AND 0Fh) OR 40h, which maps the **expansion ROM** over 8000h–BFFFh; then OUT 69h,2. Jumps to (7F18h) with a return address on the stack. When the routine returns, it writes port 19h = 02h (internal ROM back) and calls SETBANK (BB4Ah) with A = 2 |
 | Notes | BASIC reaches it through an undocumented form of CALL: `CALL #R,address` (00:9555h: `#` followed by `R` = 52h instead of a bank number). The routine runs **without bank 0** on real hardware, so it must not call IOCS entries, far-call stubs or RST handlers in bank 0 |
 | Status | tested on rt850 for the control flow only (rt850 has no expansion ROM): the routine runs, port 19h is written, 79B5h = IX |
-| Example | `examples/ex2_callr.asm` |
+| Example | `examples/asm/ex2_callr.asm` |
 
 ### Program control (not for custom code)
 
@@ -701,7 +727,7 @@ All the vectors must be far-called with `FAR v` or an `FSTUB v` stub (chapter 2.
 | RAM used | 7F18h–7F1Bh (REG_Y) as scratch: do not keep a math operand there |
 | Caller | 00:B53Eh: the line-editor key input (EDGETKEY core, 00:B490h) in kana-lock mode collects the typed letters at 7906h–7908h and maps bank 4 (94B6h) to convert them |
 | Status | tested: 8 cases |
-| Example | `examples/ex4_romaji.asm` |
+| Example | `examples/asm/ex4_romaji.asm` |
 
 **File statements.** These are called like the other statement handlers (chapter 10.1): IX = the byte before the argument text, which ends with 0Dh. On error they return Cy = 1 and set ERRCODE. In BASIC they are allowed in direct mode only (flags 44h). SAVE (04:FFF4h) and KILL (04:FFFAh) are the IOCS routines FILESAVE and FILEKILL (chapter 6.4).
 
@@ -714,7 +740,7 @@ All the vectors must be far-called with `FAR v` or an `FSTUB v` stub (chapter 2.
 | Outputs | A and Cy from FILESMENU: A = 0 and Cy = 0 when a file was loaded or the browser was left |
 | Errors | anything else after FILES: Cy = 1, ERRCODE = 10h |
 | Status | tested: `FILES B` + SHIFT+M loads the last of two files; `FILES X` gives 10h |
-| Example | `examples/ex4_files.asm` |
+| Example | `examples/asm/ex4_files.asm` |
 
 ### LOADST — 04:FFEE (C575h): LOAD statement, token 18h
 
@@ -726,7 +752,7 @@ All the vectors must be far-called with `FAR v` or an `FSTUB v` stub (chapter 2.
 | Errors | Cy = 1: 94h file not found, 10h syntax |
 | Preserved | BC, DE, HL |
 | Status | tested: SAVE, empty the program, LOAD gives back the 18h-byte program; a missing name gives 94h |
-| Example | `examples/ex4_load.asm` |
+| Example | `examples/asm/ex4_load.asm` |
 
 ### LFILESST — 04:FFF7 (C649h): LFILES statement, token 3Bh
 
@@ -736,7 +762,7 @@ All the vectors must be far-called with `FAR v` or an `FSTUB v` stub (chapter 2.
 | What it does | calls PRTOPEN (BEB3h). Then, for each file of the current list (TXT/BAS, or DAT when 77ABh bit 0 is set), it copies the 12-character name `NAME    .EXT` + 0Dh to 7F10h and prints it with PRTLINE (BDE1h). ON/BREAK (BRKCHK) stops the list |
 | Outputs / errors | **No printer: Cy = 0, no error.** 04:C681h turns PRTOPEN's Cy = 1 into Cy = 0. A print error from PRTLINE returns Cy = 1. An argument gives Cy = 1, ERRCODE = 10h |
 | Status | tested without a printer (the emulator has none); the printing loop is read from code |
-| Example | `examples/ex4_lfiles.asm` |
+| Example | `examples/asm/ex4_lfiles.asm` |
 
 ### Bank 05h: ASMMENU — 05:FFFD (FF00h): the assembler menu
 
@@ -746,7 +772,7 @@ All the vectors must be far-called with `FAR v` or an `FSTUB v` stub (chapter 2.
 | Callers | IOCS ASMMENU (BCACh → 00:9AC0h maps bank 5 and calls FFFDh), which is the ASMBL mode key |
 | What it does | clears 7965h bit 2 and the kana, small-kana and 2ndF locks (7901h AND E3h); sets 7902h = 0, 7904h = 0 and 779Ah = 0; redraws the symbols (BFE8h); calls IORESET (BD51h); sets SP = 7FFEh. Then it shows `***  ASSEMBLER  ***` / `Assembler  Casl  Pic` and reads keys with GETCHR. **A**: the Z80 assembler (05:C000h). **C**: CASLMODE (BC7Fh). **P**: the PIC assembler (far 15:FFEEh). Other keys are ignored. When the assembler or the PIC tool ends, it goes to BASIC (BD48h) |
 | Status | tested: the menu appears and the CPU waits for a key |
-| Example | `examples/ex4_asmmenu.asm` |
+| Example | `examples/asm/ex4_asmmenu.asm` |
 
 ### Bank 06h: TESTMODE — 06:FFFD (C002h): factory self-test
 
@@ -772,7 +798,7 @@ Bank 08h holds the C-mode menu and the run-time library. The run-time RAM is at 
 | RAM used | 7DB5h–7DBEh (scratch), 7C2Ah–7C3Bh |
 | Callers | bank 10h through its stubs 10:C859h/C85Fh: 10:D4DFh allocates 05A0h bytes (pointer in 7E32h), 10:D4C9h frees them |
 | Status | tested: three allocations, a free in the middle, reuse with a split, an allocation that is too big, and a free of the top block |
-| Example | `examples/ex4_malloc.asm` |
+| Example | `examples/asm/ex4_malloc.asm` |
 
 ### CTRSTEP — 08:FFF4 (CD15h): the Trace pause
 
@@ -791,7 +817,7 @@ The interpreter's call-library instruction (09:C580h) stores the function number
 | Difference from 08:FFFD | 08:FFFDh (C000h) is the cold entry used by CMODE (chapter 8.1). It also clears 7C00h/7C01h and 779Ah, resets the lock flags and initialises the run-time (08:D46Fh, C48Dh, C384h). CMENU skips all that |
 | Callers | the BREAK checks of the C interpreter (09:C04Ah) and of the compiler front-ends (0A/0B/0C/11:D459h, 11:E52Ch) |
 | Status | tested: with 7C01h = 1 the menu shows `Stdprn` (the flag is kept) |
-| Example | `examples/ex4_cmenu.asm` |
+| Example | `examples/asm/ex4_cmenu.asm` |
 
 ### Banks 09h and 0Ah: interpreter and compiler
 
@@ -872,7 +898,7 @@ Bank 04h has a second run of 13 `JP` vectors at FFADh–FFD1h, just below the fo
 | Outputs | Cy = 0: the program is in place. Cy = 1: the question was refused (program kept), or there are fewer than 0AEAh free bytes below (79FCh) |
 | Notes | It does not run the program. BASEN then resets SP, sets up the input line `G.100` and enters the main loop. The program is copied, not merged: your BASIC program is replaced |
 | Status | tested: built-in program with no program present (0AEBh bytes incl. the start marker, 7901h = 02h, 7902h = 40h); N refused (Cy = 1); with a BASE_N.BAS file, Y loads that file |
-| Examples | `examples/ex4_basen.asm`, `examples/ex4_basenf.asm` |
+| Examples | `examples/asm/ex4_basen.asm`, `examples/asm/ex4_basenf.asm` |
 
 **Complete second table (bank 04h)**
 
@@ -961,7 +987,7 @@ These are the C functions themselves. They work when called from assembler, with
 | Destroyed | AF BC DE HL |
 | RAM used | 7F0Fh (draw mode, 1 = set, 2 = XOR), 7C3Ah |
 | Status | tested |
-| Example | `examples/ex5_cgfx.asm` |
+| Example | `examples/asm/ex5_cgfx.asm` |
 
 ### CPRESET — 10:FFEB (C0D5h): C preset
 
@@ -971,7 +997,7 @@ These are the C functions themselves. They work when called from assembler, with
 | Inputs | HL → x, y |
 | Outputs | the dot is cleared; (7C3Ah) = 0 (off-screen points are skipped) |
 | Status | tested |
-| Example | `examples/ex5_cgfx.asm` |
+| Example | `examples/asm/ex5_cgfx.asm` |
 
 ### CLINE — 10:FFEE (C0F5h): C line
 
@@ -983,7 +1009,7 @@ These are the C functions themselves. They work when called from assembler, with
 | RAM used | GLINEX/GLINEY (7967h/7969h) = x2, y2; 7F0Ch, 7F0Dh (mask), 7F0Fh |
 | Notes | The second point is stored in GLINEX/GLINEY, as BASIC's LINE does |
 | Status | tested (a line, a box and a filled box) |
-| Example | `examples/ex5_cgfx.asm` |
+| Example | `examples/asm/ex5_cgfx.asm` |
 
 ### CPOINT — 10:FFF1 (C191h): C point
 
@@ -993,7 +1019,7 @@ These are the C functions themselves. They work when called from assembler, with
 | Inputs | HL → x, y |
 | Outputs | (7C3Ah) = 1 if the dot is set, 0 if clear, FFFFh if off screen |
 | Status | tested |
-| Example | `examples/ex5_cgfx.asm` |
+| Example | `examples/asm/ex5_cgfx.asm` |
 
 ### CGCURSOR — 10:FFF4 (C1B7h) and CGPRINT — 10:FFF7 (C1CEh): C gcursor and gprint
 
@@ -1005,7 +1031,7 @@ These are the C functions themselves. They work when called from assembler, with
 | Errors | gprint reads pairs B times (B = 0 means 256) and then reads one more digit. With B = 0 it stops at the terminator and returns **Cy = 1, ERRCODE = 10h, with 7C3Ah unchanged**, after drawing every column. Ignore that error. A lower-case or non-hex digit stops it the same way |
 | Pitfalls | Any other B draws garbage. An empty string sets GCURX to 0 (read from code) |
 | Status | tested |
-| Example | `examples/ex5_cgfx.asm` (FF 81 81 FF: a 4 × 8 square) |
+| Example | `examples/asm/ex5_cgfx.asm` (FF 81 81 FF: a 4 × 8 square) |
 
 ### CCIRCLE — 10:FFFA (C2ABh) and CPAINT — 10:FFFD (C326h): C circle and paint
 
@@ -1028,7 +1054,7 @@ X is the packed number at 7F10h. "dd.mmss" means X written as degrees.minutes-se
 | Outputs | Cy = 1 if \|X\| ≥ 10000. This includes 9999.99… values that would carry to 10000, which are checked through a normalised copy in Y. Otherwise Cy = 0. X is not changed |
 | Errors | only the flag. The callers (FN_DEG, DMS$) turn Cy = 1 into error 33h |
 | Status | tested (1234.5678 → Cy = 0, 12345 → Cy = 1) |
-| Example | `examples/ex5_dmschk.asm` |
+| Example | `examples/asm/ex5_dmschk.asm` |
 
 ### DMSNORM — 12:FFEB (C26Ah): normalise dd.mmss
 
@@ -1039,7 +1065,7 @@ X is the packed number at 7F10h. "dd.mmss" means X written as degrees.minutes-se
 | Outputs | X with seconds ≥ 60 carried into the minutes and minutes ≥ 60 into the degrees, then rounded to 10 digits. The flag nibble is kept. Examples: 1234.5678 → 1234.5718, 59.7959 → 60.1959, −12.6075 → −13.0115. **\|X\| ≥ 10000 gives X = 0** (check with DMSCHK first) |
 | Destroyed | AF BC DE HL |
 | Status | tested |
-| Example | `examples/ex5_dmschk.asm` |
+| Example | `examples/asm/ex5_dmschk.asm` |
 
 ### DMSSTR — 12:FFF7 (C04Dh): DMS$
 
@@ -1050,7 +1076,7 @@ X is the packed number at 7F10h. "dd.mmss" means X written as degrees.minutes-se
 | Outputs | Cy = 0. The text `d°m′s″` (° = DFh, ′ = 27h, ″ = F8h) is at STRBUF + (STRPOS), with no terminator. X = its string descriptor (7F14h = D0h, 7F15h = address, 7F17h = length). STRPOS is **not** advanced. Zero fields are omitted: 12.5 → `12°30'`, 30.875 → `30°52'30″` |
 | Errors | Cy = 1, ERRCODE = 33h if the converted value is ≥ 10000. ERRCODE = 55h if the text would cross the end of the buffer page (read from code) |
 | Status | tested |
-| Example | `examples/ex5_dmsstr.asm` |
+| Example | `examples/asm/ex5_dmsstr.asm` |
 
 ### VDEG — 12:FFF4 (C307h): VDEG
 
@@ -1061,7 +1087,7 @@ X is the packed number at 7F10h. "dd.mmss" means X written as degrees.minutes-se
 | Outputs | X = decimal degrees, flag nibble 0 (12.5041666666). The text byte after the string is set to 0Dh during the parse and then restored |
 | Errors | Cy = 1 and ERRCODE for text that is not a DMS number (tested with "AB") |
 | Status | tested |
-| Example | `examples/ex5_dmsstr.asm` |
+| Example | `examples/asm/ex5_dmsstr.asm` |
 
 ### DMSSHOW — 12:FFFA (C019h): show a DMS answer
 
@@ -1071,7 +1097,7 @@ X is the packed number at 7F10h. "dd.mmss" means X written as degrees.minutes-se
 | Inputs | X **already in dd.mmss form**: there is no conversion, so 30.5230 shows `30°52'30″`. Display as SHOWANS (BE68h): 79DAh bit 0 set, (7923h) = row − 1 |
 | Outputs | the text is right-aligned in 24 characters at 7E00h and printed through SHOWANS. X is left as its string descriptor. 79CDh/79CFh are restored |
 | Status | tested |
-| Example | `examples/ex5_dmsstr.asm` |
+| Example | `examples/asm/ex5_dmsstr.asm` |
 
 ### CALCDMS — 12:FFEE (C1B6h) and CALCDMSANS — 12:FFFD (C000h)
 
@@ -1121,7 +1147,7 @@ The object image lives in the USER area at (7734h) + 256·(7930h). That is 0100h
 | RAM used | 7EE8h–7EFFh (text is built there) |
 | Notes | The display does not scroll. Turn BUSY off yourself with SYM0OFF (BE44h) |
 | Status | tested |
-| Example | `examples/ex5_picmsg.asm` |
+| Example | `examples/asm/ex5_picmsg.asm` |
 
 ### PDELASK — 15:FFEB (C452h): "TEXT DELETE OK? (Y)"
 
@@ -1131,7 +1157,7 @@ The object image lives in the USER area at (7734h) + 256·(7930h). That is 0100h
 | Outputs | row 5 = `  TEXT DELETE OK? (Y)`. Waits for one key through GETCHRC (BCCAh). Y or y → Cy = 0; any other key → Cy = 1 |
 | Notes | A mode key goes through the line-editor key input. If 7903h bit 1 is clear it can leave the program |
 | Status | tested |
-| Example | `examples/ex5_picmsg.asm` |
+| Example | `examples/asm/ex5_picmsg.asm` |
 
 ### PICMODE — 15:FFEE (C258h): the PIC menu
 
@@ -1140,7 +1166,7 @@ The object image lives in the USER area at (7734h) + 256·(7930h). That is 0100h
 | How to call | `@jump`-style: far call or JP. **Never returns** |
 | What it does | PICINIT, SP = 7FFEh, clears the screen and draws ` *** PIC ASSEMBLER ***` / ` Assembler   Loader`. Then it waits (GETCHRC): A/a marks the choice (glyph 13h) and runs 14:FFFD; L/l runs 14:FFFA. The result code chooses a message: "Complete!" uses SYM0OFF, the errors show a line or address. It waits for CLS or SHIFT+CLS and goes back to the menu. Mode keys leave |
 | Status | tested: the menu, then key A with an empty TEXT area → "File not exist!" |
-| Example | `examples/ex5_picmode.asm` |
+| Example | `examples/asm/ex5_picmode.asm` |
 
 ### PICINIT — 15:FFF1 (C356h) and PICCLR — 15:FFF4 (C35Eh)
 
@@ -1149,7 +1175,7 @@ The object image lives in the USER area at (7734h) + 256·(7930h). That is 0100h
 | Outputs | PICINIT: 7734h = 0100h (image offset in the USER area), then falls into PICCLR. PICCLR: 7732h = 0 and 7736h = 0 (assembler state words). HL is preserved, A is not touched |
 | Callers | PICINIT: bank-01h start-up (01:C20Ah) and PICMODE. PICCLR: the assembler (14:CE72h) |
 | Status | tested |
-| Example | `examples/ex5_picmsg.asm` (PICCLR), `examples/ex5_picmode.asm` (PICINIT through PICMODE) |
+| Example | `examples/asm/ex5_picmsg.asm` (PICCLR), `examples/asm/ex5_picmode.asm` (PICINIT through PICMODE) |
 
 ### The complete tables
 
@@ -1211,8 +1237,8 @@ Bank 15h, JP table at FFDFh–FFFDh:
 
 | File | Shows |
 |---|---|
-| `examples/ex5_cgfx.asm` | C pset, preset, point, line/box/filled box, gcursor and gprint from assembler |
-| `examples/ex5_dmschk.asm` | DMS range check and dd.mmss normalisation |
-| `examples/ex5_dmsstr.asm` | DMS$, VDEG and the DMS answer display |
-| `examples/ex5_picmsg.asm` | PIC progress messages, the Y/N prompt, PICCLR |
-| `examples/ex5_picmode.asm` | the PIC menu: key A with an empty TEXT area |
+| `examples/asm/ex5_cgfx.asm` | C pset, preset, point, line/box/filled box, gcursor and gprint from assembler |
+| `examples/asm/ex5_dmschk.asm` | DMS range check and dd.mmss normalisation |
+| `examples/asm/ex5_dmsstr.asm` | DMS$, VDEG and the DMS answer display |
+| `examples/asm/ex5_picmsg.asm` | PIC progress messages, the Y/N prompt, PICCLR |
+| `examples/asm/ex5_picmode.asm` | the PIC menu: key A with an empty TEXT area |

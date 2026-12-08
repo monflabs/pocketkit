@@ -17,7 +17,7 @@
 | `MAPBANK n` / `UNMAPBANK` | map a ROM bank to read its data, then restore | 13 / 8 | `exm_bank.asm` |
 | `CLRSCR` | clear the text screen | 10 | `exm_text.asm` |
 | `PRINTAT row, col, "text"` | print a string literal | 13 + length | `exm_text.asm` |
-| `PUTCAT row, col, char` | print one character | 8 | `exm_text.asm`, `exm_math.asm` |
+| `PUTCAT row, col, char` | print one character | 8 (7 with a register) | `exm_text.asm`, `exm_math.asm` |
 | `GINIT mode` | drawing mode and solid pattern | 11 | `exm_graph.asm` |
 | `GPSET x, y` | plot a point | 17 | `exm_graph.asm` |
 | `GLINE x1, y1, x2, y2` | line | 29 | `exm_graph.asm` |
@@ -26,7 +26,7 @@
 | `GPAINT x, y, pattern` | flood fill | 19 | `exm_graph.asm` |
 | `GPOINT x, y` / `GPOINTHL` | read a dot (BASIC POINT) | 76 / 70 | `exm_point.asm` |
 | `GSTMT v, "args"` | run a BASIC graphics statement | 18 + length | `exm_graph.asm`, `exm_gstmt.asm` |
-| `SOUND tone, cycles, count` | beep | 19 | `exm_sound.asm` |
+| `SOUND tone, cycles, count` | beep | 19 | `exm_sound.asm`, `exm_soundbrk.asm` |
 | `LDX addr` / `STX addr` | copy a number into / out of X | 11 | `exm_math.asm` |
 | `EVALSTR "expr"` | evaluate a BASIC expression | 23 + length | `exm_math.asm` |
 | `FNBEGIN` / `FNARG` | start a function call / push X as an argument | 9 / 19 | `exm_bfn.asm` |
@@ -53,6 +53,10 @@
 | `RETNUM` / `RETSTR` | return X / a text (HL, B) to BASIC in the variable named by the next CALL argument | 59 / 85 | `exm_callret.asm` |
 | `STXVAR c` | store X into the fixed variable c (A–Z) | 11 | `exm_callret.asm` |
 | `AUTOSTART addr` / `AUTOSTOP` | start code by itself at the BASIC prompt / cancel | 32 / 4 | `exm_autostart.asm` |
+
+The sizes were measured by assembling each macro alone with z88dk-z80asm. A text argument adds its length. `HEXDIGITS_` (25 bytes) is an internal helper of PRINTHEX8 and PRINTHEX16, not meant to be used on its own.
+
+`inc/math.inc` is not a macro file: it holds the far-call stubs `FN_xxx` and five helper subroutines. Section [7.12](#712-the-mathinc-routines) lists them.
 
 **General rules**
 - **Registers.** Unless the entry says otherwise, a macro destroys AF, BC, DE and HL, like the ROM routine it calls. The alternate registers may be destroyed by the ROM routines too.
@@ -431,16 +435,17 @@ Tested:
 |---|---|
 | Arguments | `tone` 0–255 (0 = highest; BASIC's default is 7), `cycles` = length of one beep in cycles of the tone (BASIC default 1400), `count` = number of beeps (0 = none) |
 | Calls | BEEP core 0E:FF9A (V_BEEP), the same routine as BASIC `BEEP count, tone, cycles` |
-| Out | **Cy = 1** if ON/BREAK stopped it. BC, DE, HL kept |
+| Out | **Cy = 0 always**, even when ON/BREAK stopped the sound early. BREAK is still down when the macro returns: read port 1Fh bit 7 to know (`exm_soundbrk.asm`). BC, DE, HL kept |
 | Timing | one cycle lasts about 1017 + 136·tone T-states; there is a pause of about 0.1 s between beeps |
 
-**Example `exm_sound.asm`**:
+**Example `exm_sound.asm`**: two sounds, skipping the second if BREAK stopped the first.
 
 ```asm
         SOUND   60, 300, 1      ; tone 60, 300 cycles, once
+        in      a, (1Fh)
+        rlca                    ; Cy = BREAK down
         jr      c, stopped
         SOUND   5, 200, 3       ; tone 5 (high), 200 cycles, three times
-        jr      c, stopped
         xor     a
         ld      (1F00h), a      ; 0 = played to the end
         ret
@@ -450,7 +455,23 @@ stopped:
         ret
 ```
 
-Tested: the buzzer bits of port 18h toggle, and the program ends with Cy = 0.
+Tested: the buzzer bits of port 18h toggle, and with no key pressed both sounds play to the end (1F00h = 00).
+
+**Example `exm_soundbrk.asm`**: detecting BREAK.
+
+```asm
+        SOUND   60, 30000, 5    ; tone 60, 30000 cycles, five times
+        ld      a, 0
+        adc     a, 0
+        ld      (1F00h), a      ; Cy: 0 even after BREAK
+        in      a, (1Fh)
+        rlca                    ; bit 7 -> bit 0
+        and     1
+        ld      (1F01h), a      ; 1 = BREAK stopped it
+        ret
+```
+
+Tested with ON/BREAK pressed while the sound plays: it stops after about 1,050,000 T-states (the full sound would take over a billion), and 1F00h–1F01h hold `00 01`.
 
 ## 7.6 Numbers and expressions
 
@@ -714,7 +735,7 @@ Print HL as a decimal integer: PRINTINT as signed (−32768…32767), PRINTUINT 
 
 ### PRINTHEX8 row, col / PRINTHEX16 row, col
 
-Print A as two, or HL as four, upper-case hex digits with plain Z80 code (no BCD routines, X untouched). Out: DE = the position after the last digit. HL is shifted out: PRINTHEX16 leaves HL = 0; PRINTHEX8 (which sets H = A first) leaves H = the old L and L = 0.
+Print A as two, or HL as four, upper-case hex digits with plain Z80 code (no BCD routines, X untouched). Out: DE = the position after the last digit. HL is shifted out: PRINTHEX16 leaves HL = 0; PRINTHEX8 (which sets H = A first) leaves H = the old L and L = 0. Both expand the internal macro `HEXDIGITS_` (print the top B hex digits of HL at DE).
 
 **Example `exm_numprint.asm`**:
 
@@ -1077,3 +1098,137 @@ ENDM
 - **Inline data.** Keep it short when it is jumped over with `JR` (127 bytes at most), or use `JP`.
 - **Names.** Macro names share the namespace of labels and constants. Avoid names from g850.inc (CLS, EVAL and GETKEY, for example, are taken), and avoid assembler keywords.
 - **Listings.** z80asm's `.lis` listing shows addresses before linking, so the CALL targets in it may look wrong. Disassemble the `.bin` (`z80dasm -g 0x100`) to see the real code.
+
+## 7.12 The math.inc routines
+
+`inc/math.inc` is code, not macros. It is 385 bytes: 51 far-call stubs of 6 bytes each (made with FSTUB) and five helper subroutines. Include it **at the end** of the program, after the final `RET`, because it would otherwise be run as code. It needs `g850.inc` and `g850mac.inc` at the top:
+
+```asm
+        include "g850.inc"
+        include "g850mac.inc"
+        org     0100h
+        ...
+        ret
+        include "math.inc"
+```
+
+Chapter 5 describes the functions themselves (sections 5.5, 5.6, 5.10 and 5.11) and the number format.
+
+### The helpers
+
+| Routine | Does | Inputs → outputs | Destroys |
+|---|---|---|---|
+| `LOADX` | copy a number into X | HL = address of 8 bytes → X | BC, DE, HL (A kept) |
+| `PUSHX` | push X onto the evaluator stack, as BASIC does with a left operand | X → slot 7A00h + (EVALSP); EVALSP + 8 | AF, BC, DE, HL |
+| `STRX` | make X a string descriptor | HL = text, A = length → X (byte 4 = D0h) | A; HL kept |
+| `PRINTS` | print the string whose descriptor is in X | D = row, E = column | as PUTSTR; nothing printed for an empty string |
+| `PRINTX` | print the number in X as BASIC PRINT does: rounded to 10 digits, through STR$, with the sticky exponent flag cleared (7.8) | D = row, E = column | all registers, IX too, and X; uses STRBUF from offset 0 |
+
+Before the first PUSHX, empty the evaluator stack: `ld a, 10h` / `ld (EV_SP), a` (or the FNBEGIN macro).
+
+### The stubs
+
+Each stub is `CALL FARCALL / DEFB bank / DEFW address`. AF, BC, DE and HL pass through FARCALL in both directions, and the caller's bank is restored; treat them as destroyed by the function. Errors come back as Cy = 1 with the code in ERRCODE (7F34h). Numbers are packed BCD, and the results are **not** rounded to 10 digits (12 digits are kept).
+
+| Stubs | Operation | Tested in |
+|---|---|---|
+| `FN_SQR`, `FN_SQU`, `FN_RCP` | √x, x², 1/x | `exn_sqrtpi.asm`, `exn_error.asm` |
+| `FN_CUR`, `FN_CUB`, `FN_TEN` | ∛x, x³, 10^x | `exn_funcs.asm`, `exm_mathinc.asm` |
+| `FN_LOG`, `FN_LN`, `FN_EXP` | log₁₀, ln, eˣ | `exn_funcs.asm`, `exm_mathinc.asm` |
+| `FN_SIN`, `FN_COS`, `FN_TAN`, `FN_ASN`, `FN_ACS`, `FN_ATN` | trigonometry in the unit of SYSFLAGS bits 4–6 (60h DEG) | `exn_trig.asm`, `exm_mathinc.asm` |
+| `FN_HYP` | HSN…AHT, chosen by the token in 7F0Ah | `exn_funcs.asm` |
+| `FN_FACT` | x! | `exn_funcs.asm` |
+| `FN_MDF` | round to the active USING format | `exn_using.asm` |
+| `FN_POWSTK`, `FN_DIVSTK`, `FN_MULSTK` | X = (stack top) ^, /, × X; pops | `exn_stack.asm`, `exm_mathinc.asm` |
+| `FN_SUBP` | X = Y − X (Y at 7F18h, no stack) | `exm_mathinc.asm` |
+| `FN_CALCOP` | X = Y op X, op character in 796Dh | `exn_sqrtpi.asm` |
+| `FN_ABS`, `FN_INT`, `FN_SGN`, `FN_NOT` | \|x\|, INT, sign, NOT | `exn_funcs.asm`, `exm_mathinc.asm` |
+| `FN_RND` | random number; the seed advances on each call | `exm_mathinc.asm` |
+| `FN_DEG` | dd.mmss → degrees | `ex5_dmschk.asm` |
+| `FN_AND`, `FN_OR`, `FN_XOR`, `FN_MOD`, `FN_IDIV` | X = (stack top) op X; pops | `exn_stack.asm`, `exm_mathinc.asm` |
+| `FN_REC`, `FN_POL` | EV_ARGC = 2; first argument on the stack; results also in variables Y and Z | `exn_stack.asm`, `exm_mathinc.asm` |
+| `FN_LEN`, `FN_ASC`, `FN_VAL` | string X → number | `exn_strfn.asm`, `exm_mathinc.asm` |
+| `FN_CHR`, `FN_STR`, `FN_HEX` | number X → string in STRBUF | `exn_strfn.asm`, `exn_int2txt.asm` |
+| `FN_LEFT`, `FN_RIGHT`, `FN_MID` | substrings; EV_ARGC = 2 or 3 | `exn_strfn.asm` |
+| `FN_CONCAT` | (stack top) + X for strings that follow each other in memory | `exn_strcmp.asm` |
+| `FN_LT`, `FN_GT`, `FN_GE`, `FN_LE`, `FN_NE` | (stack top) compared with X → X = −1 (true) or 0 | `exn_strcmp.asm`, `exm_mathinc.asm` |
+
+There is no stub for `=`: call OPEQ (BB4Dh) directly.
+
+**Example `exm_mathinc.asm`** (part): every stub that the chapter-5 examples do not call, plus the helpers. Each result is copied to 1F00h + 8·i.
+
+```asm
+        ld      hl, n2
+        ld      ix, FN_TEN      ; 10^2
+        call    un
+        ...
+        ld      hl, n7
+        ld      de, n2
+        ld      ix, FN_DIVSTK   ; 7 / 2
+        call    bin
+        ...
+        ld      hl, n10         ; X = Y - X: the left operand in Y, no stack
+        ld      de, FP_Y
+        ld      bc, 8
+        ldir
+        ld      hl, n3
+        ld      ix, FN_SUBP     ; 10 - 3
+        call    un
+
+        ld      a, 2            ; REC(2, 60): argument count 2
+        ld      (EV_ARGC), a
+        ld      hl, n2
+        ld      de, n60
+        ld      ix, FN_REC
+        call    bin
+        ld      a, 1
+        ld      (EV_ARGC), a
+
+        ld      hl, txt         ; VAL "12.5": a descriptor made with STRX
+        ld      a, 4
+        call    STRX
+        ld      ix, FN_VAL
+        call    callix
+        call    store
+        ...
+
+; un: X = (HL), then call the stub at IX and store X
+un:     call    LOADX
+        call    callix
+        jr      store
+; bin: push (HL), X = (DE), call the stub at IX and store X
+bin:    push    de
+        call    LOADX
+        call    PUSHX
+        pop     hl
+        call    LOADX
+        call    callix
+store:  ld      de, (dest)
+        ld      hl, FP_X
+        ld      bc, 8
+        ldir
+        ld      (dest), de
+        ret
+callix: jp      (ix)
+```
+
+Tested results (angle unit DEG):
+
+| Call | Result | Call | Result |
+|---|---|---|---|
+| TEN 2 | 100 | 7 / 2 (DIVSTK) | 3.5 |
+| CUB 3 | 27 | 6 × 7 (MULSTK) | 42 |
+| ACS 0.5 | 59.9999999996 | 12 AND 10 | 8 |
+| ASN 0.5 | 30.0000000004 | 12 OR 10 | 14 |
+| TAN 45 | 1 | 17 \ 5 (IDIV) | 3 |
+| COS 60 | 0.500000000001 | 5 >= 5 | −1 |
+| EXP 0 | 1 | 3 <= 2 | 0 |
+| LN 1 | 0 | 3 <> 2 | −1 |
+| ABS −3 | 3 | 10 − 3 (SUBP) | 7 |
+| INT 2.7 | 2 | REC(2,60) | 1; variable Y = 1, Z = 1.732050808 |
+| RND 6 | 2 (on the test snapshot) | VAL "12.5" | 12.5 |
+| NOT 5 | −6 | | |
+
+- The evaluator stack is empty again at the end (EVALSP = 10h): every two-operand stub popped its left operand.
+- PRINTX shows variable Z as `1.732050808`, and PRINTS shows `12.5`.
+- **RND:** in a separate run, `RND 2` and `RND 6` gave integers (1 and 2), while `RND 1` and `RND 1.5` gave fractions between 0 and 1 (0.178…, 0.0823…). So `RND 1` is not "an integer from 1 to 1".

@@ -6,7 +6,7 @@ This chapter covers the IOCS entries left over from chapters 3–6:
 - I/O streams: IORESET, the COM-port checks, the legacy serial buffer, printer helpers, cassette (8.3);
 - the internals of the ROM line editor (8.4).
 
-Status: **tested** = run on the emulator (`tools/rt850`), with the example named or with a raw `rt850` run; **read from code** = disassembled, not run. The examples are `examples/exs_*.asm` (`python3 tools/runex.py exs`). Many of the editor entries only make sense inside the ROM's own main loop; for those the goal is a precise description and the reason they are not for custom code.
+Status: **tested** = run on the emulator (`tools/rt850`), with the example named or with a raw `rt850` run; **read from code** = disassembled, not run. The examples are `examples/asm/exs_*.asm` (`python3 tools/runex.py exs`). Many of the editor entries only make sense inside the ROM's own main loop; for those the goal is a precise description and the reason they are not for custom code.
 
 Corrected names in this chapter (old name in brackets): FILESMENU BDF9h (UNKNOWN), MODEKEY BE2Ch (KEYDISP), BATTCHK2 BFA6h (PRNHAND), EDGETKEYD BE59h (KANAKEY), TXTCSAVE / TXTCLOAD / TXTCLOADV BD8Dh / BD93h / BD99h (BSAVE / BLOAD / BLOADV). `inc/g850.inc` has the new names and keeps the old ones (except UNKNOWN) as aliases, so older code still assembles.
 
@@ -46,6 +46,7 @@ Corrected names in this chapter (old name in brackets): FILESMENU BDF9h (UNKNOWN
 | BD75 / BDFF | LPRLINE / PRTLIST | print 7C00h / one program line | tested (no printer) |
 | BD4B | LPRSTR | PRTLINE with control-code translation | tested (no printer) |
 | BE05 | PRTFLUSH | print and clear the LPRINT buffer | tested (no printer) |
+| BE29 | PRTCLRBUF | clear the LPRINT buffer without printing | tested |
 | BE74 | PNPTOGGLE | the P↔NP key | tested (no printer) |
 | BBA4 | HDCOPY | screen hard copy | tested (returns without a printer) |
 | BEAD / BF25 / BF1F | PRTINIT / LPTSTR / LPTCRLF | see chapter 6.5 | tested (ch. 6) |
@@ -72,7 +73,7 @@ Corrected names in this chapter (old name in brackets): FILESMENU BDF9h (UNKNOWN
 | Inputs | none |
 | What they do | **CASLMODE**: bank 3 `JP FFE5h` → D610h, sets 7902h bit 4, shows `*** CASL ***` / `Assemble Monitor Go`. **CMODE**: IORESET (01:FF43h), then bank 08h C000h: `*** C ***` / `Compile Trace Go Stdout`. **STAT** (04:E82Fh): back to BASIC if 7904h bit 5 is already set, else IORESET and the STAT menu. **TEXTLOOP** (0F:C5FCh): the TEXT editor (`TEXT EDITOR` title, `<` input line). **BASEN** (00:A218h): 04:C743h loads the built-in BASE-N program **into the BASIC area** (asking `BASIC DELETE OK?` if a program exists; a refusal returns to the main loop), sets RUN mode and CAPS, puts `G.100` + RETURN in 7C00h and runs the main loop, so the BASE-N menu is a BASIC program |
 | Pitfalls | BASEN replaces the user's BASIC program. TEXTLOOP is the editor loop of TEXT mode; it does not return to its caller in normal use |
-| Status | tested: every entry was jumped to on rt850 and showed its menu; CMODE in `examples/exs_mode.asm` |
+| Status | tested: every entry was jumped to on rt850 and showed its menu (`*** CASL ***`, the STAT menu, `TEXT EDITOR` with `<`, the BASE-N program's `(1,2,3,4)?` menu); CMODE in `examples/asm/exs_mode.asm`. The internal addresses and flags are read from code |
 
 ### BASENKEY — BCAF
 
@@ -84,7 +85,7 @@ The BASE-N key code (F1h) handler (00:A210h): if 79DAh bit 1 is set (a program o
 |---|---|
 | How to call | do not |
 | What it does | maps bank 7 and jumps to C000h: a factory test that **writes test patterns over all RAM from ((7930h)+1)×100h up to 77FFh** (program, files, variables are lost), then checks the ROM sum; shows `RAM CHECK OK`, `ROM CHECK OK` or `RAM ERROR` / `ROM ERROR`, and loops. On error it waits for BREAK (other keys are ignored), then runs the test again |
-| Status | tested raw: rt850 shows `ROM ERROR 000000` (the checksum does not match the dumped banks). Not for custom code: destructive and never returns |
+| Status | tested raw: rt850 shows `ROM ERROR 000000` (the checksum does not match the dumped banks). The RAM range and the BREAK loop are read from code. Not for custom code: destructive and never returns |
 
 ### MODEKEY — BE2C (was KEYDISP)
 
@@ -104,9 +105,9 @@ The BASE-N key code (F1h) handler (00:A210h): if 79DAh bit 1 is set (a program o
 | Inputs | (779Ch) = contrast 00h–0Ah |
 | What it does | SP = 7FF8h, screen `*** LCD CONTRAST ***` with arrows `DARK` (↑) and `LIGHT` (↓). ↑ adds 1 to 779Ch up to the maximum (BB2Eh) = 0Ah; ↓ subtracts 1 down to (BB2Dh) = 00h. Each change is sent at once: wait for LCD ready, `OUT (40h), 80h + n`. CLS (0Ch / 0Bh) leaves through BASMODE (BD48h) |
 | RAM used | 779Ch (contrast; LCDINIT replaces a value outside 00h–0Ah by (BB2Ch) = 05h), 7965h bit 1 (key repeat is armed while a key is held) |
-| Status | tested: `examples/exs_contrast.asm` (3, ↑ ↑ ↑ ↓, CLS → 5, BASIC prompt) |
+| Status | tested: `examples/asm/exs_contrast.asm` (3, ↑ ↑ ↑ ↓, CLS → 5, BASIC prompt) |
 
-To set the contrast from a program, store 0–0Ah in 779Ch and either call LCDINIT (clears the screen) or wait for the LCD and send `OUT (40h), 80h + n` yourself (`examples/exs_lcd.asm`).
+To set the contrast from a program, store 0–0Ah in 779Ch and either call LCDINIT (clears the screen) or wait for the LCD and send `OUT (40h), 80h + n` yourself (`examples/asm/exs_lcd.asm`).
 
 ### LCDOFF — BC4C
 
@@ -116,7 +117,7 @@ To set the contrast from a program, store 0–0Ah in 779Ch and either call LCDIN
 | What it does | LCD commands AEh (display off), A5h (all dots on: with display off this is the SED1560 power-save mode), 24h, waiting for ready before each; then `OUT (1Ch), 0` |
 | Destroyed | AF |
 | Notes | The display memory is kept. **LCDON does not undo it**: it sends neither A4h nor 25h, nor `OUT (1Ch),1`. Use LCDINIT (BFD6h), as the power-on code does (01:C07Ah calls BFD6h then BFD3h); it clears the screen. POWEROFF (BC79h) starts with LCDOFF |
-| Status | tested (port writes; rt850 does not model display power): `examples/exs_lcd.asm` |
+| Status | tested (port writes; rt850 does not model display power): `examples/asm/exs_lcd.asm` |
 
 ### LCDON — BFD3
 
@@ -126,7 +127,7 @@ To set the contrast from a program, store 0–0Ah in 779Ch and either call LCDIN
 | What it does | waits for ready, `OUT (40h), 40h + 8×(790Dh)` (display start line = LCDTOP), then `OUT (40h), AFh` (display on) |
 | Destroyed | AF |
 | Notes | LCDINIT ends by falling into it. On its own it only turns the display on after an `AEh` command; to hide drawing, sending AEh / AFh yourself is enough |
-| Status | tested (port writes): `examples/exs_lcd.asm` |
+| Status | tested (port writes): `examples/asm/exs_lcd.asm` |
 
 ### HWINIT — BFC1, HWINIT2 — BFC7
 
@@ -136,7 +137,7 @@ To set the contrast from a program, store 0–0Ah in 779Ch and either call LCDIN
 | What it does | the second half of SIOINIT (BFC4h) without the serial settings: RET (C9h) into the hooks 78F7h, 78FAh, 78FDh (only the opcode byte; the old JP address stays), 78F1h = 50h, 78F2h = 08h, 78F3h = 0Ah, 78F4h = 069Eh (auto power-off ticks), 78E3h = 000Ah, 0038h = `JP BC37h`, 7965h = 78F0h = 7798h = 0, `OUT (17h),07h` (interrupt mask), `OUT (70h),02h` |
 | Destroyed | A, HL |
 | Notes | Handy to undo hooks and timeouts before leaving. Used by the cold and warm start (01:C0DCh, C151h) |
-| Status | tested: `examples/exs_hwinit.asm` |
+| Status | tested: `examples/asm/exs_hwinit.asm` (hooks, 78F0h–78F5h, 0038h, port 17h); 78E3h, 7965h, 7798h, port 70h and BC, DE kept were checked in a separate rt850 run |
 
 ### KEYTST0 — BD36
 
@@ -146,7 +147,7 @@ To set the contrast from a program, store 0–0Ah in 779Ch and either call LCDIN
 | Outputs | NZ if the **OFF key** (strobe 0, bit 0 = key code 01h) is down, Z if not; A = 0 in both cases |
 | Preserved | BC, DE, HL |
 | Notes | `OUT (11h),1`, short delay, `IN (10h)` bit 0; if set, a second delay and read (debounce); then `OUT (11h),0`. No HALT, no key buffer. The power-on code uses it to switch off again while OFF is held |
-| Status | tested: `examples/exs_offkey.asm` (polling until the queued OFF key goes down) |
+| Status | tested: `examples/asm/exs_offkey.asm` (polling until the queued OFF key goes down) |
 
 ### KEYREPEAT — BCDC
 
@@ -156,7 +157,7 @@ To set the contrast from a program, store 0–0Ah in 779Ch and either call LCDIN
 | Outputs | 797Eh = (78F1h), 7965h bit 1 set, A = 0. If bit 1 was already set it returns at once with NZ and A unchanged |
 | Destroyed | AF, HL |
 | Notes | GETKEY counts 797Eh down once per wait pass (one HALT, i.e. one interrupt) and returns the same key again at zero, reloading 797Eh from 78F2h. Releasing the key or pressing another clears 7965h bit 1, so arm it again after every new key (the CONTRAST screen and the editor do this). Boot values: delay 50h, interval 08h passes |
-| Status | tested: `examples/exs_keyrepeat.asm` (delay and interval shortened to 2 because rt850 holds a key only briefly) |
+| Status | tested: `examples/asm/exs_keyrepeat.asm` (delay and interval shortened to 2 because rt850 holds a key only briefly) |
 
 ### BRKPT — BCD0
 
@@ -185,7 +186,7 @@ These routines drive the file lists of the TEXT and BASIC menus. 77ABh bit 0 sel
 | Outputs | 7E00h–7E8Fh: up to six 24-character lines `      NAME    .EXT  size` (name at column 6), 0 at 7E8Fh; 790Eh = 1, 790Fh = 0, 7911h = header of the last file listed. Cy = 0; Cy = 1 if the list is empty |
 | Destroyed | AF, HL (BC, DE kept) |
 | Pitfalls | Outside TEXT mode (7902h bit 3 clear) with (7911h) bit 0 set, it walks to the **last** file and puts only that one on line 0 (790Eh = number of files). This is the FILES `B` option (04:C033h sets the bit); a stale odd header address in 7911h triggers it by accident, which is why chapter 6 saw "only the last file". The size field is written one byte too far: the last digit also lands in column 0 of the next line, and the 0 at 7E8Fh hides the last character of line 6 |
-| Status | tested: `examples/exs_dir.asm` |
+| Status | tested: `examples/asm/exs_dir.asm` |
 
 ### DIRNEXT — BDB7, DIRPREV — BDB1
 
@@ -194,7 +195,7 @@ These routines drive the file lists of the TEXT and BASIC menus. 77ABh bit 0 sel
 | How to call | `CALL 0BDB7h` / `CALL 0BDB1h` (far calls 04:C179h / 04:C14Fh) |
 | Outputs | **NZ, Cy = 0**: A = the new row (0–5), just move your highlight. **Z, Cy = 0**: the list must scroll; HL = 7E00h holds the new line (24 characters, 0 at 7E18h) for row 5 (DIRNEXT) or row 0 (DIRPREV); the row stays 5 / 0. **Cy = 1**: already at the last / first file, nothing changed (DIRNEXT: A = 94h) |
 | RAM | 790Eh ± 1, 790Fh, 7911h = header of the new file (so FILELOADS / FLOADTXT can follow directly) |
-| Status | tested: `examples/exs_dir.asm` (7 DAT files: 5 moves, a scroll, the end; back up to a scroll and the top) |
+| Status | tested: `examples/asm/exs_dir.asm` (7 DAT files: 5 moves, a scroll, the end; back up to a scroll and the top) |
 
 ### FILESMENU — BDF9 (was UNKNOWN)
 
@@ -204,7 +205,7 @@ These routines drive the file lists of the TEXT and BASIC menus. 77ABh bit 0 sel
 | Inputs | 77ABh bit 0 = list; 7911h bit 0 cleared as for DIRFIRST |
 | What it does | the BASIC `FILES` browser (statement 04:C033h): clears the screen, prints the DIRFIRST page, marks the selection at column 5, then loops on GETCHR: ↑ / ↓ move (DIRPREV / DIRNEXT, scrolling the screen); BREAK or CLS return A = 0, Cy = 0; the LOAD key (SHIFT+M, keyword token 18h) calls FILELOADS for the selected file and returns its result (Cy = 0, A = 0 on success, else Cy = 1, A = error). RETURN is ignored at this entry. An empty list returns at once with A = 0 |
 | Destroyed | all |
-| Status | tested: `examples/exs_files.asm` (two BAS files, ↓, SHIFT+M loads the second) |
+| Status | tested: `examples/asm/exs_files.asm` (two BAS files, ↓, SHIFT+M loads the second) |
 
 ### FSAVETXT — BC0D
 
@@ -215,7 +216,7 @@ These routines drive the file lists of the TEXT and BASIC menus. 77ABh bit 0 sel
 | Outputs | Cy = 0: the TEXT area is written into the file as plain lines **without line numbers**, each ended by 0Dh 0Ah, then 1Ah; used size (+16h) updated. If the file was not empty, `FILE OVERWRITE OK? (Y)` is shown on row 4 and a key read: not Y → Cy = 0, A = that character, file unchanged |
 | Errors | Cy = 1, A = (7F34h): 94h if the file does not exist (it never creates one: make it with FINIT first); 60h when a line does not fit (the lines before it stay) |
 | Notes | The reverse of FLOADTXT (BC01h). Works inside OPENGAP / CLOSEGAP. Called by the TEXT-mode file menu |
-| Status | tested: `examples/exs_fsavetxt.asm` |
+| Status | tested: `examples/asm/exs_fsavetxt.asm` |
 
 ### RFINITQ — BD69
 
@@ -224,7 +225,7 @@ These routines drive the file lists of the TEXT and BASIC menus. 77ABh bit 0 sel
 | How to call | `CALL 0BD69h` (far call 03:CD09h) |
 | Inputs | **A = screen row** (0–5) for the question; 77ABh bit 0 = list |
 | What it does | clears row A, prints ` ARE YOU SURE? (Y)`, waits for a character (GETCHR, so mode keys act); `Y` → FILEALLDEL (BDC3h) deletes every file of the list; any other key → A = 0, nothing deleted |
-| Status | tested: `examples/exs_rfinitq.asm` |
+| Status | tested: `examples/asm/exs_rfinitq.asm` |
 
 ### DATBOOT — BB35
 
@@ -241,7 +242,7 @@ Far call 12:CE6Ch; no caller in the ROM. It looks for the first DAT file whose s
 | Outputs | Cy = 0 |
 | Errors | an open device in the wrong port-60h mode sets 7F34h = 72h but the reset continues |
 | Notes | Called from about ten places: RUN (02:E7B9h), the mode entries (C, STAT, …), FILELOADS, DELLINES, the OFF key. Use it as "close all" before leaving a program that opened files |
-| Status | tested: `examples/exs_ioreset.asm` (an output file left open is closed with "HI" + 1Ah) |
+| Status | tested: `examples/asm/exs_ioreset.asm` (an output file left open is closed with "HI" + 1Ah) |
 
 ### COMISOPEN — BB44
 
@@ -249,7 +250,7 @@ Far call 12:CE6Ch; no caller in the ROM. It looks for the first DAT file whose s
 |---|---|
 | How to call | `CALL 0BB44h` (far call 01:FDFEh) |
 | Outputs | Cy = 0 if the COM channel is open for the current 11-pin mode: port 60h AND 3 = 0 (legacy) needs 78E5h AND 0Eh ≠ 0; = 2 (UART) needs 78E5h bit 5. Mode 1 (PIO) and 3: always Cy = 1. Not open: Cy = 1, A = 0, **no error code** |
-| Status | tested: `examples/exs_comeof.asm` |
+| Status | tested: `examples/asm/exs_comeof.asm` |
 
 ### COMEOF — BBDD
 
@@ -258,7 +259,7 @@ Far call 12:CE6Ch; no caller in the ROM. It looks for the first DAT file whose s
 | How to call | `CALL 0BBDDh` (far call 01:FE57h) |
 | Outputs | sets 77A8h = 1 (device COM), peeks the next byte: legacy input open (78E5h bit 1) → RDPEEK; UART → SIOPEEKW (waits up to the timeout). A = FFh if the byte is 1Ah (or the EOF character), else A = 0; Cy = 0 |
 | Errors | Cy = 1, A = (7F34h): 85h nothing open; 80h legacy data exhausted (driver code 1 through SIOERR) |
-| Status | tested: `examples/exs_comeof.asm` (fake legacy line `A`, 1Ah) |
+| Status | tested: `examples/asm/exs_comeof.asm` (fake legacy line `A`, 1Ah) |
 
 ### UARTEOF — BBE3
 
@@ -266,7 +267,7 @@ Far call 12:CE6Ch; no caller in the ROM. It looks for the first DAT file whose s
 |---|---|
 | How to call | `CALL 0BBE3h` (far call 0E:D065h) |
 | Outputs | SIOPEEK, then A = FFh if the next byte is 1Ah **or nothing has been received**, else 0; Cy = 0. Errors through SIOERR (Cy = 1) |
-| Status | tested (empty buffer → FFh): `examples/exs_comeof.asm` |
+| Status | tested (empty buffer → FFh): `examples/asm/exs_comeof.asm` |
 
 ### SIOPEEKW — BB65
 
@@ -275,7 +276,7 @@ Far call 12:CE6Ch; no caller in the ROM. It looks for the first DAT file whose s
 | How to call | `CALL 0BB65h` (far call 0E:CD2Ch) |
 | Inputs | (779Eh) = timeout in timer ticks (default 02D0h; FFFFh = wait for ever) |
 | Outputs | NZ, Cy = 0, A = next received byte (not consumed). Cy = 1 with A = 03h timeout, 00h BREAK (7F35h bit 5 set), 0Fh port 1Dh bit 0 (battery) |
-| Status | tested: timeout with 2 ticks (`examples/exs_comeof.asm`), BREAK raw |
+| Status | tested: timeout with 2 ticks (`examples/asm/exs_comeof.asm`), BREAK raw |
 
 ### SIOPWROFF — BB2F
 
@@ -290,7 +291,7 @@ Far call 0E:CEA0h: CLOSSR (port 15h AND 7Eh, `OUT (18h),0`) and the USART reset 
 | Outputs | RDPEEK: A = next byte (the EOF character 78EFh is returned as 1Ah), not consumed, Cy = 0; buffer empty and 78ECh bit 7 set: Cy = 1, A = FFh. RDSKIP: drops one byte, **AF preserved** |
 | Notes | With the buffer empty and 78ECh bit 7 clear both first receive the next line (RDBSR1): they wait for the line, BREAK ends the wait |
 | ROM bug | RDPEEK at the end of the data (Cy = 1) still moves (78E7h) back by one, so the last byte would be read again: stop on Cy |
-| Status | tested: `examples/exs_rdpeek.asm` |
+| Status | tested: `examples/asm/exs_rdpeek.asm` |
 
 ### BATTCHK2 — BFA6 (was PRNHAND)
 
@@ -305,7 +306,7 @@ Jumps to the same code as BATTCHK (BC6Dh, 00:8E9Eh): battery test unless the low
 | What they do | LPRLINE copies 24 characters at a time to 7F10h and prints them with PRTLINE; the continuation chunks start with two spaces; the last chunk is space-padded; BREAK between chunks stops. PRTLIST clears 7F35h bit 5, detokenises 7D00h into 7C00h, then prints the same way without the indent (LLIST of one line) |
 | Errors | no printer: Cy = 1, A = (7F34h) = 84h |
 | Destroyed | all; PRTLIST also IX, IY |
-| Status | tested without a printer: `examples/exs_lprint.asm` |
+| Status | tested without a printer: `examples/asm/exs_lprint.asm` |
 
 ### LPRSTR — BD4B
 
@@ -315,7 +316,7 @@ Jumps to the same code as BATTCHK (BC6Dh, 00:8E9Eh): battery test unless the low
 | Inputs | **7F10h = 24 characters**. HL and B are ignored: the ready check (01:E6F2h) reloads HL = 7F10h, B = 18h |
 | What it does | PRTLINE with codes 10h–1Fh translated through 01:E6E2h (10h–14h, 17h, 18h → space; 15h → 82h; 16h → 83h; 19h → 02h; 1Ah → FCh; 1Bh → 27h; 1Ch–1Fh → 1Bh–1Eh) |
 | Errors | no printer: Cy = 1, 7F34h = 84h |
-| Status | tested without a printer: `examples/exs_lprint.asm`. Its only caller is 04:EE9Bh |
+| Status | tested without a printer: `examples/asm/exs_lprint.asm`. Its only caller is 04:EE9Bh |
 
 ### PRTFLUSH — BE05
 
@@ -325,11 +326,21 @@ Jumps to the same code as BATTCHK (BC6Dh, 00:8E9Eh): battery test unless the low
 | Inputs | LPRINT line buffer 7938h, length 796Bh |
 | What it does | length 0: returns. Else copies the buffer to 7F10h, pads to 24 with spaces, PRTLINE, clears the buffer (spaces, 796Bh = 0), 797Dh AND F8h |
 | Outputs | **Cy = 0 always**: a printer error is not reported (7F34h keeps 84h) and the buffer is cleared anyway |
-| Status | tested without a printer: `examples/exs_lprint.asm` |
+| Status | tested without a printer: `examples/asm/exs_lprint.asm` |
+
+### PRTCLRBUF — BE29
+
+| | |
+|---|---|
+| How to call | `CALL 0BE29h` (bank 0) |
+| What it does | empties the LPRINT line buffer without printing it: 24 spaces at 7938h–794Fh, length 796Bh = 0, 797Dh AND F8h (bits 0–2 cleared). PRTFLUSH ends with the same clearing |
+| Outputs | B = 0, HL = 796Bh; A and the flags are not meaningful |
+| Preserved | C, DE (tested) |
+| Status | tested: `examples/asm/exs_prtclr.asm` (the byte after the buffer, 7950h, is untouched) |
 
 ### PNPTOGGLE — BE74
 
-The P↔NP key (00:A1E6h): PRTOPEN; then if 7904h bit 6 (PRINT = LPRINT) is set it is cleared, otherwise it is set only if the printer answered (79BDh bit 2); the status symbols are redrawn. Flags are not meaningful. Tested without a printer (bit 6 cleared; then stays clear): `examples/exs_lprint.asm`.
+The P↔NP key (00:A1E6h): PRTOPEN; then if 7904h bit 6 (PRINT = LPRINT) is set it is cleared, otherwise it is set only if the printer answered (79BDh bit 2); the status symbols are redrawn. Flags are not meaningful. Tested without a printer (bit 6 cleared; then stays clear): `examples/asm/exs_lprint.asm`.
 
 ### HDCOPY — BBA4
 
@@ -342,7 +353,7 @@ The P↔NP key (00:A1E6h): PRTOPEN; then if 7904h bit 6 (PRINT = LPRINT) is set 
 
 ### PRTINIT — BEAD, LPTSTR — BF25, LPTCRLF — BF1F
 
-Documented and tested in chapter 6.5 (`examples/exf_printer.asm`).
+Documented and tested in chapter 6.5 (`examples/asm/exf_printer.asm`).
 
 ### CSAVE — BD27, CLOAD — BD1B, CLOADV — BD21
 
@@ -386,7 +397,7 @@ Bank rule: the core routines are in bank 0 but call bank-1 and bank-0Dh vectors 
 
 ### INPSTART — BB71
 
-INPROMPT (BE38h, chapter 4.4) with the prompt `<` instead of `>` (00:A963h loads 3Ch and joins INPROMPT). Inputs: 7923h = last printed row. Outputs: 7C00h–7CFFh = 0Dh, editor variables reset, `<` at column 0 of the next row. The TEXT editor uses it. Tested: `examples/exs_edclr.asm`.
+INPROMPT (BE38h, chapter 4.4) with the prompt `<` instead of `>` (00:A963h loads 3Ch and joins INPROMPT). Inputs: 7923h = last printed row. Outputs: 7C00h–7CFFh = 0Dh, editor variables reset, `<` at column 0 of the next row. The TEXT editor uses it. Tested: `examples/asm/exs_edclr.asm`.
 
 ### EDCLRLN — BFDC
 
@@ -397,7 +408,7 @@ INPROMPT (BE38h, chapter 4.4) with the prompt `<` instead of `>` (00:A963h loads
 | What it does | fills 7C00h+(7927h) … 7C00h+(7925h) with 0Dh; cursor 7924h and end 7925h = (7927h); rebuilds the row table; blanks the old text and redraws the cursor. With 7927h = 0 it first prints `?` (the INPUT prompt) at the line start |
 | Destroyed | AF, BC, DE, HL |
 | Notes | The ROM's CLS key inside INPUT. After INPROMPT the `>` is replaced by `?` |
-| Status | tested: `examples/exs_edclr.asm` (HELLO cleared, then AB typed) |
+| Status | tested: `examples/asm/exs_edclr.asm` (HELLO cleared, then AB typed) |
 
 ### EDPUTCH — BB86, EDKEY4 — BCB8, KEYB86B3 — BE23
 
@@ -405,7 +416,7 @@ INPROMPT (BE38h, chapter 4.4) with the prompt `<` instead of `>` (00:A963h loads
 |---|---|
 | How to call | direct CALL; input 7906h = code from EDGETKEY, exactly as EDKEY (BFDFh) |
 | Difference | EDKEY (BFDFh) jumps to the core 00:B626h and returns with **bank 1** mapped. EDPUTCH far-calls it (01:B626h): the caller's bank is restored. EDKEY4 maps bank 1, runs it, returns with **bank 4** (for bank-4 callers). KEYB86B3 the same with **bank 3** (no caller in the ROM) |
-| Status | tested: `examples/exs_edwrap.asm` (bank 2 mapped before each call: 7900h = 1, 2, 4, 3 afterwards; the four keys reach the line) |
+| Status | tested: `examples/asm/exs_edwrap.asm` (bank 2 mapped before each call: 7900h = 1, 2, 4, 3 afterwards; the four keys reach the line) |
 
 ### EDGETKEYD — BE59 (was KANAKEY), KEYB92B3 — BE2F
 
@@ -420,7 +431,7 @@ Both run the EDGETKEY core 00:B490h (chapter 4.4: key with kana/romaji conversio
 | What it does | prints the lines that follow it on rows D+1 … 5, one per row: line number, a space (none in TEXT mode, 7902h bit 3), detokenised text, rest of the row blank; after the program end the remaining rows are cleared. Row D is not touched |
 | Destroyed | AF, BC, DE, HL, IX, IY; 7C00h, 7D00h |
 | Notes | The PRO-mode editor fills the screen below the edited line with it (0D:C0B8h). Usable as a "list from here" routine |
-| Status | tested: `examples/exs_listbelow.asm` |
+| Status | tested: `examples/asm/exs_listbelow.asm` |
 
 ### EDLNENTR — BFD9, EDRST4 — BCBB
 
@@ -486,6 +497,7 @@ All pass with `python3 tools/runex.py exs`:
 | exs_comeof.asm | COMISOPEN, COMEOF, UARTEOF, SIOPEEKW timeout |
 | exs_rdpeek.asm | RDPEEK / RDSKIP and the pointer bug |
 | exs_lprint.asm | LPRLINE, PRTLIST, LPRSTR, PRTFLUSH, PNPTOGGLE without a printer |
+| exs_prtclr.asm | PRTCLRBUF emptying the LPRINT buffer |
 | exs_edclr.asm | INPSTART and EDCLRLN |
 | exs_edwrap.asm | the banks left by EDKEY, EDPUTCH, EDKEY4, KEYB86B3 |
 | exs_listbelow.asm | EDREDRAW listing the lines below a line |

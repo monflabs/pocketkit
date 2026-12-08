@@ -4,8 +4,8 @@
 ; format) at 7A60h, copied to 7F10h-7F27h (X, Y, Z are overwritten), and
 ; printed on the row below the cursor row (7923h) when 79DAh bit 0 is set
 ; (it is at the RUN-mode prompt); row 5 scrolls. LPRINT too if 7904h bit 6.
-; SAVEANS: Y = X; for a number also 79A0h = X; then 79C8h = X: the ANS key
-; recalls 79C8h.
+; SAVEANS: Y = X; for a number also 79A0h = X (what the ANS key recalls);
+; then 79C8h = X.
 ; CONSTCALC: with CONST on (7903h bit 3) and X a number: X = X op constant
 ; (constant at 7990h, operator character at 796Dh), then SAVEANS. With CONST
 ; off it is just SAVEANS.

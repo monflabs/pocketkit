@@ -7,22 +7,26 @@
 | Top of the data stack (TOS) | **HL** |
 | Rest of the data stack | memory, through **SP** (as in Forth850) |
 | Return addresses | on SP too: `call` pushes the return address on top of the data stack (see [4.3](#43-how-calls-are-compiled)) |
-| Scratch registers | DE, BC and A are free between words; IX is used for return addresses |
-| IY | never used |
-| The alternate registers | used only inside the floating-point routines (Forth850's library), which call no ROM routine |
+| Scratch registers | DE, BC and A are free between words (the BREAK test changes A and the flags) |
+| IX | return addresses ([4.3](#43-how-calls-are-compiled)) |
+| IY | never relied on: pkforth's code does not use it, and lets the ROM change it (one PC-G850VS routine returns a result in it, which is read at once) |
+| The alternate registers | used only by the floating-point code (Forth850's library and the code that calls it), which calls no ROM routine |
 | Cells | 16 bits, little-endian; true is -1 |
 | BASIC's numbers (`--target g850`) | the B-stack, 8 bytes per number, in memory below the other stacks; `rt_bp` holds the address of the top one ([5.1.10](05.1-g850-words.md#5110-basics-numbers)) |
 
-At start-up the code at `--org` (shown for `--target g850`):
-1. saves the SP of BASIC or the monitor,
-2. sets SP to the top of the user area (the word at 7FFEh),
-3. sets the memory return stack `rt_rp` to `--dstack` bytes below that, if the program needs one,
-4. sets the B-stack pointer `rt_bp` below the return stack, if the program uses BASIC's numbers,
-5. calls the entry word.
+At start-up the code at `--org` (`forth_start`, shown for `--target g850`):
+1. saves the SP of BASIC or the monitor in `rt_bsp`;
+2. sets SP to the top of the user area (the word at 7FFEh; `--target z80`: 0, so the stack starts at FFFFh);
+3. pushes a spare 0 cell under the empty stack and keeps that SP in `rt_sp0` (for `DEPTH` and `CLEAR`);
+4. sets the memory return stack `rt_rp` to `--dstack` bytes below that, if the program needs one (a recursive word or `CATCH`);
+5. sets the B-stack pointer `rt_bp` below the return stack (or below the data stack, when there is no return stack), if the program uses BASIC's numbers;
+6. calls the entry word.
 
-On exit it puts SP back, fills 7D00h–7DFFh with 0Dh (as Forth850 does when it quits) and returns.
+On exit (`rt_exit`: the entry word returned, `BYE`, or an uncaught THROW) it puts SP back from `rt_bsp`, fills 7D00h–7DFFh with 0Dh (`--target g850` only, as Forth850 does when it quits) and returns.
 
-Fixed buffers are at the same addresses as in Forth850: `PAD` = 7B00h and `TIB` = 7C00h. The pictured-number area is a 40-byte buffer of its own (`HOLD-AREA`).
+For `--target g850`, the fixed buffers are at the same addresses as in Forth850: `PAD` = 7B00h and `TIB` = 7C00h (`--target z80`: FB00h and FC00h). The pictured-number area is a 40-byte buffer of its own (`HOLD-AREA`).
+
+The memory maps, with the stack sizes, are on the platform pages: [11.1](platforms/g850.md#memory-map) and [11.2](platforms/z80.md#memory-map).
 
 ## 4.2 Why SP is the data stack
 
@@ -30,13 +34,13 @@ On the Z80, SP is the only register with cheap one-byte push and pop. IX and IY 
 
 | Operation | SP as the data stack | IX (or IY) as the data stack |
 |---|---|---|
-| Push the TOS | `push hl`: 11 T-states, 1 byte | `dec ix` / `ld (ix+0),h` / `dec ix` / `ld (ix+0),l`: 58 T-states, 8 bytes |
-| Pop into DE | `pop de`: 10 T-states, 1 byte | `ld e,(ix+0)` / `ld d,(ix+1)` / `inc ix` / `inc ix`: 58 T-states, 8 bytes |
+| Push the TOS | `push hl`: 11 T-states, 1 byte | `dec ix` / `ld (ix+0),h` / `dec ix` / `ld (ix+0),l`: 58 T-states, 10 bytes |
+| Pop into DE | `pop de`: 10 T-states, 1 byte | `ld e,(ix+0)` / `ld d,(ix+1)` / `inc ix` / `inc ix`: 58 T-states, 10 bytes |
 | Swap TOS with the next item | `ex (sp),hl`: 19 T-states | about 4 indexed loads and stores, around 80 T-states |
 
 Data-stack traffic is far more frequent than calls, especially after inlining. So the fast stack goes to the data, and the cost of handling return addresses is accepted instead ([4.3](#43-how-calls-are-compiled)). Forth850 makes the same choice, and so does CamelForth on the Z80, which keeps its return stack in IX.
 
-- **IY** is not used at all, for safety: firmware routines on many Z80 machines expect IY to be left alone, and leaving it untouched means ROM calls never need to save it. The alternate register set is left alone for the same reason, except inside the floating-point routines, which are Forth850's and use it as Forth850 does on the same machine. They call no ROM routine and keep IX and IY.
+- **IY** is not used, for safety: firmware routines on many Z80 machines expect IY to be left alone, and leaving it untouched means ROM calls never need to save it. The alternate register set is left alone for the same reason, except by the floating-point code: Forth850's library uses it as Forth850 does on the same machine, and the code that passes it two numbers loads one of them there. It calls no ROM routine and keeps IX and IY.
 - **IX** is free on this machine: the ROM interrupt handler doesn't touch it on its normal path and saves it on the serial path. So IX gets a better job than holding a stack pointer: it holds return addresses.
 - **Interrupts:** the ROM's interrupt handler pushes onto SP. That is safe, because the free part of the data stack is below SP and the data is above it.
 
@@ -126,12 +130,12 @@ The fixed cells act like a return stack spread across the words. That works beca
 - **xt:** an execution token is the address of the word's code. `EXECUTE` is a `call` through it. A word whose xt is taken keeps the normal calling convention, so any word can be executed this way.
 - **DEFER** words are a 3-byte `jp target` stub in the data area; `IS` and `DEFER!` overwrite the target. An unset DEFER jumps to `UNDEF`, which raises THROW -256.
 - **CATCH** keeps a 6-byte frame on the memory return stack: the previous handler, the saved SP (with the whole data stack in memory, TOS included) and the return address. **THROW** with a non-zero code unwinds to the newest frame, restores SP and reads the TOS back from memory, so cells the xt changed keep their new values, as the Forth 2012 tests expect. The call to the xt puts its return address on that TOS cell; every word that can throw takes it off first, which is why a word that can throw is never of class keep.
-  - An uncaught THROW prints `ERROR n` and leaves the program.
+  - An uncaught THROW prints `ERROR n` and a new line, and leaves the program through `rt_exit`. (Forth850's prompt shows `<ERR-n>` instead, or `<BRK>` for -28.)
   - Codes -1 (`ABORT`), -2 (`ABORT"`) and -56 leave quietly, as in Forth850.
 
 ## 4.6 Output
 
-`EMIT` is a port of Forth850's terminal output:
+On `--target g850`, `EMIT` is a port of Forth850's terminal output ([11.1](platforms/g850.md#screen-output)):
 - an x/y cursor on the 24×6 screen,
 - a lazy wrap: after column 23 is written the cursor stays at the end of the line, and the wrap happens only when the next character is printed,
 - scrolling at the bottom,
@@ -139,9 +143,11 @@ The fixed cells act like a return stack spread across the words. That works beca
 
 `TYPE`, `.` and the rest all go through it. `AT-XY`, `X!`, `Y!`, `X@` and `Y@` read and set the cursor.
 
+On `--target z80`, `EMIT` writes the byte to I/O port 1 and does nothing else ([11.2](platforms/z80.md#console)).
+
 ## 4.7 BREAK
 
-Every backward branch (`AGAIN`, `UNTIL`, `REPEAT`, `LOOP`, `+LOOP`) tests the BREAK key with three instructions:
+On `--target g850`, every backward branch (`AGAIN`, `UNTIL`, `REPEAT`, `LOOP`, `+LOOP`) tests the BREAK key with three instructions:
 
 ```
         in      a, (1Fh)
@@ -149,7 +155,16 @@ Every backward branch (`AGAIN`, `UNTIL`, `REPEAT`, `LOOP`, `+LOOP`) tests the BR
         call    c, rt_break      ; THROW -28
 ```
 
-The test costs 25 T-states when BREAK is not pressed. Code without loops pays nothing. `--no-break` removes the tests. A program can `CATCH` -28 to stop cleanly.
+The test costs 6 bytes, and 25 T-states when BREAK is not pressed. Code without loops pays nothing, and is not stopped by BREAK: unlike Forth850, which stops even a chain of calls with no loop in it. The words of the prelude have the test in their loops too, so `.`, `U.`, `SPACES` and the other number-printing words also stop at BREAK; `TYPE` and `EMIT`, which are runtime routines, do not.
+
+`--no-break` removes the tests, and `--target z80` has none. Uncaught, -28 prints `ERROR -28` and ends the program. A program can `CATCH` it to stop cleanly:
+
+```forth
+: SPIN  BEGIN AGAIN ;
+: MAIN  ['] SPIN CATCH  -28 = IF ." STOPPED" THEN ;
+```
+
+On the PC-G850VS, BREAK makes `MAIN` print `STOPPED`. (Tested on rt850 with the BREAK key held.)
 
 ## 4.8 Platforms
 

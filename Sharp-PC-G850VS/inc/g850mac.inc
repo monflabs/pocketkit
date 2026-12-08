@@ -2,7 +2,7 @@
 ; Include it after g850.inc:      include "g850.inc"
 ;                                 include "g850mac.inc"
 ; Macro definitions produce no code until they are used. Every macro is
-; exercised by examples/exm_*.asm or examples/ex_macros.asm
+; exercised by examples/asm/exm_*.asm or examples/asm/ex_macros.asm
 ; (python3 tools/runex.py exm ex_macros).
 ; Unless stated otherwise a macro destroys AF BC DE HL, like the ROM routine
 ; it wraps. Coordinates and other arguments may be constants or expressions.

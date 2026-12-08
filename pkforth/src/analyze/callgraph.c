@@ -92,7 +92,7 @@ static void mark_word(Walk *k, Word *w)
 
 static void mark_area(Walk *k, DataArea *d);
 
-static void mark_sym(Walk *k, Value v)
+static void mark_sym_at(Walk *k, Value v, int exact)
 {
     Sym *s = v.sym;
     if (!s) return;
@@ -104,11 +104,13 @@ static void mark_sym(Walk *k, Value v)
         mark_word(k, s->word);
         break;
     case SYM_DATA: {
-        /* An address on a boundary may be "one past the end" of the previous area
-         * (e.g. HOLD-AREA 40 +): keep the areas that end there too. */
+        /* A computed address on a boundary may be "one past the end" of the previous area
+         * (e.g. HOLD-AREA 40 +): keep the areas that end there too. Not for the own address of a
+         * CREATE, VALUE or DEFER word (exact): that is the start of its own area, and applying the rule
+         * there would keep every area before it, through their owners, one after the other. */
         DataArea *d = data_area_of(k->a, v.n);
         mark_area(k, d);
-        while (d > k->a->areas.a && d[-1].end == v.n) {
+        while (!exact && d > k->a->areas.a && d[-1].end == v.n) {
             d--;
             mark_area(k, d);
             if (d->start < v.n) break;
@@ -118,6 +120,8 @@ static void mark_sym(Walk *k, Value v)
     default: break;
     }
 }
+
+static void mark_sym(Walk *k, Value v) { mark_sym_at(k, v, 0); }
 
 static void mark_area(Walk *k, DataArea *d)
 {
@@ -139,7 +143,7 @@ static void walk_word(Walk *k, Word *w)
 {
     int i;
     if (w->kind == W_CREATE || w->kind == W_VALUE || w->kind == W_2VALUE || w->kind == W_DEFER)
-        mark_sym(k, w->val);
+        mark_sym_at(k, w->val, 1);        /* the word's own area: exact */
     if (w->kind == W_CREATE && w->does) mark_word(k, w->does);
     if (w->kind == W_DEFER) k->a->uses_indirect = 1;
     if (!w->def) return;
@@ -150,7 +154,11 @@ static void walk_word(Walk *k, Word *w)
             mark_word(k, x->w);
             x->w->ncalls++;
             break;
-        case I_LIT: case I_SLIT: mark_sym(k, x->v); break;
+        case I_LIT: case I_SLIT:
+            /* exact when the literal is still a word's own data address (not folded since) */
+            mark_sym_at(k, x->v, x->op == I_LIT && x->w && x->w->val.sym == x->v.sym && x->w->val.n == x->v.n
+                                 && (x->w->kind == W_CREATE || x->w->kind == W_VALUE || x->w->kind == W_2VALUE));
+            break;
         case I_PRIM:
             if (x->a == P_EXECUTE || x->a == P_CATCH) k->a->uses_indirect = 1;
             if (x->a == P_CATCH) k->a->uses_rstack = 1;

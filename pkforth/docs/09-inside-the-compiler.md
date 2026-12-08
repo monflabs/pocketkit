@@ -2,7 +2,7 @@
 
 This chapter is for those who want to change pkforth. It explains how the compiler is built: the stages a program goes through, the data structures they share, which file does what, and how to add a word, a runtime module, a machine or a processor. What the generated code looks like, and why, is in [chapter 4](04-runtime-model.md) (the runtime model) and [chapter 7](07-optimisations.md) (the optimisations); this chapter links to them rather than repeating them.
 
-pkforth is C99 with the standard library only, about 9000 lines. It builds with one command on any system ([9.13](#913-building)).
+pkforth is C99 with the standard library only: about 8,200 lines written by hand, plus two generated files (`src/embedded.c`, `src/fmath_code.c`). It builds with one command on any system ([9.13](#913-building)).
 
 ## 9.1 The stages
 
@@ -16,7 +16,7 @@ source ──► front end ──────► IR ──► analyser ──►
 
 `main()` (`src/main.c`) runs them in this order:
 
-1. **Options.** It reads the command line into the `Program` ([9.4](#94-the-program-representation)): the platform (`--target`), `--org`, the stack sizes, `--no-break`, `--size`, `--no-opt` and the comment mode.
+1. **Options.** It reads the command line into the `Program` ([9.4](#94-the-program-representation)): the platform (`--target`), `--org`, the stack sizes (`--dstack`, `--rstack`, `--bstack`), `--no-break`, `--size`, `--no-opt`, the comment mode, and `-I` directories for `INCLUDE`.
 2. **Front end.** It compiles the prelude (the files of `lib/`, embedded in the program) with `c->in_prelude` set, then the user's file. Code outside definitions runs at once in the evaluator. Every definition becomes IR.
 3. **Entry word.** It picks the word to run: `--entry`, else `MAIN`, else the last colon definition that is not from the prelude and not a `DOES>` body.
 4. **`--run`** stops here: the evaluator runs the entry word on the host, printing to stdout. The tests use it to compare the evaluator with the compiled code.
@@ -80,7 +80,7 @@ Everything the stages share is in `src/ir/ir.h`.
 - `entry`: the word to run;
 - the data space built at compile time: `dmem` (64 KB), `dsize` (how much is used), and `dreloc`, which holds, for each byte offset, the symbol of an address stored there, or NULL ([9.7](#97-the-compile-time-evaluator));
 - `dsym`, the symbol of the data space (`forth_data`), and `syms`, every symbol;
-- the options: `opt`, `brk_mode` (0: no BREAK checks; 1: on backward branches; 2, also on calls, is planned and not used yet), `opt_size`, `comments`, `org`, `dstack`, `rstack`, and `plat`, the platform.
+- the options: `opt`, `brk_mode` (0: no BREAK checks; 1: on backward branches; 2, also on calls, is planned and not used yet), `opt_size`, `comments`, `org`, `dstack`, `rstack`, `bstack` (the numbers of the B-stack of [BASIC's numbers](05.1-g850-words.md#5110-basics-numbers)), and `plat`, the platform.
 
 **`Word`** is one dictionary entry:
 
@@ -257,6 +257,11 @@ The back end then generates the word's code without checking anything. [4.8](04-
 
 **The prelude.** `main()` compiles the files of `forth_lib_files` (embedded from `lib/`) before the user's program, with `c->in_prelude` set, so their words get `from_prelude`. Then it compiles the target's own prelude, `plat->lib` (`lib/targets/<name>.fs`, embedded as `target_<name>_lib`), if it has one. A prelude word costs nothing unless the program uses it: like every word, it is emitted only if it is reachable.
 
+**BASIC's parsing words** (`--target g850`). `B#`, `B@`, `B!`, `DIM` and `BERASE` are compiler words (`S_BLIT`, `S_BFETCH`, `S_BSTORE`, `S_DIM`, `S_BERASE` in `special_run()`), because they read the word after them:
+- `B#` converts its number at compile time with `bcd_parse()` into the 8 bytes of a BASIC number, kept as a string symbol, and compiles it as a literal followed by the primitive `(B#)`.
+- `basic_name()` reads a BASIC name (`A`, `AB$`, `C()`, `M(,)`, `S$()*20`). A fixed variable `A` to `Z` becomes its address (78C8h − 8 × n); another name is compiled as its two name bytes, for the primitives that find it in BASIC's table at run time (`(BVR)`, `(BVW)`, `(BA1)`, `(BA2)`).
+- `emit_bprim()` puts the number of the parsing word in the `b` field of the `I_PRIM`, so that the analyser's error names `B@` rather than the internal primitive.
+
 <a id="target-prelude-words"></a>**Words of another target's prelude.** When a word is undefined, `undefined()` (`compile.c`) asks `platforms_defining()` (`platform.c`) whether another target's prelude defines it: it looks for a defining word (`:` `CONSTANT` `VALUE` `CREATE`…) followed by that name, ignoring case. If one does, the error is `LINE is only available with --target g850` instead of `undefined word LINE`.
 
 ## 9.7 The compile-time evaluator
@@ -309,7 +314,7 @@ pkforth's floats are Forth850's, computed by Forth850's own library (`rt/z80/ext
 - **Data areas** (`build_areas()`). The data space is split into areas at the address of each word that owns data (`CREATE`, `VARIABLE`, `VALUE`, `DEFER`…); an area runs to the next one. Data laid down before the first such word is an anonymous area, always kept.
 - **Reachability.** A work list starts from the entry word. Walking a word (`walk_word()`) marks:
   - the words it calls;
-  - the symbols of its literals (`mark_sym()`). An xt marks its word as reachable and `xt_taken`. A data address marks the area that holds it, and also the area that ends there, for an address one past the end;
+  - the symbols of its literals (`mark_sym()`). An xt marks its word as reachable and `xt_taken`. A data address marks the area that holds it, and also the area that ends there, for an address one past the end; but not the own address of a `CREATE` word or a `VALUE` (`mark_sym_at()` with `exact`): the front end tags that literal with its word (`compile_addr()`, `Ir.w`), and walking a kept area's owner marks its address the same way ([7.3](07-optimisations.md#73-dead-code-removal));
   - inside a reachable area, every address stored in it (`dreloc`), so that a table of xts keeps its words;
   - `uses_indirect` (`EXECUTE`, `CATCH`, a `DEFER`) and `uses_rstack`.
 - **Execution-token bodies** (`synth()`). A word whose xt is taken must exist as a callable routine, even if it is a constant or a primitive. `synth()` gives it a one-op body: `LIT` or the primitive, then `EXIT`. Primitives that touch the return stack, or that exist only at compile time, cannot be executed this way: that is an error.
@@ -374,7 +379,7 @@ The back end has its own, target-specific optimisations ([9.11](#911-the-z80-bac
 
 It writes the header last but prints it first. The header holds:
 - the banner and `org`;
-- `forth_start`: it saves the caller's SP in `rt_bsp`, runs the platform's start lines, sets `rt_sp0` (and `rt_rp` if the return stack is used), then calls the entry word;
+- `forth_start`: it saves the caller's SP in `rt_bsp`, runs the platform's start lines, sets `rt_sp0` (and `rt_rp` if the return stack is used, and `rt_bp`, the B-stack below the other stacks, if the code uses BASIC's numbers), then calls the entry word;
 - `rt_exit`: it restores SP, runs the platform's exit lines, and returns.
 
 There are no sections: the data and the cells are `defb`/`defw` after the code.

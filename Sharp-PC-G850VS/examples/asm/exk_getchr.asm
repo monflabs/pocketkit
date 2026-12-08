@@ -2,7 +2,7 @@
 ;  - CAPS, 2ndF, kana and DRG are applied (LOCKKEY) and GETCHR waits again;
 ;  - mode keys (BASIC, TEXT, C, STAT, ASMBL, BASE-N, contrast) LEAVE your
 ;    program (they jump to the mode) unless 7903h bit 1 is set: then they
-;    are ignored. OFF powers off (and resumes in GETCHR).
+;    are ignored. OFF powers off (PWROFF2, chapter 4.8; power-on: 4.10).
 ; Keys typed: BASIC (ignored because of the lock), CAPS (toggles CAPS off),
 ; A -> 'a'.
 ; @keys 19 1B 09

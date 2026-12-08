@@ -2,13 +2,16 @@
  * rt850 — headless PC-G850VS ROM runner for verifying ROM routines.
  * Uses the Z80 core (z80.c) of maruhiro's g800 emulator (BSD licence).
  *
- * Reads commands from stdin, one per line (all numbers hex):
+ * Reads commands from stdin, one per line (all numbers hex). README.md documents each one
+ * and its output; in short:
  *   rom DIR                 load DIR/base.bin + DIR/romNN.bin (default ../../roms)
  *   boot STATES             reset, copy base.bin to 0000, PC=0, run STATES T-states, no interrupts
  *   save FILE | load FILE   RAM (0000-7FFF) + current bank snapshot
  *   w ADDR BYTES...         write bytes (e.g. "w 7F10 00 00 10 00 00 00 00 00" or "w 7F10 0000100000000000")
  *   reg NAME VALUE          set a/f/bc/de/hl/ix/iy/sp (16-bit names accept 4 hex digits)
  *   call ADDR [MAXSTATES]   SP=7FF2 with sentinel return; run until the routine returns
+ *   jump ADDR [MAXSTATES]   like call without the sentinel (programs that exit); to HALT or MAX
+ *   cont [MAXSTATES]        resume where the last call/jump/cont stopped
  *   r ADDR LEN              print bytes
  *   regs                    print registers
  *   bank N                  map ROM bank N at C000 (also sets 7900h)
@@ -19,11 +22,14 @@
  *                           SHIFT (port 13h bit 0); 100 = ON/BREAK (port 1Fh bit 7 + IRQ bit 1)
  *   keybusy N               also deliver queued keys after N T-states without HALT (busy-polling code)
  *   timer 0/1               HALT waits for the 1 s timer (tick = half period, default 4000000)
+ *   tick N                  the timer's half period, in T-states
  *   lcd | pixels            visible VRAM as hex rows / ASCII art
  *   ports | clrports        I/O write counts and last values, beeps, elapsed T-states
  *   loadbin ADDR FILE       load a binary into RAM
  *   brk 0/1                 hold ON/BREAK (port 1Fh bit 7)
- * Interrupts are never delivered. Keyboard reads 0 (no key), LCD is a sink.
+ *   savevram F | loadvram F the LCD memory and its start line
+ * The keyboard and timer interrupts are delivered when enabled (keys, brk, timer); there is no
+ * serial port, printer or real-time power-off. The LCD is emulated in VRAM (lcd, pixels).
  */
 #include <stdio.h>
 #include <stdlib.h>

@@ -13,8 +13,9 @@ pkforth reads the source the way a Forth system would, from top to bottom:
 : FILL-SQUARES 16 0 DO I I * , LOOP ;
 CREATE SQUARES FILL-SQUARES          \ runs at compile time: 16 cells of data
 1 2 + CONSTANT THREE                 \ computed at compile time
-: MAIN SQUARES 5 CELLS + @ . ;       \ only this runs on the machine (prints 25)
+: MAIN SQUARES 5 CELLS + @ . ;       \ only this runs on the machine
 ```
+Prints `25`.
 
 After the whole source has been read, the **entry word** becomes the root of the program. Everything that can be reached from it is compiled to Z80 code:
 - words that are called,
@@ -39,6 +40,14 @@ These words need the interpreter or the compile-time data space. They work outsi
   At the moment the compile-time evaluator does not implement them either, so they cannot be used at the top level.
 
 `HERE` can still be used to build a constant address: `[ HERE ] LITERAL`.
+
+The error names the word and the reason. These come from three programs, `: MAIN HERE . ;`, `: MAIN S" 1" EVALUATE ;` and `: MK CREATE , DOES> @ ; : MAIN 5 MK ;`:
+
+```
+prog.fs:1:8: error: HERE is only available at compile time (outside definitions)
+prog.fs:1:14: error: EVALUATE is an interpreter word: not available in compiled code
+prog.fs:1:6: error: MK uses compile-time words (DOES>, POSTPONE, defining words) and cannot run on the machine
+```
 
 ## 3.3 The prelude
 

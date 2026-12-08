@@ -135,10 +135,10 @@ def main():
     ops = {
         "BEDD FADD   X=X+Y": ("BEDD", lambda x, y: x + y),
         "BED7 FSUB   X=Y-X": ("BED7", lambda x, y: y - x),
-        "BED1 BCDMUL X=X*Y": ("BED1", lambda x, y: x * y),
-        "BECB BCDDIV X=Y/X": ("BECB", lambda x, y: y / x),
-        "BEB9 BCDSQR X=X*X": ("BEB9", lambda x, y: x * x),
-        "BEBF BCDSQRT X=sqrt X": ("BEBF", lambda x, y: x.sqrt() if x >= 0 else None),
+        "BED1 FMUL   X=X*Y": ("BED1", lambda x, y: x * y),
+        "BECB FDIV   X=Y/X": ("BECB", lambda x, y: y / x),
+        "BEB9 FSQR   X=X*X": ("BEB9", lambda x, y: x * x),
+        "BEBF FSQRT  X=sqrt X": ("BEBF", lambda x, y: x.sqrt() if x >= 0 else None),
     }
     total_fail = 0
     for label, (entry, f) in ops.items():

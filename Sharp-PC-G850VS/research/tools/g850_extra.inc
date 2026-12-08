@@ -5,7 +5,7 @@
 ; Edit this file, not g850.inc. Chapter numbers refer to the guide in docs/ (start at 00-introduction.md).
 ; ======================================================================
 
-; ---------------------------------------------------------------- memory map (ch. 1, 5)
+; ---------------------------------------------------------------- memory map (ch. 2, 6)
 USERSTART   equ 0100h       ; first byte of the machine-code (USER) area
 FILETOP     equ 7FFEh       ; word: end of the USER area = start of the file area (volume header)
 DATSTART    equ 77B9h       ; word: first DAT (FCh) file header = end of the TXT/BAS files
@@ -37,7 +37,7 @@ P_BANK      equ 69h         ; ROM bank at C000h
 P_LCDCMD    equ 40h         ; LCD command / status (bit 7 = busy)
 P_LCDDATA   equ 41h         ; LCD data (one dummy read after setting the address)
 
-; ---------------------------------------------------------------- display (ch. 2)
+; ---------------------------------------------------------------- display (ch. 3)
 SCRCOLS     equ 24          ; text columns
 SCRROWS     equ 6           ; text rows
 SCRCELLS    equ 144         ; SCRCOLS * SCRROWS (RPTCHR count to clear the screen)
@@ -55,7 +55,7 @@ STATFLAGS   equ 7901h       ; status flags 7901h-7904h, drawn by SYMREDRAW
 LOCKFLAGS   equ 7901h       ; bit 0 BUSY, 1 CAPS, 2 kana, 3 small kana, 4 2ndF
 SYSFLAGS    equ 7903h       ; bit 0 low battery, bit 1 mode keys locked, bits 4-6 angle unit
 
-; ---------------------------------------------------------------- graphics (ch. 2.8)
+; ---------------------------------------------------------------- graphics (ch. 3.8)
 GPATTERN    equ 777Dh       ; word: dash pattern, FFFFh = solid (boot value 0 draws nothing!)
 GMODE       equ 777Fh       ; 0 reset, 1 set, 2 XOR
 GM_RESET    equ 0
@@ -78,7 +78,7 @@ CB_FILL     equ 1Fh         ; 0 none, 1-6 PAINT pattern
 CB_SIZE     equ 20h
 CB_RADS     equ 7C6Dh       ; 2 flags: draw a radius at the start / end angle (clear them)
 
-; ---------------------------------------------------------------- keyboard (ch. 3)
+; ---------------------------------------------------------------- keyboard (ch. 4)
 ; key codes from GETKEY / INKEY / KEYSCAN (SHIFT adds 80h)
 K_OFF       equ 01h
 K_Y         equ 07h
@@ -124,7 +124,7 @@ HOOK_INKEY  equ 78F7h       ; INKEY with serial key input
 HOOK_KEY2A  equ 78FAh       ; KEY2ASC/KEY2AS2: A = key code in and out
 HOOK_GETKEY equ 78FDh       ; start of GETKEY
 
-; ---------------------------------------------------------------- numbers (ch. 4)
+; ---------------------------------------------------------------- numbers (ch. 5)
 REG_X       equ 7F10h       ; math accumulator X (8-byte packed BCD)
 REG_Y       equ 7F18h       ; operand Y; 16-bit integer results land in 7F18/7F19
 REG_Z       equ 7F20h
@@ -185,7 +185,7 @@ E_NOFILE    equ 94h
 E_FILENAME  equ 95h
 E_FILETYPE  equ 96h
 
-; ---------------------------------------------------------------- files and BASIC lines (ch. 5)
+; ---------------------------------------------------------------- files and BASIC lines (ch. 6)
 LINEPTR     equ 7F3Ah       ; current line: address of its line-number high byte
 LINEAUX     equ 7F3Ch       ; LINEFIND: number found / PREVLINE: line address
 DELFROM     equ 7F0Ah       ; DELLINES: first byte to delete
@@ -217,18 +217,19 @@ SIOFMT      equ 78EEh       ; data bits, parity, stop bits, line end
 SIOEOF      equ 78EFh       ; end-of-file character
 SIOTIMEOUT  equ 779Eh       ; word: USART timeout in timer ticks
 
-; interpreter and system state (ch. 7, 8)
+; interpreter and system state (ch. 8, 9)
 CALLIX      equ 79B5h       ; BASIC CALL: saved text pointer, reloaded into IX after RET
 VNAME       equ 7F0Ah       ; variable name: 1st char, 2nd char + type bits
 VFLAGS      equ 7F33h       ; parser flags: bit1 create, bit2 string, bit3 array, bit4 fixed, bit5 read
+ARRIDX      equ 79D0h       ; ARRADDR's indexes: 79D0h the last (j of M(i,j), i of C(i)), 79D1h the first
 EVSTATE     equ 7F37h       ; evaluator state: bit1 operand seen, bit5 ')' seen
 RUNFLAGS    equ 7F36h       ; bit1 direct mode, bit6 statement follows IF
 PWFLAGS     equ 79D9h       ; bit4 password set
 DISPFLG     equ 79DAh       ; bit0 show direct-mode results
 CONSTVAL    equ 7990h       ; CONST constant (8-byte BCD)
 CALCMEM     equ 7998h       ; calculator memory M (8-byte BCD)
-LASTNUM     equ 79A0h       ; last numeric result
-ANSVAL      equ 79C8h       ; ANS value (= XSAVE)
+LASTNUM     equ 79A0h       ; last numeric result, recalled by the ANS key
+ANSVAL      equ 79A0h       ; = LASTNUM (79C8h is XSAVE, a second copy)
 USINGSAV    equ 79D2h       ; saved USING format (4 bytes)
 DATAPTR     equ 79FEh       ; READ/DATA pointer
 KEYSTATE    equ 7965h       ; GETKEY state: bit0 key reported, bit1 repeat, bit2 blink
@@ -268,7 +269,7 @@ BLOADV      equ TXTCLOADV
 ; Routines outside bank 0 that have no IOCS entry. Each value is
 ; bank * 10000h + address. Call them with the FAR or FSTUB macros
 ; (g850mac.inc), or by hand:  CALL FARCALL / DEFB v >> 16 / DEFW v & 0FFFFh
-; graphics, bank 0Dh / 0Eh (ch. 2.8, 2.9)
+; graphics, bank 0Dh / 0Eh (ch. 3.8, 3.9)
 V_CIRCBLK   equ 0DFFC4h     ; CIRCLE from a 32-byte block at HL
 V_PAINT     equ 0DFFC7h     ; PAINT: HL=x DE=y A=pattern 1-6
 V_CIRCLE    equ 0DFFCAh     ; CIRCLE statement handler (IX = text - 1)
@@ -285,7 +286,7 @@ V_GCURST    equ 0EFFC4h     ; GCURSOR statement handler
 V_GPRINTST  equ 0EFFC7h     ; GPRINT statement handler
 V_LOCATEST  equ 02FF61h     ; LOCATE statement handler
 V_POINT     equ 02FF52h     ; POINT: x on eval stack, y in X, EVALARGC=2 -> X = 1 / 0 / -1 (off screen)
-; line editor key actions, bank 0Dh (ch. 2.10); they work on INBUF
+; line editor key actions, bank 0Dh (ch. 3.10); they work on INBUF
 V_EDINSCH   equ 0DFFDCh     ; insert char A if insert mode (Cy = 1 = done)
 V_EDINSSTR  equ 0DFFDFh     ; insert BC bytes from HL if insert mode
 V_EDCURMOVE equ 0DFFE5h     ; move the shown cursor from index (7F12h) to (EDCURIX)
@@ -305,7 +306,7 @@ V_PASSST    equ 0EFF8Eh     ; PASS
 V_POKEST    equ 0EFF91h     ; POKE (addresses >= 8000h skipped silently)
 V_PIOPUTST  equ 0EFFB8h     ; PIOPUT
 V_PIOSETST  equ 0EFFBBh     ; PIOSET
-; banks 01h, 03h, 0Fh (ch. 9)
+; banks 01h, 03h, 0Fh (ch. 10)
 V_TOKLINE   equ 01FF34h     ; tokenise program-line text (as TOKENIZE)
 V_OPENST    equ 01FF46h     ; OPEN statement handler
 V_CLOSEST   equ 01FF49h     ; CLOSE statement handler
@@ -356,10 +357,10 @@ V_USINGST   equ 0FFFF4h     ; USING statement -> USING_FLG..
 V_USINGSAVE equ 0FFFF7h
 V_USINGFMT  equ 0FFFFAh
 V_HDCOPY    equ 0FFFFDh
-; sound (ch. 3)
-V_BEEP      equ 0EFF9Ah     ; A=tone, BC=cycles, DE=count; Cy=1 on BREAK
+; sound (ch. 4)
+V_BEEP      equ 0EFF9Ah     ; A=tone, BC=cycles, DE=count; BREAK stops it, Cy always 0
 V_BEEPST    equ 0EFF97h     ; BEEP statement handler
-; math, bank 13h (ch. 4): X = f(X), packed BCD
+; math, bank 13h (ch. 5): X = f(X), packed BCD
 V_CUR       equ 13FF5Eh     ; cube root
 V_SQU       equ 13FF61h     ; x^2
 V_RCP       equ 13FF64h     ; 1/x
@@ -383,7 +384,7 @@ V_DIVSTK    equ 13FF97h     ; X = (stack top) / X, pops
 V_MULSTK    equ 13FF9Ah     ; X = (stack top) * X, pops
 V_SUBP      equ 13FF9Dh     ; X = Y - X
 V_CALCOP    equ 13FFA3h     ; X = Y op X, op char in CALCOP
-; functions and operators, bank 02h (ch. 4)
+; functions and operators, bank 02h (ch. 5)
 V_ABS       equ 02CAF1h
 V_INT       equ 02CABEh
 V_SGN       equ 02D674h
@@ -402,7 +403,7 @@ V_GT        equ 02D760h
 V_GE        equ 02D6AAh
 V_LE        equ 02D68Fh
 V_NE        equ 02D7DFh     ; "=" is the IOCS entry OPEQ
-; strings, bank 02h (ch. 4)
+; strings, bank 02h (ch. 5)
 V_ASC       equ 02F431h
 V_VAL       equ 02F35Dh
 V_LEN       equ 02F44Dh
@@ -414,7 +415,7 @@ V_RIGHT     equ 02F5AFh
 V_MID       equ 02F565h     ; EVALARGC = 3
 V_CONCAT    equ 02C000h     ; (stack top) + X, strings adjacent
 
-; ---- remaining bank vectors (chapter 10) ----
+; ---- remaining bank vectors (chapter 11) ----
 ; bank 01h
 V_LISTST    equ 01FFA9h  ; LIST statement (PRO mode)
 V_LLISTST   equ 01FFACh  ; LLIST statement
@@ -484,7 +485,7 @@ V_PICCLR    equ 15FFF4h  ; 7732h = 7736h = 0
 RNDSEED     equ 7A78h    ; RND seed, 8-byte BCD
 TICKCNT     equ 7A9Ch    ; 2-byte BCD tick counter
 CRESULT     equ 7C3Ah    ; C function return value
-; more bank vectors (chapter 10, second tables)
+; more bank vectors (chapter 11, second tables)
 V_LNINPUTST equ 01FF0Eh  ; LNINPUT #n, var$
 AUTOSIG     equ 0040h    ; autostart signature "MACHINE LANGUAGE" (16 bytes), see AUTOSTART macro
 AUTOJP      equ 0050h    ; autostart JP addr (C3 lo hi), entered when the signature is present

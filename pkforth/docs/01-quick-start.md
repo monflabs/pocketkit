@@ -1,12 +1,16 @@
 # 1. Quick start
 
-Build the compiler once:
+You need Python 3, a C compiler and z88dk's assembler `z88dk-z80asm` on the PATH (the [root README](../../README.md#testing) says where to get it). The commands below run from the repository root.
+
+Build the compiler and its Z80 emulator once:
 
 ```sh
-make -C pkforth                 # or, on any system: python3 pkforth/build.py
+python3 pkforth/build.py        # pkforth/pkforth and pkforth/tools/z80sim, on any system
 ```
 
-Write a program. Code outside the colon definitions runs while compiling; the program on the machine starts at `MAIN`:
+(`make -C pkforth` builds the compiler alone; `make -C pkforth tools/z80sim` builds the emulator.)
+
+Write a program in `squares.fs`. Code outside the colon definitions runs while compiling; the program on the machine starts at `MAIN`:
 
 ```forth
 \ squares.fs
@@ -17,29 +21,46 @@ VARIABLE TOTAL
         CR ." SUM " TOTAL @ . ;
 ```
 
-Compile and assemble. Only z88dk's `z88dk-z80asm` is needed for this. Then try it on pkforth's own Z80 emulator:
+Compile it for a plain Z80, assemble it, and run it on pkforth's own Z80 emulator:
 
 ```sh
-pkforth/pkforth --target z80 squares.fs -o pkforth/build/squares.asm
-z88dk-z80asm -b pkforth/build/squares.asm                   # pkforth/build/squares.bin
-python3 pkforth/build.py                                    # also builds tools/z80sim
-pkforth/tools/z80sim pkforth/build/squares.bin              # 1 4 9 16 25 36 49 64 81
-                                                            # SUM 285
+pkforth/pkforth --target z80 squares.fs      # writes squares.asm
+z88dk-z80asm -b squares.asm                  # writes squares.bin (and squares.o)
+pkforth/tools/z80sim squares.bin
+```
+
+`z80sim` prints what the program prints, then, on stderr, how long it ran:
+
+```text
+1 4 9 16 25 36 49 64 81
+SUM 285 z80sim: returned states=72099
 ```
 
 For the PC-G850V(S), compile with the default target, `g850`. The kit in `Sharp-PC-G850VS/` makes the files to load:
 
 ```sh
-pkforth/pkforth squares.fs -o pkforth/build/squares.asm
-python3 Sharp-PC-G850VS/tools/g850build.py pkforth/build/squares.asm   # Sharp-PC-G850VS/build/squares.bin, .hex, .txt
+python3 Sharp-PC-G850VS/tools/g850build.py squares.fs   # Sharp-PC-G850VS/build/squares.bin, .hex, .txt
 ```
 
+It compiles the file with pkforth (`--target g850`; more pkforth options can follow the file name) and assembles it. It prints the size and the `USER` command the program needs:
+
+```text
+squares: 2219 bytes, 0100h-09AAh
+wrote Sharp-PC-G850VS/build/squares.bin, Sharp-PC-G850VS/build/squares.hex, Sharp-PC-G850VS/build/squares.txt
+on the machine: MON, then USER0BFF (or larger), then load, then G100
+(this includes 514 bytes for pkforth's stacks; a program that uses files, CIRCLE or PAINT also needs BASIC's free memory above the USER area)
+```
+
+The assembly is in `Sharp-PC-G850VS/build/squares.asm`. This version is larger than the 469 bytes of the z80 one: `EMIT` is Forth850's terminal output, and the loop has a BREAK check, which brings in `THROW` and the error message.
+
 - **On the machine:**
-  1. In the monitor (`MON`), reserve the user area with `USER` and an end address. It must hold the program and its stacks: add at least 384 bytes to the end address `g850build.py` prints for the code ([11.1](platforms/g850.md#running-a-program)).
+  1. In the monitor (`MON`), reserve the user area with `USER` and an end address. It must hold the program and its stacks: `g850build.py` prints an end address that includes them, with their default sizes ([11.1](platforms/g850.md#running-a-program)).
   2. Load the `.hex` or type in the `.txt`.
   3. Start the program with `G100`.
 
   You can also start it from BASIC with `CALL &H100`.
 - **On g800 or rt850:** the same files work. See [Getting started](../../Sharp-PC-G850VS/docs/01-getting-started.md).
 
-The program returns to the monitor, to BASIC or (on z80sim) to the end of the run when the entry word ends, when it runs `BYE`, or after an uncaught error. An uncaught error prints `ERROR n` first.
+The program returns to the monitor, to BASIC or (on z80sim) to the end of the run when the entry word ends, when it runs `BYE`, or after an uncaught error. An uncaught error prints `ERROR n` first, except -1 (`ABORT`), -2 (`ABORT"`) and -56, which leave quietly ([4.5](04-runtime-model.md#45-execution-tokens-defer-catch)).
+
+For complete programs, see the [example applications](../../Sharp-PC-G850VS/examples/forth/README.md) of the kit: each does a real job and shows a part of pkforth.

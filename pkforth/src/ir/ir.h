@@ -70,7 +70,7 @@ typedef struct {
     IrOp op;
     int a, b, c;
     Value v;
-    struct Word *w;
+    struct Word *w;         /* I_CALL, I_COMPILE: the word; I_LIT: the CREATE word or VALUE whose address it is, or NULL */
     Loc loc;
     int ecol;               /* last source column folded into this op (same line), 0 = loc.col */
 } Ir;

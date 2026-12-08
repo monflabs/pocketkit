@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Assemble and run the developer-guide examples on rt850, then check their results.
 
-    python3 tools/runex.py                 # run every examples/*.asm
+    python3 tools/runex.py                 # run every examples/asm/*.asm
     python3 tools/runex.py exd_putstr -v    # one example, show its screen and registers
 
 Each example is a z88dk-z80asm source assembled at 0100h and called at 0100h on a
@@ -19,6 +19,7 @@ rt850/mkboot.sh). Directives in comments drive the test:
   ; @jump                    start with rt850 "jump" (no return sentinel), for programs that
                              exit to BASIC and reset SP; combine with "@expect halt"
   ; @expect text R "TEXT"    screen row R (0-5), read back from LCD memory, equals TEXT (trailing spaces ignored)
+  ; @expect text R C "TEXT"  the same from column C (the columns before hold graphics)
   ; @expect mem ADDR BYTES   memory at ADDR (hex) equals BYTES (hex)
   ; @expect reg R VAL        register a/b/c/d/e/h/l/bc/de/hl/ix/iy (hex) or flag cy/z (0/1)
   ; @expect pixel X Y V      LCD pixel (X 0-143, Y 0-47) is V (0/1)
@@ -30,7 +31,7 @@ import shutil, os, re, subprocess, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RT = os.path.join(ROOT, "tools", "rt850", "rt850") + (".exe" if os.name == "nt" else "")
-EXDIR = os.path.join(ROOT, "examples")
+EXDIR = os.path.join(ROOT, "examples", "asm")
 INCDIR = os.path.join(ROOT, "inc")
 OUT = os.path.join(ROOT, "build", "examples")
 Z88 = os.environ.get("Z88DK") or os.path.expanduser("~/tools/z88dk")
@@ -158,8 +159,9 @@ def run(path, verbose=False):
         w = e.split()
         if w[0] == "text":
             row, txt = int(w[1]), re.search(r'"(.*)"', e).group(1)
-            if screen[row].rstrip() != txt.rstrip():
-                fails.append(f"row {row}: got {screen[row].rstrip()!r}, want {txt!r}")
+            col = int(w[2]) if w[2].isdigit() else 0
+            if screen[row][col:].rstrip() != txt.rstrip():
+                fails.append(f"row {row}: got {screen[row][col:].rstrip()!r}, want {txt!r}")
         elif w[0] == "mem":
             got = dumps.get(w[1].upper().zfill(4), "").replace(" ", "")
             want = "".join(w[2:]).upper()

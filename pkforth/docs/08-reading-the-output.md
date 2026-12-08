@@ -2,12 +2,12 @@
 
 A generated file has these parts, in order:
 
-1. **Header:** the target, then `org`. The file includes nothing: the ROM addresses a target needs are defined in its runtime modules.
-2. **Start-up and exit code** (`forth_start`, `rt_exit`).
-3. **The words.** Each word starts with `; ---- NAME (file:line) [class]`. Source comments follow the `--comments` option ([8.1](#81-source-comments)).
+1. **Header:** three comment lines (the version of pkforth, the entry word, the target), then `org`. The file includes nothing: the ROM addresses a target needs are defined in its runtime modules.
+2. **Start-up and exit code** (`forth_start`, `rt_exit`), and the cells `rt_bsp`, `rt_sp0`, and `rt_rp` and `rt_bp` when they are used ([4.1](04-runtime-model.md#41-registers-and-stacks)).
+3. **The words**, the entry word last. Each word starts with `; ---- NAME   (file:line)   [class]`; the classes are in [4.3](04-runtime-model.md#43-how-calls-are-compiled). Source comments follow the `--comments` option ([8.1](#81-source-comments)).
 4. **`; ======== data`:** the data space built at compile time, with a label for each owning word.
 5. **String literals** (`s_N`) and **static cells**: return addresses, `>R` cells and loop cells.
-6. **`; ======== runtime library`:** the runtime modules that are used, copied with their comments.
+6. **`; ======== runtime library`:** the runtime modules that are used, copied with their comments, each after a `; ---- module.asm` line.
 7. **`forth_end:`**
 
 The labels follow these patterns:
@@ -29,7 +29,7 @@ The output assembles on its own with `z88dk-z80asm -b file.asm`. For the PC-G850
 
 - **`none`**: no source comments. The `; ---- NAME` header of each word stays.
 - **`lines`** (the default): each source line appears once, as `; LINE  text`, above the first code it generates. When code from another line is inlined, that line's header appears as well.
-- **`code`**: in addition, each piece of code is preceded by the exact Forth words that generated it, on a line starting with `;` and indented to the instruction column:
+- **`code`**: in addition, each piece of code is preceded by the exact Forth words that generated it, on a line starting with `;` and indented to the instruction column. Here is the end of `MAIN` of the [quick start](01-quick-start.md)'s `squares.fs`, compiled with `--comments code` for the default target:
 
 ```forth
 : SQUARE ( n -- n*n ) DUP * ;
@@ -43,7 +43,7 @@ VARIABLE TOTAL
         call    rt_emit
 ;       ." SUM "
         ld      bc, 4
-        ld      de, s_1
+        ld      de, s_2
         call    rt_type
 ;       TOTAL @
         ld      de, (v_total)

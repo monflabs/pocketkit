@@ -46,6 +46,14 @@ confirmed by its tests):
 - the error report finds the line by walking the program from its start up to the error
   address (02:F30Fh).
 
+**How to call these entries.** Call each entry with a plain `CALL`, as for any IOCS entry. The
+name in `g850.inc` gives the address: `CALL FTOSINT` is `CALL BBB6h`. Most of these entries are
+far-call stubs: the code at BBB6h is `CALL 93CBh / DEFB 02h / DEFW FF10h`. It maps bank 02h,
+calls the vector 02:FF10h, then maps the previous bank back. Vector 02:FF10h is a `JP ED8Ch`, the
+routine itself. The tables give the routine's address ("far call 02:ED8Ch") so that you can find
+it in a disassembly. The vectors themselves are listed in chapters 10 and 11. The entries marked
+"bank 0" are ordinary bank-0 code.
+
 Status words, as in the other chapters: **tested** = run on the emulator (an example, or a raw
 rt850 probe where noted); **read from code** = disassembled only.
 
@@ -84,7 +92,7 @@ All examples pass `python3 tools/runex.py exi`.
 | BDF3 | USINGREST | restore the USING format from 79D2h | tested |
 | BE86 | USINGEND | end a direct-mode USING (7964h bit 0) | tested |
 | BE68 | SHOWANS | display X right-aligned, like the RUN-mode calculator | tested |
-| BE47 | SAVEANS | store X as the ANS value (79C8h) | tested |
+| BE47 | SAVEANS | store X as the result: 79A0h (recalled by the ANS key) and 79C8h | tested |
 | BCD9 | CONSTCALC | apply CONST, then SAVEANS | tested |
 | **9.5 Run state and mode** | | | |
 | BE26 | CLRRUNFL | reset the run state: USING, WAIT, DATA pointer, flags | tested |
@@ -104,8 +112,8 @@ All examples pass `python3 tools/runex.py exi`.
 | 7F38h | saved text pointer (several routines swap IX with it and back) |
 | 7F3Ah / 7F3Ch | line pointer / line number (chapter 6.3) |
 | 79B5h/79B6h | BASIC `CALL`: saved text pointer, reloaded into IX after the routine returns |
-| 79C8h | ANS value, recalled by the ANS key (tested by typing at the RUN prompt) |
-| 79A0h | last numeric result |
+| 79A0h | last numeric result, which the ANS key recalls (tested on rt850 with different values in 79A0h and 79C8h: ANS shows the one at 79A0h) |
+| 79C8h | a second copy of the result, written by SAVEANS; XSWAPM exchanges X with it |
 | 7990h / 796Dh | CONST constant / CONST operator character |
 | 79D2h–79D5h | saved USING format (USINGSAVE / USINGREST) |
 | 79DAh | display flags: bit 0 = show direct-mode results (set at the RUN prompt) |
@@ -138,7 +146,7 @@ handler: ld   a, (ix+1)
 
 The CALL handler clears Cy on return, so the routine cannot report an error to BASIC. A
 syntax error in the arguments shows up when BASIC parses the text the routine did not consume.
-Tested: `examples/exi_callargs.asm` runs the CALL handler on the text `259,(-5,A*2)`.
+Tested: `examples/asm/exi_callargs.asm` runs the CALL handler on the text `259,(-5,A*2)`.
 The macros `ARGINT`, `ARGUINT`, `ARGNUM`, `ARGSTR` and `ARGXY` (chapter 7.10) do this parsing for each argument type, `ARGARRAY` passes a whole array, and `RETNUM` / `RETSTR` / `STXVAR` return results in BASIC variables.
 
 ### FTOSINT — BBB6
@@ -183,7 +191,7 @@ The macros `ARGINT`, `ARGUINT`, `ARGNUM`, `ARGSTR` and `ARGXY` (chapter 7.10) do
 
 | | |
 |---|---|
-| What it is | **the number-literal parser**, not an operator-stack pop. It is STR2NUM (BF91h, 02:E073h) entered after its `LD HL,7F33h / RES 1,(HL)` (02:E078h), so 7F33h bit 1 is **not** cleared. The far call goes to the parser dispatcher 13:FFA9h |
+| What it is | **the number-literal parser**, not an operator-stack pop. It is STR2NUM (BF91h, 02:E073h) entered after its `LD HL,7F33h / RES 1,(HL)` (02:E078h), so 7F33h bit 1 is **not** cleared. The far call goes to the bank-02h vector 02:FF2Bh, which jumps to 02:E078h |
 | Inputs | IX = text − 1. 7F33h bit 1 = 1: line-number literal, digits only; 0: a full decimal literal as STR2NUM |
 | Outputs | packed X; IX on the last character used |
 | Notes | With bit 1 set, `12.5` gives 12 and IX stops on the `2`; `1E3` gives 1. PARSELNUM uses this entry |
@@ -428,7 +436,7 @@ FN_MDF + PRTVAL, chapter 5.8), then USINGCLR.
 | | |
 |---|---|
 | What it is | store the ANS value (bank 0, A8C5h) |
-| Outputs | Y = X. For a number: 79A0h = X and Cy = 1 (and, with 79D8h bit 4, a bank-2 adjustment at 02:FF1Fh, read from code). Always: **79C8h = X**, which the ANS key recalls (tested by typing `12345/3` and ANS at the RUN prompt) |
+| Outputs | Y = X. For a number: 79A0h = X and Cy = 1 (and, with 79D8h bit 4, a bank-2 adjustment at 02:FF1Fh, read from code). Always: **79C8h = X**. The ANS key recalls 79A0h (tested on rt850 with different values in 79A0h and 79C8h: ANS shows the one at 79A0h) |
 | Notes | XSWAPM (BDE7h, chapter 5) exchanges X with this slot |
 | Status | tested |
 | Example | `exi_calcline.asm` |

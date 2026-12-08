@@ -3,9 +3,14 @@
 Status: **initial discovery** (2026-12-04). Gathered from public sources plus a first pass over
 the local ROM dump in `./roms/`. Nothing here has been verified by running code on real hardware yet.
 
+This file is a research log: later sections overrule earlier ones. Sections 9 and 10 record the tests run on the
+rt850 emulator, and Appendix A is the current jump table. Where an early statement turned out wrong, it is kept
+and followed by "(corrected: …)" or "(superseded: …)". The developer guide (`docs/`) and `inc/g850.inc` hold
+the current, tested facts.
+
 Confidence tags used below:
 
-- **[R✓]** Verified by reading bytes in our local dump (`roms/rom00.bin`…`rom15.bin`, `roms/base.bin`).
+- **[R✓]** Verified by reading bytes in our local dump (`roms/rom00.bin`…`rom15.bin`, `roms/base.bin`; downloaded by `roms/fetch.py`, never committed).
 - **[src]** Reported by the cited source(s), not yet verified against our dump.
 - **[E220]** Originally documented for the PC-E220 and copied into later documents. It may be **wrong for the G850**.
 - **[?]** The source itself marks it as uncertain, or it is our inference.
@@ -149,7 +154,7 @@ The full decoded table is in **Appendix A**. Cross-check against the manual: BCF
 | 0E | Graphics (POINT, GPRINT) and G850V USART driver [S12] |
 | 0F | Text editor ("*** TEXT EDITOR ***", RENUMBER, Sio, Rfile) |
 | 12 | DMS code (DMS$, VDEG, calculator DMS display) and DATBOOT. The "SHELL ver 1.1 Chip Drive OS 2001/03/05" text is only factory C source data at 12:C66Ch (guide ch. 11.4) |
-| 13 | Copy of the math constants table (D935–D97D) — second math library (C?) [?] |
+| 13 | Copy of the math constants table (D935–D97D) — second math library (C?) [?] (corrected: BASIC itself uses it for number parsing and the functions; vector table FF43–FFFD, section 9.3) |
 | 14 | PIC assembler, disassembler and ICSP writer (P16F84 … P16F877 include files) |
 | 15 | PIC menu and messages, status symbols, INSLN |
 
@@ -324,7 +329,7 @@ Our dump's jump targets are marked [R✓].
 | 0D:FFD3 | C595 [R✓] | LINE | (HL,DE) to (7967h, 7969h); pattern in 777D–777E; mode in 777F |
 | 0D:FFD6 | C442 [R✓] | BOX | corners (HL,DE) and (7967h, 7969h) |
 | 0D:FFD9 | C4CB [R✓] | filled box | as BOX |
-| 0E:FFCA | CA08 [R✓] | POINT | HL = x, DE = y → A = pixel |
+| 0E:FFCA | CA08 [R✓] | POINT | HL = x, DE = y → A = pixel (corrected: this is the core of LCDRDPIX, IOCS BC40; the BASIC POINT function is 02:FF52, section 10) |
 | 0E:FFA3 | C92E [R✓] | GPRINT 1 column | A = pattern at (79DBh, 79DDh) |
 
 ### 4.5 Serial / 11-pin
@@ -373,10 +378,12 @@ Verification against our dump [R✓]:
 | 180/π | `00 10 57 29 57 79 51 31` | bank 01:C283 | E = 001, + , 57.2957795131 |
 | log₁₀ e | `99 90 43 42 94 48 19 03` | bank 02:C9CC | E = 999 = −1, + , 0.434294481903 |
 
+(corrected: the locations above are those of the mantissa. The 8-byte numbers start 2 bytes earlier, at 02:C9DA, 01:C281 and 02:C9CA; checked with `tools/g850rom.py`.)
+
 ### 5.2 Strings
 
 - **String in a fixed variable** (A$–Z$): byte 0 = F5h marker, bytes 1–7 = up to 7 characters. A and A$ share the same 8 bytes. [S4][S14][S2]
-- **String pointer in an 8-byte slot:** setting 79A0h (ANS) to `00 00 00 00 D0 lo hi len` makes ANS refer to a string at `hi:lo`. This suggests a "D0h = string reference" descriptor form. [S14][?]
+- **String pointer in an 8-byte slot:** setting 79A0h (ANS) to `00 00 00 00 D0 lo hi len` makes ANS refer to a string at `hi:lo`. This suggests a "D0h = string reference" descriptor form. [S14][?] (corrected: the D0h descriptor is confirmed, section 8.2. 79A0h is the last numeric result, which the ANS key recalls.)
 - **BASIC string buffer:** 7E00–7ED5. [M][E220?]
 
 ### 5.3 Dynamic (named) variables [S8]
@@ -449,7 +456,7 @@ FFh                                                       end of program
 | Ex | E9 INKEY$, EA MID$, EB LEFT$, EC RIGHT$ |
 | Fx | F0 CHR$, F1 STR$, F2 HEX$, F3 DMS$ |
 
-The keyword-name table in bank 01 (strings "APPEND", "BSAVE", "CLEAR", …, each followed by a code byte) should confirm this list. [R, to do]
+The keyword-name table in bank 01 (strings "APPEND", "BSAVE", "CLEAR", …, each followed by a code byte) should confirm this list. [R, to do] (done: the table's entries, from 01:D23Bh, are a length byte, the name and the token byte. Every code in the list above matches it, and the table has no other token except 00h `RESERVED`.)
 
 ### 5.7 Tape / BSAVE (11-pin PWM) [S15]
 
@@ -468,21 +475,21 @@ Sources per row. **[E220]** means the item comes from the PC-E220 list (S9, via 
 | 76FF | — | lower limit of the dynamic variable area | S8 |
 | 777D–777E | 2 | graphics line pattern | S2 |
 | 777F | 1 | graphics draw mode (0 reset, 1 set, other XOR) | S2 |
-| 779C | 1 | LCD contrast (default 8Fh); apply with `OUT 40h,80h+n` | M S6 |
+| 779C | 1 | LCD contrast (default 8Fh); apply with `OUT 40h,80h+n` (corrected: it holds the step n = 0–0Ah that CONTRAST BBCE sends as `OUT 40h,80h+n`; 00h in `build/booted.ram`) | M S6 |
 | 779E–779F | 2 | USART timeout, in 14h ticks (G850V) | S12 |
 | 77A2–77A4, 77A7 | — | USART ring tail/head/flags (G850V) | S12 |
 | 77E0 | — | start of the system RAM area (corrected: the ROM's work area starts at 7700h; 777Dh, 779Ch, 77B9h, 77BBh… are system variables) | M |
 | 77E5 | 1 | flow-control bits (G850V) | S12 |
 | 7800–78CF | 26×8 | fixed variables **Z at 7800 … A at 78C8**, 8 bytes each (the manual's "7 bytes" is wrong) | S4 M |
-| 78E7–78E8 | 2 | I/O buffer address | M [E220] |
-| 78EC | 1 | SIO transmission-mode bits | M [E220] |
+| 78E7–78E8 | 2 | I/O buffer address (confirmed: legacy serial receive pointer into 7B00h, section 8.4) | M [E220] |
+| 78EC | 1 | SIO transmission-mode bits (partly confirmed: legacy-serial flags; bit 7 = no more received data, read by RDASR BFAC (`SRXFLAGS` in g850.inc); LRDSR BD15 sets bit 4) | M [E220] |
 | 78ED | 1 | baud rate, one-hot: 01 = 300 … 20 = 9600 | M S12 |
 | 78EE | 1 | SIO format: CR/LF bits 0–2, stop bits bit 4, parity bits 5–6, data bits bit 7 | M S12 |
 | 78EF | 1 | EOF/EOT character | M S12 |
 | 78F0 | 1 | auto power-off / flags (bit 3 checked by BE56) | M S2 |
 | 78F7 / 78FA / 78FD | 3 each | RAM hooks (RET at cold start) on G850V (corrected: 78F7 is called by INKEY when 78F0h bit 5 is set, 78FA by BE56, 78FD by GETKEY) | S12 R |
 | 7900 | 1 | **current C000 ROM bank (shadow of port 69h)** | M S12 [R✓] |
-| 7901 | 1 | locks: bit 1 (02h) CAPS, bit 2 (04h) kana, bit 3 (08h) small kana, bit 4 (10h) 2ndF; bit 0 always 1 | S4 S6 |
+| 7901 | 1 | locks: bit 1 (02h) CAPS, bit 2 (04h) kana, bit 3 (08h) small kana, bit 4 (10h) 2ndF; bit 0 always 1 (corrected: bit 0 is the BUSY symbol, set by SYM0ON BFCA and cleared by SYM0OFF BE44; 02h at idle, section 10) | S4 S6 |
 | 7902 | 1 | mode: 08 TEXT, 10 CASL, 20 PRO, 40 RUN | S4 S2 |
 | 7903 | 1 | angle: 10 RAD, 30 GRAD, 60 DEG | S4 |
 | 7904 | 1 | 20 STAT, 40 PRINT | S4 |
@@ -497,7 +504,7 @@ Sources per row. **[E220]** means the item comes from the PC-E220 list (S9, via 
 | 7973–7974 | 2 | TEXT area start | M |
 | 7975–7976 | 2 | TEXT area end | M |
 | 797D | 1 | PRINT newline flag | S4 S8 |
-| 79A0–79A7 | 8 | ANS (last answer) | S4 S14 |
+| 79A0–79A7 | 8 | ANS (last answer) (confirmed: the ANS key recalls 79A0h; 79C8h is a second copy) | S4 S14 |
 | 79B3–79B4 | 2 | BASIC execution pointer | M [E220] |
 | 79B5–79B6 | 2 | current BASIC line (corrected: on the G850 BASIC `CALL` saves its text pointer IX here, section 10) | M [E220] |
 | 79B9 | 1 | current token | M [E220] |
@@ -540,7 +547,7 @@ Sources per row. **[E220]** means the item comes from the PC-E220 list (S9, via 
 3. **BASIC interpreter (bank 01).**
    - Find the keyword table and the dispatch table.
    - Find the expression evaluator, number↔string conversion (VAL/STR$) and the string-heap handling.
-4. **Verify the [E220] entries:** C065, C0FD, D7C3, F9BD, FFF7, 9249, 84F7, 871A and the BCxx serial routines.
+4. **Verify the [E220] entries:** C065, C0FD, D7C3, F9BD, FFF7, 9249, 84F7, 871A and the BCxx serial routines. (The BCxx serial routines are confirmed, section 8.4; the others are still unverified.)
 5. **Build symbol files and load the ROM into Ghidra.** One overlay per bank, with the bank-0 table and the 93CB trampoline modelled as cross-bank references.
 6. ~~**Set up an emulator test bench**~~ (done: `tools/rt850`) (g800 with `emulate_iocs n`, or MAME `pcg850v`) to run calls and observe them.
 
@@ -608,11 +615,13 @@ All three use the same inline format: `CALL x / DB bank / DW addr`.
 | BEBF | BCDSQRT | X = √X | ~ |
 | BEC5 | BCDPOW | power function (guess) | ? |
 
+(superseded: the names are now FMUL, FDIV, FSQR and FSQRT, all tested in section 9. BEC5 is not a power function: it is FINT, INT of packed X, section 9.1.)
+
 **Integers ↔ BCD**
 
 - BBB0 (I2F): signed 16-bit integer → X.
 - BD5A, BF31, BF37, BF55, BEFB and BF7F: X → integer in `7F18`, each with a range mode in `7F32`. The modes are 01 line number, 04 1..255, 0C 0..255, 08 0..65535, plus signed variants.
-- BBB6 (EVALINT): evaluates an expression and converts the result to an integer.
+- BBB6 (EVALINT): evaluates an expression and converts the result to an integer. (corrected: renamed FTOSINT; it only converts X to a signed 16-bit integer and evaluates nothing, section 10)
 
 **Text ↔ number**
 
@@ -620,14 +629,14 @@ All three use the same inline format: `CALL x / DB bank / DW addr`.
 - BD42 (HEXVAL): parses `&H` digits.
 - BF85 (PRTVAL) and BE17 (ROUNDX): format a number for display.
 
-**Trig and other functions** reach bank 13 through 02:FE55; the angle mode is read from 7903h. Bank 13 has its own vector table at `FFA0+`.
+**Trig and other functions** reach bank 13 through 02:FE55; the angle mode is read from 7903h. Bank 13 has its own vector table at `FFA0+`. (corrected: the table runs FF43–FFFD, section 9.3)
 
 ### 8.3 BASIC interpreter helpers [R~]
 
 | Area | Entries |
 |---|---|
-| Expression evaluator | EVAL BFBB. Number stack at `7Axx`, 8 bytes per slot, level in 79F5 starting at 10h. Operator stack level in 79D6 starting at 50h. Related: FSTKLVL BEF5, OPPOP BE4D. |
-| Tokens | TOKENIZE BEE3; TOKTXT BEE9 (keyword table at 01:D03B); LISTLINE BD6F, LN2BUF BBC8 (detokenise) |
+| Expression evaluator | EVAL BFBB. Number stack at `7Axx`, 8 bytes per slot, level in 79F5 starting at 10h. Operator stack level in 79D6 starting at 50h. Related: FSTKLVL BEF5, OPPOP BE4D (renamed NUMLIT, section 10). |
+| Tokens | TOKENIZE BEE3; TOKTXT BEE9 (keyword table at 01:D03B; the name entries themselves start at 01:D23B, section 5.6); LISTLINE BD6F, LN2BUF BBC8 (detokenise) |
 | Program lines | LINEFIND BF5B, FINDLINE BE6E, GOTOLINE BF67, NEXTLINE BD7B, PREVLINE BC67, SKIPSTMT BF2B, SKIPLINE BF79 |
 | Variables | VARNAME BF19, VARFIND BF13, VARADDR BE9B (fixed A–Z), ARRADDR BEEF, CLRVARS BE95 |
 | Memory | MEMINS BD3C and MEMDEL BDC9 move the RAM areas and fix every boundary pointer (7FFE, 7973, 7975, 79E1, 79E3, 77B9). Use these instead of moving memory yourself. |
@@ -645,7 +654,7 @@ All three use the same inline format: `CALL x / DB bank / DW addr`.
 
 ### 8.5 Corrections to earlier sections [R~]
 
-- **7901h bit 0** is not "always 1": BFCA sets it and BE44 clears it, each followed by a redraw of the status symbols. Its meaning is unknown.
+- **7901h bit 0** is not "always 1": BFCA sets it and BE44 clears it, each followed by a redraw of the status symbols. Its meaning is unknown. (now known: the BUSY symbol, section 10)
 - **7903h** holds more than the angle mode: bit 0 = low battery, bit 1 = mode keys locked, bit 3 = checked by the direct-calculation handler.
 - **78E5h** holds the I/O open flags: bits 1–3 legacy SIO, bit 5 UART, bits 6/7 files #2/#3.
 - **Unused jump-table slots:** BC82, BC88, BCA0 and BCA6 are `JP 0000h`.
@@ -657,10 +666,10 @@ All three use the same inline format: `CALL x / DB bank / DW addr`.
 **Test set-up**
 
 - `tools/rt850/rt850` runs the **real ROM** on the Z80 core of the g800 emulator. It has no display window and reads commands from stdin; see `tools/rt850/README.md`.
-- `tools/rt850/mkboot.sh` cold-boots the ROM. The ROM shows **"MEMORY CLEAR O.K.? (Y/N)"**, the script answers Y, and the ROM ends idle in RUN mode with 7901–7904 = `02 40 60 00` (CAPS, RUN, DEG). The script saves that RAM to `build/booted.ram`.
-- `research/tools/mathtest.py` loads the snapshot and calls each entry point. It compares the core arithmetic with Python `Decimal` on 300+ random cases per operation, with a relative error of at most 1e-11, plus 52 fixed regression cases. **All pass.**
+- `tools/rt850/mkboot.sh` cold-boots the ROM. The ROM shows **"MEMORY CLEAR O.K.? (Y/N)"**, the script answers Y, and the ROM ends idle in RUN mode with 7901–7904 = `02 40 60 00` (CAPS, RUN, DEG). The script saves that RAM to `build/booted.ram`. (Now `tools/rt850/rtbuild.py`, run by `check.py`, does the same on any system.)
+- `research/tools/mathtest.py` loads the snapshot and calls each entry point. It compares the core arithmetic with Python `Decimal` on 300+ random cases per operation, with a relative error of at most 1e-11, plus 52 fixed regression cases. **All pass.** (Now: by default `mathtest.py` runs 200 random and 5 fixed cases per operation, `mathtest.py N` for N random ones, with a tolerance of 1e-9; `REL=1e-11` tightens it. Both pass, with the 52 fixed regression cases, on 2026-12-08.)
 - Results are tagged **✓✓** (`emulator`) in `research/csv/iocs_names.csv` and Appendix A.
-- Typing `+2` RETURN at the RUN prompt displays `2.` and leaves ANS (79A0h) = `00 00 20 00 00 00 00 00`, so the whole interpreter path works in the emulator.
+- Typing `+2` RETURN at the RUN prompt displays `2.` and leaves ANS (79A0h) = `00 00 20 00 00 00 00 00` (79A0h is the last numeric result, which the ANS key recalls), so the whole interpreter path works in the emulator.
 
 ### 9.1 Two calling conventions
 
@@ -809,7 +818,7 @@ The full list, with confidence and callers, is in **`research/csv/bank13_vectors
 
 ## 10. Findings from the developer-guide pass (2026-12-04) [EMU]
 
-The developer guide (`docs/`, starting at `00-introduction.md`; until 2026-12-05 it was also merged into one `DEVELOPER_GUIDE.md`) was written with 73 example programs, each run on rt850. 124 IOCS entries are now marked "emulator" in `research/csv/iocs_names.csv`. The rt850 harness gained:
+The developer guide (`docs/`, starting at `00-introduction.md`; until 2026-12-05 it was also merged into one `DEVELOPER_GUIDE.md`) was written with 73 example programs, each run on rt850 (193 by 2026-12-08). 124 IOCS entries are now marked "emulator" in `research/csv/iocs_names.csv`. The rt850 harness gained:
 - LCD memory, read back as text through the ROM font;
 - the 1 s timer;
 - queued keys, including SHIFT and BREAK;
@@ -844,7 +853,7 @@ The corrections to earlier sections of this file:
 | ISFNCHR | Cy = 0 for `0-9 A-Z a-z # $ % & ' ( ) - @ ^ _ { }` and A1h–DFh; backquote is not valid | 6.4 |
 | POINT | 02:FF52 (function token ADh): x on the evaluator stack, y in X, 79F2h = 2; X = 1 / 0 / −1 (off screen). Works outside a running program | 3.10 |
 | Banks 0Dh/0Eh vectors | 0D:FFDC–FFFD are line-editor key actions (insert, BS, DEL, TAB, INS, cursor moves); 0E:FF8E–FFFD are statement handlers (PASS, POKE, PIOSET/PIOPUT, IF/ELSE/ENDIF, FOR/NEXT, WHILE, REPEAT, SWITCH…). Full table: `research/csv/bank0d0e_vectors.csv` | 3.10 |
-| IOCS names (2026-12-05) | All 258 entries are now tested (215) or read from code (43). 19 renamed because the old names were wrong: EVALINT→FTOSINT, OPPOP→NUMLIT, EVALINIT→USINGSET, RUNPROG→PRTVALP, EXECSTMT→PRTVALNU, SAVEPTRS→USINGSAVE, RESTPTR→USINGREST, CLRCONT→USINGEND, BASRUN→RUNLOOP, TSTFLAG→PWCHECK, CALCLINE→SHOWANS, CALCANS→CONSTCALC, KEYDISP→MODEKEY, PRNHAND→BATTCHK2 (= BATTCHK), KANAKEY→EDGETKEYD, UNKNOWN BDF9→FILESMENU, BSAVE/BLOAD/BLOADV→TXTCSAVE/TXTCLOAD/TXTCLOADV (cassette ASCII TEXT lines, not machine code). Old names stay as aliases in g850.inc | 8, 9 |
+| IOCS names (2026-12-05) | All 258 entries are now tested (215) or read from code (43) (216 and 42 by 2026-12-08). 19 renamed because the old names were wrong: EVALINT→FTOSINT, OPPOP→NUMLIT, EVALINIT→USINGSET, RUNPROG→PRTVALP, EXECSTMT→PRTVALNU, SAVEPTRS→USINGSAVE, RESTPTR→USINGREST, CLRCONT→USINGEND, BASRUN→RUNLOOP, TSTFLAG→PWCHECK, CALCLINE→SHOWANS, CALCANS→CONSTCALC, KEYDISP→MODEKEY, PRNHAND→BATTCHK2 (= BATTCHK), KANAKEY→EDGETKEYD, UNKNOWN BDF9→FILESMENU, BSAVE/BLOAD/BLOADV→TXTCSAVE/TXTCLOAD/TXTCLOADV (cassette ASCII TEXT lines, not machine code). Old names stay as aliases in g850.inc | 8, 9 |
 | No "run BASIC" entry | No IOCS entry executes a BASIC statement or runs the program; RUNLOOP (BFB8) is the RUN-mode prompt loop. (A subroutine can still be run from a CALLed routine: see "Running BASIC from machine code" below) | 9 |
 | BASIC CALL arguments | the CALL handler reloads IX from 79B5h after RET: `CALL 259,(x,y)` works with GET2INT (BC3A) and storing IX back to 79B5h | 9.1 |
 | Statement table flags | bank = flags AND 3Fh; bit 7 = allowed in a program, bit 6 = allowed in direct mode. AUTO (flags 53h) is a bank-13h statement (13:FFFA) | 3.9 |
@@ -933,7 +942,7 @@ Generated with `python3 research/tools/jumptable.py --md` from `research/csv/ioc
 | BC61 | FAR | 01:D7FD | EDREDRAW | ✓✓ | List the program lines that follow line (7F3Ah) on rows D+1..5 (number, space unless TEXT mode, detokenised text), blank the rows after the last line. Destroys all registers, 7C00h/7D00h |
 | BC67 | FAR | 02:F30F | PREVLINE | ✓✓ | Pass (7F3Ah)-1 to get the line before the current one |
 | BC6D | JP | 00:8E9E | BATTCHK | ✓✓ | If 7903h bit0 (low-battery flag) clear: BATTEST with A=0Fh; if low set 7903h bit0 and redraw symbols |
-| BC70 | JP | 00:8ED1 | BATTEST | ✓✓ | OUT 1Eh,1 (test load), delay, read port 1Dh bit0 (twice), OUT 1Eh,3. Only F changed |
+| BC70 | JP | 00:8ED1 | BATTEST | ✓✓ | OUT 1Eh,1 (test load), delay, read port 1Dh bit0 (twice), OUT 1Eh,3. Returns A=03h; BC DE HL kept |
 | BC73 | FAR | 06:C002 | TESTMODE | ✓ | Factory diagnostic menu '* PC-G850V V1.02 CHECK *' (RAM/ROM/11PIN/LCD/KEY/SHOCK/AGING/L.B,ESD/CURRENT) |
 | BC79 | JP | 00:8E4F | POWEROFF | ✓✓ | LCD off, serial off, OUT 1Eh=2, 17h=0Fh, 70h=2, DI, 18h/11h=0, 12h=40h, HALT loop (port 1Ch cleared each time). Wake-up = restart via 0000h |
 | BC7C | JP | 15:C02B | SYMDISP | ✓✓ | Draw status symbols in LCD column 144 from the block at HL (15:C02B); HL=8521h (zeros) blanks them |
@@ -946,7 +955,7 @@ Generated with `python3 research/tools/jumptable.py --md` from `research/csv/ioc
 | BC97 | FAR | 02:FB63 | PINGET | ✓✓ | Enable input (port 15h bit7), wait, read port 1Fh: A bit2=1Fh bit2, bit1=1Fh bit0, bit0=1Fh bit1; port 15h restored. Only AF changed |
 | BC9D | JP | 00:9608 | CMODE | ✓✓ | Enter C: IORESET (01:FF43h), then bank 8 C000h; shows '*** C ***' menu |
 | BCA0 | JP | 00:93BF | UNUSED | ✓ | Unused slot: JP 0000h (RAM restart vector) |
-| BCA3 | CALL | 00:A218 | BASEN | ✓✓ | Start BASE-N: 04:C743h loads the built-in BASE-N BASIC program (asks BASIC DELETE OK? if a program exists; refusal returns to the main loop), RUN mode, types 'G.100'+RETURN. Replaces the user's BASIC program. A RAM file BASE_N.BAS, if present, is loaded instead of the built-in program (04:FFD1 BASENLOAD, ch. 10.3). |
+| BCA3 | CALL | 00:A218 | BASEN | ✓✓ | Start BASE-N: 04:C743h loads the built-in BASE-N BASIC program (asks BASIC DELETE OK? if a program exists; refusal returns to the main loop), RUN mode, types 'G.100'+RETURN. Replaces the user's BASIC program. A RAM file BASE_N.BAS, if present, is loaded instead of the built-in program (04:FFD1 BASENLOAD, ch. 11.3). |
 | BCA6 | JP | 00:93BF | UNUSED | ✓ | Unused slot: JP 0000h (also tail of BCA3 stub) |
 | BCA9 | CALL | 00:9602 | SELFTEST | ✓✓ | Factory self-test (bank 7 C000h): DESTRUCTIVE RAM test from ((7930h)+1)*100h to 77FFh, ROM checksum, loops; on error waits for a key (BREAK repeats). On rt850 it shows 'ROM ERROR 000000' |
 | BCAC | CALL | 00:9AC0 | ASMMENU | ✓ | Enter assembler menu: bank 5 FFFDh -> FF00h ('*** ASSEMBLER ***' Assembler/Casl/Pic), then back to BASIC (BD48); mode key code F0h |
@@ -955,7 +964,7 @@ Generated with `python3 research/tools/jumptable.py --md` from `research/csv/ioc
 | BCB8 | JP | 00:95F0 | EDKEY4 | ✓✓ | Map bank 1, EDKEY core B626h, return with bank 4 mapped (7900h = 4). For bank-4 callers |
 | BCBB | JP | 00:95FA | EDRST4 | ✓ | Map bank 1, run 9D59h (clear 7903h bit 1 + symbols, 79EAh = (7F38h), arm key repeat, EDLDISP), return with bank 4 mapped |
 | BCBE | FAR | 04:E82F | STAT | ✓✓ | Enter STAT (04:E82Fh): to BASIC if 7904h bit 5 already set, IORESET, STAT menu (1/2 keys) |
-| BCC4 | FAR | 03:C468 | GETCHR | ✓✓ | WAITK + KEY2ASC; applies 2ndF/CAPS/kana/DRG (LOCKKEY) and waits again; mode keys BASIC/TEXT/C/STAT/ASMBL/BASE-N/contrast jump to the mode (never return) unless 7903h bit1 set (then ignored); OFF -> PWROFF2 (power off, restart in BASIC); TAB returns 20h. Destroys BC HL and alternate set |
+| BCC4 | FAR | 03:C468 | GETCHR | ✓✓ | WAITK + KEY2ASC; applies 2ndF/CAPS/DRG (LOCKKEY) and waits again; kana is ignored; P<->NP (07h) -> PNPTOGGLE then waits again; mode keys BASIC/TEXT/C/STAT/ASMBL/BASE-N/contrast jump to the mode (never return) unless 7903h bit1 set (then ignored); OFF -> PWROFF2 (power off, restart in BASIC); TAB returns 20h. Destroys BC HL and alternate set |
 | BCCA | FAR | 03:C44E | GETCHRC | ✓✓ | Like GETCHR but reads the key through the line-editor key input (BE2F -> B490h): lock keys handled, arrows give 1Ch-1Fh. Destroys BC HL |
 | BCD0 | FAR | 04:D29C | BRKPT | ✓ | Monitor breakpoints (4 at 7934h/7936h/7A22h/7A24h, saved bytes 79BEh/79BFh/7A20h/7A21h, flags 7933h): F0h = parse the G address at IX (hex + 0Dh, else Cy = 1) and plant F7h (RST 30h) at each set breakpoint; F1h = restore the bytes still F7h; F2h = hit check (REGOUT); F3h = clear one; 'B' = B command |
 | BCD6 | JP | 00:8E55 | PWRHALT | ✓ | Low-level power-down: OUT 1Eh=2, IRQ mask 17h=0Fh, UART 70h=2, DI, clear 18h/11h, 12h=40h, I=R=FFh, HALT loop resetting 1Ch (wake = reset) |
@@ -1037,10 +1046,10 @@ Generated with `python3 research/tools/jumptable.py --md` from `research/csv/ioc
 | BE3B | FAR | 02:EF25 | PRTVALP | ✓✓ | PRTVAL for PRINT: clears 79DFh bits0-1 (sticky exponent flags), sets/clears 7964h bit6, then PRTVAL (02:EF33). Runs no program. Proposed name PRTVALP |
 | BE41 | JP | 00:94E4 | CLRTOKBUF | ✓✓ | Fill the tokenised-line buffer 7D00h-7DFFh with 0Dh (7E00h untouched) |
 | BE44 | JP | 00:949A | SYM0OFF | ✓✓ | Clear 7901h bit0 (BUSY symbol off) and redraw symbol row 5 |
-| BE47 | JP | 00:A8C5 | SAVEANS | ✓✓ | Store the ANS value recalled by the ANS key (79C8h); 79A0h = last numeric result |
+| BE47 | JP | 00:A8C5 | SAVEANS | ✓✓ | Store the result: 79A0h (recalled by the ANS key) and 79C8h |
 | BE4A | JP | 00:A8A1 | NEXTROW | ✓✓ | D=(7923h)+1; if 6, SCROLL and D=5. Does not store 7923h |
 | BE4D | FAR | 02:E078 | NUMLIT | ✓✓ | Number-literal parser = STR2NUM entered after its 'res 1,(7F33h)' (far call 13:FFA9 dispatcher). Not an operator-stack pop (that is the code after it, 02:E082). Proposed name NUMLIT |
-| BE53 | JP | 00:89BE | INKEY | ✓✓ | No-wait keyboard scan, debounced (KEYSCAN twice, must match). Keeps BC (B=code if key), DE, HL, IX, IY; destroys BC' DE' HL'. 78F0h bit4/5: serial key echo/input (78F7h hook) |
+| BE53 | JP | 00:89BE | INKEY | ✓✓ | No-wait keyboard scan, debounced (KEYSCAN twice, must match). Keeps C, DE, HL, IX, IY; B = key code if a key is down; destroys BC' DE' HL'. 78F0h bit4/5: serial key echo/input (78F7h hook) |
 | BE56 | JP | 00:8D70 | KEY2ASC | ✓✓ | Key code to character via 6-byte entries at 8AC5h (columns plain / SHIFT-or-2ndF / CAPS); calls RAM hook 78FAh with A=code (hook may change A); 78F0h bit3 = return code unchanged. Destroys BC; keeps DE HL |
 | BE59 | JP | 00:B490 | EDGETKEYD | ✓ | EDGETKEY core B490h by direct JP (BB92h is the far-call version): kana/romaji handling when 7901h bit 2; keyword keys need bank 1 mapped (it calls FFF7h). No callers in the ROM. Was KANAKEY |
 | BE5C | JP | 00:9AD0 | LOCKKEY | ✓✓ | Toggle lock flags in 7901h (bit4 2ndF, bit2 kana, bit3 small kana, bit1 CAPS) or cycle angle DEG->RAD->GRAD in 7903h. Does not redraw symbols (call SYMREDRAW BFE8h). Destroys A B HL |

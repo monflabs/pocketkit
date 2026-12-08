@@ -24,21 +24,22 @@ All addresses are hex. "Tested" means checked on the emulator (`tools/rt850`) wi
 | BE65 / BC5E | INSLN | open a blank line at row D (from column E) | tested |
 | BE4A | NEXTROW | D = row after LASTROW (7923h), scrolling if needed | tested |
 | BB8C | CLRBELOW | clear all rows below LASTROW | tested |
-| BE6B | PUTWRAP | print a buffer range with wrap and optional indent (editor helper) | tested (probe) |
-| BFE2 | CLSPROMPT | clear screen, clear input buffer, show the `>` prompt | tested (probe) |
+| BE6B | PUTWRAP | print a buffer range with wrap and optional indent (editor helper) | tested |
+| BFE2 | CLSPROMPT | clear screen, clear input buffer, show the `>` prompt | tested |
+| BDAB | CLS | BASIC CLS: clear the screen and home the print position (3.4) | tested |
 | BE08 | ERRDISP | show `ERROR nn` for the code in 7F34h | tested |
 | BB6E | ERRLINE | show a 24-character message on the next row | tested |
 | BD39 | CURBLINK | toggle the blinking cursor at 7920h/7921h | tested |
-| BFE5 | CURSOROFF | remove the cursor (restore the character under it) | tested (probe) |
+| BFE5 | CURSOROFF | remove the cursor (restore the character under it) | tested |
 | BFE8 | SYMREDRAW | redraw the status symbols from 7901h–7904h | tested |
 | BC7C | SYMDISP | draw the status symbols from a 4-byte block at HL | tested |
-| BFCA / BE44 | SYM0ON / SYM0OFF | BUSY symbol on / off (7901h bit 0) | tested (probe) |
+| BFCA / BE44 | SYM0ON / SYM0OFF | BUSY symbol on / off (7901h bit 0) | tested |
 | BD33 | MODEUNLK | clear 7903h bit 1 (mode-key lock) and redraw symbols | tested |
 | BFD0 | GPF | write B raw LCD bytes at a text position | tested |
 | BD00 | LDPSTR | read B raw LCD bytes from a text position | tested |
 | BC40 | LCDRDPIX | read the LCD byte holding pixel (x,y) and its bit mask | tested |
 | BC46 | LCDWRBYT | write the LCD byte holding pixel (x,y) | tested |
-| BFD6 | LCDINIT | initialise the controller, clear the screen, LCDTOP = 0 | tested (probe) |
+| BFD6 | LCDINIT | initialise the controller, clear the screen, LCDTOP = 0 | tested (`exs_lcd`, chapter 8.1) |
 | BFD3 | LCDON | set the start line from LCDTOP and switch the display on (does not undo LCDOFF: use LCDINIT) | tested, port writes (chapter 8.1) |
 | BC4C | LCDOFF | switch the controller to power-down | tested, port writes (chapter 8.1) |
 | 0D:FFD0 | (PSET) | plot one point; mode and dash pattern in RAM | tested |
@@ -48,13 +49,19 @@ All addresses are hex. "Tested" means checked on the emulator (`tools/rt850`) wi
 | 0D:FFC4 | (CIRCBLK) | circle/arc/ellipse from a 32-byte parameter block | tested |
 | 0D:FFC7 | (PAINT) | flood fill with pattern A | tested |
 | 0E:FFA3 | (GPRCOL) | GPRINT one 8-dot column at (79DBh,79DDh) | tested |
-| 0D:FFCA, 0D:FFCD, 0D:FFE2, 0E:FFBE… | statement handlers | CIRCLE, PAINT, LINE, PSET… with an ASCII argument text | CIRCLE, LINE tested |
+| 0D:FFCA, 0D:FFCD, 0D:FFE2, 0E:FFBE… | statement handlers | CIRCLE, PAINT, LINE, PSET, LOCATE… with an ASCII argument text | tested |
 | 02:FF52 | (POINT) | BASIC POINT(x,y): X = 1 / 0 / −1 (off screen) | tested |
-| 0D:FFDC–FFFD | (editor pieces) | line-editor insert, BS, DEL, TAB, INS, cursor moves (used by EDKEY) | tested (most) |
+| 0D:FFDC–FFFD | (editor pieces) | line-editor insert, BS, DEL, TAB, INS, cursor moves (used by EDKEY) | tested, except FFE5 (read from code) |
 | 0E:FF91, FFBB, FFB8, FF8E | statement handlers | POKE, PIOSET, PIOPUT, PASS with an ASCII argument text | POKE, PIOSET tested; PIOPUT, PASS error paths |
 | 0E:FFD3–FFFD | statement handlers | FOR, NEXT, ERASE, IF, ELSE, ENDIF, WHILE … ENDSWITCH (need a running program) | read from code |
 
-Examples (all pass with `python3 tools/runex.py exd`): `exd_putchr`, `exd_putstr`, `exd_println`, `exd_insln`, `exd_errdisp`, `exd_cursor`, `exd_symbols`, `exd_udc`, `exd_inverse`, `exd_pixel`, `exd_pset`, `exd_line`, `exd_circle`, `exd_paint`, `exd_gprint`, `exd_lcdport`; with `python3 tools/runex.py exg`: `exg_point`, `exg_edit`, `exg_poke`.
+Examples (all pass with `python3 tools/runex.py exd`): `exd_putchr`, `exd_putstr`, `exd_rptchr`, `exd_println`, `exd_insln`, `exd_inscell`, `exd_putwrap`, `exd_clsprompt`, `exd_errdisp`, `exd_cursor`, `exd_cursoroff`, `exd_symbols`, `exd_busy`, `exd_udc`, `exd_inverse`, `exd_pixel`, `exd_pset`, `exd_line`, `exd_circle`, `exd_paint`, `exd_gprint`, `exd_stmts`, `exd_lcdport`; with `python3 tools/runex.py exg`: `exg_point`, `exg_edit`, `exg_edupdown`, `exg_poke`. Register effects ("Preserved", "Destroyed") marked tested were checked on rt850 by loading test values into all registers before the call.
+
+Related entries documented in other chapters:
+- the macros CLRSCR, PRINTAT, PUTCAT (text) and GINIT, GPSET, GLINE, GBOX, GBOXF, GPAINT, GPOINT, GSTMT (graphics): [chapter 7.3](07-macros.md#73-text) and [7.4](07-macros.md#74-graphics);
+- the line editor's own display helpers (EDCURON, EDCUROFF, EDCURPOS, EDCHKEND, BUF2XY, EDREDRAW, EDLREDRAW, EDLDISP, EDCLRLN): [chapter 8.4](08-system-internals.md#84-line-editor-internals);
+- CONTRAST (BBCEh, the contrast screen), LCDOFF and LCDON in detail: [chapter 8.1](08-system-internals.md#81-modes-and-machine-control); HDCOPY (BBA4h, screen hard copy to a printer): [chapter 8.3](08-system-internals.md#83-io-streams-printer-and-cassette);
+- WAIT (02:FF49, the BASIC WAIT statement, which sets GWAIT 79E5h): [chapter 11.2](11-other-bank-vectors.md#112-bank-02h-math-functions-strings); the C library's point, gcursor and gprint (10:FFF1–FFF7): [chapter 11.4](11-other-bank-vectors.md#114-banks-10h15h-c-graphics-dms-pic-tools).
 
 ## 3.1 Screen layout and the LCD controller
 
@@ -77,8 +84,8 @@ Examples (all pass with `python3 tools/runex.py exd`): `exd_putchr`, `exd_putstr
 | Preserved | DE (tested; the example relies on it), IX, IY |
 | Destroyed | AF, BC, HL (HL ends inside the font) |
 | RAM used | reads LCDTOP (790Dh) and 7932h |
-| Notes | Codes below 20h and from F9h up are shown as a blank. Writes 6 columns (5 font bytes + a 0 byte), so it erases the gap column too. No range check on D/E: E ≥ 24 writes into the symbol column and beyond. If 7932h bit 7 is set (7932h is a copy of port 13h read at cold start; probably a model/region flag), code 5Ch is shown with the glyph of EFh and codes A0h–DFh and F1h+ are blank. |
-| Example | `examples/exd_putchr.asm` |
+| Notes | Codes below 20h and from F9h up are shown as a blank (tested with 1Fh, F9h, FFh; F8h has a glyph). Writes 6 columns (5 font bytes + a 0 byte), so it erases the gap column too. No range check on D/E: E ≥ 24 writes into the symbol column and beyond. Read from code: if 7932h bit 7 is set (7932h is a copy of port 13h read at cold start; probably a model/region flag), code 5Ch is shown with the glyph of EFh and codes A0h–DFh and F1h+ are blank. |
+| Example | `examples/asm/exd_putchr.asm` |
 
 ### PUTCHRS — BE5F
 
@@ -91,9 +98,9 @@ As PUTCHR, but codes 10h–1Fh show their glyphs (■, ⇒, ↵, ², ³, x̄, ȳ
 | How to call | direct (JP 84BFh) |
 | Inputs | HL = text, B = number of characters (B = 0 means 256), DE = start position |
 | Outputs | C = number of scrolls done, DE = position of the last character, HL = address of the last character, B = 0 |
-| Destroyed | AF (IX, IY kept) |
+| Destroyed | AF, and BC, DE, HL as outputs; IX, IY kept (tested) |
 | Notes | Calls PUTCHR for each byte, so control codes print as blanks. At column 24 it continues on the next row; past row 5 it calls SCROLL and continues at row 5, column 0. It does not touch the print-position variables (3.4). |
-| Example | `examples/exd_putstr.asm` (30 characters from row 5: one scroll, C = 1, DE = 0505h, LCDTOP = 1) |
+| Example | `examples/asm/exd_putstr.asm` (30 characters from row 5: one scroll, C = 1, DE = 0505h, LCDTOP = 1) |
 
 ### RPTCHR — BFEE
 
@@ -102,9 +109,9 @@ As PUTCHR, but codes 10h–1Fh show their glyphs (■, ⇒, ↵, ², ³, x̄, ȳ
 | How to call | direct (JP 8738h) |
 | Inputs | A = character, B = count, DE = start position |
 | Outputs | C = the character; normally B = 0 and DE = position of the last character |
-| Destroyed | AF, HL |
+| Destroyed | AF, HL; IX, IY kept (tested) |
 | Notes | Wraps to the next row like PUTSTR but **never scrolls**: when it passes the end of row 5 it stops and returns with DE = 0600h and B = the count not printed (tested: B = 30 from row 5 printed 24, returned B = 6). The discovery file's "C = scroll count" is wrong. `A=' ', B=144, DE=0` clears the screen; it does not reset LCDTOP or the print position. |
-| Example | used in every example to clear the screen; `exd_putstr.asm` fills rows with it |
+| Example | `examples/asm/exd_rptchr.asm` (the stop at the end of row 5); used in most examples to clear the screen |
 
 ### SCROLL — BFEB
 
@@ -113,7 +120,7 @@ As PUTCHR, but codes 10h–1Fh show their glyphs (■, ⇒, ↵, ², ³, x̄, ȳ
 | How to call | direct (JP 84EBh) |
 | Inputs | — |
 | Outputs | LCDTOP (790Dh) + 1 (mod 8); screen moved up one row; new row 5 cleared (144 columns) |
-| Destroyed | AF, B, HL (read from code) |
+| Destroyed | AF, B, HL; C, DE, IX, IY kept (tested) |
 | Notes | Clears the symbol column, changes the start line, waits a short delay, then redraws the symbols from 7901h–7904h. Pixel graphics scroll with the text because the whole page moves. |
 | Example | `exd_putstr.asm`, `exd_println.asm`, `exd_lcdport.asm` |
 
@@ -124,10 +131,10 @@ As PUTCHR, but codes 10h–1Fh show their glyphs (■, ⇒, ↵, ², ³, x̄, ȳ
 | How to call | direct; both slots `JP 868Bh`, a far call to 15:C1CEh |
 | Inputs | D = row, E = column |
 | Outputs | DE = last position cleared |
-| Destroyed | AF, BC, DE, HL |
+| Destroyed | AF, BC, DE, HL; IX, IY kept (tested) |
 | RAM used | 7F40h–7F87h as a 72-byte scratch line (read back from the LCD) |
 | Notes | With E = 0: rows D…4 move down one row, the old row 5 is lost, row D is cleared (an "insert line"). With E > 0 it inserts **24 blank cells at (D,E)** in the text flow: row D is cleared from column E, row D+1 gets blanks in columns 0…E−1 and the old tail of row D in columns E…23 (tested with E = 4). This is what the line editor needs when a logical line grows. D = 5 just clears row 5 from column E. It reads the LCD, so it also moves graphics. |
-| Example | `examples/exd_insln.asm` |
+| Example | `examples/asm/exd_insln.asm` (E = 0), `examples/asm/exd_inscell.asm` (E = 4) |
 
 ### NEXTROW — BE4A
 
@@ -136,9 +143,9 @@ As PUTCHR, but codes 10h–1Fh show their glyphs (■, ⇒, ↵, ², ³, x̄, ȳ
 | How to call | direct (JP A8A1h) |
 | Inputs | LASTROW (7923h) |
 | Outputs | D = LASTROW + 1, or D = 5 after scrolling once if that would be 6 |
-| Destroyed | AF; also B, HL when it scrolls |
+| Destroyed | AF; also B, HL when it scrolls (tested); C, E, IX, IY kept |
 | Notes | Does not store the new row; the caller writes LASTCOL/LASTROW after printing. LASTROW = FFh gives D = 0. This is how BASIC PRINT, ERRDISP and the prompt choose their row. |
-| Example | `examples/exd_println.asm` (8 lines, two scrolls) |
+| Example | `examples/asm/exd_println.asm` (8 lines, two scrolls) |
 
 ### CLRBELOW — BB8C
 
@@ -147,8 +154,8 @@ As PUTCHR, but codes 10h–1Fh show their glyphs (■, ⇒, ↵, ², ³, x̄, ȳ
 | How to call | direct (far call to 01:C9A4h) |
 | Inputs | LASTROW (7923h) |
 | Outputs | rows LASTROW+1 … 5 filled with spaces (nothing if LASTROW = 5; all rows if LASTROW = FFh) |
-| Destroyed | AF, BC, DE, HL |
-| Example | `examples/exd_insln.asm` |
+| Destroyed | AF, BC, DE, HL; IX, IY kept (tested) |
+| Example | `examples/asm/exd_insln.asm` |
 
 ### PUTWRAP — BE6B
 
@@ -156,16 +163,20 @@ As PUTCHR, but codes 10h–1Fh show their glyphs (■, ⇒, ↵, ², ³, x̄, ȳ
 |---|---|
 | How to call | direct (JP B889h). Line-editor helper. |
 | Inputs | HL = first character; L is also the offset in its 256-byte page, so the buffer must not cross a page boundary. (7F13h) = offset of the **last** character to print. DE = start position. 796Eh bit 0 = indent continuation rows by 2 (filled with spaces). |
-| Outputs | DE and LASTCOL/LASTROW (7922h/7923h) = last position; HL = last character |
-| Notes | Wraps at column 24, does **not** scroll: on row 5 it prints what fits and stops. Tested with a probe: 48 characters from column 5 gave rows 0–2; with 796Eh bit 0 set, rows 1–2 started with two spaces. |
+| Outputs | DE and LASTCOL/LASTROW (7922h/7923h) = last position; HL = address of the last character printed |
+| Destroyed | AF, BC; IX, IY kept (tested) |
+| Notes | Wraps at column 24, does **not** scroll: on row 5 it prints what fits and stops (tested: 48 characters from (5,5) printed 19, LCDTOP unchanged). |
+| Example | `examples/asm/exd_putwrap.asm` (30 characters from column 10, without and with the indent) |
 
 ### CLSPROMPT — BFE2
 
 | | |
 |---|---|
 | How to call | direct (JP A950h) |
-| Effect | clears the screen (RPTCHR), fills the input buffer 7C00h–7CFFh with 0Dh, resets the editor variables (7913h…, 7924h–7929h), sets LASTROW = 0 and PRTCOL/PRTROW = (0,0), and prints `>` at row 0 (tested with a probe). |
+| Effect | clears the screen (RPTCHR), fills the input buffer 7C00h–7CFFh with 0Dh, resets the editor variables (7913h…, 7924h–7929h), sets LASTROW = 0 and PRTCOL/PRTROW = (0,0), and prints `>` at row 0 (tested). |
+| Destroyed | AF, BC, DE, HL; IX, IY kept (tested) |
 | Notes | Use it only when you want to give the screen back to BASIC in its "ready" state; it destroys anything you kept in 7C00h. |
+| Example | `examples/asm/exd_clsprompt.asm` |
 
 ### ERRDISP — BE08 and ERRLINE — BB6E
 
@@ -175,8 +186,9 @@ As PUTCHR, but codes 10h–1Fh show their glyphs (■, ⇒, ↵, ², ³, x̄, ȳ
 | Inputs | ERRDISP: error code (BCD) in 7F34h. ERRLINE: HL = 24 characters. |
 | Outputs | The line is printed on the row from NEXTROW (scrolling if needed); LASTROW = that row, LASTCOL = 17h. |
 | Side effects | 7903h bit 1 set (mode keys locked, as after a BASIC error), 7901h bit 0 (BUSY) cleared, status symbols redrawn, 79DAh/7965h state bits changed. ERRDISP also stores IX in 7F38h and builds `ERROR nn` in 7F10h–7F27h (the math registers X/Y/Z are overwritten). A leading zero digit is shown as a space (`ERROR  1`). |
-| Undo | MODEUNLK (BD33h) clears the mode-key lock and redraws the symbols. |
-| Example | `examples/exd_errdisp.asm` |
+| Destroyed | AF, BC, DE, HL; IX, IY kept (tested with ERRDISP) |
+| Undo | MODEUNLK (BD33h) clears the mode-key lock and redraws the symbols; it keeps BC, DE, IX, IY and leaves HL = 7901h. |
+| Example | `examples/asm/exd_errdisp.asm` |
 
 ## 3.3 Characters, cells and user-defined glyphs
 
@@ -192,9 +204,9 @@ The controller's whole-screen inverse (command A7h, normal A6h) also exists; the
 |---|---|
 | How to call | direct (JP 8728h) |
 | Inputs | HL = pattern bytes, B = count (0 = 256), D = row 0–5, E = **text column** (pixel column = 6·E) |
-| Outputs | HL = address of the last byte, E = pixel column after the last byte, B = 0, A = last byte |
+| Outputs | HL = address of the last byte, E = pixel column after the last byte, B = 0, A = last byte; C, D, IX, IY kept (tested) |
 | Notes | Each byte is one 8-dot column, bit 0 at the top. Use 6 bytes per character cell to stay on the text grid. No wrap: bytes beyond column 143 go to the symbol column 144 and the invisible columns 145+. Pixel x positions that are not multiples of 6 need GPRINT (3.9) or the LCD ports. |
-| Example | `examples/exd_udc.asm` (a heart glyph at row 0, column 1) |
+| Example | `examples/asm/exd_udc.asm` (a heart glyph at row 0, column 1) |
 
 ### LDPSTR — BD00
 
@@ -202,11 +214,11 @@ The controller's whole-screen inverse (command A7h, normal A6h) also exists; the
 |---|---|
 | How to call | direct (JP 86FAh) |
 | Inputs | HL = destination, B = count, D = row, E = text column (E = 24 reads the symbol column) |
-| Outputs | (HL…) = B LCD bytes; HL = address of the last byte stored; E = next pixel column |
+| Outputs | (HL…) = B LCD bytes; HL = address of the last byte stored; E = next pixel column; B = 0; A destroyed; C, D, IX, IY kept (tested) |
 | Notes | Does the controller's dummy read first, then B real reads. |
-| Example | `examples/exd_udc.asm`, `exd_inverse.asm`, `exd_symbols.asm` |
+| Example | `examples/asm/exd_udc.asm`, `exd_inverse.asm`, `exd_symbols.asm` |
 
-Inverse video: read 6·n bytes with LDPSTR, complement them, write them back with GPF (`examples/exd_inverse.asm`). Doing it twice restores the text.
+Inverse video: read 6·n bytes with LDPSTR, complement them, write them back with GPF (`examples/asm/exd_inverse.asm`). Doing it twice restores the text.
 
 ## 3.4 Print position variables
 
@@ -220,10 +232,15 @@ These are the variables BASIC uses; custom code can use them too, e.g. to leave 
 | 7923h | LASTROW | Row of the last line written. NEXTROW uses it; CLS sets it to FFh ("no line yet"). |
 | 797Dh | PRTFLAGS | bit 0 = next PRINT continues at PRTCOL/PRTROW (set by LOCATE and by PRINT ending with `;`); bit 2 = trailing `;` seen. CLS sets bit 0, with PRTCOL = PRTROW = 0. |
 | 790Dh | LCDTOP | page shown as screen row 0 (3.1) |
+| 79E8h | CURCHAR | character under the cursor, drawn by CURBLINK and CURSOROFF (3.5) |
+| 7901h–7904h | STATFLAGS | the status flags drawn as symbols (3.6); 7901h is also LOCKFLAGS, 7903h SYSFLAGS |
+| 779Ch | CONTRASTV | LCD contrast 0–0Ah, used by LCDINIT (3.11) |
+
+g850.inc also defines the screen sizes: SCRCOLS = 24, SCRROWS = 6, SCRCELLS = 144 (the RPTCHR count that fills the screen), SCRW = 144 and SCRH = 48 pixels.
 
 Read from code (01:CC33h, the PRINT handler, and 02:E930h, LOCATE): PRINT formats its output into 7D00h. If PRTFLAGS bit 0 is set it prints at (PRTCOL,PRTROW), scrolling first if PRTROW ≥ 6; otherwise it prints at column 0 of the NEXTROW row. Then it stores LASTCOL/LASTROW. With a trailing `;` it keeps bit 0 set and moves PRTCOL/PRTROW one cell past the text; without it, bit 0 is cleared. CLS (02:E987h, IOCS BDABh) is RPTCHR of 144 spaces, PRTCOL = PRTROW = 0, LASTROW = FFh and PRTFLAGS bit 0 **set**, so the next PRINT starts at (0,0) (tested: BDABh with IX on the byte before a 0Dh).
 
-A program that prints line by line the way PRINT does: NEXTROW, then PUTSTR at (D,0), then store DE into 7922h (`examples/exd_println.asm`).
+A program that prints line by line the way PRINT does: NEXTROW, then PUTSTR at (D,0), then store DE into 7922h (`examples/asm/exd_println.asm`).
 
 ## 3.5 The cursor
 
@@ -234,13 +251,18 @@ A program that prints line by line the way PRINT does: NEXTROW, then PUTSTR at (
 | How to call | direct (JP 9403h) |
 | Inputs | PRTCOL/PRTROW (7920h/7921h) = cursor cell, 79E8h = character under the cursor, 7965h bit 4 = current phase |
 | Effect | toggles 7965h bit 4. New phase on: draws the cursor (character 87h, a solid 5×7 block; if 779Ah bit 0 is set, the 6-byte triangle pattern at 8806h through GPF). New phase off: draws the character from 79E8h. |
-| Destroyed | AF, BC, DE, HL |
+| Destroyed | AF, BC, DE, HL (DE = the cursor cell on return); IX, IY kept (tested) |
 | Pitfall | If 7964h bit 7 is set and the word at 7FFDh is 0, CURBLINK instead blinks the full-screen "ALL RESET" message (9428h). That is the state of the cold-boot snapshot; the example clears the bit for the duration. |
-| Example | `examples/exd_cursor.asm` |
+| Example | `examples/asm/exd_cursor.asm` |
 
 ### CURSOROFF — BFE5
 
-Removes the cursor (JP AF9Eh). It only acts when `(79DAh XOR 20h) AND 23h` is 0 (editor waiting for input). Then, if 7965h bit 2 is 0 it prints a space at (PRTCOL,PRTROW); if bit 2 is 1 and bit 4 (cursor shown) is 1 it prints the saved character 79E8h. Tested with a probe for all three cases. Its name in g850.inc is CURSOROFF.
+Removes the cursor (JP AF9Eh). It only acts when `(79DAh XOR 20h) AND 23h` is 0, i.e. 79DAh (DISPFLG) bit 5 set and bits 0–1 clear (editor waiting for input). Then:
+- 7965h (KEYSTATE) bit 2 = 0: it prints a space at (PRTCOL,PRTROW);
+- bit 2 = 1 and bit 4 (cursor shown) = 1: it prints the saved character 79E8h (CURCHAR);
+- bit 2 = 1 and bit 4 = 0: nothing.
+
+When it prints, AF, BC, DE, HL are destroyed (DE = the cursor cell); otherwise only AF and HL. IX and IY are kept. Tested, all four cases: `examples/asm/exd_cursoroff.asm`.
 
 ## 3.6 Status symbols
 
@@ -252,10 +274,10 @@ The annunciators are the bytes of LCD column 144, one per screen row. They are d
 |---|---|
 | How to call | direct. SYMREDRAW = `LD HL,7901h` then SYMDISP (8550h → 8553h → far 15:C02Bh). |
 | Inputs | SYMDISP: HL = 4 flag bytes laid out like 7901h–7904h. SYMREDRAW: none. |
-| Preserved | BC, DE, IX (code pushes them) |
-| Destroyed | AF, HL |
+| Preserved | BC, DE, IX, IY; SYMDISP also keeps HL (tested) |
+| Destroyed | AF; SYMREDRAW returns HL = 7901h |
 | Notes | SYMDISP lets you light any combination without changing the system flags; SCROLL and LCDINIT use it with a zero block (8521h) to blank the symbols. The next SYMREDRAW (any scroll, mode change, error) restores the real state. |
-| Example | `examples/exd_symbols.asm` (block FF FF FF FF gives column bytes 4A 08 A1 84 52 D5) |
+| Example | `examples/asm/exd_symbols.asm` (block FF FF FF FF gives column bytes 4A 08 A1 84 52 D5) |
 
 Bit map (read from code, checked with the example; names inferred from the flag meanings):
 
@@ -268,7 +290,7 @@ Bit map (read from code, checked with the example; names inferred from the flag 
 | 4 | 1: small kana ← 7901h b3; 4: "DE" ← 7903h b6; 6: "G" ← 7903h b5 |
 | 5 | 0: "RAD" ← 7903h b4; 2: ? ← 7903h b3; 4: PRINT ← 7904h b6; 6: BUSY ← 7901h b0; 7: BATT ← 7903h b0 |
 
-The angle symbol is built from segments: DEG (7903h = 60h) lights "DE"+"G", GRAD (30h) lights "G"+"RAD", RAD (10h) lights "RAD". **7901h bit 0 is the BUSY symbol**: SYM0ON (BFCAh) sets it and SYM0OFF (BE44h) clears it, each redrawing only row 5 (15:C07Ah); HDCOPY uses them while printing. Tested: after BFCAh the row-5 symbol byte is 40h.
+The angle symbol is built from segments: DEG (7903h = 60h) lights "DE"+"G", GRAD (30h) lights "G"+"RAD", RAD (10h) lights "RAD". **7901h bit 0 is the BUSY symbol**: SYM0ON (BFCAh) sets it and SYM0OFF (BE44h) clears it, each redrawing only row 5 (15:C07Ah); HDCOPY uses them while printing. They keep BC, DE, IX, IY and return HL = 7901h. Tested: after BFCAh the row-5 symbol byte is 40h, after BE44h it is 0 (`examples/asm/exd_busy.asm`).
 
 ## 3.7 Reading and writing pixels
 
@@ -279,9 +301,9 @@ The angle symbol is built from segments: DEG (7903h = 60h) lights "DE"+"G", GRAD
 | How to call | direct (far call to 0E:CA08h) |
 | Inputs | HL = x, DE = y (16-bit; on screen only if H = D = 0, L < 144, E < 48) |
 | Outputs | C = the LCD byte holding the pixel, A = bit mask `1 << (y AND 7)`, Cy = 0. Off screen: Cy = 1, A = 0. |
-| Preserved | HL, DE |
-| Destroyed | AF, B, C |
-| Example | `examples/exd_pixel.asm` (point and plot built on it) |
+| Preserved | HL, DE, IX, IY; off screen also BC (tested) |
+| Destroyed | AF, B, C (B = 0 on screen) |
+| Example | `examples/asm/exd_pixel.asm` (point and plot built on it) |
 
 ### LCDWRBYT — BC46
 
@@ -290,8 +312,8 @@ The angle symbol is built from segments: DEG (7903h = 60h) lights "DE"+"G", GRAD
 | How to call | direct (far call to 0E:CA38h) |
 | Inputs | HL = x, DE = y, B = byte |
 | Effect | writes B to column x of the page holding y (the low 3 bits of y are ignored); does nothing off screen |
-| Preserved | BC, DE, HL; A destroyed |
-| Example | `examples/exd_pixel.asm` |
+| Preserved | BC, DE, HL, IX, IY; AF destroyed (tested) |
+| Example | `examples/asm/exd_pixel.asm` |
 
 Plot = `LCDRDPIX`, `OR C`, `LD B,A`, `LCDWRBYT`. Point = `LCDRDPIX`, `AND C`. The BASIC function POINT (02:F5D8h, vector 02:FF52h) does exactly this and returns **−1** for a point off the screen; it can be called from machine code (3.10).
 
@@ -313,41 +335,46 @@ line:   call    FARCALL         ; BB6Bh
 | 777Dh | GPATTERN | 16-bit dash pattern. Each plotted point rotates it left by one; the point is drawn only if the bit rotated out (bit 15) was 1. **Set it to FFFFh** for solid drawing — the cold-boot value is 0000h, which draws nothing. The LINE statement stores its pattern argument here (byte-swapped from the integer) and FFFFh by default. |
 | 7967h / 7969h | GLINEX / GLINEY | end point of LINE/BOX; BASIC also uses them as the "last point" for `LINE -(x,y)` |
 | 777Ch | — | LINE statement's shape: 4Eh line, 00h box (B), 4Fh filled box (BF) |
+| 79DBh / 79DDh | GCURX / GCURY | GPRINT position (3.9) |
+| 79E5h | GWAIT | BASIC `WAIT` value; BOX and filled BOX pause by it (0 = no delay) |
+
+g850.inc names the GMODE values GM_RESET (0), GM_SET (1) and GM_XOR (2).
 
 ### 0D:FFD0 — plot a point (C707h)
 
 | | |
 |---|---|
 | Inputs | HL = x, DE = y, GMODE, GPATTERN |
-| Preserved | HL, DE (tested) |
+| Preserved | HL, DE, IX, IY (tested) |
 | Destroyed | AF, BC |
 | Notes | Uses LCDRDPIX/LCDWRBYT. Off-screen points are skipped but still rotate the pattern. |
-| Example | `examples/exd_pset.asm` |
+| Example | `examples/asm/exd_pset.asm` |
 
 ### 0D:FFD3 — line (C595h)
 
 | | |
 |---|---|
 | Inputs | HL, DE = start; GLINEX, GLINEY = end; GMODE; GPATTERN |
-| Outputs | HL, DE = start point again; GLINEX/GLINEY unchanged |
+| Outputs | HL, DE = start point again; GLINEX/GLINEY unchanged (tested) |
+| Destroyed | AF, BC; IX, IY kept (tested) |
 | Notes | Bresenham. Lines entirely off one side of the screen only advance the pattern; partly visible lines are drawn point by point and clipped (tested with (100,47)–(300,−100)). |
-| Example | `examples/exd_line.asm` |
+| Example | `examples/asm/exd_line.asm` |
 
 ### 0D:FFD6 — rectangle and 0D:FFD9 — filled rectangle (C442h / C4CBh)
 
-Corners (HL,DE) and (GLINEX,GLINEY), any order. Same mode and pattern rules; the filled version draws one line per row, so it is slow (all the drawing in `exd_line.asm`, two filled boxes included, takes about 3.6 million T-states, roughly 0.45 s at 8 MHz). GLINEX/GLINEY are restored on return. Both end through C79Ah, which honours the BASIC `WAIT` value in 79E5h (0 = no delay). Example: `examples/exd_line.asm` (outline, filled box, XOR hole).
+Corners (HL,DE) and (GLINEX,GLINEY), any order. Same mode and pattern rules; the filled version draws one line per row, so it is slow (all the drawing in `exd_line.asm`, two filled boxes included, takes about 3.6 million T-states, roughly 0.45 s at 8 MHz). GLINEX/GLINEY are restored on return (tested). Both destroy AF, BC, DE, HL and keep IX, IY (tested). Both end through C79Ah, which honours the BASIC `WAIT` value in 79E5h (0 = no delay). Example: `examples/asm/exd_line.asm` (outline, filled box, XOR hole).
 
 ### 0D:FFC4 — circle from a parameter block (C8BAh)
 
 | | |
 |---|---|
-| Inputs | HL = 32-byte block, copied to 7C00h: +0 x, +2 y, +4 radius (words); +6 start angle, +0Eh end angle, +16h ratio (8-byte BCD numbers, degrees; angles 0–360 as absolute values); +1Eh mode (0 R, 1 S, 2 X); +1Fh fill pattern (0 = none, 1–6 as PAINT). Also clear 7C6Dh/7C6Eh: these flags (set by a negative start/end angle in BASIC) draw the radius line at that end. |
+| Inputs | HL = 32-byte block, copied to 7C00h: +0 x, +2 y, +4 radius (words); +6 start angle, +0Eh end angle, +16h ratio (8-byte BCD numbers, degrees; angles 0–360 as absolute values); +1Eh mode (0 R, 1 S, 2 X); +1Fh fill pattern (0 = none, 1–6 as PAINT). g850.inc names the offsets CB_X, CB_Y, CB_R, CB_START, CB_END, CB_RATIO, CB_MODE, CB_FILL and the size CB_SIZE. Also clear the two bytes CB_RADS (7C6Dh/7C6Eh): these flags (set by a negative start/end angle in BASIC) draw the radius line at that end. |
 | Defaults | start 0 = `00 00 00 00 00 00 00 00`, end 360 = `00 20 36 00 00 00 00 00`, ratio 1 = `00 00 10 00 00 00 00 00` |
 | Outputs | Cy = 1 and A = (7F34h) = 60h if there is not enough memory |
-| Destroyed | all main registers; IX is decremented by one |
+| Destroyed | all main registers; IX is decremented by one; IY kept (tested) |
 | RAM used | 7C00h–7C6Fh (the input buffer) and **1440 bytes after the BASIC program** ((79E3h)+1 …, must stay below (79FCh)) as a screen copy and work queue |
 | Notes | The ratio < 1 squeezes vertically (as in BASIC). Uses the BCD math library, so it is slow: r = 15 takes about 6 million T-states (0.8 s). |
-| Example | `examples/exd_circle.asm` |
+| Example | `examples/asm/exd_circle.asm` |
 
 ### 0D:FFC7 — PAINT (D607h)
 
@@ -356,9 +383,9 @@ Corners (HL,DE) and (GLINEX,GLINEY), any order. Same mode and pattern rules; the
 | Inputs | HL = x, DE = y, A = pattern 1–6 (not range-checked here) |
 | Patterns | 8×8 tiles at 0D:C88Ah, aligned to the screen: 1 horizontal lines (55h), 2 vertical lines, 3 and 4 diagonals, 5 checkerboard, 6 solid |
 | Outputs | Cy = 0 when done (also when the start point is off screen: nothing happens). Cy = 1, A = 7F34h = 60h if fewer than 1440 bytes are free after the program (tested). |
-| Destroyed | all main registers; IX decremented by one on success |
+| Destroyed | all main registers; IX decremented by one on success; IY kept (tested) |
 | RAM used | as CIRCLE (7C1Fh, 7C35h–7C6Eh, 1440-byte work area) |
-| Example | `examples/exd_paint.asm` |
+| Example | `examples/asm/exd_paint.asm` |
 
 ## 3.9 GPRINT columns and the statement handlers
 
@@ -367,9 +394,10 @@ Corners (HL,DE) and (GLINEX,GLINEY), any order. Same mode and pattern rules; the
 | | |
 |---|---|
 | Inputs | A = 8-dot pattern (bit 0 = top); GCURX (79DBh) = x; GCURY (79DDh) = y of the **lowest** dot; GMODE: 0 = replace the 8 dots, 1 = OR, 2 = XOR |
-| Outputs | GCURX + 1 |
+| Outputs | GCURX + 1 (tested) |
+| Destroyed | AF, BC, DE, HL; IX, IY kept (tested) |
 | Notes | Works at any x and y (the 8 dots may straddle two LCD pages; both are updated). Clipped at the screen edges. The GPRINT statement sets GMODE = 0 first, and (read from code) resets GCURX to 0 at the end unless the statement ends with `;`. GCURSOR (0E:C9FBh) just stores its two arguments in GCURX/GCURY. |
-| Example | `examples/exd_gprint.asm` (the manual's arrow `16;40;18;253;18;40;16` at (30,20)) |
+| Example | `examples/asm/exd_gprint.asm` (the manual's arrow `16;40;18;253;18;40;16` at (30,20)) |
 
 ### Calling a BASIC statement handler with an argument text
 
@@ -383,22 +411,22 @@ args:   defm    "(100,23),20,,,0.5,,2"   ; ellipse, filled with pattern 2
         defb    0Dh
 ```
 
-Statement table (bank 0, 3 bytes per token at `0B039h + 3·token`: flags byte (bank = flags AND 3Fh; bit 7 = allowed in a program, bit 6 = allowed in direct mode), then the address; the token is the byte after FEh):
+Statement table (bank 0, 3 bytes per token at `0B039h + 3·token`: flags byte (bank = flags AND 3Fh; bit 7 = allowed in a program, bit 6 = allowed in direct mode), then the address; the token is the byte after FEh). For example CLS and LOCATE have flags 82h, so they work only in a program: typed in RUN mode they give ERROR 12 (tested on rt850); the CLS key clears the screen instead:
 
 | Token | Statement | Vector | Handler | Notes |
 |---|---|---|---|---|
 | 33h | GPRINT | 0E:FFC7 | C889 | |
 | 34h | PSET | 0E:FFBE | C9B6 | `,X` → GMODE 2, else 1 |
 | 35h | PRESET | 0E:FFC1 | C9E7 | |
-| 50h | CLS | 02:FF5E | E987 | no arguments: IX must point at the byte before 0Dh or `:` (spaces skipped), else error 10h (tested with 0Dh); see 3.4 |
-| 51h | LOCATE | 02:FF61 | E930 | sets PRTCOL/PRTROW and PRTFLAGS bit 0 |
+| 50h | CLS | 02:FF5E | E987 | also IOCS BDABh. No arguments: IX must point at the byte before 0Dh or `:` (spaces skipped), else error 10h (tested with 0Dh and with `A`); see 3.4 |
+| 51h | LOCATE | 02:FF61 | E930 | V_LOCATEST in g850.inc; sets PRTCOL/PRTROW and PRTFLAGS bit 0 (tested: `3,2`) |
 | 60h | PRINT | 01:FFD9 | CC33 | needs the interpreter state (PRINT wait, USING) |
 | 68h | GCURSOR | 0E:FFC4 | C9FB | |
-| 69h | LINE | 0D:FFE2 | C308 | tested: `(0,0)-(20,10),&HF0F0,B` and `-(40,0),X` |
-| 6Fh | CIRCLE | 0D:FFCA | C8C5 | tested (example) |
-| 70h | PAINT | 0D:FFCD | D614 | pattern must be 1–6 |
+| 69h | LINE | 0D:FFE2 | C308 | tested: `(0,0)-(20,10),&HF0F0,B` and `-(40,0),X` (from the last point; GLINEX/GLINEY then hold (40,0)) |
+| 6Fh | CIRCLE | 0D:FFCA | C8C5 | tested (`exd_circle.asm`) |
+| 70h | PAINT | 0D:FFCD | D614 | pattern must be 1–6: 7 gives Cy = 1, error 33h (tested) |
 
-The PSET, PRESET, GCURSOR, GPRINT and PAINT handlers were also tested this way, through the GSTMT macro (`examples/exm_gstmt.asm`, chapter 7.4). The GPRINT handler leaves GMODE = 0, so set GMODE again before drawing with the primitives.
+LINE, LOCATE, CLS and the PAINT error are tested in `examples/asm/exd_stmts.asm`. The PSET, PRESET, GCURSOR, GPRINT and PAINT handlers were also tested this way, through the GSTMT macro (`examples/asm/exm_gstmt.asm`, chapter 7.4). The GPRINT handler leaves GMODE = 0, so set GMODE again before drawing with the primitives.
 
 ## 3.10 POINT and the other vectors of banks 0Dh and 0Eh
 
@@ -413,7 +441,7 @@ Banks 0Dh and 0Eh hold more than graphics. Their vector tables also lead to the 
 | Errors | Cy = 1, ERRCODE = 10h if EVALARGC ≠ 2 (tested); 90h if an argument is a string; 33h for a coordinate the 16-bit conversion (02:ED8Ch) rejects (read from code) |
 | Destroyed | AF, BC, DE, HL, **IX** (left pointing at the popped stack slot, 7A10h); REG_Y (7F18h) is overwritten |
 | Notes | The coordinates are converted to 16-bit integers (negative values wrap), then LCDRDPIX is called with HL = x, DE = y. So (−1,0), (144,0) and (5,100) all return −1 without an error, as in BASIC. The manual's "0 off screen" is wrong. LCDRDPIX + `AND C` (3.7) is much faster when you already have integer coordinates. |
-| Example | `examples/exg_point.asm` (set, clear, three off-screen cases, argument-count error) — tested |
+| Example | `examples/asm/exg_point.asm` (set, clear, three off-screen cases, argument-count error) — tested |
 
 The GPOINT and GPOINTHL macros (chapter 7.4) wrap this: x through I2F onto the evaluator stack, y through I2F into X, EVALARGC = 2, `FAR V_POINT`, then X is turned into A = 1 / 0 / FFh. `point` in `exg_point.asm` does the same with PUSHX.
 
@@ -423,7 +451,7 @@ Related RUN-time resets (read from code): the RUN statement (02:E768h, statement
 
 EDKEY (BFDFh, chapter 4) dispatches every editing key to one of these vectors (bank-0 far calls at B63Bh–B7B8h: key 08h → FFE8, 09h → FFEB, 0Ah → FFEE, 12h → FFF1, 1Ch–1Fh → FFF4/FFF7/FFFA/FFFD; printable characters → FFDC, keyword keys → FFDF). They work on the input line in INBUF (7C00h) that INPROMPT (BE38h) starts, and redraw the line and the cursor themselves.
 
-Editor state: **7924h** cursor index in INBUF, **7925h** end index (where the 0Dh is), **7926h** limit (FFh), **7927h** first editable index, **779Ah bit 0** insert mode, **7905h** TAB width (7 after boot), **7F12h** old cursor index (set by the movers before they call FFE5).
+Editor state: **7924h** (EDCURIX) cursor index in INBUF, **7925h** end index (where the 0Dh is), **7926h** limit (FFh), **7927h** first editable index, **779Ah bit 0** (EDINSMODE) insert mode, **7905h** TAB width (7 after boot), **7F12h** old cursor index (set by the movers before they call FFE5), **7906h** (EDKEYCHR) the key EDKEY applies.
 
 | Vector | Target | Action | Status |
 |---|---|---|---|
@@ -436,10 +464,10 @@ Editor state: **7924h** cursor index in INBUF, **7925h** end index (where the 0D
 | 0D:FFF1 | D8CC | INS (12h): toggle 779Ah bit 0 (insert mode; CURBLINK then shows the triangle cursor) | tested |
 | 0D:FFF4 | C0D9 | cursor right (1Ch), stops at the end | tested |
 | 0D:FFF7 | C103 | cursor left (1Dh), stops at 7927h | tested |
-| 0D:FFFA | C118 | cursor up one screen row (1Eh) inside a line longer than one row; clamped to the start | read from code |
-| 0D:FFFD | C165 | cursor down one screen row (1Fh); clamped to the end | read from code |
+| 0D:FFFA | C118 | cursor up one screen row (1Eh) inside a line longer than one row; clamped to the start | tested |
+| 0D:FFFD | C165 | cursor down one screen row (1Fh); clamped to the end | tested |
 
-Inputs other than A / HL, BC: the editor RAM above. Outputs: the updated INBUF, 7924h/7925h and screen. Destroyed: assume all registers (the BS/DEL redraw path also loads IX when a program line is being edited, 79DAh bit 2). Example: `examples/exg_edit.asm` (insert, insert string, BS, DEL, INS on/off, left, right, TAB). For ordinary line input use INPUTLINE / EDKEY (chapter 4); call these pieces only to build your own key handling on the ROM editor.
+Inputs other than A / HL, BC: the editor RAM above. Outputs: the updated INBUF, 7924h/7925h and screen. Destroyed: assume all registers (the BS/DEL redraw path also loads IX when a program line is being edited, 79DAh bit 2). Examples: `examples/asm/exg_edit.asm` (insert, insert string, BS, DEL, INS on/off, left, right, TAB) and `examples/asm/exg_edupdown.asm` (up and down in a 30-character line, both clamps). For ordinary line input use INPUTLINE / EDKEY (chapter 4); call these pieces only to build your own key handling on the ROM editor.
 
 ### 0E — POKE, PIOSET, PIOPUT and PASS statement handlers
 
@@ -452,7 +480,7 @@ Called like the graphics statement handlers (3.9): IX = the byte before an ASCII
 | 0E:FFB8 | CAE0 | 49h | PIOPUT n | Needs 78E5h bit 4 (PIO opened), else error 85h; and port 60h AND 3 = 1 (PIO mode), else error 72h. Then OUT 62h = n. | error paths tested (the emulator does not model port 60h) |
 | 0E:FF8E | D171 | 13h | PASS "pw" | No BASIC program → error 14h. Argument must be a quoted string of 1–8 characters (else 10h). No password yet: stores it at 79C0h (8 bytes, 0-padded) and sets 79D9h bit 4. Password set: compares; equal → clears bit 4 (protection removed), different → error 92h. | 14h tested; rest read from code |
 
-Example: `examples/exg_poke.asm`.
+Example: `examples/asm/exg_poke.asm`.
 
 ### 0E:FFD3–FFFD — structured BASIC statements (read from code)
 
@@ -503,8 +531,8 @@ Bank 0Dh, JP table at FFC4h–FFFDh:
 | FFF1 | D8CC | editor: INS (toggle insert mode) | tested |
 | FFF4 | C0D9 | editor: cursor right | tested |
 | FFF7 | C103 | editor: cursor left | tested |
-| FFFA | C118 | editor: cursor up one row | read from code |
-| FFFD | C165 | editor: cursor down one row | read from code |
+| FFFA | C118 | editor: cursor up one row | tested |
+| FFFD | C165 | editor: cursor down one row | tested |
 
 Bank 0Eh, JP table at FF8Bh–FFFDh (IOCS = the bank-0 entry that far-calls it):
 
@@ -554,7 +582,7 @@ The serial and Intel-HEX entries are reached through their IOCS entries; chapter
 
 ## 3.11 Direct LCD access
 
-When the ROM routines are too slow or too coarse, write to the controller yourself (`examples/exd_lcdport.asm`):
+When the ROM routines are too slow or too coarse, write to the controller yourself (`examples/asm/exd_lcdport.asm`):
 
 1. Wait until bit 7 of `IN A,(40h)` is 0 before every command or data access.
 2. Select the page: `OUT (40h), 0B0h + ((LCDTOP + row) AND 7)`.
@@ -572,7 +600,7 @@ Other commands used by the ROM:
 | SCROLL | 40h + 8·LCDTOP |
 | CONTRAST BBCEh | 80h + n |
 
-LCDINIT was checked on the emulator (screen cleared, LCDTOP = 0, symbol column 0; call SYMREDRAW afterwards). The emulator does not model display on/off, contrast, A4h/A5h or A6h/A7h, so their visible effect is untested.
+LCDINIT was checked on the emulator (screen cleared, LCDTOP = 0, symbol column 0; call SYMREDRAW afterwards; `exs_lcd.asm`). LCDINIT destroys AF, BC, DE, HL; LCDON and LCDOFF destroy only AF; all three keep IX and IY (tested). The emulator does not model display on/off, contrast, A4h/A5h or A6h/A7h, so their visible effect is untested; the port writes were counted on rt850 (LCDOFF: three commands to port 40h, the last 24h, and OUT 1Ch = 0).
 
 ## 3.12 Pitfalls
 
