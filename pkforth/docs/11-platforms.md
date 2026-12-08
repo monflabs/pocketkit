@@ -1,0 +1,52 @@
+# 11. Platforms
+
+pkforth compiles the same Forth for several machines, chosen with `--target`. Everything that depends on the machine is described in one page per platform:
+
+| Platform | `--target` | Page |
+|---|---|---|
+| Sharp PC-G850V and PC-G850VS | `g850` (the default) | [11.1 PC-G850V and PC-G850VS](platforms/g850.md): running a program, memory map, screen, BREAK, the ROM, errors; its words are in [chapter 5.1](05.1-g850-words.md) |
+| Plain Z80 with a console on port 1 | `z80` | [11.2 Plain Z80](platforms/z80.md): pkforth's test machine and its emulator, z80sim |
+
+`pkforth --target help` lists them. The words of [chapter 5](05-words.md) work on every platform; the words on a platform's page work only there.
+
+## What differs between platforms
+
+The code generator emits the same Z80 code for every platform. A platform only adds:
+
+| | `g850` | `z80` |
+|---|---|---|
+| Default load address | 0100h | 0100h |
+| Start-up: set SP | `ld sp,(7FFEh)`, the end of the USER area | `ld sp,0`: the stacks at the top of the 64 KB |
+| Before returning to the caller | fill 7D00h–7DFFh with 0Dh | nothing |
+| BREAK test on backward branches | `in a,(1Fh)` / `add a,a` / `call c,rt_break` | none |
+| `PAD`, `TIB` | 7B00h, 7C00h | FB00h, FC00h |
+| `EMIT` | Forth850's terminal: a cursor, wrapping, scrolling, control codes | `out (1),a` |
+| `PAGE` | clears the screen | sends a form feed (0Ch) |
+| Runtime modules of its own | `rt/z80/targets/g850/`: `emit.asm`, `brk.asm`, and the modules of the machine words | `rt/z80/targets/z80/console.asm` |
+| Prelude of its own | `lib/targets/g850.fs`: the machine words written in Forth | none |
+| Machine words | 58 | none |
+
+The other runtime modules, in `rt/z80/`, are shared by all platforms: multiplication and division, CATCH and THROW, MOVE and FILL, TYPE, the double-cell words, floating point and the uncaught-error message (which prints through `rt_emit`). The linker looks for a routine in the shared modules first, then in the platform's ([7.1.9](07.1-z80-optimisations.md#719-runtime-routines-and-linking)).
+
+The generated file includes no other file: a platform's modules define the ROM addresses they call.
+
+## Machine words
+
+A word that only some platforms have is a **machine word**. Each one names, in `MACHINE_LIST` (`src/ir/prims.h`), the runtime routine it needs; a platform has the word when one of its own modules provides that routine. Words built on them in Forth are in the platform's prelude. So:
+- On a platform that does not have it, a program that uses the word does not compile, and the error points at the use: `X! is only available with --target g850`. A word of another platform's prelude gives the same message (`LINE is only available with --target g850`).
+- A definition that is never called, or whose xt is never taken, is not compiled, so it is not checked: a source file can hold words for several platforms.
+- A machine word runs only in compiled code: outside definitions, at compile time, it is an error.
+
+The details are in [4.8](04-runtime-model.md#machine-words) and [9.5](09-inside-the-compiler.md#machine-words-internals).
+
+## Adding a platform
+
+A new Z80 machine takes:
+1. an entry in `src/platform.c`: its name and description, the load address, `PAD` and `TIB`, and the lines of assembly for the start, the exit and the BREAK test (or none);
+2. a folder `rt/z80/targets/<name>/` with at least `rt_emit` (the character in A, keeping BC, DE, HL and IX), `rt_break` if it has a BREAK test, and the routines of the machine words it has (`rt_xy` for the cursor words); optionally a prelude of its own, `lib/targets/<name>.fs`;
+3. an `-a target_<name>_modules rt/z80/targets/<name>/*.asm` group in the `Makefile` and `build.py` (and `-a target_<name>_lib` for the prelude), and their declarations in `src/target.h`;
+4. a page `docs/platforms/<name>.md` here, and a line in the table above.
+
+Adding a machine word takes its `PRIM` in `prims.h` with the flag `PF_MACHINE`, an `MCALL(word, "routine")` line in `MACHINE_LIST`, and the routine in the modules of the platforms that have it, following the `MCALL` calling convention ([9.5](09-inside-the-compiler.md#machine-words-internals)).
+
+The front end, the analyser, the optimiser and the code generator need no change. Another processor would add a back end next to `src/z80/` and its own `rt/<cpu>/`; the target-independent optimisations of [chapter 7](07-optimisations.md) would apply to it unchanged, and [chapter 7.1](07.1-z80-optimisations.md) shows what such a back end does.

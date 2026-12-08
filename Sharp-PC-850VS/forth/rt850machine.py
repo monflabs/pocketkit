@@ -70,11 +70,14 @@ class RT850(machine.Machine):
 
     def run(self, asm, dumps=(), setup=(), max_states=None):
         binf = runex.assemble(asm)
-        cmds = ["load " + self.snap] + list(setup)
-        for a, n in dumps:
+        # 7964h bit 7 is set in the cold-boot snapshot: the ROM's cursor blink (GETCHR, KEY) would
+        # show "ALL RESET" instead of the cursor. A machine in use has it clear.
+        cmds = ["load " + self.snap, "w 7964 00"]
+        for a, n in dumps:                  # cleared first, so that a setup line can fill them
             cmds.append("w %04X %s" % (a, "00" * n))
+        cmds += list(setup)
         cmds += ["loadbin 0100 " + os.path.abspath(binf), "clrports",
-                 "call 0100 %X" % (max_states or 0x10000000), "lcd"]
+                 "call 0100 %X" % (max_states or 0x10000000), "lcd", "ports"]
         for a, n in dumps:
             for k in range(a, a + n, 256):
                 cmds.append("r %04X %X" % (k, min(256, a + n - k)))
@@ -87,7 +90,11 @@ class RT850(machine.Machine):
             raise RuntimeError("rt850 gave no result: " + out[-300:])
         res.status = {"returned": "returned", "HALT": "halt"}.get(m.group(1), "timeout")
         res.states = int(m.group(2))
-        res.lines = runex.ocr([bytes.fromhex(x[:288]) for x in re.findall(r"^L\d:(\w+)", out, re.M)])
+        res.lcd = [bytes.fromhex(x) for x in re.findall(r"^L\d:(\w+)", out, re.M)]
+        res.lines = runex.ocr([row[:144] for row in res.lcd])
+        res.ports = {int(p, 16): (int(n), int(v, 16)) for p, n, v in re.findall(r"out (\w+): n=(\d+) last=(\w+)", out)}
+        m = re.search(r"beeps=(\d+)", out)
+        res.beeps = int(m.group(1)) if m else None
         mem = {int(a, 16): bytes.fromhex(h.replace(" ", "")) for a, h in re.findall(r"^([0-9A-F]{4}): ([0-9A-F ]+)$", out, re.M)}
         for a, n in dumps:
             res.dumps[a] = b"".join(mem.get(k, b"") for k in range(a, a + n, 256))

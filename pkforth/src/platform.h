@@ -21,10 +21,22 @@ typedef struct Platform {
                                        NULL: no BREAK key (as --no-break) */
     const EmbeddedFile *rt;         /* the machine's runtime modules (rt/z80/targets/<name>/) */
     const int *nrt;
+    const EmbeddedFile *lib;        /* the machine's own prelude (lib/targets/<name>.fs), compiled
+                                       after lib/prelude.fs; NULL if none */
+    const int *nlib;
 } Platform;
 
 extern const Platform *const platforms[];      /* NULL-terminated; the first one is the default */
 
 const Platform *platform_find(const char *name);   /* NULL if unknown (case-insensitive) */
+
+int module_provides(const EmbeddedFile *m, const char *name);  /* name is on its ";! provides:" line */
+int platform_provides(const Platform *pl, const char *name);   /* one of the machine's own modules provides name */
+/* "--target a" or "--target a or b": the targets whose modules provide name, into buf
+ * ("no target" if none) */
+const char *platforms_providing(const char *name, char *buf, size_t size);
+/* the same for a word that the preludes of some targets define (": NAME", "CONSTANT NAME"...):
+ * NULL if no target's prelude defines it */
+const char *platforms_defining(const char *name, char *buf, size_t size);
 
 #endif

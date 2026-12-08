@@ -19,8 +19,9 @@ static void usage(void)
           "  --dstack N       data stack bytes reserved below the top (default 256)\n"
           "  --rstack N       memory return stack bytes, used by recursion and CATCH (default 128)\n"
           "  --no-break       no BREAK-key checks\n"
-          "  --size           smaller code: jr instead of jp where the target is in reach\n"
-          "                   (1 byte less per jump, 2 T-states more when a jr is taken)\n"
+          "  --size           smaller code: jr instead of jp where the target is in reach, floating-point\n"
+          "                   words called instead of inline, table loops with a variable count not\n"
+          "                   doubled (1 byte less per jump, 2 T-states more when a jr is taken)\n"
           "  --comments MODE  Forth source in the asm: none, lines (default: each source line\n"
           "                   once) or code (also the exact Forth words above each code snippet)\n"
           "  -I DIR           add DIR to the INCLUDE search path\n"
@@ -125,6 +126,10 @@ int main(int argc, char **argv)
     c->in_prelude = 1;
     for (i = 0; i < forth_lib_nfiles; i++) {
         lex_push_text(&c->lx, forth_lib_files[i].name, forth_lib_files[i].text);
+        compile_source(c);
+    }
+    for (i = 0; prog.plat->lib && i < *prog.plat->nlib; i++) {     /* the machine's own prelude */
+        lex_push_text(&c->lx, prog.plat->lib[i].name, prog.plat->lib[i].text);
         compile_source(c);
     }
     c->in_prelude = 0;

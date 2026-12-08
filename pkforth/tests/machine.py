@@ -68,6 +68,12 @@ class Run:
         self.dumps = {}
         self.size = 0
         self.log = ""
+        self.lcd = None         # machines with an LCD: the bytes of each 8-dot row (rt850)
+        self.ports = None       # machines that count port writes: {port: (count, last value)}
+        self.beeps = None       # rt850: rising edges of the speaker (port 18h bits 6-7)
+
+    def pixel(self, x, y):
+        return self.lcd[y // 8][x] >> (y % 8) & 1
 
 
 class Machine:

@@ -28,6 +28,7 @@ Load the program at 0100h and start it with `G100` in the monitor, or with `CALL
   - Same number syntax, 16-bit arithmetic, `/` rounding toward zero, and the same error codes for CATCH/THROW.
   - EMIT behaves like Forth850's terminal: the cursor, wrapping, scrolling and control codes are the same.
   - BREAK raises THROW -28.
+  - Floating point is computed by Forth850's own library, so the results are the same to the bit.
 - **Code outside definitions runs at compile time.**
   - It runs in a Forth evaluator built into the compiler.
   - `CONSTANT`s, tables built with `CREATE ,` and `ALLOT`, `DOES>` and your own `IMMEDIATE` words all work.
@@ -35,9 +36,9 @@ Load the program at 0100h and start it with `G100` in the monitor, or with `CALL
 - **Portable.**
   - Plain C99 with only the standard library, no dependencies.
   - The code is split into a front end, a target-independent analyser and optimiser, and a Z80 back end, so other processors can be added later.
-  - Each machine is one entry in a platform table plus a folder of runtime modules ([4.8](docs/04-runtime-model.md#48-platforms)).
+  - Each machine is one entry in a platform table plus a folder of runtime modules, and has its own page in the guide ([chapter 11](docs/11-platforms.md)).
 
-The full guide is in `docs/`, one file per chapter; start with [the introduction and contents](docs/00-introduction.md). It covers how to use the compiler, the runtime model, the word list, the differences from Forth850, every optimisation, and testing.
+The full guide is in `docs/`, one file per chapter; start with [the introduction and contents](docs/00-introduction.md). It covers how to use the compiler, the runtime model, the word list, the differences from Forth850, every optimisation (target-independent, then Z80), testing, and one page per platform with its own words.
 
 ## Building
 
@@ -64,10 +65,10 @@ To assemble the output you need z88dk's `z88dk-z80asm`. The output includes no f
 |---|---|
 | Core language: stack, arithmetic, double cells, logic, memory, control structures, defining words, strings, CATCH/THROW, DEFER, CREATE/DOES>, compile-time evaluator | Done, tested on z80sim, and on the PC-G850VS emulator by `Sharp-PC-850VS/forth/` |
 | Optimiser: inlining, constant folding, compile-time execution of pure words, virtual stack, registers kept across branches and loops, compare-and-branch, byte tests after `C@`, loop index or count in BC, `>R` in BC, word classes, tail calls, asm peephole | Done, checked with a differential fuzzer |
-| Keyboard and sound: `KEY` `KEY?` `GETKEY` `INKEY` `KEY-CLEAR` `BEEP`, plus `TMP` `UMD*` `MD*` | Not yet. Their names are reserved and rejected in compiled code |
+| PC-G850VS machine words: Forth850's keyboard and screen words (`KEY` `GETKEY` `INKEY` `BEEP` `DRAW` `REVERSE` `EDIT` `ACCEPT`…), and new ones for the graphics (`PSET` `LINE` `CIRCLE` `PAINT`…), sound, time, files (`OPEN-FILE` `READ-LINE`…), the serial port and the printer | Done, tested on the PC-G850VS emulator; Forth850's words are compared with Forth850. The serial port and the printer are tested only without a device (the emulator has none) |
+| `TMP` `UMD*` `MD*` | Not yet. Their names are reserved and rejected in compiled code |
 | String and extra words: `COMPARE` `SEARCH` `/STRING` `-TRAILING` `>NUMBER` `ROLL` `2ROT` `M*/` `DMAX` … | Done, checked with the Forth 2012 test suite |
-| `ACCEPT` `EDIT` `DRAW` `VIEW` `REVERSE` | Not yet |
-| Floating point (a port of Forth850's `mathr.asm`) | Planned |
+| Floating point: Forth850's words, computed by its own library (`mathr.asm`, translated for z88dk by `tools/fmath.py`), also at compile time | Done. Compared to the bit with Forth850 by a fuzzer, on the PC-G850VS emulator |
 | Comparison with Forth850 itself, running on the PC-G850VS emulator | Done, in [`Sharp-PC-850VS/forth/`](../Sharp-PC-850VS/forth/README.md) |
 | Other processors | Planned: the targets so far are Z80 machines |
 
@@ -80,6 +81,7 @@ pkforth/
   RELEASING.md        how to make a release (release.py builds the packages)
   build.py, check.py  build pkforth and z80sim with any C compiler; run the tests (any system)
   docs/*.md           the compiler guide, one file per chapter (00-introduction.md has the contents)
+  docs/platforms/     one page per target: g850.md (with the PC-G850VS words), z80.md
   Makefile
   src/
     main.c            command line
@@ -92,13 +94,19 @@ pkforth/
     z80/z80_gen.c     Z80 back end: virtual stack, instruction selection, asm peephole, runtime linking
     target.h          the interface between the analyser and a back end
     platform.c/.h     the machines (--target): start and exit code, BREAK test, buffers, runtime folder
+    fmath.c/.h        floats at compile time: Forth850's library run on the Z80 emulator (z80/z80cpu.h);
+                      fmath_code.c is that library, assembled (made by tools/fmath.py)
   rt/z80/*.asm        generic Z80 runtime modules, each included only if it is used
+  rt/z80/fmath_*.asm  the floating-point library, made by tools/fmath.py from Forth850's
+                      rt/z80/ext/forth850/mathr.asm
   rt/z80/targets/     each machine's own modules: g850/ (EMIT through the ROM, the BREAK handler),
                       z80/ (EMIT to I/O port 1)
   lib/prelude.fs      Forth850 words that are written in Forth (. U. .R <# # #S #> SPACES ...)
   tools/embed.c       build-time tool that embeds rt/ and lib/ in the binary
-  tools/z80sim.c      the Z80 emulator the tests run on (plain Z80, console on port 1, T-states)
-  tests/              *.fs tests, run_tests.py, fuzz.py, suite.py (Forth 2012 test suite),
+  tools/z80sim.c      the Z80 emulator the tests run on (plain Z80, console on port 1, T-states);
+                      its CPU is src/z80/z80cpu.h, which the compiler also uses
+  tools/fmath.py      makes rt/z80/fmath_*.asm and src/fmath_code.c from mathr.asm (needs z88dk)
+  tests/              *.fs tests, run_tests.py, fuzz.py, ffuzz.py (floats), suite.py (Forth 2012 test suite),
                       bench.py and bench/ (benchmarks), portable.py (the same output with char
                       signed and unsigned), doc_examples.py (the examples in docs/),
                       machine.py (how the scripts run a program)
@@ -109,10 +117,12 @@ pkforth/
 ```sh
 python3 pkforth/tests/run_tests.py        # compile every tests/*.fs, run it on z80sim, check the output
 python3 pkforth/tests/fuzz.py 300 1       # 300 random programs: compiler evaluator vs. Z80 code on z80sim
+python3 pkforth/tests/ffuzz.py 100 1      # 100 programs of float operations: the same comparison
 python3 pkforth/tests/suite.py            # Forth 2012 test suite (core, core ext, double, exception, string)
 python3 pkforth/tests/bench.py            # benchmarks (n-queens, sieve, fib, bubble sort), in T-states
 python3 pkforth/tests/portable.py         # the compiler's output does not depend on the signedness of char
 python3 pkforth/tests/doc_examples.py     # every example in docs/ prints what the documentation says
+python3 pkforth/tools/fmath.py --check    # the floating-point runtime is what tools/fmath.py makes from mathr.asm
 ```
 
 Or all of them: `python3 pkforth/check.py` (`--quick` for the test files and the documentation's examples only), or `make -C pkforth check`. They need Python 3 and z88dk; the Makefile builds `tools/z80sim`. The Forth 2012 suite files are in the repository ([`tests/ext/forth2012-test-suite/`](tests/ext/forth2012-test-suite/README.md)), so nothing is downloaded.
@@ -121,6 +131,8 @@ On the files it runs, all 1137 tests converted to Z80 code pass, plus 171 run at
 The same scripts run with `--target g850` on the PC-G850VS emulator, and against the real Forth850, from [`Sharp-PC-850VS/forth/`](../Sharp-PC-850VS/forth/README.md).
 
 ## Licence and attribution
+
+The floating-point library is Forth850's, by Robert van Engelen: `rt/z80/ext/forth850/mathr.asm`, unchanged, with its licence and source ([README](rt/z80/ext/forth850/README.md)). `tools/fmath.py` translates it into `rt/z80/fmath_*.asm` and `src/fmath_code.c`, which name the author and the licence in their headers. The floating-point words around it (`rt/z80/tofloat.asm`, `rt/z80/represent.asm`, and `F.` `F<` `FMAX` `FMIN` in `lib/prelude.fs`) follow Forth850's definitions.
 
 Some files are ported from Forth850 v1.4 by Robert van Engelen:
 - `rt/z80/targets/g850/emit.asm`: EMIT and its cursor, wrap and scroll logic.

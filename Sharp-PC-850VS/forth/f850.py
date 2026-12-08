@@ -168,8 +168,11 @@ def chunks(lines):
     return out
 
 
-def run(lines, dump=(), name="run"):
-    """lines: source lines (strings, numbered from 1) or (number, text) pairs."""
+def run(lines, dump=(), name="run", keys="", setup=()):
+    """lines: source lines (strings, numbered from 1) or (number, text) pairs. keys: key codes
+    (hex, as rt850's keys command) typed after the source starts, for programs that read the
+    keyboard; a program still waiting afterwards is answered with RETURN. setup: rt850 commands
+    run after the snapshot is loaded."""
     if not os.path.exists(SNAP) or os.path.getmtime(SNAP) < os.path.getmtime(os.path.abspath(__file__)):
         make_snapshot()
     pairs = [(i + 1, l) if isinstance(l, str) else l for i, l in enumerate(lines)]
@@ -182,9 +185,10 @@ def run(lines, dump=(), name="run"):
         files.append(f)
     res = Result()
     rt = Rt850()
-    res.log += rt.do("load " + SNAP, "w %04X %s" % (RES, "00" * (0x73C0 - RES)),
+    res.log += rt.do("load " + SNAP, *setup)
+    res.log += rt.do("w %04X %s" % (RES, "00" * (0x73C0 - RES)),
                      "loadbin %04X %s" % (BUF, files[0]),
-                     "keys " + key_codes("RUNSRC") + " 28", "call 0100 " + MAXT)
+                     "keys " + key_codes("RUNSRC") + " 28 " + keys, "call 0100 " + MAXT)
     def answer_input():
         # a test that reads the keyboard (ACCEPT, KEY) waits in HALT: answer with RETURN
         for _ in range(5):

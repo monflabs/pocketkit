@@ -7,6 +7,7 @@
  */
 #include "compile.h"
 #include "../platform.h"
+#include "../fmath.h"
 #include <string.h>
 #include <stdlib.h>
 #include <setjmp.h>
@@ -42,6 +43,10 @@ static int64_t pop_d(Compiler *c)       /* double: high cell on top */
     unsigned hi = pop_u(c), lo = pop_u(c);
     return dcell_of(((int64_t)hi << 16) | lo);
 }
+
+/* a float: two cells, the high one on top (as a double) */
+static uint32_t pop_f(Compiler *c) { unsigned hi = pop_u(c), lo = pop_u(c); return (uint32_t)hi << 16 | lo; }
+static void push_f(Compiler *c, uint32_t f) { push_n(c, (int64_t)(f & 0xFFFF)); push_n(c, (int64_t)(f >> 16)); }
 
 static void push_d(Compiler *c, int64_t d)
 {
@@ -158,6 +163,13 @@ static void host_emit(int ch)
 
 static void too_early(Compiler *c, Prim p)
 {
+    if (prim_info[p].flags & PF_MACHINE) {
+        char buf[200];
+        if (!platform_provides(c->p->plat, prim_needs(p)))
+            diag_fatal(c->loc, "%s is only available with %s", prim_info[p].name,
+                       platforms_providing(prim_needs(p), buf, sizeof buf));
+        diag_fatal(c->loc, "%s is a machine word: it runs only in compiled code, not at compile time", prim_info[p].name);
+    }
     diag_fatal(c->loc, "%s is not available at compile time (it needs the machine)", prim_info[p].name);
 }
 
@@ -265,6 +277,47 @@ void eval_prim(Compiler *c, Prim p)
     case P_DMINUS: e = pop_d(c); d = pop_d(c); push_d(c, d - e); break;
     case P_DNEGATE: push_d(c, -pop_d(c)); break;
     case P_DABS: d = pop_d(c); push_d(c, d < 0 ? -d : d); break;
+    case P_FPLUS: case P_FMINUS: case P_FSTAR: case P_FSLASH: {
+        uint32_t r2 = pop_f(c), r1 = pop_f(c), r;
+        if (p == P_FSLASH && !(r2 >> 16)) do_throw(c, -42);         /* as Forth850: the high cell is 0 */
+        if (fmath_op2(p == P_FPLUS ? "fadd" : p == P_FMINUS ? "fsuby" : p == P_FSTAR ? "fmul" : "fdivy", r1, r2, &r))
+            do_throw(c, -43);
+        push_f(c, r);
+        break;
+    }
+    case P_FTRUNC: case P_FLOOR: case P_FROUND: case P_FNEGATE: case P_FABS: case P_DTOF: {
+        uint32_t r;
+        if (fmath_op1(p == P_FTRUNC ? "ftrunc" : p == P_FLOOR ? "ffloor" : p == P_FROUND ? "fround" :
+                      p == P_FNEGATE ? "fneg" : p == P_FABS ? "fabs" : "itof", pop_f(c), &r) && p != P_DTOF)
+            do_throw(c, -43);
+        push_f(c, r);
+        break;
+    }
+    case P_FTOD: {
+        uint32_t r;
+        if (fmath_op1("ftoi", pop_f(c), &r)) do_throw(c, -11);
+        push_f(c, r);
+        break;
+    }
+    case P_TOFLOAT: {                   /* ( c-addr u -- r true | false ) */
+        char s[256];
+        uint32_t r;
+        int i, len = pop_n(c) & 0xFF;
+        a = ds_pop(c);
+        for (i = 0; i < len; i++) s[i] = (char)eval_cfetch(c, addr_add(c, a, i));
+        if (fmath_atof(s, len, &r)) push_flag(c, 0);
+        else { push_f(c, r); push_flag(c, 1); }
+        break;
+    }
+    case P_REPRESENT: {                 /* ( r c-addr u -- n flag true ) */
+        char s[256];
+        int i, len = pop_n(c) & 0xFF, ex, neg;
+        a = ds_pop(c);
+        fmath_ftoa(pop_f(c), s, len, &ex, &neg);
+        for (i = 0; i < (len ? len : 256); i++) eval_cstore(c, addr_add(c, a, i), (unsigned char)s[i]);
+        push_n(c, ex); push_flag(c, neg); push_flag(c, 1);
+        break;
+    }
     case P_DTOS:
         d = pop_d(c);
         if (d < -32768 || d > 65535) do_throw(c, -11);

@@ -619,7 +619,7 @@ V_USINGSAVE equ 0FFFF7h
 V_USINGFMT  equ 0FFFFAh
 V_HDCOPY    equ 0FFFFDh
 ; sound (ch. 4)
-V_BEEP      equ 0EFF9Ah     ; A=tone, BC=cycles, DE=count; Cy=1 on BREAK
+V_BEEP      equ 0EFF9Ah     ; A=tone, BC=cycles, DE=count; BREAK stops it, Cy always 0
 V_BEEPST    equ 0EFF97h     ; BEEP statement handler
 ; math, bank 13h (ch. 5): X = f(X), packed BCD
 V_CUR       equ 13FF5Eh     ; cube root

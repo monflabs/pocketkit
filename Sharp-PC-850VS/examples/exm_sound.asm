@@ -1,4 +1,4 @@
-; SOUND: a long low beep, then three short high ones. Cy = 1 means BREAK stopped it.
+; SOUND: a long low beep, then three short high ones. BREAK stops it (Cy stays 0).
 ; @expect beeps
 ; @expect out 18
 ; @expect reg cy 0

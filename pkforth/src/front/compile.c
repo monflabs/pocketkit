@@ -6,6 +6,8 @@
  * registers or fixed memory.
  */
 #include "compile.h"
+#include "../fmath.h"
+#include "../platform.h"
 #include <string.h>
 #include <stdlib.h>
 #include <ctype.h>
@@ -178,13 +180,26 @@ void compile_ref(Compiler *c, Word *w)
 
 static char tokbuf[256];
 
+/* "undefined word X", or "X is only available with --target g850" for a word of another
+ * target's prelude */
+static void undefined(Loc l, const char *what, const char *name)
+{
+    char buf[200];
+    if (platforms_defining(name, buf, sizeof buf)) diag_error(l, "%s is only available with %s", name, buf);
+    else if (what) diag_error(l, "%s: undefined word %s", what, name);
+    else diag_error(l, "undefined word %s", name);
+}
+
 static Word *parse_name_word(Compiler *c, const char *what)
 {
     Word *w;
     Loc l;
     if (!lex_word(&c->lx, tokbuf, sizeof tokbuf, &l)) diag_fatal(c->loc, "%s: name expected", what);
     w = dict_find(c, tokbuf);
-    if (!w) diag_fatal(l, "%s: undefined word %s", what, tokbuf);
+    if (!w) {
+        undefined(l, what, tokbuf);
+        diag_fatal(l, "cannot go on");
+    }
     return w;
 }
 
@@ -592,6 +607,7 @@ void special_run(Compiler *c, Special s, int compiling)
     case S_TICK: case S_BTICK:
         w = parse_name_word(c, special_info[s].name);
         if (w->kind == W_SPECIAL) diag_fatal(c->loc, "' %s: compiler words have no execution token", w->name);
+        if (w->kind == W_PRIM && !w->xt_taken) w->loc = c->loc;   /* errors about its xt point here */
         w->xt_taken = 1;
         v = val_addr(sym_word(p, w), 0);
         if (s == S_BTICK) { need_compiling(c, "[']"); compile_lit(c, v); }
@@ -686,7 +702,14 @@ static void do_number(Compiler *c, const char *tok)
 {
     int64_t v;
     int dbl;
-    if (!parse_number(tok, c->base, &v, &dbl)) { diag_error(c->loc, "undefined word %s", tok); return; }
+    if (!parse_number(tok, c->base, &v, &dbl)) {
+        /* as Forth850's NUMBER: not a number in BASE, then maybe a float (>FLOAT, in decimal
+         * whatever BASE is), which is two cells like a double */
+        uint32_t f;
+        if (fmath_atof(tok, (int)strlen(tok), &f)) { undefined(c->loc, NULL, tok); return; }
+        v = (int64_t)f;
+        dbl = 1;
+    }
     if (c->state) {
         compile_lit(c, val_num((int)(v & 0xFFFF)));
         if (dbl) compile_lit(c, val_num((int)((v >> 16) & 0xFFFF)));

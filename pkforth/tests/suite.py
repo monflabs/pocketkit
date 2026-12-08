@@ -50,6 +50,9 @@ SAVE-INPUT RESTORE-INPUT SOURCE-ID ACCEPT KEY RECURSE [IF] [ELSE] [THEN] [DEFINE
 INCLUDED INCLUDE REQUIRE REQUIRED >BODY BASE
 """.split())   # BASE: the test files set it at the top level, so it is compile-time state
 
+# words that wait for keys: the tests that use them are skipped (no one types)
+INTERACTIVE = {"ACCEPT", "KEY", "EDIT", "GETKEY"}
+
 # ---------------------------------------------------------------- tokens
 
 
@@ -283,8 +286,18 @@ def test_range(lines, a, b):
 
 
 def make_compilable(name, head, body, tail, path):
-    """Comment out body lines until the file compiles; returns (body, skipped)."""
+    """Comment out body lines until the file compiles; returns (body, skipped). The words that
+    wait for a person to type (core.fr's ACCEPT-TEST) are commented out first."""
     skipped = []
+    for ln in range(len(body)):
+        if body[ln].startswith("\\ SKIPPED") or not any(w in INTERACTIVE for _, _, w in tokens(body[ln])):
+            continue
+        a, b = def_range(body, ln)
+        a, b = test_range(body, a, b)
+        for i in range(a, b + 1):
+            if not body[i].startswith("\\ SKIPPED"):
+                skipped.append((i, body[i].strip(), "reads the keyboard: needs a person to type"))
+                body[i] = "\\ SKIPPED " + body[i]
     for _ in range(600):
         with open(path, "w") as f:
             f.write("\n".join(head + body + tail) + "\n")

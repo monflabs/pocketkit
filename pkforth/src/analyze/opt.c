@@ -5,12 +5,15 @@
  *   - constant folding of literal operands (numbers, and address + number);
  *   - IR peepholes (SWAP DROP -> NIP, DUP DROP -> nothing, LIT 0 + -> nothing, ...);
  *   - merging of consecutive additions of constants (1+ 1+ -> LIT 2 +);
+ *   - floating-point words on literal floats, computed by Forth850's library as the
+ *     machine does (fmath.c), unless they would throw;
  *   - pure calls with literal inputs run at compile time (3 CUBE -> LIT 27);
  *   - static branches, unreachable code after BRANCH/EXIT, unused labels, jumps to the
  *     next instruction.
  * Fewer labels still matter: at a label the back end keeps at most two cells in registers.
  */
 #include "analyze.h"
+#include "../fmath.h"
 #include <string.h>
 #include <stdlib.h>
 
@@ -19,6 +22,12 @@
 static int prim_cost(Prim p)
 {
     switch (p) {
+    case P_FPLUS: case P_FMINUS: case P_FSTAR: return 14;
+    case P_FSLASH: return 18;
+    case P_FTRUNC: case P_FLOOR: case P_FROUND: case P_DTOF: case P_FTOD: return 11;
+    case P_TOFLOAT: case P_REPRESENT: return 7;
+    case P_FNEGATE: return 8;
+    case P_FABS: return 2;
     case P_DUP: case P_DROP: case P_SWAP: case P_NIP: case P_INC: case P_DEC: case P_TWOSTAR:
     case P_CELLS: case P_CHARPLUS: case P_CHARS: case P_ALIGNED:
         return 1;
@@ -274,6 +283,30 @@ static int add_const(Ir *a, Ir *b, int *n)
     return 0;
 }
 
+/* A floating-point word on float operands (in[]: the cells, the top last); 0 if it is not
+ * one, or if it would throw (then it stays, to throw at run time). */
+static int foldf(Prim p, const cell *in, cell *out)
+{
+    static const struct { Prim p; const char *routine; } ops[] = {
+        { P_FPLUS, "fadd" }, { P_FMINUS, "fsuby" }, { P_FSTAR, "fmul" }, { P_FSLASH, "fdivy" },
+        { P_FTRUNC, "ftrunc" }, { P_FLOOR, "ffloor" }, { P_FROUND, "fround" }, { P_FNEGATE, "fneg" },
+        { P_FABS, "fabs" }, { P_DTOF, "itof" }, { P_FTOD, "ftoi" }
+    };
+    uint32_t x = (uint32_t)(ucell)in[1] << 16 | (ucell)in[0], r;
+    unsigned i;
+    for (i = 0; i < sizeof ops / sizeof ops[0] && ops[i].p != p; i++) ;
+    if (i == sizeof ops / sizeof ops[0]) return 0;
+    if (prim_info[p].in == 4) {
+        uint32_t y = (uint32_t)(ucell)in[3] << 16 | (ucell)in[2];
+        if ((p == P_FSLASH && !(y >> 16)) || fmath_op2(ops[i].routine, x, y, &r)) return 0;
+    } else if (fmath_op1(ops[i].routine, x, &r) && p != P_DTOF) {
+        return 0;
+    }
+    out[0] = cell_of(r & 0xFFFF);
+    out[1] = cell_of(r >> 16);
+    return 1;
+}
+
 static int peephole(Def *d)
 {
     int i, changed = 0;
@@ -284,6 +317,22 @@ static int peephole(Def *d)
         /* LIT LIT binop */
         if (c && a->op == I_LIT && b->op == I_LIT && c->op == I_PRIM && fold2((Prim)c->a, a->v, b->v, &r)) {
             a->v = r; nop(b); nop(c); changed = 1; continue;
+        }
+        /* floats: LIT LIT (LIT LIT) fop -> LIT LIT */
+        if (b->op == I_LIT) {
+            int k, n = 0;
+            cell in[4], out[2];
+            while (n < 4 && i + n < d->code.n && is_num(a + n)) { in[n] = cell_of(num(a + n)); n++; }
+            for (k = 2; k <= n && k <= 4; k += 2)
+                if (i + k < d->code.n && a[k].op == I_PRIM && prim_info[a[k].a].in == k && prim_info[a[k].a].out == 2
+                    && foldf((Prim)a[k].a, in, out)) {
+                    a[0].v.n = out[0]; a[1].v.n = out[1];
+                    if (k == 4) { nop(a + 2); nop(a + 3); }
+                    nop(a + k);
+                    changed = 1;
+                    break;
+                }
+            if (k <= n && k <= 4) continue;
         }
         /* LIT unop */
         if (a->op == I_LIT && b->op == I_PRIM && fold1((Prim)b->a, a->v, &r)) {
@@ -335,7 +384,7 @@ static int peephole(Def *d)
         if (is_prim(a, P_ZNE) && b->op == I_0BRANCH) { nop(a); changed = 1; continue; }
         if (is_prim(a, P_INVERT) && is_prim(b, P_INVERT)) { nop(a); nop(b); changed = 1; continue; }
         if (is_prim(a, P_NEGATE) && is_prim(b, P_NEGATE)) { nop(a); nop(b); changed = 1; continue; }
-        /* DUP + -> 2*,  LIT 2 * -> 2*,  LIT 1 + -> 1+ */
+        /* DUP + -> 2*,  LIT 2 * -> 2*  (the back end turns small constant additions into inc/dec) */
         if (is_prim(a, P_DUP) && is_prim(b, P_PLUS)) { a->a = P_TWOSTAR; nop(b); changed = 1; continue; }
         if (is_num(a) && is_prim(b, P_STAR) && num(a) == 2) { a->op = I_PRIM; a->a = P_TWOSTAR; nop(b); changed = 1; continue; }
         /* static branches */
@@ -469,6 +518,15 @@ static int pure_prim(Pure *m, Prim p)
         return p_push(m, d1 < d2 ? -1 : 0);
     }
     default: break;
+    }
+    if (prim_info[p].out == 2 && (prim_info[p].in == 2 || prim_info[p].in == 4) && p >= P_FPLUS && p <= P_FTOD) {
+        cell in[4], out[2];
+        int k, n = prim_info[p].in;
+        if (m->sp < n) return 0;
+        for (k = 0; k < n; k++) in[k] = m->st[m->sp - n + k];
+        if (!foldf(p, in, out)) return 0;
+        for (k = 0; k < n; k++) p_pop(m, &a);
+        return p_push(m, out[0]) && p_push(m, out[1]);
     }
     va.sym = vb.sym = NULL;
     if (prim_info[p].in == 2 && prim_info[p].out == 1) {

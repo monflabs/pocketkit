@@ -7,7 +7,8 @@ pkforth's own tests run on z80sim, so z80sim must behave like a real Z80. Two ch
   1. z80xcheck.c: N random single instructions (default 300000) on z80sim and on the Z80
      core of g800 that rt850 uses; registers, flags, memory and T-states must agree,
      except for the differences listed in z80xcheck.c (g800's, not z80sim's).
-  2. whole programs: pkforth's benchmarks and fuzz programs, compiled with --target g850
+  2. whole programs: pkforth's benchmarks, fuzz programs and float fuzz programs (the
+     floating-point library uses the shadow registers), compiled with --target g850
      --no-break (no ROM calls, no output), run on z80sim and on rt850; the T-states and
      the results at PAD must be identical. (Except that g800 counts ADD IX,rr, used by
      CATCH, as 10 T instead of 15: such a program may take 5 T more per CATCH on z80sim.)
@@ -34,19 +35,21 @@ def instructions(n):
     return r.returncode == 0
 
 
-def programs(nfuzz=40):
+def programs(nfuzz=40, nffuzz=10):
     sim, rt = rm.machine.Z80Sim(), rm.RT850(big=True)
-    fz, bench = rm.pkforth_module("fuzz"), rm.pkforth_module("bench")
+    fz, ff, bench = rm.pkforth_module("fuzz"), rm.pkforth_module("ffuzz"), rm.pkforth_module("bench")
     out = os.path.join(rm.OUT, "simcheck")
     os.makedirs(out, exist_ok=True)
     cases = []
     for f in sorted(os.listdir(bench.BENCH)):
         if f.endswith(".fs"):
-            cases.append((f[:-3], open(os.path.join(bench.BENCH, f)).read() + "\n: MAIN BENCH $7B00 ! ;\n"))
+            cases.append((f[:-3], open(os.path.join(bench.BENCH, f)).read() + "\n: MAIN BENCH $7B00 ! ;\n", fz.NRES * 2))
     for i in range(nfuzz):
-        cases.append(("fuzz%d" % i, fz.gen_program(random.Random(4242 + i))))
+        cases.append(("fuzz%d" % i, fz.gen_program(random.Random(4242 + i)), fz.NRES * 2))
+    for i in range(nffuzz):
+        cases.append(("ffuzz%d" % i, ff.gen_program(random.Random(4343 + i)), ff.NBYTES))
     bad = nix = 0
-    for name, src in cases:
+    for name, src, nbytes in cases:
         fs, asm = os.path.join(out, name + ".fs"), os.path.join(out, name + ".asm")
         open(fs, "w").write(src)
         r = subprocess.run([rm.machine.PKFORTH, "--target", "g850", "--no-break", fs, "-o", asm],
@@ -55,8 +58,8 @@ def programs(nfuzz=40):
             print("FAIL  %s: %s" % (name, r.stderr.strip()))
             bad += 1
             continue
-        a = sim.run(asm, dumps=[(0x7B00, fz.NRES * 2)], max_states=2000000000)
-        b = rt.run(asm, dumps=[(0x7B00, fz.NRES * 2)], max_states=0x7FFFFFFF)
+        a = sim.run(asm, dumps=[(0x7B00, nbytes)], max_states=2000000000)
+        b = rt.run(asm, dumps=[(0x7B00, nbytes)], max_states=0x7FFFFFFF)
         same = (a.status, a.dumps) == (b.status, b.dumps)
         d = a.states - b.states
         if same and d and d % 5 == 0 and d > 0 and "add     ix," in open(asm).read():

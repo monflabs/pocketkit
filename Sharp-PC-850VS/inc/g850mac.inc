@@ -198,7 +198,8 @@ ENDM
 
 ; ---------------------------------------------------------------- sound, numbers, exit
 ; SOUND tone, cycles, count -- beep (as BASIC BEEP count, tone, cycles).
-; tone 0-255 (0 = highest), cycles per beep, count beeps. Cy = 1 on BREAK.
+; tone 0-255 (0 = highest), cycles per beep, count beeps. BREAK stops it,
+; but Cy is always 0 on return: read port 1Fh bit 7 to see BREAK.
 MACRO SOUND tone, cycles, count
         ld      a, tone
         ld      bc, cycles

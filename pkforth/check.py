@@ -15,8 +15,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import build  # noqa: E402
 
-QUICK = [["tests/run_tests.py"], ["tests/doc_examples.py"]]
-FULL = QUICK + [["tests/fuzz.py", "300", "1"], ["tests/suite.py"], ["tests/suite.py", "--no-opt"],
+QUICK = [["tests/run_tests.py"], ["tests/doc_examples.py"], ["tools/fmath.py", "--check"]]
+FULL = QUICK + [["tests/fuzz.py", "300", "1"], ["tests/ffuzz.py", "100", "1"], ["tests/suite.py"], ["tests/suite.py", "--no-opt"],
                 ["tests/bench.py"], ["tests/portable.py"]]
 
 

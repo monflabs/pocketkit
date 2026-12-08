@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the examples and links of the documentation (pkforth/docs/*.md).
+"""Check the examples and links of the documentation (pkforth/docs/*.md and docs/platforms/*.md).
 
     python3 pkforth/tests/doc_examples.py        # every chapter
     python3 pkforth/tests/doc_examples.py -v     # also list each example
@@ -15,8 +15,16 @@ or, for several lines, by "Prints:" and a ```text block. The program is compiled
 --target z80 and run on z80sim; its output, without trailing spaces and blank lines, must be
 exactly that. Blocks without such a line are not run.
 
-Links: in each chapter, every link to #id (Markdown or <a href>) must have an <a id="id"></a> or a heading of that
-name, and in 05-words.md every word's entry must be linked from the summary tables.
+Examples of the PC-G850VS pages (docs/05.1-g850-words.md and docs/platforms/g850.md), and any
+in a heading marked (G), are
+skipped here: Sharp-PC-850VS/forth/doc_examples.py compiles them with --target g850 and runs
+those that say what they print on rt850, comparing the screen.
+
+Links: every link to #id (Markdown or <a href>) must have an <a id="id"></a> or a heading of that
+name in its page; a link to another page (file.md#id) must reach an existing file, and that
+anchor in it; a link to any other file or folder must reach one. In the pages of words
+(05-words.md, 05.1-g850-words.md, the platform pages), every word's entry must be linked from a
+summary table.
 """
 import glob, os, re, subprocess, sys
 
@@ -27,14 +35,43 @@ OUT = os.path.join(FORTH, "build", "doc_examples")
 sys.path.insert(0, HERE)
 import machine  # noqa: E402
 
-BLOCK = re.compile(r"^```forth\n((?:(?!```).)*?)^```\n\s*Prints(?: `([^`\n]*)`\.?|:\n+```text\n(.*?)^```)", re.M | re.S)
+BLOCK = re.compile(r"^```forth\n((?:(?!```).)*?)^```\n", re.M | re.S)
+PRINTS = re.compile(r"\s*Prints(?: `([^`\n]*)`\.?|:\n+```text\n(.*?)^```)", re.M | re.S)
+HEADING = re.compile(r"^#+ .*$", re.M)
 
 
-def examples(text):
-    """(line number, source, expected output) of each example."""
+def pages():
+    """The pages of the documentation: the chapters, then the platform pages."""
+    return sorted(glob.glob(os.path.join(DOCS, "*.md"))) + sorted(glob.glob(os.path.join(DOCS, "platforms", "*.md")))
+
+
+def g850_page(path):
+    """the PC-G850VS pages, whose examples need --target g850"""
+    return os.path.normpath(path) in (os.path.join(DOCS, "05.1-g850-words.md"), os.path.join(DOCS, "platforms", "g850.md"))
+
+
+def page_name(path, line):
+    """a file name for the example at line of path: 05-words-120, platforms-g850-300"""
+    return "%s-%d" % (os.path.splitext(os.path.relpath(path, DOCS))[0].replace(os.sep, "-"), line)
+
+
+def blocks(text, g850=False):
+    """(line number, source, expected output or None, g850) of each ```forth block; g850 is
+    true on the PC-G850VS page, and in the entry of a machine word (the last heading before it
+    is marked (G))."""
     for m in BLOCK.finditer(text):
-        want = m.group(2) if m.group(2) is not None else m.group(3)
-        yield text[:m.start()].count("\n") + 1, m.group(1), want
+        p = PRINTS.match(text, m.end())
+        want = None if not p else p.group(1) if p.group(1) is not None else p.group(2)
+        heads = HEADING.findall(text, 0, m.start())
+        yield (text[:m.start()].count("\n") + 1, m.group(1), want,
+               g850 or (bool(heads) and heads[-1].endswith("(G)")))
+
+
+def examples(text, g850=False):
+    """(line number, source, expected output) of each example for --target z80."""
+    for line, src, want, g850 in blocks(text, g850):
+        if want is not None and not g850:
+            yield line, src, want
 
 
 def clean(s):
@@ -44,12 +81,15 @@ def clean(s):
     return "\n".join(lines)
 
 
-def run(src, name, m):
-    fs, asm = os.path.join(OUT, name + ".fs"), os.path.join(OUT, name + ".asm")
+def run(src, name, m, out=OUT, execute=True):
+    """compile with m's target and run on m: (screen or output text, error)"""
+    fs, asm = os.path.join(out, name + ".fs"), os.path.join(out, name + ".asm")
     open(fs, "w").write(src)
-    r = subprocess.run([machine.PKFORTH, "--target", "z80", fs, "-o", asm], capture_output=True, text=True)
+    r = subprocess.run([machine.PKFORTH, "--target", m.target, fs, "-o", asm], capture_output=True, text=True)
     if r.returncode:
         return None, "does not compile: " + r.stderr.strip()
+    if not execute:
+        return "", None
     res = m.run(asm, max_states=200000000)
     if res.status != "returned":
         return None, "the program did not return (%s)" % res.status
@@ -61,19 +101,34 @@ def heading_id(h):
     return re.sub(r"[^\w\- ]", "", h.strip().lower()).replace(" ", "-")
 
 
+def page_ids(text):
+    """the anchors of a page: <a id> and headings"""
+    ids = set(re.findall(r'<a id="([^"]+)"></a>', text))
+    return ids | {heading_id(h) for h in re.findall(r"^#+ (.*)$", text, re.M)}
+
+
 def check_links(path, text):
     errs = []
-    ids = set(re.findall(r'<a id="([^"]+)"></a>', text))
-    ids |= {heading_id(h) for h in re.findall(r"^#+ (.*)$", text, re.M)}
+    me = os.path.relpath(path, DOCS)
+    ids = page_ids(text)
     links = re.findall(r"\]\(#([^)]+)\)", text) + re.findall(r'<a href="#([^"]+)"', text)
     for l in sorted(set(links) - ids):
-        errs.append("%s: link to #%s, which does not exist" % (os.path.basename(path), l))
-    if os.path.basename(path) == "05-words.md":
+        errs.append("%s: link to #%s, which does not exist" % (me, l))
+    for target in sorted(set(re.findall(r"\]\(([^)#\s]+)(#[^)\s]*)?\)", text))):
+        f, anchor = target
+        if re.match(r"[a-z]+:", f):
+            continue                                    # https: and other URLs
+        full = os.path.normpath(os.path.join(os.path.dirname(path), f))
+        if not os.path.exists(full):
+            errs.append("%s: link to %s, which does not exist" % (me, f))
+        elif anchor and f.endswith(".md") and anchor[1:] not in page_ids(open(full, encoding="utf-8").read()):
+            errs.append("%s: link to %s%s, which does not exist" % (me, f, anchor))
+    if me in ("05-words.md", "05.1-g850-words.md") or me.startswith("platforms" + os.sep):
         anchors = re.findall(r'<a id="([^"]+)"></a>', text)
         for a in sorted(set(a for a in anchors if anchors.count(a) > 1)):
-            errs.append("05-words.md: two entries with the id %s" % a)
+            errs.append("%s: two entries with the id %s" % (me, a))
         for a in sorted(set(anchors) - set(links)):
-            errs.append("05-words.md: the entry #%s is not in a summary table" % a)
+            errs.append("%s: the entry #%s is not in a summary table" % (me, a))
     return errs
 
 
@@ -82,14 +137,14 @@ def main(verbose=False):
     os.makedirs(OUT, exist_ok=True)
     m = machine.Z80Sim()
     n = bad = 0
-    for path in sorted(glob.glob(os.path.join(DOCS, "*.md"))):
+    for path in pages():
         text = open(path, encoding="utf-8").read()
         for err in check_links(path, text):
             print("FAIL  " + err)
             bad += 1
-        for line, src, want in examples(text):
+        for line, src, want in examples(text, g850_page(path)):
             n += 1
-            name = "%s-%d" % (os.path.basename(path)[:2], line)
+            name = page_name(path, line)
             got, err = run(src, name, m)
             where = "%s:%d" % (os.path.relpath(path, FORTH), line)
             if err or got != clean(want):

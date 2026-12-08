@@ -8,7 +8,12 @@ Directives in the Forth source:
     \\ expect text 0 "HELLO"   output line 0 (on a machine with a screen: screen row 0) is HELLO
     \\ expect mem FB00 0102    memory at FB00h holds these bytes after the run
     \\ pkforth --size          extra compiler options
-    \\ error                   the program must NOT compile (compile-error test)
+    \\ expect pixel X Y V     LCD pixel (X, Y) is V (machines with an LCD)
+    \\ expect out PORT        port PORT (hex) was written (machines that count port writes)
+    \\ expect beeps           the speaker sounded (rt850)
+    \\ expect halt            the program ends in HALT instead of returning (POWER-OFF)
+    \\ error [MESSAGE]         the program must NOT compile (compile-error test); each MESSAGE
+                              given must appear in the compiler's errors
     \\ setup ...               a machine-specific setup command (only machines that have it)
 
 The tests here are for any target. Other folders run them on their own machine and add
@@ -30,7 +35,7 @@ def build_pkforth():
 def run_one(path, m, out, verbose):
     name = os.path.splitext(os.path.basename(path))[0]
     src = open(path, encoding="utf-8").read()
-    expects, setup, opts, want_error = [], [], [], False
+    expects, setup, opts, want_error, messages = [], [], [], False, []
     for line in src.splitlines():
         mt = re.match(r"\s*\\\s+(\w+)\b\s*(.*?)\s*$", line)
         if not mt:
@@ -44,12 +49,16 @@ def run_one(path, m, out, verbose):
             opts += v.split()
         elif k == "error":
             want_error = True
+            if v:
+                messages.append(v)
     os.makedirs(out, exist_ok=True)
     asm = os.path.join(out, name + ".asm")
     opts = ["--target", m.target] + opts + os.environ.get("PKFORTH_OPTS", "").split()   # e.g. PKFORTH_OPTS=--size
     r = subprocess.run([machine.PKFORTH, *opts, path, "-o", asm], capture_output=True, text=True)
     if want_error:
-        return [] if r.returncode else ["compiled, but a compile error was expected"]
+        if not r.returncode:
+            return ["compiled, but a compile error was expected"]
+        return ["no error %r in:\n%s" % (msg, r.stderr) for msg in messages if msg not in r.stderr]
     if r.returncode:
         return ["compile failed:\n" + r.stderr]
     dumps = []
@@ -61,7 +70,11 @@ def run_one(path, m, out, verbose):
         res = m.run(asm, dumps=dumps, setup=setup)
     except (RuntimeError, ValueError) as e:
         return [str(e)]
-    fails = [] if res.status == "returned" else ["program did not return (%s)" % res.status]
+    want_halt = any(e.split()[0] == "halt" for e in expects)
+    if want_halt:
+        fails = [] if res.status == "halt" else ["program did not end in HALT (%s)" % res.status]
+    else:
+        fails = [] if res.status == "returned" else ["program did not return (%s)" % res.status]
     for e in expects:
         w = e.split()
         if w[0] == "text":
@@ -74,6 +87,23 @@ def run_one(path, m, out, verbose):
             want = "".join(w[2:]).upper()
             if got != want:
                 fails.append("mem %s: got %s, want %s" % (w[1], got, want))
+        elif w[0] == "pixel":
+            if res.lcd is None:
+                fails.append("%s has no LCD for: %s" % (m.name, e))
+            elif res.pixel(int(w[1]), int(w[2])) != int(w[3]):
+                fails.append("pixel %s,%s: got %d, want %s" % (w[1], w[2], res.pixel(int(w[1]), int(w[2])), w[3]))
+        elif w[0] == "out":
+            if res.ports is None:
+                fails.append("%s does not count port writes: %s" % (m.name, e))
+            elif int(w[1], 16) not in res.ports:
+                fails.append("port %s was not written" % w[1])
+        elif w[0] == "beeps":
+            if res.beeps is None:
+                fails.append("%s has no speaker: %s" % (m.name, e))
+            elif not res.beeps:
+                fails.append("no beep")
+        elif w[0] == "halt":
+            pass
         else:
             fails.append("unknown expectation: " + e)
     if verbose:

@@ -1,5 +1,6 @@
 /* callgraph.c - reachability from the entry word, synthesised xt bodies, recursion. */
 #include "analyze.h"
+#include "../platform.h"
 #include <string.h>
 #include <stdlib.h>
 
@@ -156,6 +157,11 @@ static void walk_word(Walk *k, Word *w)
             if (x->a == P_BASE) sym_rt(k->p, "rt_base")->used = 1;
             if (prim_info[x->a].flags & PF_HOSTONLY)
                 diag_error(x->loc, "%s is only available at compile time (outside definitions)", prim_info[x->a].name);
+            if ((prim_info[x->a].flags & PF_MACHINE) && !platform_provides(k->p->plat, prim_needs((Prim)x->a))) {
+                char buf[200];
+                diag_error(x->loc, "%s is only available with %s", prim_info[x->a].name,
+                           platforms_providing(prim_needs((Prim)x->a), buf, sizeof buf));
+            }
             break;
         case I_DOES: case I_COMPILE: case I_COMPLIT: case I_SPECIAL:
             diag_error(x->loc, "%s uses compile-time words (DOES>, POSTPONE, defining words) and cannot run on the machine",

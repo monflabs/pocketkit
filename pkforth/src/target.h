@@ -24,7 +24,9 @@ extern const EmbeddedFile target_g850_modules[]; /* PC-G850V(S) (rt/z80/targets/
 extern const int target_g850_nmodules;
 extern const EmbeddedFile target_z80_modules[];  /* plain Z80 machine (rt/z80/targets/z80/) */
 extern const int target_z80_nmodules;
-extern const EmbeddedFile forth_lib_files[];
+extern const EmbeddedFile forth_lib_files[];     /* lib/prelude.fs */
 extern const int forth_lib_nfiles;
+extern const EmbeddedFile target_g850_lib[];     /* lib/targets/g850.fs */
+extern const int target_g850_nlib;
 
 #endif

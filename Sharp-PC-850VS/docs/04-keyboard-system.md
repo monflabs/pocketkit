@@ -382,7 +382,7 @@ parameters (defaults: tone 7, length 1400) and calls this routine. It has no IOC
 |---|---|
 | How to call | `beep: CALL 0BB6Bh / DEFB 0Eh / DEFW 0FF9Ah`, then `CALL beep` |
 | Inputs | A = tone 0–255 (0 = highest); BC = number of tone cycles per beep; DE = number of beeps |
-| Outputs | Cy = 1 if ON/BREAK stopped it (BASIC then sets 7F35h bit 5) |
+| Outputs | None. ON/BREAK stops it early, but Cy is always 0 on return: the inner loop sets Cy on BREAK, and the exit path at D107h clears it (`AND 3Fh` while turning the buzzer off). BREAK is still down then: read port 1Fh bit 7 (tested on rt850; pkforth's `SOUND` does this) |
 | Preserved | BC, DE, HL (tested); A destroyed |
 | Notes | Toggles port 18h bits 6–7 (C0h on, 00h off) in a timed loop with interrupts as they are. One cycle lasts about 1017 + 136·A T-states (measured on rt850: tone 0 = 1017, tone 7 = 1969, tone 255 ≈ 35,700). Between beeps there is a pause of about 750,000 T-states (≈ 0.1 s), with BREAK checks. DE = 0 or BC = 0 gives no sound. |
 

@@ -18,7 +18,7 @@ enum { FX_NONE, FX_KNOWN, FX_UNKNOWN };
 
 static int throws(Prim p)
 {
-    return p == P_THROW || p == P_DTOS || p == P_UNDEF;
+    return (prim_info[p].flags & PF_THROWS) != 0;      /* THROW, D>S, the float words that fail, ... */
 }
 
 static int peeks(Prim p)

@@ -3,7 +3,8 @@
 ;   A  = tone (0-255; 0 is highest; BASIC default 7)
 ;   BC = length of one beep in cycles of the tone (BASIC default 1400)
 ;   DE = number of beeps (0 = none); pause of about 0.1 s between beeps
-; Out: Cy = 1 if BREAK stopped it. BC, DE, HL kept; A destroyed.
+; Out: Cy = 0 (also when BREAK stopped it: read port 1Fh bit 7). BC, DE, HL kept;
+; A destroyed.
 ; The buzzer is driven by toggling port 18h bits 6-7 (C0h on, 00h off).
 ; Measured on rt850: one cycle lasts 1017 + 136*A T-states.
 ; @expect beeps

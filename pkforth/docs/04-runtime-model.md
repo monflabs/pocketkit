@@ -8,7 +8,8 @@
 | Rest of the data stack | memory, through **SP** (as in Forth850) |
 | Return addresses | on SP too: `call` pushes the return address on top of the data stack (see [4.3](#43-how-calls-are-compiled)) |
 | Scratch registers | DE, BC and A are free between words; IX is used for return addresses |
-| IY and the alternate registers | never used |
+| IY | never used |
+| The alternate registers | used only inside the floating-point routines (Forth850's library), which call no ROM routine |
 | Cells | 16 bits, little-endian; true is -1 |
 
 At start-up the code at `--org` (shown for `--target g850`):
@@ -33,7 +34,7 @@ On the Z80, SP is the only register with cheap one-byte push and pop. IX and IY 
 
 Data-stack traffic is far more frequent than calls, especially after inlining. So the fast stack goes to the data, and the cost of handling return addresses is accepted instead ([4.3](#43-how-calls-are-compiled)). Forth850 makes the same choice, and so does CamelForth on the Z80, which keeps its return stack in IX.
 
-- **IY** is not used at all, for safety: firmware routines on many Z80 machines expect IY to be left alone, and leaving it untouched means ROM calls never need to save it. The alternate register set is left alone for the same reason.
+- **IY** is not used at all, for safety: firmware routines on many Z80 machines expect IY to be left alone, and leaving it untouched means ROM calls never need to save it. The alternate register set is left alone for the same reason, except inside the floating-point routines, which are Forth850's and use it as Forth850 does on the same machine. They call no ROM routine and keep IX and IY.
 - **IX** is free on this machine: the ROM interrupt handler doesn't touch it on its normal path and saves it on the serial path. So IX gets a better job than holding a stack pointer: it holds return addresses.
 - **Interrupts:** the ROM's interrupt handler pushes onto SP. That is safe, because the free part of the data stack is below SP and the data is above it.
 
@@ -47,7 +48,7 @@ after the call:   HL = TOS, (SP) = return address, 2nd item, ...
 ```
 
 **In the caller.**
-1. The virtual stack ([7.4](07-optimisations.md#74-virtual-stack-direct-compilation)) is put into its standard form: TOS in HL and everything else pushed on SP. Values the code generator was holding in DE, BC or as constants get pushed or loaded first.
+1. The virtual stack ([7.1.3](07.1-z80-optimisations.md#713-virtual-stack)) is put into its standard form: TOS in HL and everything else pushed on SP. Values the code generator was holding in DE, BC or as constants get pushed or loaded first.
 2. Then a plain `call w_name` is emitted.
 3. After the call, the generator assumes only that HL is the TOS. DE, BC and A may have been destroyed.
 
@@ -107,7 +108,7 @@ The fixed cells act like a return stack spread across the words. That works beca
 
 **Other cases:**
 - **Tail calls:** a call that is the last thing in a word becomes `jp w_name` in a leaf word, or `push ix` / `jp w_name` in an ix word. The callee then returns directly to the original caller.
-- **Inlining:** most small words never get a call at all. Their body is copied in, and constants fold through them ([7.2](07-optimisations.md#72-inlining)). For example, `-5 CLAMP0` becomes `ld hl,0`.
+- **Inlining:** most small words never get a call at all. Their body is copied in, and constants fold through them ([7.4](07-optimisations.md#74-inlining)). For example, `-5 CLAMP0` becomes `ld hl,0`.
 - **Runtime routines** (`rt_emit`, `rt_mul`, `rt_type` and the others) don't follow the Forth convention. They take their arguments in registers, keep IX, and are called without putting the stack into standard form. For example, `'*' EMIT` is just `ld a,42` / `call rt_emit`.
 - **EXECUTE** puts the xt in DE and calls `rt_exec_de`, which is `push de` / `ret`. The target is an ordinary word using the standard convention.
 - **DEFER:** `call w_name` jumps into a 3-byte `jp target` stub in data memory, and `IS` rewrites that stub.
@@ -115,7 +116,7 @@ The fixed cells act like a return stack spread across the words. That works beca
 ## 4.4 Return stack, loop parameters
 
 - **`>R` cells, DO-loop index and limit** live in fixed memory cells (`w_X__r0`, `w_X__i0`, `w_X__l0`) in non-recursive words. In recursive words they live in the word's frame on the memory return stack.
-- **In BC instead:** an innermost DO loop whose body calls no Forth word, and uses only operations that leave BC alone, keeps its index (or, when `I` is not used, its remaining count) in **BC**. A `>R` value used only by such code also stays in BC (see [7.6](07-optimisations.md#76-loops-and-the-return-stack)).
+- **In BC instead:** an innermost DO loop whose body calls no Forth word, and uses only operations that leave BC alone, keeps its index (or, when `I` is not used, its remaining count) in **BC**. A `>R` value used only by such code also stays in BC (see [7.1.6](07.1-z80-optimisations.md#716-loops-and-the-return-stack)).
 - **Balance:** the return stack must balance inside each word. A `>R` without its `R>`, or an `R>` that takes a value pushed by the caller, is a compile error.
 
 ## 4.5 Execution tokens, DEFER, CATCH
@@ -150,26 +151,14 @@ The test costs 25 T-states when BREAK is not pressed. Code without loops pays no
 
 ## 4.8 Platforms
 
-The code generator emits plain Z80 code. Everything that depends on the machine is collected in one entry of the platform table in `src/platform.c`, chosen with `--target`:
+The code generator emits plain Z80 code. Everything that depends on the machine (the start-up and exit code, the BREAK test, `PAD` and `TIB`, `EMIT`, the machine's own runtime modules and words) is collected in one entry of the platform table in `src/platform.c`, chosen with `--target`. [Chapter 11](11-platforms.md) compares the platforms and has one page for each: [the PC-G850V and PC-G850VS](platforms/g850.md) (`g850`, the default) and [a plain Z80](platforms/z80.md) (`z80`, pkforth's test machine).
 
-| Field | `g850` (PC-G850V / PC-G850VS, the default) | `z80` (plain Z80) |
-|---|---|---|
-| Default load address | 0100h | 0100h |
-| Start-up: set SP | `ld sp,(7FFEh)`, the top of the USER area | `ld sp,0`: the stacks at the top of the 64 KB |
-| Exit, before returning to the caller | fill 7D00h–7DFFh with 0Dh | nothing |
-| BREAK test on backward branches | `in a,(1Fh)` / `add a,a` / `call c,rt_break` | none (as with `--no-break`) |
-| `PAD`, `TIB` | 7B00h, 7C00h | FB00h, FC00h |
-| Runtime modules of its own | `rt/z80/targets/g850/`: `emit.asm` (EMIT, PAGE, AT-XY and the cursor, through the ROM's PUTCHR, RPTCHR, SCROLL and INSLN) and `brk.asm` (`rt_break`) | `rt/z80/targets/z80/console.asm`: `rt_emit` is `out (1),a` |
+<a id="machine-words"></a>
+**Machine words.** Some words exist only on the targets that have what they need: on the PC-G850VS, the words marked **(G)** in [chapter 5.1](05.1-g850-words.md): the cursor, keyboard, screen, sound, graphics, file, serial-port and printer words. Most call the ROM. Each one names the routine it needs in `MACHINE_LIST` (`src/ir/prims.h`), and a target has the word when one of its own modules provides that routine. Words built on them in Forth, such as `LINE` or `OPEN-FILE`, are in the target's own prelude (`lib/targets/g850.fs`), compiled after `lib/prelude.fs` for that target only. So:
 
-The `z80` target is the machine of pkforth's own tests: `tools/z80sim` emulates it ([chapter 10](10-testing.md)). Its EMIT has no cursor: a program that uses `AT-XY`, `X!`, `Y!`, `X@` or `Y@` does not compile ("no runtime module of target z80 provides rt_xy"), and `PAGE` sends a form feed (0Ch).
+- On a target that does not have it, a program that uses the word does not compile, and the error points at the use: `X! is only available with --target g850`. A definition that is never called, or whose xt is never taken, is not checked, as it is not compiled. A word of another target's prelude gives the same message (`LINE is only available with --target g850`), at once.
+- A machine word runs only in compiled code: outside definitions, at compile time, it is an error.
+- **The ROM and pkforth's registers.** The ROM keeps none of the registers unless documented, and some of its routines change IX (`CIRCLE`, `PAINT`), so each routine saves IX around the call. The ROM also uses BASIC's work areas: `CIRCLE` and `PAINT` use 7C00h–7C6Fh (`TIB`) and 1440 bytes after the BASIC program, and the serial port receives into 7B00h (`PAD`).
+- Adding one takes: its `PRIM` in `prims.h` with the flag `PF_MACHINE` (8), an `MCALL(word, "routine")` line in `MACHINE_LIST`, and the routine in the modules of the targets that have it (`rt/z80/targets/<name>/`), following the `MCALL` calling convention ([9.5](09-inside-the-compiler.md#machine-words-internals)). The front end, the analyser and the back end need no change.
 
-The other runtime modules, in `rt/z80/`, are plain Z80 and shared by all targets: multiplication and division, CATCH and THROW, MOVE and FILL, TYPE, the double-cell words and the uncaught-error message (which prints through `rt_emit`). The linker looks for a routine in the shared modules first, then in the target's.
-
-The output includes no file. A target's modules define the ROM addresses they call: `emit.asm` has `PUTCHR equ 0BE62h` and the others. The PC-G850VS kit checks these values against its `Sharp-PC-850VS/inc/g850.inc` ([`Sharp-PC-850VS/forth/run_tests.py`](../../Sharp-PC-850VS/forth/README.md)).
-
-Adding a Z80 machine takes:
-1. an entry in `src/platform.c`;
-2. a folder `rt/z80/targets/<name>/` with at least `rt_emit` (and `rt_xy` and `rt_break` if the machine has a cursor or a BREAK test);
-3. an `-a target_<name>_modules rt/z80/targets/<name>/*.asm` group in the `Makefile`, and its declaration in `src/target.h`.
-
-The front end, the analyser, the optimiser and the code generator need no change. Another processor would add a back end next to `src/z80/` and its own `rt/<cpu>/`.
+Adding a platform is described in [chapter 11](11-platforms.md#adding-a-platform).

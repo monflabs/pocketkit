@@ -117,8 +117,6 @@ typedef struct Word {
     int xt_taken;           /* used through ' ['] IS DEFER, so it must exist as a callable word */
     int recursive;          /* part of a call-graph cycle (may be re-entered) */
     int ncalls;             /* static call sites */
-    int inlined_everywhere;
-    int est_size;           /* back-end size estimate of the body, bytes */
     int scc, lowlink, onstack; /* Tarjan */
     int fx_state, fx_min, fx_net, fx_peek;  /* stackfx.c: lowest depth, depth at exit, uses DEPTH/PICK/SP@ */
     int fx_throw;           /* stackfx.c: can throw (itself or a word it calls) */

@@ -83,3 +83,28 @@ CREATE HOLD-AREA 40 ALLOT
 : -TRIM ( c-addr u1 char -- c-addr u2 ) \ remove trailing matching chars
   >R BEGIN DUP WHILE 2DUP + 1- C@ R@ (CMATCH) WHILE 1- REPEAT THEN R> DROP ;
 : -TRAILING ( c-addr u1 -- c-addr u2 ) BL -TRIM ;
+
+\ floating point: IEEE 754 single precision, two cells like a double (the high cell on top),
+\ computed by Forth850's library (rt/z80/fmath_*.asm, from mathr.asm). F+ F- F* F/ FTRUNC
+\ FLOOR FROUND FNEGATE FABS D>F F>D >FLOAT REPRESENT are primitives. Without negative zero,
+\ infinities and NaNs, the comparisons are those of doubles, as in Forth850.
+: F= ( r1 r2 -- flag ) D= ;
+: F0= ( r -- flag ) D0= ;
+: F0< ( r -- flag ) D0< ;
+: F< ( r1 r2 -- flag ) DUP 3 PICK AND 0< IF 2SWAP THEN D< ;
+: FMAX ( r1 r2 -- r3 ) 2OVER 2OVER F< IF 2SWAP THEN 2DROP ;
+: FMIN ( r1 r2 -- r3 ) 2OVER 2OVER F< INVERT IF 2SWAP THEN 2DROP ;
+: S>F ( n -- r ) S>D D>F ;
+: F>S ( r -- n ) F>D D>S ;
+7 VALUE PRECISION
+\ F. writes the digits in a 32-byte buffer of its own (Forth850: at HERE), so it uses
+\ PRECISION between 1 and 32
+CREATE F.DIGITS 32 ALLOT
+: F.PRECISION ( -- u ) PRECISION 1 MAX 32 MIN ;
+: F. ( r -- )
+  F.DIGITS F.PRECISION REPRESENT DROP IF '-' EMIT THEN
+  DUP 0 F.PRECISION 1+ WITHIN IF
+    F.DIGITS OVER TYPE '.' EMIT
+    F.DIGITS OVER + F.PRECISION ROT - '0' -TRIM TYPE SPACE EXIT
+  THEN
+  F.DIGITS C@ EMIT '.' F.DIGITS C! F.DIGITS F.PRECISION '0' -TRIM TYPE 'E' EMIT 1- . ;

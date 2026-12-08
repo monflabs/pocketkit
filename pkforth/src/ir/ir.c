@@ -8,6 +8,30 @@ const PrimInfo prim_info[P__COUNT] = {
 #undef PRIM
 };
 
+const char *prim_needs(Prim p)
+{
+    switch (p) {
+#define NEED(id, routine) case P_##id: return routine;
+#define MCALL(id, routine) case P_##id: return routine;
+    MACHINE_LIST
+#undef NEED
+#undef MCALL
+    default: return NULL;
+    }
+}
+
+int prim_mcall(Prim p)
+{
+    switch (p) {
+#define NEED(id, routine)
+#define MCALL(id, routine) case P_##id: return 1;
+    MACHINE_LIST
+#undef NEED
+#undef MCALL
+    default: return 0;
+    }
+}
+
 Sym *sym_new(Program *p, SymKind k)
 {
     Sym *s = xcalloc(1, sizeof *s);

@@ -27,6 +27,12 @@ pkforth tests itself on a plain Z80. Its tests need only a C compiler, Python 3 
   - The results are stored at PAD, and the two memory images must be identical.
   - This catches miscompilations in the virtual stack and the optimiser that hand-written tests miss. The current back end agrees on several thousand random programs.
 
+- **`tests/ffuzz.py N SEED`** does the same for floating point.
+  - Each program has about 20 random float operations: the four operations, rounding, conversions, comparisons, `>FLOAT` on good and bad strings, and `REPRESENT`.
+  - Each operation is compiled twice. With literal operands (`1.5E 2E F+`), the optimiser computes it at compile time. With operands in variables, the program computes it. `CATCH` records the exception codes too.
+  - The evaluator, the compile-time results and the compiled code must agree to the bit. All three use Forth850's library, but the compiler runs it on its own Z80 emulator. [`Sharp-PC-850VS/forth/ffuzz.py`](../../Sharp-PC-850VS/forth/README.md) runs the same programs in the real Forth850 and on rt850, an independent emulator.
+  - `tools/fmath.py --check` checks that the floating-point runtime is what the script makes from `mathr.asm`.
+
 - **`tests/suite.py`** runs the Forth 2012 test suite: Gerry Jackson's [forth2012-test-suite](https://github.com/gerryjackson/forth2012-test-suite), built on John Hayes' tests. The six files it runs are in the repository, in `tests/ext/forth2012-test-suite/` (with their notices and the upstream commit):
 
   ```sh
@@ -64,7 +70,7 @@ pkforth tests itself on a plain Z80. Its tests need only a C compiler, Python 3 
 
   The z80 target has no BREAK test in its loops, so it is a little faster than `--target g850`. The comparison with Forth850 on the PC-G850VS is in [`Sharp-PC-850VS/forth/README.md`](../../Sharp-PC-850VS/forth/README.md#benchmarks): pkforth is 4.4 to 7.3 times faster.
 
-- **`tests/doc_examples.py`** checks the documentation. Every ```` ```forth ```` block in `docs/` that is followed by a line saying what it prints ("Prints `…`.", or "Prints:" and a ```` ```text ```` block) is compiled with `--target z80` and run on z80sim, and its output must be exactly that. It also checks that every link to an anchor in a chapter leads somewhere, and that every word entry in [chapter 5](05-words.md) is linked from its summary tables.
+- **`tests/doc_examples.py`** checks the documentation. Every ```` ```forth ```` block in `docs/` and `docs/platforms/` that is followed by a line saying what it prints ("Prints `…`.", or "Prints:" and a ```` ```text ```` block) is compiled with `--target z80` and run on z80sim, and its output must be exactly that. The examples of the PC-G850VS pages ([chapter 5.1](05.1-g850-words.md) and [11.1](platforms/g850.md)) are left to the kit, which runs them on rt850 ([11.1](platforms/g850.md#testing)). It also checks the links: every link to an anchor, in its page or in another one, and every link to a file, must lead somewhere, and every word entry in [chapters 5](05-words.md) and [5.1](05.1-g850-words.md) must be linked from a summary table.
 
 - **`tests/portable.py`** checks that the compiler's output does not depend on the C compiler it was built with. It builds pkforth twice more, with plain `char` signed and unsigned (`-fsigned-char`/`-funsigned-char`, MSVC `/J`), and compiles the test files, the benchmarks and 100 fuzz programs with all three builds, for both targets, with and without the optimiser; the fuzz programs also run in the compile-time evaluator. Everything they write must be identical. `char` is unsigned on ARM Linux and signed on macOS, x86 and Windows, so this finds such a bug on any machine. The sizes of `short`, `int` and `long` cannot differ in the same way: the compiler computes with the target's cells through the fixed-size types of `src/cell.h` (from `<stdint.h>`), and that header stops the build on a host that breaks its remaining assumptions (8-bit bytes, a 32-bit `int`, two's complement, arithmetic right shift).
 

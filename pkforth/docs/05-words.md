@@ -1,9 +1,9 @@
 # 5. Words
 
-This chapter lists every word pkforth knows: first a summary in tables, then an entry for each word with its stack effect and, in most cases, an example.
+This chapter lists every word pkforth knows on every target: first a summary in tables, then an entry for each word with its stack effect and, in most cases, an example. The words of one machine only, such as the PC-G850VS's keyboard, graphics and file words, are in their own chapter: [5.1 PC-G850VS words](05.1-g850-words.md).
 
 - **Stack effects:** `( before -- after )`, with the top of the stack on the right. `n` is a signed number, `u` an unsigned one, `x` any cell, `d`/`ud` a double, `c-addr u` a string, `xt` an execution token, `flag` 0 or -1, and `( R: ... )` the return stack.
-- **Where a word works:** unmarked words work everywhere: in compiled code, and outside definitions at compile time. **(C)** marks a word for compiled code, **(T)** a word for compile time only (see [3.2](03-how-a-program-is-compiled.md#32-compile-time-only-words)), and **(G)** a word that needs the PC-G850VS screen.
+- **Where a word works:** unmarked words work everywhere: in compiled code, and outside definitions at compile time. **(C)** marks a word for compiled code, **(T)** a word for compile time only (see [3.2](03-how-a-program-is-compiled.md#32-compile-time-only-words)). The machine words of the PC-G850VS, marked **(G)**, are in [chapter 5.1](05.1-g850-words.md).
 - **Examples** are whole programs that compile with `pkforth --target z80` and print what is shown; `tests/doc_examples.py` checks each of them.
 
 ## 5.1 Summary
@@ -137,7 +137,7 @@ This chapter lists every word pkforth knows: first a summary in tables, then an 
 | [`ERASE`](#erase) | `( addr u -- )` | Store 0 in u bytes. |
 | [`BLANK`](#blank) | `( addr u -- )` | Store spaces in u bytes. |
 | [`PAD`](#pad) (C) | `( -- addr )` | A 256-byte scratch buffer. |
-| [`TIB`](#tib) (C) | `( -- addr )` | The 256-byte terminal input buffer (used by `ACCEPT` in Forth850). |
+| [`TIB`](#tib) (C) | `( -- addr )` | The 256-byte terminal input buffer of Forth850, free for the program. |
 | [`BASE`](#base) | `( -- addr )` | The variable that holds the number base for input and output. |
 
 **[5.6 Strings and characters](#56-strings-and-characters)**
@@ -190,11 +190,6 @@ This chapter lists every word pkforth knows: first a summary in tables, then an 
 | [`HOLDS`](#holds) | `( c-addr u -- )` | Add a string. |
 | [`SIGN`](#sign) | `( n -- )` | Add a `-` if n is negative. |
 | [`#>`](#num-gt) | `( ud -- c-addr u )` | End the number: drop ud and give the text. |
-| [`AT-XY`](#at-minus-xy) (G) | `( x y -- )` | Move the cursor to column x, row y. |
-| [`X!`](#x-store) (G) | `( x -- )` | Set the cursor column. |
-| [`Y!`](#y-store) (G) | `( y -- )` | Set the cursor row. |
-| [`X@`](#x-fetch) (G) | `( -- x )` | The cursor column. |
-| [`Y@`](#y-fetch) (G) | `( -- y )` | The cursor row. |
 
 **[5.8 Control structures](#58-control-structures)**
 
@@ -288,6 +283,34 @@ This chapter lists every word pkforth knows: first a summary in tables, then an 
 | [`BYE`](#bye) (C) | `( -- )` | End the program now, back to BASIC or the monitor. |
 | [`INP`](#inp) (C) | `( port -- char )` | Read a byte from an I/O port. |
 | [`OUT`](#out) (C) | `( char port -- )` | Write a byte to an I/O port. (With `--target z80`, port 1 is the console.) |
+
+**[5.12 Floating point](#512-floating-point)**
+
+| Word | Stack | Description |
+|---|---|---|
+| [`F+`](#f-plus) | `( r1 r2 -- r3 )` | Add. |
+| [`F-`](#f-minus) | `( r1 r2 -- r3 )` | Subtract r2 from r1. |
+| [`F*`](#f-star) | `( r1 r2 -- r3 )` | Multiply. |
+| [`F/`](#f-slash) | `( r1 r2 -- r3 )` | Divide r1 by r2. |
+| [`FNEGATE`](#fnegate) | `( r1 -- r2 )` | Change the sign. |
+| [`FABS`](#fabs) | `( r1 -- r2 )` | The absolute value. |
+| [`FTRUNC`](#ftrunc) | `( r1 -- r2 )` | Round toward zero, to an integer value. |
+| [`FLOOR`](#floor) | `( r1 -- r2 )` | Round down, to an integer value. |
+| [`FROUND`](#fround) | `( r1 -- r2 )` | Round to the nearest integer value; halves go up. |
+| [`FMAX`](#fmax) | `( r1 r2 -- r3 )` | The greater of the two. |
+| [`FMIN`](#fmin) | `( r1 r2 -- r3 )` | The smaller of the two. |
+| [`F=`](#f-eq) | `( r1 r2 -- flag )` | True if equal. |
+| [`F<`](#f-lt) | `( r1 r2 -- flag )` | True if r1 < r2. |
+| [`F0=`](#f0-eq) | `( r -- flag )` | True if r is zero. |
+| [`F0<`](#f0-lt) | `( r -- flag )` | True if r is negative. |
+| [`S>F`](#s-gt-f) | `( n -- r )` | Convert a single to a float. |
+| [`D>F`](#d-gt-f) | `( d -- r )` | Convert a double to a float. |
+| [`F>S`](#f-gt-s) | `( r -- n )` | Convert a float to a single, rounding toward zero. |
+| [`F>D`](#f-gt-d) | `( r -- d )` | Convert a float to a double, rounding toward zero. |
+| [`>FLOAT`](#gt-float) | `( c-addr u -- r true \| false )` | Convert a string to a float. |
+| [`REPRESENT`](#represent) | `( r c-addr u -- n flag true )` | The first u digits of r, its decimal exponent and its sign. |
+| [`PRECISION`](#precision) | `( -- u )` | The number of digits `F.` prints: 7 unless changed with `TO`. |
+| [`F.`](#f-dot) | `( r -- )` | Print a float and a space. |
 
 ## 5.2 Stack
 
@@ -1430,7 +1453,7 @@ The addresses are the machine's: 7B00h and 7C00h on the PC-G850VS, as in Forth85
 <a id="pad"></a>
 #### `PAD` `( -- addr )` (C)
 
-A 256-byte scratch buffer.
+A 256-byte scratch buffer. On the PC-G850VS, the serial port receives into it while it is open ([`SIO-OPEN`](05.1-g850-words.md#sio-minus-open)).
 
 ```forth
 : MAIN  PAD 3 'z' FILL  PAD 3 TYPE ;
@@ -1440,7 +1463,7 @@ Prints `zzz`.
 <a id="tib"></a>
 #### `TIB` `( -- addr )` (C)
 
-The 256-byte terminal input buffer (used by `ACCEPT` in Forth850).
+The 256-byte terminal input buffer of Forth850, where its `ACCEPT` puts a line typed at the prompt. pkforth's [`ACCEPT`](05.1-g850-words.md#accept) takes its buffer as an argument, so `TIB` is free for the program, but on the PC-G850VS [`CIRCLE`](05.1-g850-words.md#circle) and [`PAINT`](05.1-g850-words.md#paint) use its first 112 bytes (7C00h–7C6Fh).
 
 ```forth
 : MAIN  TIB HEX U. ;
@@ -1672,7 +1695,7 @@ Prints `x/123`.
 
 ## 5.7 Output
 
-Output goes to the screen on the PC-G850VS (24 × 6 characters, with Forth850's cursor, wrapping and scrolling) and to the console with `--target z80`.
+Output goes to the screen on the PC-G850VS (24 × 6 characters, with Forth850's cursor, wrapping and scrolling: see [Screen output](platforms/g850.md#screen-output), and the cursor words in [5.1.2](05.1-g850-words.md#512-cursor)) and to the console with `--target z80` ([11.2](platforms/z80.md#console)).
 
 ### Characters and text
 
@@ -1892,39 +1915,6 @@ End the number: drop ud and give the text.
 : MAIN  99 0 <# #S #> . DROP ;
 ```
 Prints `2`.
-
-### Cursor
-
-The PC-G850VS screen has 24 columns (x 0–23) and 6 rows (y 0–5). With `--target z80`, which has no screen, these words are a compile error.
-
-<a id="at-minus-xy"></a>
-#### `AT-XY` `( x y -- )` (G)
-
-Move the cursor to column x, row y.
-
-```forth
-: MAIN  PAGE 10 2 AT-XY ." here" ;
-```
-
-<a id="x-store"></a>
-#### `X!` `( x -- )` (G)
-
-Set the cursor column.
-
-<a id="y-store"></a>
-#### `Y!` `( y -- )` (G)
-
-Set the cursor row.
-
-<a id="x-fetch"></a>
-#### `X@` `( -- x )` (G)
-
-The cursor column.
-
-<a id="y-fetch"></a>
-#### `Y@` `( -- y )` (G)
-
-The cursor row.
 
 ## 5.8 Control structures
 
@@ -2674,12 +2664,256 @@ Write a byte to an I/O port. (With `--target z80`, port 1 is the console.)
 : MAIN  72 1 OUT  105 1 OUT ;
 ```
 Prints `Hi`.
-## 5.12 Number syntax
+## 5.12 Floating point
+
+pkforth's floats are Forth850's, computed by Forth850's own library: `mathr.asm` by Robert van Engelen, included in pkforth ([`rt/z80/ext/forth850/`](../rt/z80/ext/forth850/README.md), BSD 3-Clause). The results are the same as Forth850's, to the bit.
+
+- **Format.** IEEE 754 single precision: about 7 significant digits, from about 1.2E-38 to 3.4E38. Results are rounded to the nearest float (ties to even). There are no infinities, NaNs, negative zero or subnormal numbers: a result that is too large raises -43 ("floating-point result out of range"), and one that is too small becomes 0.
+- **On the stack.** A float takes two cells on the data stack, like a double, with the high cell on top. As in Forth850, there is no separate float stack. The double-cell words work on floats: `2DUP` `2DROP` `2SWAP` `2OVER` `2@` `2!` `2VARIABLE` `2CONSTANT` `2LITERAL`.
+- **Literals.** `1E`, `1.5E3`, `-2.5e-3`: see [5.13](#513-number-syntax). `1.5` without an `E` is a double, not a float.
+- **At compile time.** Float literals, and float words on literals, are computed while compiling, by the same machine code run on the compiler's own Z80 emulator. So `1E 3E F/` compiles to its result. An operation that would raise an exception is left in the code, so the exception is raised when the program runs.
+- **Code.** A program includes only the routines of the library that it uses. By default, each float word in the code is inline: 9 to 20 bytes around the call to the library. With `--size`, it is a 3-byte call instead.
+
+<a id="f-plus"></a>
+#### `F+` `( r1 r2 -- r3 )`
+
+Add. Raises -43 if the result is too large.
+
+```forth
+: MAIN  1.5E 2.25E F+ F. ;
+```
+Prints `3.75`.
+
+<a id="f-minus"></a>
+#### `F-` `( r1 r2 -- r3 )`
+
+Subtract r2 from r1. Raises -43 if the result is too large.
+
+```forth
+: MAIN  1E 0.25E F- F. ;
+```
+Prints `.75`.
+
+<a id="f-star"></a>
+#### `F*` `( r1 r2 -- r3 )`
+
+Multiply. Raises -43 if the result is too large.
+
+```forth
+: MAIN  1.5E -4E F* F.  3E38 3E38 ['] F* CATCH . 2DROP 2DROP ;
+```
+Prints `-6. -43`.
+
+<a id="f-slash"></a>
+#### `F/` `( r1 r2 -- r3 )`
+
+Divide r1 by r2. Raises -42 ("floating-point divide by zero") if r2 is zero, and -43 if the result is too large.
+
+```forth
+: MAIN  1E 3E F/ F.  1E 0E ['] F/ CATCH . 2DROP 2DROP ;
+```
+Prints `.3333333 -42`.
+
+<a id="fnegate"></a>
+#### `FNEGATE` `( r1 -- r2 )`
+
+Change the sign. Zero stays zero.
+
+```forth
+: MAIN  1.5E FNEGATE F. ;
+```
+Prints `-1.5`.
+
+<a id="fabs"></a>
+#### `FABS` `( r1 -- r2 )`
+
+The absolute value.
+
+```forth
+: MAIN  -1.5E FABS F. ;
+```
+Prints `1.5`.
+
+<a id="ftrunc"></a>
+#### `FTRUNC` `( r1 -- r2 )`
+
+Round toward zero, to an integer value.
+
+```forth
+: MAIN  2.7E FTRUNC F.  -2.7E FTRUNC F. ;
+```
+Prints `2. -2.`.
+
+<a id="floor"></a>
+#### `FLOOR` `( r1 -- r2 )`
+
+Round down, toward minus infinity, to an integer value.
+
+```forth
+: MAIN  2.7E FLOOR F.  -2.3E FLOOR F. ;
+```
+Prints `2. -3.`.
+
+<a id="fround"></a>
+#### `FROUND` `( r1 -- r2 )`
+
+Round to the nearest integer value. As in Forth850, this is `FLOOR` of r1 + 0.5, so halves go up: 2.5 gives 3, and -2.5 gives -2.
+
+```forth
+: MAIN  2.4E FROUND F.  2.5E FROUND F.  -2.5E FROUND F.  -2.6E FROUND F. ;
+```
+Prints `2. 3. -2. -3.`.
+
+<a id="fmax"></a>
+#### `FMAX` `( r1 r2 -- r3 )`
+
+The greater of the two.
+
+```forth
+: MAIN  1E -2E FMAX F. ;
+```
+Prints `1.`.
+
+<a id="fmin"></a>
+#### `FMIN` `( r1 r2 -- r3 )`
+
+The smaller of the two.
+
+```forth
+: MAIN  1E -2E FMIN F. ;
+```
+Prints `-2.`.
+
+<a id="f-eq"></a>
+#### `F=` `( r1 r2 -- flag )`
+
+True if equal. As in Forth850, this is `D=`: floats without negative zero are equal when their bits are.
+
+```forth
+: MAIN  1E 2E F/ 0.5E F= . ;
+```
+Prints `-1`.
+
+<a id="f-lt"></a>
+#### `F<` `( r1 r2 -- flag )`
+
+True if r1 < r2.
+
+```forth
+: MAIN  -2E 1E F< .  -1E -2E F< . ;
+```
+Prints `-1 0`.
+
+<a id="f0-eq"></a>
+#### `F0=` `( r -- flag )`
+
+True if r is zero.
+
+```forth
+: MAIN  0E F0= .  1E-50 F0= . ;
+```
+Prints `-1 -1`.
+
+`1E-50` is too small for a float and is read as 0.
+
+<a id="f0-lt"></a>
+#### `F0<` `( r -- flag )`
+
+True if r is negative.
+
+```forth
+: MAIN  -0.5E F0< . ;
+```
+Prints `-1`.
+
+<a id="s-gt-f"></a>
+#### `S>F` `( n -- r )`
+
+Convert a single to a float.
+
+```forth
+: MAIN  -5 S>F F. ;
+```
+Prints `-5.`.
+
+<a id="d-gt-f"></a>
+#### `D>F` `( d -- r )`
+
+Convert a double to a float, rounded to the nearest float when it has more than 24 bits.
+
+```forth
+: MAIN  100000. D>F F.  123456789. D>F F>D D. ;
+```
+Prints `100000. 123456792`.
+
+<a id="f-gt-s"></a>
+#### `F>S` `( r -- n )`
+
+Convert a float to a single, rounding toward zero. Raises -11 ("result out of range") if it does not fit in -32768 … 65535, as `D>S` does.
+
+```forth
+: MAIN  7.9E F>S .  -7.9E F>S .  1E5 ['] F>S CATCH . 2DROP ;
+```
+Prints `7 -7 -11`.
+
+<a id="f-gt-d"></a>
+#### `F>D` `( r -- d )`
+
+Convert a float to a double, rounding toward zero. Raises -11 if it does not fit in a double.
+
+```forth
+: MAIN  1E9 F>D D.  -2.5E F>D D.  1E10 ['] F>D CATCH . 2DROP ;
+```
+Prints `1000000000 -2 -11`.
+
+<a id="gt-float"></a>
+#### `>FLOAT` `( c-addr u -- r true | false )`
+
+Convert the string to a float, in decimal whatever `BASE` is. It accepts the forms of float literals, and also numbers without an exponent (`7`, `1.5`, `.5`). It gives false for anything else, including an empty string, spaces, and a number too large for a float. A number too small becomes 0.
+
+```forth
+: MAIN  S" 1.5" >FLOAT . F.  S" 2.5e-3" >FLOAT . F.  S" 1E39" >FLOAT .  S" abc" >FLOAT . ;
+```
+Prints `-1 1.5 -1 2.5E-3 0 0`.
+
+<a id="represent"></a>
+#### `REPRESENT` `( r c-addr u -- n flag true )`
+
+Write the first u significant digits of r at c-addr (u from 1 to 255). n is the decimal exponent: r = 0.d1d2d3… × 10ⁿ. flag is true if r is negative. The third result is always true. Zero gives digits 0 and n = 1.
+
+```forth
+CREATE DIGITS 7 ALLOT
+: MAIN  -1234.5E DIGITS 7 REPRESENT . . .  DIGITS 7 TYPE ;
+```
+Prints `-1 -1 4 1234500`.
+
+<a id="precision"></a>
+#### `PRECISION` `( -- u )`
+
+The number of significant digits that `F.` prints: a `VALUE`, 7 unless changed with `TO`. `F.` uses it between 1 and 32.
+
+```forth
+: MAIN  2E 3E F/ F.  3 TO PRECISION 2E 3E F/ F. ;
+```
+Prints `.6666666 .667`.
+
+<a id="f-dot"></a>
+#### `F.` `( r -- )`
+
+Print r with `PRECISION` significant digits, without trailing zeros, then a space. It uses fixed notation when 0.1 ≤ |r| < 10^`PRECISION`, and scientific notation otherwise. As in Forth850, there is no 0 before the point: 0.5 prints as `.5`.
+
+```forth
+: MAIN  0.5E F.  100E F.  1E7 F.  12345678E F.  -2.5E-3 F.  0E F. ;
+```
+Prints `.5 100. 1.E7 1.234568E7 -2.5E-3 0.`.
+
+## 5.13 Number syntax
 
 As in Forth850:
 - **Base prefixes:** `$FF` (hex), `#99` (decimal), `%1010` (binary). Without a prefix the current `BASE` is used.
 - **Characters:** `'A'` is a character literal.
 - **Doubles:** a `.` anywhere in the number makes it a double, so `1.` and `100.000` are doubles.
+- **Floats:** a word that is not a number in `BASE` is read as a float if [`>FLOAT`](#gt-float) accepts it: `1E`, `1.5E3`, `-2.5e-3`, `1E+2`. Floats are always decimal. Because doubles come first, `1.5` is the double 15 and needs an `E` to be a float. In `HEX`, `1E` is the number 30.
 - **Case:** names are not case-sensitive.
 
 ```forth
@@ -2687,10 +2921,16 @@ As in Forth850:
 ```
 Prints `255 99 10 65 100000`.
 
-## 5.13 Not available yet
+```forth
+HEX 1E DECIMAL CONSTANT THIRTY
+: MAIN  1.5E3 F.  1.5 D.  THIRTY . ;
+```
+Prints `1500. 15 30`.
+
+## 5.14 Not available yet
 
 These Forth850 words are planned. They are recognised, but compiled code that uses them fails with "not implemented in the Z80 back end yet":
 
-- `KEY` `KEY?` `GETKEY` `INKEY` `KEY-CLEAR` `BEEP` `TMP` `UMD*` `MD*`
+- `TMP` `UMD*` `MD*`
 
-These words do not exist yet: `ACCEPT` `EDIT` `DRAW` `VIEW` `REVERSE` `N>R` `NR>` `D*` `D/` `D/MOD` `DMOD` `UD/MOD`, and the floating-point words.
+These words do not exist yet: `N>R` `NR>` `D*` `D/` `D/MOD` `DMOD` `UD/MOD`.

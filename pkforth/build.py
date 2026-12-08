@@ -108,12 +108,12 @@ def files(pattern):
 
 def ensure_pkforth():
     rt, g850, z80 = files("rt/z80/*.asm"), files("rt/z80/targets/g850/*.asm"), files("rt/z80/targets/z80/*.asm")
-    lib = files("lib/prelude.fs")
+    lib, glib = files("lib/prelude.fs"), files("lib/targets/g850.fs")
     if stale(EMBED, files("tools/embed.c")):
         compile(os.path.join(HERE, "tools", "embed"), files("tools/embed.c"))
-    if stale(EMBEDDED, [EMBED] + rt + g850 + z80 + lib):
+    if stale(EMBEDDED, [EMBED] + rt + g850 + z80 + lib + glib):
         subprocess.run([EMBED, EMBEDDED, "-a", "z80_rt_modules", *rt, "-a", "target_g850_modules", *g850,
-                        "-a", "target_z80_modules", *z80, "-a", "forth_lib_files", *lib], check=True)
+                        "-a", "target_z80_modules", *z80, "-a", "forth_lib_files", *lib, "-a", "target_g850_lib", *glib], check=True)
     srcs = [s for s in files("src/*.c") + files("src/*/*.c") if not s.endswith("embedded.c")] + [EMBEDDED]
     if stale(PKFORTH, srcs + files("src/*.h") + files("src/*/*.h")):
         compile(os.path.join(HERE, "pkforth"), srcs, includes=[os.path.join(HERE, "src")])
@@ -121,7 +121,7 @@ def ensure_pkforth():
 
 
 def ensure_z80sim():
-    if stale(Z80SIM, files("tools/z80sim.c")):
+    if stale(Z80SIM, files("tools/z80sim.c") + files("src/z80/z80cpu.h")):
         compile(os.path.join(HERE, "tools", "z80sim"), files("tools/z80sim.c"))
     return Z80SIM
 

@@ -4,6 +4,9 @@
  *   in/out : data-stack cells consumed / produced (-1 = variable)
  *   flags  : PF_COMPILE_OK  = can run in the compile-time evaluator
  *            PF_RSTACK      = touches the return stack (handled by the front end)
+ *            PF_HOSTONLY    = compile-time data space only
+ *            PF_MACHINE     = a machine word: only some targets have it (MACHINE_LIST below)
+ *            PF_THROWS      = can THROW (the analyser's stack effects, src/analyze/stackfx.c)
  *
  * The same table drives the front end (names), the compile-time evaluator (host semantics)
  * and every back end (lowering). Words that are easier to write in Forth live in
@@ -12,6 +15,8 @@
 #define PF_COMPILE_OK 1
 #define PF_RSTACK     2
 #define PF_HOSTONLY   4    /* compile-time data space: not available in compiled code */
+#define PF_MACHINE    8    /* needs a routine of the target's own modules (MACHINE_LIST) */
+#define PF_THROWS     16   /* can THROW */
 
 #define PRIM_LIST \
  /* stack */ \
@@ -37,9 +42,15 @@
  PRIM(MSTAR, "M*", 2, 2, 1) PRIM(UMSTAR, "UM*", 2, 2, 1) PRIM(UMSLMOD, "UM/MOD", 3, 2, 1) \
  PRIM(SMREM, "SM/REM", 3, 2, 1) PRIM(FMMOD, "FM/MOD", 3, 2, 1) PRIM(MPLUS, "M+", 3, 2, 1) \
  PRIM(STOD, "S>D", 1, 2, 1) PRIM(DPLUS, "D+", 4, 2, 1) PRIM(DMINUS, "D-", 4, 2, 1) \
- PRIM(DNEGATE, "DNEGATE", 2, 2, 1) PRIM(DABS, "DABS", 2, 2, 1) PRIM(DTOS, "D>S", 2, 1, 1) \
+ PRIM(DNEGATE, "DNEGATE", 2, 2, 1) PRIM(DABS, "DABS", 2, 2, 1) PRIM(DTOS, "D>S", 2, 1, 17) \
  PRIM(UMDSTAR, "UMD*", 3, 2, 1) PRIM(MDSTAR, "MD*", 3, 2, 1) \
  PRIM(D2STAR, "D2*", 2, 2, 1) PRIM(D2SLASH, "D2/", 2, 2, 1) \
+ /* floating point: Forth850's library (rt/z80/fmath_*.asm); a float is two cells, high on top */ \
+ PRIM(FPLUS, "F+", 4, 2, 17) PRIM(FMINUS, "F-", 4, 2, 17) PRIM(FSTAR, "F*", 4, 2, 17) \
+ PRIM(FSLASH, "F/", 4, 2, 17) PRIM(FTRUNC, "FTRUNC", 2, 2, 1) PRIM(FLOOR, "FLOOR", 2, 2, 17) \
+ PRIM(FROUND, "FROUND", 2, 2, 17) PRIM(FNEGATE, "FNEGATE", 2, 2, 1) PRIM(FABS, "FABS", 2, 2, 1) \
+ PRIM(DTOF, "D>F", 2, 2, 1) PRIM(FTOD, "F>D", 2, 2, 17) PRIM(TOFLOAT, ">FLOAT", 2, -1, 1) \
+ PRIM(REPRESENT, "REPRESENT", 4, 3, 1) \
  /* logic and comparison */ \
  PRIM(AND, "AND", 2, 1, 1) PRIM(OR, "OR", 2, 1, 1) PRIM(XOR, "XOR", 2, 1, 1) \
  PRIM(INVERT, "INVERT", 1, 1, 1) PRIM(EQ, "=", 2, 1, 1) PRIM(NE, "<>", 2, 1, 1) \
@@ -55,18 +66,30 @@
  PRIM(MOVE, "MOVE", 3, 0, 1) PRIM(FILL, "FILL", 3, 0, 1) \
  /* screen output */ \
  PRIM(EMIT, "EMIT", 1, 0, 1) PRIM(TYPE, "TYPE", 2, 0, 1) PRIM(CR, "CR", 0, 0, 1) \
- PRIM(SPACE, "SPACE", 0, 0, 1) PRIM(PAGE, "PAGE", 0, 0, 1) PRIM(ATXY, "AT-XY", 2, 0, 0) \
- PRIM(XSTORE, "X!", 1, 0, 0) PRIM(YSTORE, "Y!", 1, 0, 0) PRIM(XFETCH, "X@", 0, 1, 0) \
- PRIM(YFETCH, "Y@", 0, 1, 0) \
- /* keyboard, ports, sound */ \
- PRIM(KEY, "KEY", 0, 1, 0) PRIM(KEYQ, "KEY?", 0, 1, 0) PRIM(GETKEY, "GETKEY", 0, 1, 0) \
- PRIM(INKEY, "INKEY", 0, 1, 0) PRIM(KEYCLEAR, "KEY-CLEAR", 0, 0, 0) \
- PRIM(OUT, "OUT", 2, 0, 0) PRIM(INP, "INP", 1, 1, 0) PRIM(BEEP, "BEEP", 0, 0, 0) \
+ PRIM(SPACE, "SPACE", 0, 0, 1) PRIM(PAGE, "PAGE", 0, 0, 1) PRIM(ATXY, "AT-XY", 2, 0, 8) \
+ PRIM(XSTORE, "X!", 1, 0, 8) PRIM(YSTORE, "Y!", 1, 0, 8) PRIM(XFETCH, "X@", 0, 1, 8) \
+ PRIM(YFETCH, "Y@", 0, 1, 8) \
+ /* ports */ \
+ PRIM(OUT, "OUT", 2, 0, 0) PRIM(INP, "INP", 1, 1, 0) \
+ /* PC-G850VS machine words (MACHINE_LIST); words with more arguments are in lib/targets/g850.fs */ \
+ PRIM(KEYQ, "KEY?", 0, 1, 8) PRIM(GETKEY, "GETKEY", 0, 1, 8) PRIM(INKEY, "INKEY", 0, 1, 8) \
+ PRIM(KEYCLEAR, "KEY-CLEAR", 0, 0, 8) PRIM(BEEP, "BEEP", 0, 0, 8) \
+ PRIM(DRAW, "DRAW", 2, 0, 8) PRIM(VIEW, "VIEW", 2, 0, 8) PRIM(REVERSE, "REVERSE", 1, 0, 8) \
+ PRIM(GPSET, "(PSET)", 2, 0, 8) PRIM(GLINE, "(LINE)", 2, 0, 8) PRIM(GBOX, "(BOX)", 2, 0, 8) \
+ PRIM(GBOXF, "(BOXF)", 2, 0, 8) PRIM(POINT, "POINT", 2, 1, 8) PRIM(GCIRCLE, "(CIRCLE)", 3, 0, 24) \
+ PRIM(GPAINT, "(PAINT)", 3, 0, 24) PRIM(GPRINTX, "(GPRINT)", 2, 0, 8) \
+ PRIM(SOUND, "SOUND", 3, 0, 24) PRIM(WAITSEC, "WAITSEC", 1, 1, 8) PRIM(BATTERY, "BATTERY?", 0, 1, 8) \
+ PRIM(POWEROFF, "POWER-OFF", 0, 0, 8) PRIM(PINSTORE, "PIN!", 1, 0, 8) PRIM(PINFETCH, "PIN@", 0, 1, 8) \
+ PRIM(FINIT, "(FINIT)", 2, 1, 8) PRIM(FOPEN, "(FOPEN)", 3, 1, 8) PRIM(FGETC, "(FGETC)", 1, 2, 8) \
+ PRIM(FPUTC, "(FPUTC)", 2, 1, 8) PRIM(FCLOSE, "CLOSE-FILE", 1, 1, 8) PRIM(FKILL, "(FKILL)", 1, 1, 8) \
+ PRIM(SIOOPEN, "SIO-OPEN", 0, 1, 8) PRIM(SIOCLOSE, "SIO-CLOSE", 0, 1, 8) PRIM(SIOEMIT, "SIO-EMIT", 1, 1, 8) \
+ PRIM(SIOKEY, "SIO-KEY", 0, 2, 8) PRIM(SIOKEYQ, "SIO-KEY?", 0, 1, 8) \
+ PRIM(PRTOPEN, "PRT-OPEN", 0, 1, 8) PRIM(PRTEMIT, "PRT-EMIT", 1, 1, 8) PRIM(PRTCR, "PRT-CR", 0, 1, 8) \
  /* system */ \
- PRIM(EXECUTE, "EXECUTE", -1, -1, 1) PRIM(CATCH, "CATCH", -1, -1, 0) PRIM(THROW, "THROW", -1, -1, 1) \
+ PRIM(EXECUTE, "EXECUTE", -1, -1, 1) PRIM(CATCH, "CATCH", -1, -1, 0) PRIM(THROW, "THROW", -1, -1, 17) \
  PRIM(BYE, "BYE", 0, 0, 0) PRIM(BASE, "BASE", 0, 1, 1) \
  PRIM(PAD, "PAD", 0, 1, 0) PRIM(TIB, "TIB", 0, 1, 0) PRIM(TMP, "TMP", 0, 1, 0) \
- PRIM(UNDEF, "UNDEF", 0, 0, 0) PRIM(CATCHING, "(CATCHING)", 0, 1, 1) \
+ PRIM(UNDEF, "UNDEF", 0, 0, 16) PRIM(CATCHING, "(CATCHING)", 0, 1, 1) \
  PRIM(CELLPLUS, "CELL+", 1, 1, 1) PRIM(CELLS, "CELLS", 1, 1, 1) PRIM(CHARPLUS, "CHAR+", 1, 1, 1) \
  PRIM(CHARS, "CHARS", 1, 1, 1) \
  /* data space at compile time only */ \
@@ -82,3 +105,37 @@ typedef enum {
 
 typedef struct { const char *name; int in, out, flags; } PrimInfo;
 extern const PrimInfo prim_info[P__COUNT];
+
+/* Machine words (flag PF_MACHINE): each needs a routine that only some targets have, in
+ * their own modules (rt/z80/targets/<name>/). A program that uses the word on a target
+ * without the routine does not compile, and the error names the targets that have it. A
+ * machine word cannot run at compile time.
+ *
+ *   NEED(id, "routine")   the back end has the word's own code (gen_prim in z80_gen.c),
+ *                         which uses the routine
+ *   MCALL(id, "routine")  the back end calls the routine with the machine-word convention:
+ *                         arguments in HL (1); DE, HL (2); BC, DE, HL (3), the top of the
+ *                         stack last; results in HL (1) or DE, HL (2). The routine keeps IX
+ *                         and may change every other register.
+ *
+ * To add one: its PRIM above with flag 8 (PF_MACHINE, + 16 if it can throw), a line here,
+ * and the routine in the modules of the targets that have it. */
+#define MACHINE_LIST \
+ NEED(ATXY, "rt_xy") NEED(XSTORE, "rt_xy") NEED(YSTORE, "rt_xy") NEED(XFETCH, "rt_xy") \
+ NEED(YFETCH, "rt_xy") \
+ MCALL(KEYQ, "rt_keyq") MCALL(GETKEY, "rt_getkey") MCALL(INKEY, "rt_inkey") \
+ MCALL(KEYCLEAR, "rt_keyclear") MCALL(BEEP, "rt_beep") \
+ MCALL(DRAW, "rt_draw") MCALL(VIEW, "rt_view") MCALL(REVERSE, "rt_reverse") \
+ MCALL(GPSET, "rt_g_pset") MCALL(GLINE, "rt_g_line") MCALL(GBOX, "rt_g_box") MCALL(GBOXF, "rt_g_boxf") \
+ MCALL(POINT, "rt_g_point") MCALL(GCIRCLE, "rt_g_circle") MCALL(GPAINT, "rt_g_paint") \
+ MCALL(GPRINTX, "rt_g_gprint") \
+ MCALL(SOUND, "rt_sound") MCALL(WAITSEC, "rt_waitsec") MCALL(BATTERY, "rt_battery") \
+ MCALL(POWEROFF, "rt_poweroff") MCALL(PINSTORE, "rt_pinset") MCALL(PINFETCH, "rt_pinget") \
+ MCALL(FINIT, "rt_finit") MCALL(FOPEN, "rt_fopen") MCALL(FGETC, "rt_fgetc") MCALL(FPUTC, "rt_fputc") \
+ MCALL(FCLOSE, "rt_fclose") MCALL(FKILL, "rt_fkill") \
+ MCALL(SIOOPEN, "rt_sioopen") MCALL(SIOCLOSE, "rt_sioclose") MCALL(SIOEMIT, "rt_sioemit") \
+ MCALL(SIOKEY, "rt_siokey") MCALL(SIOKEYQ, "rt_siokeyq") \
+ MCALL(PRTOPEN, "rt_prtopen") MCALL(PRTEMIT, "rt_prtemit") MCALL(PRTCR, "rt_prtcr")
+
+const char *prim_needs(Prim p);     /* the routine a machine word needs, or NULL */
+int prim_mcall(Prim p);             /* 1 if the back end calls it with the machine-word convention */

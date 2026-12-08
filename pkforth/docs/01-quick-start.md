@@ -35,7 +35,7 @@ python3 Sharp-PC-850VS/tools/g850build.py pkforth/build/squares.asm   # Sharp-PC
 ```
 
 - **On the machine:**
-  1. In the monitor (`MON`), reserve the user area with `USER` and an end address. `g850build.py` prints the minimum to use.
+  1. In the monitor (`MON`), reserve the user area with `USER` and an end address. It must hold the program and its stacks: add at least 384 bytes to the end address `g850build.py` prints for the code ([11.1](platforms/g850.md#running-a-program)).
   2. Load the `.hex` or type in the `.txt`.
   3. Start the program with `G100`.
 

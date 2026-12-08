@@ -65,8 +65,8 @@ typedef struct Compiler {
     Word *colon_word;       /* the : word (cur may be its DOES> part) */
     CfEntry cf[128];
     int ncf;
-    int unlooped;
-    int dead;                    /* the code being compiled cannot be reached (after EXIT ...) */                /* UNLOOPs since the last label: I and J skip those loops */
+    int unlooped;           /* UNLOOPs since the last label: I and J skip those loops */
+    int dead;               /* the code being compiled cannot be reached (after EXIT ...) */
     int rdepth;
     Loc loc;                /* location of the current word */
     /* compile-time evaluator */

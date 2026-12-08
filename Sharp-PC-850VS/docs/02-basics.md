@@ -174,7 +174,7 @@ A far-call vector holds the bank in its upper byte, `bank × 10000h + address`; 
 | `GPOINT x, y` / `GPOINTHL` | BASIC POINT (02:FF52) | A = 1 set, 0 clear, FFh off screen |
 | `GPAINT x, y, pattern` | PAINT, pattern 1–6 | Cy = 1 if fewer than 1440 bytes are free |
 | `GSTMT v, "args"` | a BASIC statement handler on argument text | e.g. `GSTMT V_CIRCLE, "(72,24),20"` |
-| `SOUND tone, cycles, count` | BEEP core 0E:FF9A | Cy = 1 if stopped by BREAK |
+| `SOUND tone, cycles, count` | BEEP core 0E:FF9A | BREAK stops it; Cy is always 0 (read port 1Fh bit 7) |
 | `LDX addr` / `STX addr` | copy 8 bytes into / out of X (7F10h) | |
 | `EVALSTR "expr"` | TOKENIZE into 7D00h, then EVAL | result in X; Cy = 1 and ERRCODE on error |
 | `WAITCHAR` / `WAITKEYCODE` / `WAITRELEASE` | GETCHR with mode keys locked / GETKEY / INKEY loop | character or key code in A |
