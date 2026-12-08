@@ -483,6 +483,7 @@ SIOTIMEOUT  equ 779Eh       ; word: USART timeout in timer ticks
 CALLIX      equ 79B5h       ; BASIC CALL: saved text pointer, reloaded into IX after RET
 VNAME       equ 7F0Ah       ; variable name: 1st char, 2nd char + type bits
 VFLAGS      equ 7F33h       ; parser flags: bit1 create, bit2 string, bit3 array, bit4 fixed, bit5 read
+ARRIDX      equ 79D0h       ; ARRADDR's indexes: 79D0h the last (j of M(i,j), i of C(i)), 79D1h the first
 EVSTATE     equ 7F37h       ; evaluator state: bit1 operand seen, bit5 ')' seen
 RUNFLAGS    equ 7F36h       ; bit1 direct mode, bit6 statement follows IF
 PWFLAGS     equ 79D9h       ; bit4 password set

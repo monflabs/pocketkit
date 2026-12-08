@@ -2,7 +2,7 @@
 
 `pkforth` (Pocket Forth) is an ahead-of-time compiler. It reads a Forth program written for [Forth850](https://github.com/Robert-van-Engelen/Forth850) and writes one Z80 assembly file for z88dk. That file holds native code for the Sharp PC-G850V(S): only the words the program uses, the data it needs, and the runtime routines they call. Nothing is interpreted at run time.
 
-For the PC-G850V(S), pkforth adds the machine's own words ([chapter 5.1](05.1-g850-words.md)): keyboard, screen, sound, graphics, time, files, serial port and printer, and BASIC's own decimal numbers and variables. Where the machine's BASIC has the command, the word **keeps BASIC's name** (`PSET`, `LINE`, `CIRCLE`, `PAINT`, `GPRINT`…), with BASIC's arguments in Forth's order, so that they are easy to find and to use for anyone who knows the machine.
+For the PC-G850V(S), pkforth adds the machine's own words ([chapter 5.1](05.1-g850-words.md)): keyboard, screen, sound, graphics, time, files, serial port and printer, and BASIC's own decimal numbers, variables, arrays and string functions. Where the machine's BASIC has the command, the word **keeps BASIC's name** (`PSET`, `LINE`, `CIRCLE`, `PAINT`, `GPRINT`…), with BASIC's arguments in Forth's order, so that they are easy to find and to use for anyone who knows the machine.
 
 The code is optimised with **techniques taken from the compilers of stack-based virtual machines**, such as the Java virtual machine's JIT compilers and native-code Forth compilers: the data stack is followed at compile time so that its items live in registers, small words are inlined and constants folded through them, loops keep their counters in registers and run on addresses, and values still in a register are not loaded again. Being ahead of time, pkforth sees the whole program at once, which lets it do without the guards a JIT needs ([chapter 7](07-optimisations.md)).
 
@@ -51,6 +51,7 @@ The guide is one Markdown file per chapter in `pkforth/docs/`; the contents belo
   - [5.1.8 Files](05.1-g850-words.md#518-files)
   - [5.1.9 Serial port and printer](05.1-g850-words.md#519-serial-port-and-printer)
   - [5.1.10 BASIC's numbers](05.1-g850-words.md#5110-basics-numbers)
+  - [5.1.11 BASIC's strings](05.1-g850-words.md#5111-basics-strings)
 - [6. Differences from Forth850](06-differences-from-forth850.md)
 - [7. Optimisations](07-optimisations.md)
   - [7.1 The stages, and how to watch them](07-optimisations.md#71-the-stages-and-how-to-watch-them)

@@ -11,7 +11,7 @@
 | `R@` inside `DO … LOOP` | Returns loop data: the index and limit are on the return stack | Returns the value pushed with `>R` before the loop. The standard leaves this undefined; don't rely on either |
 | `0<>`, `0>`, `D2*`, `D2/`, `ALIGN`, `ALIGNED` | Not present | Present |
 | Graphics, sound, files, serial port, printer, `WAITSEC`, `BATTERY?`, `POWER-OFF`, `PIN!` `PIN@` | Not present | Machine words of the PC-G850VS ([chapter 5.1](05.1-g850-words.md)): BASIC's graphics engine with BASIC's names, the Forth 2012 File-Access words on the RAM disk |
-| BASIC's numbers and variables (`B+` `BSQR` `B.` `B@ A`…) | Not present | BASIC's 10-digit decimal numbers, computed by the ROM, on a B-stack ([5.1.10](05.1-g850-words.md#5110-basics-numbers)) |
+| BASIC's numbers, variables and strings (`B+` `BSQR` `B.` `B@ AB` `DIM` `MID$` `S+`…) | Not present | BASIC's 10-digit decimal numbers, computed by the ROM, on a B-stack, BASIC's variables and arrays, and its string functions on Forth strings ([5.1.10](05.1-g850-words.md#5110-basics-numbers), [5.1.11](05.1-g850-words.md#5111-basics-strings)) |
 | `GETKEY`, `KEY` | GETCHR shows the ROM's blinking cursor at BASIC's print position, which can be far from Forth's cursor | GETCHR runs with the ROM's cursor blink off (7965h bit 2); `KEY` shows Forth's cursor with `REVERSE`, as in Forth850 |
 | `TIB` | Holds the line typed at the prompt | Free for the program, but `CIRCLE` and `PAINT` use its first 112 bytes |
 | `HP`, hold area | Part of the system | `HP` is a `VALUE` in the prelude, with its own 40-byte hold area |

@@ -149,3 +149,38 @@ CREATE (FNAME) 16 ALLOT                 \ the BASIC form "NAME.EXT" + 0Dh, for F
 : SIO-TYPE  0 ?DO DUP I + C@ SIO-EMIT ?DUP IF NIP UNLOOP EXIT THEN LOOP DROP 0 ;
 \ PRT-TYPE ( c-addr u -- ior )
 : PRT-TYPE  0 ?DO DUP I + C@ PRT-EMIT ?DUP IF NIP UNLOOP EXIT THEN LOOP DROP 0 ;
+
+\ ---- BASIC's string functions, on Forth strings ( c-addr u ). LEFT$ RIGHT$ MID$ give a part
+\ of the string itself; CHR$ gives a character of a 256-byte table; S+ (BASIC's +) builds its
+\ result in a ring of 1024 bytes. Arguments outside BASIC's range THROW -11 (its error
+\ 33h), a result longer than 255 characters THROW -1085 (55h).
+
+: (B255) ( n -- n ) DUP 255 U> IF -11 THROW THEN ;
+: LEN ( c-addr u -- u ) NIP ;
+: LEFT$ ( c-addr u n -- c-addr u' ) (B255) MIN ;
+: RIGHT$ ( c-addr u n -- c-addr' u' ) (B255) OVER MIN TUCK - ROT + SWAP ;
+\ MID$ ( c-addr u n m -- c-addr' u' ): m characters from the n-th (1 to 255)
+: MID$  (B255) SWAP (B255) DUP 0= IF -11 THROW THEN
+  1- ROT OVER - 0 MAX ROT MIN >R + R> ;
+: ASC ( c-addr u -- char ) IF C@ ELSE DROP 0 THEN ;
+\ STR$ and VAL: B>STR and STR>B under their BASIC names
+: STR$ ( -- c-addr u ) ( B: r -- ) B>STR ;
+: VAL ( c-addr u -- ) ( B: -- r ) STR>B ;
+
+CREATE (CHR$)  : (CHR$,) 256 0 DO I C, LOOP ; (CHR$,)
+\ CHR$ ( char -- c-addr u ): u = 1, or 0 for CHR$ 0 (BASIC's CHR$ 0 is the empty string)
+: CHR$  (B255) DUP (CHR$) + SWAP 0<> 1 AND ;
+
+\ S+ ( c-addr1 u1 c-addr2 u2 -- c-addr3 u3 ): the two strings joined, in a ring of 1024 bytes.
+\ A result stays valid while the S+ results made after it total less than 512 characters.
+\ When string 1 is the last result, string 2 is appended to it in place, as BASIC does.
+CREATE (S$) 1024 ALLOT
+0 VALUE (S$P)                                      \ the next free byte (offset)
+0 VALUE (S$L)                                      \ the last result (offset)
+0 VALUE (S$D)
+: (S$ALLOT) ( n -- c-addr )
+  (S$P) OVER + 1024 > IF 0 TO (S$P) THEN (S$P) DUP TO (S$L) + TO (S$P) (S$) (S$L) + ;
+: S+  2 PICK OVER + DUP 255 U> IF -1085 THROW THEN >R
+  3 PICK (S$) (S$L) + =  2 PICK (S$L) + (S$P) = AND  (S$L) R@ + 1025 < AND IF
+    (S$) (S$P) + SWAP DUP (S$P) + TO (S$P) MOVE  R> NIP EXIT THEN
+  R@ (S$ALLOT) TO (S$D)  2SWAP TUCK (S$D) SWAP MOVE  (S$D) + SWAP MOVE  (S$D) R> ;

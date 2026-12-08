@@ -107,6 +107,8 @@
  PRIM(BTOSTR, "B>STR", 0, 2, 24) PRIM(STRTOB, "STR>B", 2, 0, 24) PRIM(BLIT, "(B#)", 1, 0, 8) \
  PRIM(BFETCH, "(B@)", 1, 0, 24) PRIM(BSTORE, "(B!)", 1, 0, 8) PRIM(BSFETCH, "(B$@)", 1, 2, 24) \
  PRIM(BSSTORE, "(B$!)", 3, 0, 8) \
+ PRIM(BVREAD, "(BVR)", 1, 1, 8) PRIM(BVWRITE, "(BVW)", 1, 1, 24) PRIM(BARR1, "(BA1)", 2, 1, 24) PRIM(BARR2, "(BA2)", 3, 1, 24) PRIM(BSFETCHN, "(B$@N)", 1, 2, 8) \
+ PRIM(BSSTOREN, "(B$!N)", 3, 0, 8) PRIM(BDIM, "(DIM)", 3, 0, 24) PRIM(BERASE, "(BERASE)", 1, 0, 24) PRIM(BCLEAR, "BCLEAR", 0, 0, 24) \
  /* system */ \
  PRIM(EXECUTE, "EXECUTE", -1, -1, 1) PRIM(CATCH, "CATCH", -1, -1, 0) PRIM(THROW, "THROW", -1, -1, 17) \
  PRIM(BYE, "BYE", 0, 0, 0) PRIM(BASE, "BASE", 0, 1, 1) \
@@ -175,7 +177,9 @@ extern const PrimInfo prim_info[P__COUNT];
  MCALL(STOB, "rt_b_froms") MCALL(BTOS, "rt_b_tos") MCALL(BDOT, "rt_b_dot") \
  MCALL(BTOSTR, "rt_b_tostr") MCALL(STRTOB, "rt_b_val") MCALL(BLIT, "rt_b_lit") \
  MCALL(BFETCH, "rt_b_fetch") MCALL(BSTORE, "rt_b_store") MCALL(BSFETCH, "rt_b_sfetch") \
- MCALL(BSSTORE, "rt_b_sstore")
+ MCALL(BSSTORE, "rt_b_sstore") \
+ MCALL(BVREAD, "rt_bv_read") MCALL(BVWRITE, "rt_bv_write") MCALL(BARR1, "rt_ba1") MCALL(BARR2, "rt_ba2") MCALL(BSFETCHN, "rt_b_sfetchn") \
+ MCALL(BSSTOREN, "rt_b_sstoren") MCALL(BDIM, "rt_b_dim") MCALL(BERASE, "rt_b_erase") MCALL(BCLEAR, "rt_b_clear")
 
 const char *prim_needs(Prim p);     /* the routine a machine word needs, or NULL */
 int prim_mcall(Prim p);             /* 1 if the back end calls it with the machine-word convention */

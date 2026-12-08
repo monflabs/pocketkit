@@ -13,3 +13,7 @@
 \ error SIO-BAUD is only available with --target g850
 \ error PRT-TYPE is only available with --target g850
 : MAIN2  1 2 3 4 LINE 1 2 3 CIRCLE S" A" R/O OPEN-FILE 9600 SIO-BAUD S" X" PRT-TYPE ;
+\ error LEFT$ is only available with --target g850
+\ error S+ is only available with --target g850
+\ error CHR$ is only available with --target g850
+: MAIN3  S" AB" 1 LEFT$ 65 CHR$ S+ TYPE ;

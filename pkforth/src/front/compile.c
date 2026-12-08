@@ -326,19 +326,75 @@ static const char *bcd_parse(const char *t, unsigned char out[8])
     return NULL;
 }
 
-/* B@ B!: the name of a BASIC variable, after the word: the address of A-Z (and A$-Z$), and 1
- * if it is a string variable */
-static int basic_var(Compiler *c, const char *what, int *str)
+/* A BASIC variable, as named after B@ B! DIM BERASE: A, A$ (fixed), AB, A1, AB$ (dynamic),
+ * C() C(,) AB$() ... (arrays), and for DIM a string length: C$()*20 */
+typedef struct {
+    int fixed;          /* A-Z or A$-Z$: addr is its address */
+    int addr;
+    int str;            /* a string variable */
+    int dims;           /* 0 scalar, 1 or 2 for an array */
+    int len;            /* DIM ... *len, 0 = BASIC's default */
+    int n0, n1;         /* BASIC's encoded name (dynamic and arrays) */
+    char text[4];       /* the name as BASIC writes it, without the parentheses: "AB$" */
+} BName;
+
+static BName basic_name(Compiler *c, const char *what)
 {
     char tok[256];
-    int n;
+    const char *t = tok;
+    BName b;
+    memset(&b, 0, sizeof b);
     if (!lex_word(&c->lx, tok, sizeof tok, NULL)) diag_fatal(c->loc, "%s: the name of a BASIC variable expected", what);
-    n = (int)strlen(tok);
-    *str = n == 2 && tok[1] == '$';
-    if ((n == 1 || *str) && isalpha((unsigned char)tok[0]))
-        return 0x78C8 - 8 * (toupper((unsigned char)tok[0]) - 'A');
-    diag_fatal(c->loc, "%s %s: only BASIC's fixed variables A to Z and A$ to Z$ can be used yet", what, tok);
-    return 0;
+    if (!isalpha((unsigned char)*t)) goto bad;
+    b.n0 = toupper((unsigned char)*t++);
+    if (isalnum((unsigned char)*t)) b.n1 = toupper((unsigned char)*t++);
+    if (*t == '$') { b.str = 1; t++; }
+    if (*t == '(') {
+        t++;
+        b.dims = 1;
+        if (*t == ',') { b.dims = 2; t++; }
+        if (*t++ != ')') goto bad;
+        if (*t == '*' && b.str && isdigit((unsigned char)t[1])) {
+            b.len = atoi(t + 1);
+            for (t++; isdigit((unsigned char)*t); t++) ;
+            if (b.len < 1 || b.len > 255) diag_fatal(c->loc, "%s %s: a string length of 1 to 255", what, tok);
+        }
+    }
+    if (*t) goto bad;
+    {
+        char *o = b.text;
+        *o++ = (char)b.n0;
+        if (b.n1) *o++ = (char)b.n1;
+        if (b.str) *o++ = '$';
+        *o = 0;
+    }
+    if (!b.n1 && !b.dims) {                     /* A-Z, A$-Z$: 8 bytes each from 78C8h down */
+        b.fixed = 1;
+        b.addr = 0x78C8 - 8 * (b.n0 - 'A');
+        return b;
+    }
+    /* BASIC's encoding of the second byte: + 40h for a two-letter string, 20h for a one-letter
+     * string (only arrays), + 80h for an array, modulo 256 */
+    b.n1 = (b.n1 + (b.str ? (b.n1 ? 0x40 : 0x20) : 0) + (b.dims ? 0x80 : 0)) & 0xFF;
+    return b;
+bad:
+    diag_fatal(c->loc, "%s %s: not a BASIC variable (A, A$, AB, AB$, C(), C(,), C$() ...)", what, tok);
+    return b;
+}
+
+/* a primitive of a parsing word: b names the word for the errors of other targets (callgraph.c) */
+static void emit_bprim(Compiler *c, Prim p, int word) { Ir *x = emit(c, I_PRIM); x->a = p; x->b = word; }
+enum { BW_FETCH = 1, BW_STORE, BW_LIT, BW_DIM, BW_ERASE };
+
+/* DIM and BERASE: the name as text, for BASIC's handlers: length, characters, string length */
+static Value bname_text(Compiler *c, const BName *b)
+{
+    unsigned char t[8];
+    int n = (int)strlen(b->text);
+    t[0] = (unsigned char)n;
+    memcpy(t + 1, b->text, (size_t)n);
+    t[n + 1] = (unsigned char)b->len;
+    return val_addr(sym_str(c->p, t, n + 2), 0);
 }
 
 void special_run(Compiler *c, Special s, int compiling)
@@ -752,16 +808,43 @@ void special_run(Compiler *c, Special s, int compiling)
         if (!lex_word(&c->lx, tokbuf, sizeof tokbuf, NULL)) diag_fatal(c->loc, "B#: a number expected");
         if ((err = bcd_parse(tokbuf, b)) != NULL) diag_fatal(c->loc, "B# %s: %s", tokbuf, err);
         compile_lit(c, val_addr(sym_str(c->p, b, 8), 0));
-        emit_prim(c, P_BLIT);
+        emit_bprim(c, P_BLIT, BW_LIT);
         break;
     }
-    case S_BFETCH: case S_BSTORE: { /* B@ A, B! A, B@ A$, B! A$ */
-        const char *nm = special_info[s].name;
-        int str, addr;
-        need_compiling(c, nm);
-        addr = basic_var(c, nm, &str);
-        compile_lit(c, val_num(addr));
-        emit_prim(c, s == S_BFETCH ? (str ? P_BSFETCH : P_BFETCH) : (str ? P_BSSTORE : P_BSTORE));
+    case S_BFETCH: case S_BSTORE: { /* B@ A, B! AB$, i B@ C(), i j B! M(,) ... */
+        int fetch = s == S_BFETCH, k = fetch ? BW_FETCH : BW_STORE;
+        BName b;
+        need_compiling(c, special_info[s].name);
+        b = basic_name(c, special_info[s].name);
+        if (b.len) diag_fatal(c->loc, "%s: a string length is only for DIM", special_info[s].name);
+        if (b.fixed) {
+            compile_lit(c, val_num(b.addr));
+            emit_bprim(c, fetch ? (b.str ? P_BSFETCH : P_BFETCH) : (b.str ? P_BSSTORE : P_BSTORE), k);
+            break;
+        }
+        /* a dynamic variable or an array element: its address first, found from its name */
+        compile_lit(c, val_num(b.n0 | b.n1 << 8));
+        emit_bprim(c, b.dims == 2 ? P_BARR2 : b.dims ? P_BARR1 : fetch ? P_BVREAD : P_BVWRITE, k);
+        emit_bprim(c, fetch ? (b.str ? P_BSFETCHN : P_BFETCH) : (b.str ? P_BSSTOREN : P_BSTORE), k);
+        break;
+    }
+    case S_DIM: {                   /* n DIM C(), n m DIM M(,), n DIM C$()*20 */
+        BName b;
+        need_compiling(c, "DIM");
+        b = basic_name(c, "DIM");
+        if (!b.dims) diag_fatal(c->loc, "DIM %s: an array name expected, such as C() or M(,)", b.text);
+        if (b.dims == 1) compile_lit(c, val_num(-1));
+        compile_lit(c, bname_text(c, &b));
+        emit_bprim(c, P_BDIM, BW_DIM);
+        break;
+    }
+    case S_BERASE: {                /* BERASE C() */
+        BName b;
+        need_compiling(c, "BERASE");
+        b = basic_name(c, "BERASE");
+        if (!b.dims || b.len) diag_fatal(c->loc, "BERASE %s: an array name expected, such as C() or M(,)", b.text);
+        compile_lit(c, bname_text(c, &b));
+        emit_bprim(c, P_BERASE, BW_ERASE);
         break;
     }
     default:

@@ -1,4 +1,4 @@
-;! provides: rt_b_lit rt_b_dup rt_b_drop rt_b_swap rt_b_over rt_b_add rt_b_sub rt_b_mul rt_b_div rt_b_pow rt_b_mod rt_b_negate rt_b_abs rt_b_int rt_b_sgn rt_b_pi rt_b_eq rt_b_ne rt_b_lt rt_b_gt rt_b_le rt_b_ge rt_b_zeq rt_b_zlt rt_b_froms rt_b_tos rt_b_fetch rt_b_store rt_b_sfetch rt_b_sstore rt_b_fn rt_b_done rt_b_round rt_b_ix
+;! provides: rt_b_lit rt_b_dup rt_b_drop rt_b_swap rt_b_over rt_b_add rt_b_sub rt_b_mul rt_b_div rt_b_pow rt_b_mod rt_b_negate rt_b_abs rt_b_int rt_b_sgn rt_b_pi rt_b_eq rt_b_ne rt_b_lt rt_b_gt rt_b_le rt_b_ge rt_b_zeq rt_b_zlt rt_b_froms rt_b_tos rt_b_fetch rt_b_store rt_b_sfetch rt_b_sstore rt_b_fn rt_b_done rt_b_round rt_b_ix rt_b_err rt_b_mismatch
 ;! needs: rt_throw rt_bp
 ; BASIC's numbers: 10-digit BCD, 8 bytes, computed by the ROM of the PC-G850VS (kit chapter 5).
 ; They live on the B-stack, apart from the data stack: rt_bp is the address of the top number,

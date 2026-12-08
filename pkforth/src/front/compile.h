@@ -26,7 +26,8 @@
  SP(COMPILECOMMA, "COMPILE,", 0) SP(SLITERAL, "SLITERAL", 1) SP(ABORT, "ABORT", 0) \
  SP(DEFERSTORE, "DEFER!", 0) SP(DEFERFETCH, "DEFER@", 0) SP(BCOMPILE, "[COMPILE]", 1) \
  SP(TOBODY, ">BODY", 0) SP(UNSUPPORTED, "EVALUATE", 0) \
- SP(BLIT, "B#", 1) SP(BFETCH, "B@", 1) SP(BSTORE, "B!", 1)
+ SP(BLIT, "B#", 1) SP(BFETCH, "B@", 1) SP(BSTORE, "B!", 1) SP(DIM, "DIM", 1) \
+ SP(BERASE, "BERASE", 1)
 
 typedef enum {
 #define SP(id, name, imm) S_##id,
