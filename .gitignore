@@ -1,3 +1,6 @@
+# The documentation site, made by site/build.py
+/build/
+
 # Generated: RAM snapshots (Sharp-PC-G850VS/tools/rt850/mkboot.sh), assembled examples (Sharp-PC-G850VS/tools/runex.py),
 # test output and downloads (Forth850, the Forth 2012 test suite)
 /Sharp-PC-G850VS/build/

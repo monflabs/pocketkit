@@ -136,7 +136,7 @@ Serial transfer uses the `serialport` module, an optional dependency. Without it
 
 ## Developing it
 
-`@pocketkit/cli` lives in the [pocketkit repository](https://github.com/priand/pocketkit), in `pocketkit/`, next to the kit (`Sharp-PC-G850VS/`) and pkforth (`pkforth/`). The guide, the include files and the examples are copied from there, never edited here.
+`@pocketkit/cli` lives in the [pocketkit repository](https://github.com/monflabs/pocketkit), in `pocketkit/`, next to the kit (`Sharp-PC-G850VS/`) and pkforth (`pkforth/`). The guide, the include files and the examples are copied from there, never edited here.
 
 ```sh
 cd pocketkit

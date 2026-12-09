@@ -1,0 +1,60 @@
+# Publishes the documentation site to GitHub Pages: site/build.py copies the pages the sidebar
+# names (pocketkit/README.md, Sharp-PC-G850VS/docs/, pkforth/docs/, ...) into build/site/ with
+# site/index.html (docsify), checks every link between them, and points the other links at the
+# files on GitHub. Nothing generated is checked in: the site documents the revision it comes from.
+# Local preview: python3 site/build.py && npx docsify-cli serve build/site
+#
+# One-time setup: Settings -> Pages -> Source = "GitHub Actions". GitHub Pages needs the
+# repository to be public, or a paid plan for a private one (the site itself is then public).
+name: Publish documentation
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'site/**'
+      - '**/*.md'
+      - '.github/workflows/docs.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# One deployment at a time, and never cancel one half-done: a cancelled deploy
+# can leave the site serving a partial upload.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      # Links to files that are not pages go to this repository, at the branch published
+      - name: Build the site
+        run: python3 site/build.py --repo "${{ github.server_url }}/${{ github.repository }}" --branch "${{ github.ref_name }}"
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload the site
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

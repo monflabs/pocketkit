@@ -40,7 +40,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/priand/pocketkit.git",
+    "url": "git+https://github.com/monflabs/pocketkit.git",
     "directory": "pocketkit"
   },
   "publishConfig": {

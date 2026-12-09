@@ -48,6 +48,17 @@ In g800, press N if it asks `MEMORY CLEAR O.K.?` (Y erases the program), then ty
 
 Start with [`Sharp-PC-G850VS/docs/01-getting-started.md`](Sharp-PC-G850VS/docs/01-getting-started.md), which builds a first program and runs it on a real machine and on the emulators. The commands of the kit run from `Sharp-PC-G850VS/`; those of pkforth run from this folder.
 
+## Documentation site
+
+The guides are also published as a website with docsify: an introduction ([`site/README.md`](site/README.md)), then the CLI, the PC-G850V/VS kit and pkforth in the sidebar ([`site/_sidebar.md`](site/_sidebar.md)). The pages stay where they are; `site/build.py` copies them into `build/site/`, checks every link between them, and points the links to other files (examples, include files) at GitHub. A push to `main` publishes it (`.github/workflows/docs.yml`).
+
+```sh
+python3 site/build.py                    # fails on a broken link, or a chapter missing from the sidebar
+npx docsify-cli serve build/site         # preview at http://localhost:3000
+```
+
+A new chapter needs a line in `site/_sidebar.md`.
+
 ## Licence
 
 MIT, see [LICENSE](LICENSE). Third-party files keep their own licences (Forth850, g800's Z80 core, the Forth 2012 test suite); LICENSE lists them. The Sharp ROM images are not in the repository: `Sharp-PC-G850VS/roms/fetch.py` downloads them.
