@@ -6,7 +6,7 @@ Tools and documentation for programming the Sharp PC-G850VS pocket computer.
 |---|---|
 | [`Sharp-PC-G850VS/`](Sharp-PC-G850VS/README.md) | The PC-G850VS ROM developer kit: how to call the routines of the ROM from your own Z80 machine code. A developer guide ([`Sharp-PC-G850VS/docs/`](Sharp-PC-G850VS/docs/00-introduction.md)), include files for z88dk, 193 tested example programs, 11 Forth applications, and tools: `rt850`, a command-line emulator that runs the real ROM, a test runner, build and transfer scripts, and `play.py`, which opens any example in the g800 emulator. |
 | [`pkforth/`](pkforth/README.md) | pkforth (Pocket Forth): a Forth850-compatible compiler that turns a Forth program into native Z80 code, for the PC-G850V(S) (`--target g850`) or a plain Z80 (`--target z80`). Its guide is in [`pkforth/docs/`](pkforth/docs/00-introduction.md). It stands alone: it tests itself on its own Z80 emulator and needs nothing from `Sharp-PC-G850VS/`. |
-| [`pocketdev/`](pocketdev/README.md) | `pocket` (npm package `@pocketkit/cli`), a Node.js command for your own PC-G850VS projects in assembly or Forth: `pocket new`, `build`, `test` (on the real ROM), `run` (in g800), `deploy` (over serial). It ships pkforth, z88dk's assembler, rt850 and g800 prebuilt for macOS, Linux and Windows, and copies the kit's include files, guide, examples and agent skills into each project. |
+| [`pocketkit/`](pocketkit/README.md) | `pocket` (npm package `@pocketkit/cli`), a Node.js command for your own PC-G850VS projects in assembly or Forth: `pocket new`, `build`, `test` (on the real ROM), `run` (in g800), `deploy` (over serial). It ships pkforth, z88dk's assembler, rt850 and g800 prebuilt for macOS, Linux and Windows, and copies the kit's include files, guide, examples and agent skills into each project. |
 
 The dependency goes one way: [`Sharp-PC-G850VS/forth/`](Sharp-PC-G850VS/forth/README.md) uses pkforth, and tests its PC-G850VS target on the kit's emulator against the real Forth850.
 
@@ -20,7 +20,7 @@ python3 check.py pkforth       # pkforth only (or: kit); add --quick for its qui
 python3 check.py clean         # remove what the builds and tests made
 ```
 
-pocketdev has its own tests: `cd pocketdev && npm install && npm test` (they compare it with the kit's Python tools).
+pocketkit has its own tests: `cd pocketkit && npm install && npm test` (they compare it with the kit's Python tools).
 
 `check.py` works the same on macOS, Linux and Windows (there, type `py` for `python3`), and needs no make and no Unix shell. `make check` and `make test` (the quick tests) run it too, as do `make check-pkforth`, `make check-kit` and `make clean`. It was tested on macOS, Ubuntu 26.04 (gcc) and Windows 11 (Visual Studio 2022 Build Tools), with identical results.
 

@@ -1,0 +1,67 @@
+# Build pocketkit's native tools on each system, run its tests with them, and keep the per-OS
+# packages as artifacts. Publishing to npm is a separate, manual step (pocketkit/README.md).
+name: pocketkit
+
+# Disabled for now: it runs only when started by hand (Actions tab, or gh workflow run pocketkit).
+# The packages are built and published locally (pocketkit/README.md). To turn it back on, add:
+#   push:
+#     paths: ["pocketkit/**", "pkforth/**", "Sharp-PC-G850VS/**", ".github/workflows/pocketkit.yml"]
+#   pull_request:
+#     paths: ["pocketkit/**", "pkforth/**", "Sharp-PC-G850VS/**", ".github/workflows/pocketkit.yml"]
+on:
+  workflow_dispatch:
+
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-14, platform: darwin-universal }
+          - { os: ubuntu-22.04, platform: linux-x64 }
+          - { os: ubuntu-22.04-arm, platform: linux-arm64 }
+          - { os: windows-2022, platform: win32-x64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+
+      - name: Linux build dependencies (SDL2's X11 and audio headers)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev libasound2-dev libpulse-dev
+      - name: MinGW gcc for g800 (Windows)
+        if: runner.os == 'Windows'
+        id: msys2
+        uses: msys2/setup-msys2@v2
+        with: { msystem: MINGW64, install: mingw-w64-x86_64-gcc }
+
+      - name: Build the native tools
+        run: python pocketkit/scripts/build_native.py
+        env:
+          MINGW_BIN: ${{ steps.msys2.outputs.msys2-location }}\mingw64\bin
+      - name: Package metadata
+        run: node pocketkit/scripts/platforms.mjs
+      - name: Put the tools on the PATH (the kit's Python tools, used by the conformance test, find z80asm there)
+        shell: bash
+        run: echo "$GITHUB_WORKSPACE/pocketkit/npm/${{ matrix.platform }}/bin" >> "$GITHUB_PATH"
+
+      - name: Tests (with the tools just built; the ROM image is downloaded from PockEmul)
+        working-directory: pocketkit
+        env:
+          POCKET_PKFORTH: ${{ github.workspace }}/pocketkit/npm/${{ matrix.platform }}/bin/pkforth${{ runner.os == 'Windows' && '.exe' || '' }}
+          POCKET_Z80ASM: ${{ github.workspace }}/pocketkit/npm/${{ matrix.platform }}/bin/z88dk-z80asm${{ runner.os == 'Windows' && '.exe' || '' }}
+          POCKET_RT850: ${{ github.workspace }}/pocketkit/npm/${{ matrix.platform }}/bin/rt850${{ runner.os == 'Windows' && '.exe' || '' }}
+        run: |
+          npm install --no-audit --no-fund
+          npm test
+
+      - name: Pack the per-OS package
+        working-directory: pocketkit/npm/${{ matrix.platform }}
+        run: npm pack
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pocketkit-${{ matrix.platform }}
+          path: pocketkit/npm/${{ matrix.platform }}/*.tgz

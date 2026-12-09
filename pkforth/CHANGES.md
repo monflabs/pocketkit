@@ -1,6 +1,6 @@
 # pkforth changes
 
-## 0.1.0 (not released yet)
+## 0.8.0 (not released yet)
 
 The first release of pkforth (Pocket Forth): a compiler from Forth850-compatible Forth to native Z80 assembly, for the Sharp PC-G850V(S) or a plain Z80.
 

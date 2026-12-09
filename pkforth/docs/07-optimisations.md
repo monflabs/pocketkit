@@ -17,7 +17,7 @@ pkforth's optimisations come in two layers, each with its own chapter:
 
 The difference is that pkforth compiles ahead of time and sees the whole program. A JIT inlines and specialises on what it has seen so far, and must keep guards and a way back for code loaded later or a call target that changes. pkforth knows every word and every caller: it removes what is never called ([7.3](#73-dead-code-removal)), inlines with no guard, and runs at compile time what depends only on constants ([7.8](#78-pure-calls-run-at-compile-time)). What it cannot use is a JIT's knowledge of the running program (the values actually seen, the hot paths); the benchmarks on the machine ([7.2 PC-G850VS performance](07.2-g850-performance.md)) stand in for it.
 
-All the examples below are real output of pkforth 0.1.0. They were compiled with `--comments none` to keep them short; most use `--target z80`, and those that show BREAK checks use `--target g850`.
+All the examples below are real output of pkforth 0.8.0. They were compiled with `--comments none` to keep them short; most use `--target z80`, and those that show BREAK checks use `--target g850`.
 
 ## 7.1 The stages, and how to watch them
 

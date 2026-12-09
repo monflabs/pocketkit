@@ -23,7 +23,7 @@ Options and the file name can come in any order. With no file, or with an option
 | `--dump-ir` | Print the IR of every compiled word on stderr: after the optimiser, or before it with `--no-opt`. |
 | `--run` | Do not generate code. Instead, run the entry word in the compiler's own evaluator and print its output on stdout. Useful for checking a program on the PC. Machine words ([4.8](04-runtime-model.md#machine-words)) cannot run there. |
 | `--dump ADDR LEN` | With `--run`: afterwards, print LEN bytes of the simulated memory from ADDR, in hex, on one line. Without `--run` it does nothing. |
-| `--version` | Print the version of pkforth (`pkforth 0.1.0`) and stop. The version is also in the first line of every generated file. |
+| `--version` | Print the version of pkforth (`pkforth 0.8.0`) and stop. The version is also in the first line of every generated file. |
 
 **Numbers** (ADDR, N, LEN) are decimal, or hexadecimal written `0x7B00`, `7B00h` or `$7B00`. A hexadecimal number without one of these marks is read as decimal, as far as it goes: `--dump 7B00 8` reads from address 7.
 
