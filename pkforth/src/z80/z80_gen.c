@@ -3371,33 +3371,125 @@ static int token_char(int c) { return isalnum(c) || c == '_'; }
 
 typedef VEC(char *) NameList;
 
-/* Collect every rt_ identifier used in text into set (a list of names). */
-static void scan_rt(const char *text, NameList *set)
+static void put_range(Buf *b, const char *s, size_t n) { while (n--) buf_putc(b, *s++); }
+
+/* Add to set every rt_ identifier of the code in [s, e). Comments (from a ';' outside a string or
+ * a character literal) are skipped, so that a comment naming a routine does not pull it in. */
+static void scan_rt(const char *s, const char *e, NameList *set)
 {
-    const char *s = text;
-    while ((s = strstr(s, "rt_")) != NULL) {
-        const char *e;
-        int i, have = 0;
-        char *name;
-        if (s > text && token_char((unsigned char)s[-1])) { s += 3; continue; }
-        for (e = s; token_char((unsigned char)*e); e++) ;
-        name = xstrndup(s, (size_t)(e - s));
-        for (i = 0; i < set->n; i++) if (strcmp(set->a[i], name) == 0) { have = 1; break; }
-        if (have) free(name); else VEC_PUSH(*set, name);
-        s = e;
+    int quote = 0, comment = 0;
+    while (s < e) {
+        int c = (unsigned char)*s;
+        if (c == '\n') { quote = comment = 0; s++; continue; }
+        if (comment) { s++; continue; }
+        if (quote) { if (c == '"') quote = 0; s++; continue; }
+        if (c == '"') { quote = 1; s++; continue; }
+        if (c == '\'' && s + 2 < e && s[2] == '\'') { s += 3; continue; }      /* 'x', but not af' */
+        if (c == ';') { comment = 1; s++; continue; }
+        if (token_char(c)) {
+            const char *t = s;
+            while (t < e && token_char((unsigned char)*t)) t++;
+            if (t - s > 3 && strncmp(s, "rt_", 3) == 0) {
+                char *name = xstrndup(s, (size_t)(t - s));
+                int i, have = 0;
+                for (i = 0; i < set->n; i++) if (strcmp(set->a[i], name) == 0) { have = 1; break; }
+                if (have) free(name); else VEC_PUSH(*set, name);
+            }
+            s = t;
+            continue;
+        }
+        s++;
     }
 }
 
-/* name is a label defined at the start of a line in the module (an internal label) */
-static int defines(const EmbeddedFile *m, const char *name)
+/*
+ * The runtime library is linked routine by routine, not module by module. Each module is cut into
+ * pieces at its labels (rt_NAME: at the start of a line); the comment lines just above a label go
+ * with it. A piece is included when the program, or an included piece, names its label. A piece
+ * whose last instruction is not an unconditional ret, reti, retn, jp or jr (data, for example) may
+ * run into the next piece of its module, which is then included too. A module's header, before its
+ * first piece (comments and equ lines), is written when any of its pieces is.
+ */
+typedef struct {
+    int mod;                    /* index in the module list */
+    const char *start, *end;    /* the piece's text */
+    const char *label;          /* its label, label_len characters */
+    size_t label_len;
+    int falls;                  /* execution may run into the next piece */
+} Piece;
+typedef VEC(Piece) PieceList;
+
+static const char *line_end(const char *p) { const char *e = strchr(p, '\n'); return e ? e + 1 : p + strlen(p); }
+
+/* the line at p holds only a comment (blanks before it) */
+static int comment_line(const char *p)
 {
-    size_t n = strlen(name);
-    const char *p = m->text;
-    while ((p = strstr(p, name)) != NULL) {
-        if ((p == m->text || p[-1] == '\n') && p[n] == ':') return 1;
-        p += n;
+    while (*p == ' ' || *p == '\t') p++;
+    return *p == ';';
+}
+
+/* Whether the code of [s, e) can run off its end: its last instruction is not ret, reti, retn,
+ * or a jp or jr without a condition. */
+static int falls_through(const char *s, const char *e)
+{
+    char last[64] = "";
+    const char *p = s;
+    while (p < e) {
+        const char *le = line_end(p), *q = p;
+        char ins[64];
+        size_t n = 0;
+        if (le > e) le = e;
+        if (strncmp(q, "rt_", 3) == 0) {            /* skip the label */
+            while (q < le && *q != ':') q++;
+            if (q < le) q++;
+        }
+        for (; q < le && *q != ';'; q++) {          /* the code: lower case, blanks collapsed */
+            int ch = tolower((unsigned char)*q);
+            if (ch == '\t' || ch == '\r' || ch == '\n') ch = ' ';
+            if (ch == ' ' && (n == 0 || ins[n - 1] == ' ')) continue;
+            if (n < sizeof ins - 1) ins[n++] = (char)ch;
+        }
+        while (n && ins[n - 1] == ' ') n--;
+        ins[n] = 0;
+        if (n) strcpy(last, ins);
+        p = le;
     }
-    return 0;
+    if (!strcmp(last, "ret") || !strcmp(last, "reti") || !strcmp(last, "retn")) return 0;
+    if ((!strncmp(last, "jp ", 3) || !strncmp(last, "jr ", 3)) && !strchr(last, ',')) return 0;
+    return 1;
+}
+
+/* Cut module m into pieces; *body is where its first piece starts (the end of its header). */
+static void cut_module(const EmbeddedFile *m, int mod, PieceList *pieces, const char **body)
+{
+    const char *p = m->text, *prev = NULL, *end = m->text + strlen(m->text);
+    int first = pieces->n;
+    *body = end;
+    while (*p) {
+        const char *t = p;
+        if (strncmp(p, "rt_", 3) == 0) {
+            while (token_char((unsigned char)*t)) t++;
+            if (*t == ':') {
+                Piece pc;
+                const char *start = p;
+                for (;;) {                          /* take the comment lines just above */
+                    const char *q = start;
+                    if (q == m->text) break;
+                    q--;                            /* the '\n' ending the line above */
+                    while (q > m->text && q[-1] != '\n') q--;
+                    if (q == prev || !comment_line(q)) break;
+                    start = q;
+                }
+                if (pieces->n > first) pieces->a[pieces->n - 1].end = start;
+                else *body = start;
+                pc.mod = mod; pc.start = start; pc.end = end;
+                pc.label = p; pc.label_len = (size_t)(t - p); pc.falls = 1;
+                VEC_PUSH(*pieces, pc);
+                prev = p;
+            }
+        }
+        p = line_end(p);
+    }
 }
 
 static void gen_runtime(G *g)
@@ -3406,43 +3498,50 @@ static void gen_runtime(G *g)
     const Platform *pl = g->p->plat;
     NameList need = { 0 };
     VEC(const EmbeddedFile *) mods = { 0 };     /* the generic modules, then the machine's */
-    char *done;
-    int i, j, changed = 1;
+    PieceList pieces = { 0 };
+    const char **body;
+    char *in;
+    int i, j, k;
     for (j = 0; j < z80_rt_nmodules; j++) VEC_PUSH(mods, &z80_rt_modules[j]);
     for (j = 0; j < *pl->nrt; j++) VEC_PUSH(mods, &pl->rt[j]);
-    done = xcalloc((size_t)mods.n + 1, 1);
-    scan_rt(g->o.s ? g->o.s : "", &need);
-    while (changed) {
-        changed = 0;
-        for (i = 0; i < need.n; i++) {
-            int found = 0;
-            if (!need.a[i][0]) continue;          /* already reported missing */
-            for (j = 0; builtin[j]; j++) if (strcmp(builtin[j], need.a[i]) == 0) found = 1;
-            for (j = 0; j < mods.n && !found; j++)
-                if (done[j] && defines(mods.a[j], need.a[i])) found = 1;
-            for (j = 0; j < mods.n && !found; j++)
-                if (module_provides(mods.a[j], need.a[i])) {
-                    found = 1;
-                    if (!done[j]) {
-                        done[j] = 1;
-                        changed = 1;
-                        scan_rt(mods.a[j]->text, &need);
-                    }
-                }
-            if (!found) {
-                Loc l = { NULL, 0, 0 };
-                diag_error(l, "no runtime module of target %s provides %s", pl->name, need.a[i]);
-                need.a[i][0] = 0;
-            }
+    body = xcalloc((size_t)mods.n + 1, sizeof *body);
+    for (j = 0; j < mods.n; j++) cut_module(mods.a[j], j, &pieces, &body[j]);
+    for (k = 0; k < pieces.n; k++) pieces.a[k].falls = falls_through(pieces.a[k].start, pieces.a[k].end);
+    in = xcalloc((size_t)pieces.n + 1, 1);
+    if (g->o.s) scan_rt(g->o.s, g->o.s + strlen(g->o.s), &need);
+    for (i = 0; i < need.n; i++) {              /* need grows as pieces are taken */
+        size_t n = strlen(need.a[i]);
+        int is_builtin = 0, at = -1;
+        for (j = 0; builtin[j]; j++) if (strcmp(builtin[j], need.a[i]) == 0) is_builtin = 1;
+        if (is_builtin) continue;
+        for (k = 0; k < pieces.n && at < 0; k++)
+            if (pieces.a[k].label_len == n && strncmp(pieces.a[k].label, need.a[i], n) == 0) at = k;
+        if (at < 0) {
+            Loc l = { NULL, 0, 0 };
+            diag_error(l, "no runtime module of target %s provides %s", pl->name, need.a[i]);
+            continue;
+        }
+        for (k = at; k < pieces.n && !in[k]; k++) {     /* the piece, and those it runs into */
+            in[k] = 1;
+            scan_rt(pieces.a[k].start, pieces.a[k].end, &need);
+            if (!pieces.a[k].falls || k + 1 >= pieces.n || pieces.a[k + 1].mod != pieces.a[k].mod) break;
         }
     }
     buf_puts(&g->o, "\n; ======== runtime library ========\n");
-    for (j = 0; j < mods.n; j++)
-        if (done[j]) {
-            buf_printf(&g->o, "\n; ---- %s\n", mods.a[j]->name);
-            buf_puts(&g->o, mods.a[j]->text);
-        }
-    free(done);
+    for (j = 0; j < mods.n; j++) {
+        int any = 0;
+        for (k = 0; k < pieces.n; k++) if (pieces.a[k].mod == j && in[k]) any = 1;
+        if (!any) continue;
+        buf_printf(&g->o, "\n; ---- %s\n", mods.a[j]->name);
+        put_range(&g->o, mods.a[j]->text, (size_t)(body[j] - mods.a[j]->text));
+        for (k = 0; k < pieces.n; k++)
+            if (pieces.a[k].mod == j && in[k]) put_range(&g->o, pieces.a[k].start, (size_t)(pieces.a[k].end - pieces.a[k].start));
+    }
+    for (i = 0; i < need.n; i++) free(need.a[i]);
+    free(need.a);
+    free(in);
+    free(body);
+    free(pieces.a);
     free(mods.a);
 }
 

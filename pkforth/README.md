@@ -108,7 +108,7 @@ pkforth/
     platform.c/.h     the machines (--target): start and exit code, BREAK test, buffers, runtime folder
     fmath.c/.h        floats at compile time: Forth850's library run on the Z80 emulator (z80/z80cpu.h);
                       fmath_code.c is that library, assembled (made by tools/fmath.py)
-  rt/z80/*.asm        generic Z80 runtime modules, each included only if it is used
+  rt/z80/*.asm        generic Z80 runtime modules; only the routines a program uses are included
   rt/z80/fmath_*.asm  the floating-point library, made by tools/fmath.py from Forth850's
                       rt/z80/ext/forth850/mathr.asm
   rt/z80/targets/     each machine's own modules: g850/ (EMIT through the ROM, the BREAK handler),
@@ -129,6 +129,7 @@ pkforth/
 
 ```sh
 python3 pkforth/tests/run_tests.py        # compile every tests/*.fs, run it on z80sim, check the output
+python3 pkforth/tests/linking.py          # only the runtime routines a program uses are linked
 python3 pkforth/tests/fuzz.py 300 1       # 300 random programs: compiler evaluator vs. Z80 code on z80sim
 python3 pkforth/tests/ffuzz.py 100 1      # 100 programs of float operations: the same comparison
 python3 pkforth/tests/suite.py            # Forth 2012 test suite (core, core ext, double, exception, string)

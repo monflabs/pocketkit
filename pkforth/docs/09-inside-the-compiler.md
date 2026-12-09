@@ -439,14 +439,13 @@ There are no sections: the data and the cells are `defb`/`defw` after the code.
 
 **Data.** `gen_data()` emits the reachable data areas as `defb`, with a `defw label` wherever `dreloc` records an address. `gen_strings()` emits the strings the program uses.
 
-**Runtime linking** (`gen_runtime()`).
-- `scan_rt()` collects every `rt_` name the generated code uses.
-- Each name is looked for in the shared modules (`z80_rt_modules`), then in the platform's (`plat->rt`):
-  1. a module already included that defines the name as a label;
-  2. otherwise, the first module whose `;! provides:` line names it.
-- Each new module is scanned in turn for the `rt_` names it uses, until nothing changes.
-- A name that no module provides is an error ("no runtime module of target z80 provides …").
-- The modules are written in table order, each under `; ---- name`.
+**Runtime linking** (`gen_runtime()`) is done routine by routine.
+- `cut_module()` cuts each module, shared (`z80_rt_modules`) then the platform's (`plat->rt`), into pieces: one per label at the start of a line, with the comment lines just above it. What comes before the first piece is the module's header: its comments and `equ` lines.
+- `falls_through()` marks a piece whose last instruction is not an unconditional `ret`, `reti`, `retn`, `jp` or `jr`: execution may run into the next piece. A piece that ends with data is marked too, to be safe.
+- `scan_rt()` collects every `rt_` name the generated code uses, outside comments.
+- Each name is looked up among the pieces' labels. Its piece is included and scanned in turn, together with the pieces it runs into, until nothing new is needed.
+- A name that no piece defines is an error ("no runtime module of target z80 provides …").
+- The modules that have an included piece are written in table order, each under `; ---- name`: the header, then the included pieces in their order in the module. Leaving pieces out only brings the others closer, so every `jr` stays in range.
 - The `;! needs:` line of a module is documentation only: what is linked comes from the `rt_` names in the code.
 
 **Assembly peephole** ([7.1.10](07.1-z80-optimisations.md#7110-assembly-peephole)). `peephole_asm()` repeats these rules until nothing changes:
@@ -492,7 +491,9 @@ Then `use_djnz()` turns `dec b / jp nz,L` into `djnz L` when L is in reach. With
 - The linker reads `provides`: the routines and cells other code may use.
 - `needs` documents what the module uses. The linker finds that by itself, from the `rt_` names in the text.
 - All modules end up in one file, so every label starts with `rt_` and must be unique across all of them. The float modules use `rt_m_`.
-- A module included in the output is written whole, so a module should hold only what goes together.
+- Only the routines a program uses are written ([runtime linking, 9.11](#911-the-z80-back-end)), so a module may hold many. Each label starts a piece that can be left out, so:
+  - an address computed from a label (`rt_b_stub + 3`) must stay inside that label's piece, up to the next label;
+  - code that runs into the next label must not end with `ret` or an unconditional `jp` or `jr` (the linker then takes both).
 - Routines take their arguments in registers, and a comment says which registers they keep. Most keep IX, which holds return addresses ([4.1](04-runtime-model.md#41-registers-and-stacks)). A routine that calls the ROM saves IX around the call unless the ROM is known to keep it (`CIRCLE` and `PAINT` change it).
 - ROM addresses are `equ`s in the module that uses them. Since all modules share one file, an `equ` name may appear in one module only; another module uses the number (`call 0BB6Bh` for FARCALL). The kit checks each name and value against `Sharp-PC-G850VS/inc/g850.inc`.
 

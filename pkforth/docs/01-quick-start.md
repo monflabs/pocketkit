@@ -45,13 +45,13 @@ python3 Sharp-PC-G850VS/tools/g850build.py squares.fs   # Sharp-PC-G850VS/build/
 It compiles the file with pkforth (`--target g850`; more pkforth options can follow the file name) and assembles it. It prints the size and the `USER` command the program needs:
 
 ```text
-squares: 2219 bytes, 0100h-09AAh
+squares: 848 bytes, 0100h-044Fh
 wrote Sharp-PC-G850VS/build/squares.bin, Sharp-PC-G850VS/build/squares.hex, Sharp-PC-G850VS/build/squares.txt
-on the machine: MON, then USER0BFF (or larger), then load, then G100
+on the machine: MON, then USER06FF (or larger), then load, then G100
 (this includes 514 bytes for pkforth's stacks; a program that uses files, CIRCLE or PAINT also needs BASIC's free memory above the USER area)
 ```
 
-The assembly is in `Sharp-PC-G850VS/build/squares.asm`. This version is larger than the 469 bytes of the z80 one: `EMIT` is Forth850's terminal output, and the loop has a BREAK check, which brings in `THROW` and the error message.
+The assembly is in `Sharp-PC-G850VS/build/squares.asm`. This version is larger than the 437 bytes of the z80 one: `EMIT` is Forth850's terminal output, and the loop has a BREAK check, which brings in `THROW` and the error message.
 
 - **On the machine:**
   1. In the monitor (`MON`), reserve the user area with `USER` and an end address. It must hold the program and its stacks: `g850build.py` prints an end address that includes them, with their default sizes ([11.1](platforms/g850.md#running-a-program)).

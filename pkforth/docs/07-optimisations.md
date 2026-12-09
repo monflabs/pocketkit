@@ -29,7 +29,7 @@ All the examples below are real output of pkforth 0.1.0. They were compiled with
 | Reachability again | `src/analyze/callgraph.c` | Drops the words that are no longer called after inlining |
 | Stack effects | `src/analyze/stackfx.c` | What each word does to the data stack, whether it can throw ([7.9](#79-stack-effects)) |
 | Z80 back end | `src/z80/z80_gen.c` | Code generation with a virtual stack, word classes, loops in registers, assembly peephole ([7.1](07.1-z80-optimisations.md)) |
-| Linking | `src/z80/z80_gen.c` | Includes only the runtime modules the code uses ([7.1.9](07.1-z80-optimisations.md#719-runtime-routines-and-linking)) |
+| Linking | `src/z80/z80_gen.c` | Includes only the runtime routines the code uses, routine by routine ([7.1.9](07.1-z80-optimisations.md#719-runtime-routines-and-linking)) |
 
 How to see what happened:
 - `--dump-ir` prints the optimised IR of every word that is kept. `--no-opt --dump-ir` prints it before optimisation.

@@ -7,7 +7,7 @@ A generated file has these parts, in order:
 3. **The words**, the entry word last. Each word starts with `; ---- NAME   (file:line)   [class]`; the classes are in [4.3](04-runtime-model.md#43-how-calls-are-compiled). Source comments follow the `--comments` option ([8.1](#81-source-comments)).
 4. **`; ======== data`:** the data space built at compile time, with a label for each owning word.
 5. **String literals** (`s_N`) and **static cells**: return addresses, `>R` cells and loop cells.
-6. **`; ======== runtime library`:** the runtime modules that are used, copied with their comments, each after a `; ---- module.asm` line.
+6. **`; ======== runtime library`:** the runtime routines that are used, copied with their comments, under a `; ---- module.asm` line for each module they come from. A module's routines that the program does not use are left out.
 7. **`forth_end:`**
 
 The labels follow these patterns:
