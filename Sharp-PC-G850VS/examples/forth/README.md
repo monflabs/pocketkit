@@ -24,7 +24,9 @@ The comment at the top of each file says what the program does, how to use it, a
 
 ## Build and run one
 
-From the `Sharp-PC-G850VS/` folder, like the kit's other commands:
+**With the `pocket` command**, in a project: `pocket examples add loan` copies the program into `examples/`, then `pocket test loan` runs its test, `pocket run loan` opens it in g800 and `pocket build loan` makes the files for the machine ([the pocket command](../../../docs/cli/README.md)).
+
+**In this repository**, from the `Sharp-PC-G850VS/` folder, like the kit's other commands:
 
 ```sh
 python3 tools/g850build.py examples/forth/loan.fs     # build/loan.bin, .hex and .txt
@@ -39,7 +41,7 @@ To run it on the machine:
 
 **On the g800 emulator, in one step:** `python3 tools/play.py loan` compiles the program and starts g800 with it already in memory, `USER3FFF` done. Answer N if it asks `MEMORY CLEAR O.K.?` (Y erases the program), then type `MON` and `G100`. Without a name, it lists the examples and asks which one. g800 must be installed first ([The kit's tools](../../../docs/g850/tools.md#g800-the-emulator-with-a-window)), which also [explains `play.py`](../../../docs/g850/tools.md#running-any-example-in-g800-playpy).
 
-[Chapter 1](../../../docs/g850/01-running-programs.md) of the guide shows how to load a program on the machine, and [the kit's tools](../../../docs/g850/tools.md) how to run it on the g800 and PockEmul emulators. The program returns to the monitor (or BASIC) when it ends.
+The program returns to the monitor (or BASIC) when it ends. [Chapter 1](../../../docs/g850/01-running-programs.md) of the guide has the details of loading a program on the machine.
 
 ## Tests
 
@@ -57,16 +59,16 @@ Time on the machine (8 MHz) for the test's run, as measured on rt850:
 
 | Program | Bytes | Test run | Note |
 |---|---|---|---|
-| `dates.fs` | 5,533 | 1.6 s | |
-| `monitor.fs` | 5,285 | 3.6 s | |
-| `stats.fs` | 6,931 | 2.5 s | |
-| `resistor.fs` | 8,856 | 1.5 s | |
-| `loan.fs` | 5,702 | 4.8 s | 240 months |
-| `fuel.fs` | 7,793 | 3.5 s | |
-| `sun.fs` | 6,763 | 13 s | the graph: 73 days, 4 trigonometric functions each |
-| `pie.fs` | 6,982 | 9.5 s | |
-| `mandel.fs` | 4,110 | 20 s | two views of 10 s each |
-| `life.fs` | 7,882 | 19 s | 60 generations: about 0.3 s each |
-| `morse.fs` | 4,581 | 3.2 s | most of it is the sound |
+| `dates.fs` | 4,085 | 1.6 s | |
+| `monitor.fs` | 3,790 | 3.6 s | |
+| `stats.fs` | 5,408 | 2.5 s | |
+| `resistor.fs` | 7,403 | 1.5 s | |
+| `loan.fs` | 3,692 | 4.8 s | 240 months |
+| `fuel.fs` | 5,910 | 3.5 s | |
+| `sun.fs` | 4,633 | 13 s | the graph: 73 days, 4 trigonometric functions each |
+| `pie.fs` | 4,903 | 9.5 s | |
+| `mandel.fs` | 2,534 | 20 s | two views of 10 s each |
+| `life.fs` | 6,376 | 19 s | 60 generations: about 0.3 s each |
+| `morse.fs` | 3,074 | 3.2 s | most of it is the sound |
 
 The times include the keys typed, which the emulator presses at once.

@@ -35,7 +35,17 @@
         paths: 'auto',
         placeholder: 'Search',
         depth: 3
-      }
+      },
+      plugins: [
+        // A new page opens at its top. docsify keeps the old page's scroll position otherwise.
+        // A link to a section (?id=...) still goes to that section; a link within the same
+        // page does not load a page, so it does not come here.
+        function (hook, vm) {
+          hook.doneEach(function () {
+            if (!vm.route.query.id) window.scrollTo(0, 0);
+          });
+        }
+      ]
     }
   </script>
   <!-- Docsify v4 -->

@@ -1,6 +1,6 @@
 # roms/
 
-The emulator `tools/rt850` runs the real PC-G850VS firmware, and `tools/runex.py` and the research scripts read it. The image is **not included** in this repository: it is Sharp's copyrighted firmware. The files used here come from the PockEmul emulator project (<https://github.com/matsumo/PockEmul>, folder `resources/G850V`). They can also be dumped from your own machine.
+The emulator `tools/rt850` runs the real PC-G850VS firmware, and `tools/runex.py` and the research scripts read it. The image is **not included** in this repository: it is Sharp's copyrighted firmware. The files used here come from the PockEmul emulator project (<https://github.com/matsumo/PockEmul>, folder `resources/G850V`). They can also be dumped from your own machine. (The `pocket` command does not use this folder: `pocket setup` downloads the same image, checked against the same sums, into `~/.pocketkit/g850/roms`.)
 
 ## Files
 
@@ -25,7 +25,7 @@ curl -fL --remote-name-all "https://raw.githubusercontent.com/matsumo/PockEmul/f
 
 It downloads the 23 `.bin` files. Then check them against the list below. The pictures are in the same PockEmul folder if you want them. The firmware remains Sharp's: use it with a machine you own.
 
-**From your own machine.** Use a small machine-code program that maps each bank at C000h (port 69h, see chapter 2 of the guide) and sends its 16 KB to a PC through the serial port. One method, with the number of banks of each model, is described by ht_deko: "PC-G850 の ROM を吸い出す", <https://qiita.com/ht_deko/items/87cadc38c9693b8d9615>. `base.bin` is the 64 bytes at 0000h after a reset.
+**From your own machine.** Use a small machine-code program that maps each bank at C000h (port 69h, see [chapter 2](../../docs/g850/02-basics.md) of the guide) and sends its 16 KB to a PC through the serial port. One method, with the number of banks of each model, is described by ht_deko: "PC-G850 の ROM を吸い出す", <https://qiita.com/ht_deko/items/87cadc38c9693b8d9615>. `base.bin` is the 64 bytes at 0000h after a reset.
 
 ## Checking a dump
 

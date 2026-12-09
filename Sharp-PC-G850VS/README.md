@@ -5,7 +5,7 @@ How to call the routines of the Sharp PC-G850VS ROM from your own Z80 machine co
 | Folder | What is in it |
 |---|---|
 | [`../docs/g850/`](../docs/g850/00-introduction.md) | The developer guide, one Markdown file per chapter, in the repository's documentation folder and on the [documentation site](https://monflabs.github.io/pocketkit/). Start at [`00-introduction.md`](../docs/g850/00-introduction.md); [`01-running-programs.md`](../docs/g850/01-running-programs.md) loads and runs a program on the machine, and [`tools.md`](../docs/g850/tools.md) covers the kit's tools. |
-| `inc/` | Include files for z88dk-z80asm: [`g850.inc`](inc/g850.inc) (every constant: IOCS entries, RAM variables, ports, key codes, far-call vectors), [`g850mac.inc`](inc/g850mac.inc) (helper macros) and [`math.inc`](inc/math.inc) (math far-call stubs and print helpers). |
+| `inc/` | Include files for z88dk-z80asm: [`g850.inc`](inc/g850.inc) (every constant: IOCS entries, RAM variables, ports, key codes, far-call vectors), [`g850mac.inc`](inc/g850mac.inc) (helper macros, documented in [`macros.md`](../docs/g850/macros.md)) and [`math.inc`](inc/math.inc) (math far-call stubs and print helpers). |
 | [`examples/`](examples/README.md) | Programs, each tested on the emulator: in [`asm/`](examples/asm/README.md), 214 small Z80 programs, one or more per topic of the guide, listed by category; in [`forth/`](examples/forth/README.md), 11 applications written in Forth with pkforth (statistics, a loan table, a fuel logbook in a file, graphs, the Game of Life…). |
 | [`tools/`](tools/README.md) | `g850test.py`, which builds a program and tests it on the emulator; `g850build.py`, which makes the files for a machine; `play.py`, which opens a program in g800; `sendhex.py`, which sends it over a serial cable; `runex.py`, which tests the assembly examples; and `rt850/`, a command-line emulator that runs the real ROM image. |
 | [`forth/`](forth/README.md) | Tests of the [pkforth](../pkforth/README.md) compiler's PC-G850VS target on rt850, and comparisons with the real Forth850 running on the same emulator: correctness, the Forth 2012 test suite and benchmarks. |
@@ -16,7 +16,7 @@ How to call the routines of the Sharp PC-G850VS ROM from your own Z80 machine co
 
 ## Quick start
 
-You need [z88dk](https://z88dk.org) (`z88dk-z80asm`), Python 3 and a C compiler. The Z80 core of maruhiro's g800 emulator, which rt850 is built on, is in the repository ([`tools/rt850/README.md`](tools/rt850/README.md)). To run g800 itself, an emulator with a window that runs your programs by hand and emulates the serial transfer, you need its full source ([The kit's tools](../docs/g850/tools.md#g800-the-emulator-with-a-window)).
+For a project of your own, the [`pocket` command](../docs/cli/README.md) does all of this with only Node.js, and copies the include files, the guide and the examples into the project. This kit's own tools are for working on the guide and the examples in this repository. They need [z88dk](https://z88dk.org) (`z88dk-z80asm`), Python 3 and a C compiler. The Z80 core of maruhiro's g800 emulator, which rt850 is built on, is in the repository ([`tools/rt850/README.md`](tools/rt850/README.md)). To run g800 itself, an emulator with a window that runs your programs by hand and emulates the serial transfer, you need its full source ([The kit's tools](../docs/g850/tools.md#g800-the-emulator-with-a-window)).
 
 Run the commands of this kit, here and in the guide, from the `Sharp-PC-G850VS/` folder:
 
@@ -34,5 +34,3 @@ python3 tools/play.py mandel                        # run an example in the g800
 The same commands work on macOS, Linux and Windows (type `py` for `python3` on Windows). `python3 check.py` here does the first two steps and runs every test of the kit; `--quick` runs only the assembly examples, pkforth's test files and the Forth applications, on rt850. On macOS and Linux, `make` and `./mkboot.sh` in `tools/rt850` still work.
 
 **For AI agents:** [`AGENTS.md`](AGENTS.md) points to two skills, [`skills/g850-assembly`](skills/g850-assembly/SKILL.md) and [`skills/g850-pkforth`](skills/g850-pkforth/SKILL.md), which take an agent through writing, testing (`tools/g850test.py`), emulating and deploying a program.
-
-[Chapter 1](../docs/g850/01-running-programs.md) of the guide loads Hello world into a real PC-G850V(S), typed in or over a serial cable. [The kit's tools](../docs/g850/tools.md) builds and tests it, runs it on the g800 and PockEmul emulators, and explains `tools/play.py`, which opens any example in g800 with one command.
