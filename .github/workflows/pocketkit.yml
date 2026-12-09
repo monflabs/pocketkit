@@ -23,10 +23,10 @@ jobs:
           - { os: windows-2022, platform: win32-x64 }
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with: { node-version: 22 }
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with: { python-version: "3.12" }
 
       - name: Linux build dependencies (SDL2's X11 and audio headers)
@@ -61,7 +61,7 @@ jobs:
       - name: Pack the per-OS package
         working-directory: pocketkit/npm/${{ matrix.platform }}
         run: npm pack
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: pocketkit-${{ matrix.platform }}
           path: pocketkit/npm/${{ matrix.platform }}/*.tgz

@@ -2,6 +2,8 @@
 
 `pocket` creates and runs projects for pocket computers. Its first target is the Sharp PC-G850V / PC-G850VS, programmed in Z80 assembly or in Forth (pkforth). It needs only Node.js 18 or later. The compiler, the assembler and both emulators come prebuilt for your system.
 
+New to pocket? [My first Sharp PC-G850VS project](https://monflabs.github.io/pocketkit/#/pocketkit/docs/first-project) goes step by step from installing it to running a Forth program on a real machine.
+
 ```sh
 npm install -g @pocketkit/cli
 pocket new hello              # a Forth project; --lang asm for assembly

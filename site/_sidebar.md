@@ -1,7 +1,8 @@
 * [Introduction](/)
 
 * The pocket CLI
-  * [@pocketkit/cli](/pocketkit/)
+  * [My first Sharp PC-G850VS project](/pocketkit/docs/first-project)
+  * [The pocket command](/pocketkit/)
 
 * Sharp PC-G850V/VS
   * [The developer kit](/Sharp-PC-G850VS/)

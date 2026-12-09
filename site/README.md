@@ -22,10 +22,11 @@ npx @pocketkit/cli test          # builds src/main.fs and checks its test lines 
 npx @pocketkit/cli run           # opens it in the g800 emulator (then MON, G100)
 ```
 
-`npm install -g @pocketkit/cli` installs the `pocket` command instead, so that `pocket test` works anywhere. The [CLI's page](pocketkit/README.md) has the commands, the project files and `pocket.json`.
+[My first Sharp PC-G850VS project](pocketkit/docs/first-project.md) walks through every step, from an empty computer to the program running on a real machine. `npm install -g @pocketkit/cli` installs the `pocket` command instead, so that `pocket test` works anywhere. The [CLI's page](pocketkit/README.md) has the commands, the project files and `pocket.json`.
 
 ## Where to start
 
+- **New to pocket:** [My first Sharp PC-G850VS project](pocketkit/docs/first-project.md) creates a Forth program, tests it, runs it in an emulator and sends it to a real machine.
 - **New to the machine:** [Getting started](Sharp-PC-G850VS/docs/01-getting-started.md) builds a first program and runs it on a real PC-G850VS and on the emulators.
 - **Writing assembly:** [Basics](Sharp-PC-G850VS/docs/02-basics.md) explains memory, banks and how to call the ROM; the other chapters cover the display, the keyboard, numbers, files and the system, each with tested examples.
 - **Writing Forth:** pkforth's [quick start](pkforth/docs/01-quick-start.md), then its [words](pkforth/docs/05-words.md) and the [PC-G850VS words](pkforth/docs/05.1-g850-words.md).

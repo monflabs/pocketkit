@@ -22,7 +22,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SITE = os.path.join(ROOT, "site")
 # the chapters of the guides: each must be in the sidebar
-GUIDES = ["Sharp-PC-G850VS/docs", "pkforth/docs"]
+GUIDES = ["pocketkit/docs", "Sharp-PC-G850VS/docs", "pkforth/docs"]
 
 LINK = re.compile(r"(\]\()([^)\s]+)(\))|^(\[[^\]]+\]:\s+)(\S+)", re.M)
 

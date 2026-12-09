@@ -134,7 +134,7 @@ On the PC-G850V(S):
   1. Type MON (RETURN), then USER${hex4(r.userEnd)} (RETURN): this reserves the memory.
   2. Load the program, either way:
      a. serial cable: type R (RETURN) on the machine, then run
-          pocket deploy ${arg} --port PORT${baud !== 1200 ? " --baud " + baud : ""}
+          pocket deploy${arg ? " " + arg : ""} --port PORT${baud !== 1200 ? " --baud " + baud : ""}
         (the machine's TEXT > SIO settings: ${baud} baud, 8 bits, no parity, 1 stop bit, flow ${flow ? "RS/CS" : "none"})
      b. by hand: type S${g} (RETURN), then the bytes of ${rel(r.base)}.txt; check each block with D.
   3. Start it: G${g} (RETURN) in the monitor, or CALL &H${g} from BASIC.`,
