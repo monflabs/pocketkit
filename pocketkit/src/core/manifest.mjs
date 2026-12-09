@@ -46,3 +46,27 @@ export function install(root, files, { force = false, onlyNew = false } = {}) {
     write(root, m);
     return res;
 }
+
+/**
+ * Remove the files under prefix (e.g. ".pocket/") that pocketkit installed before and does not
+ * install any more (keep: the paths it installs now), with the folders they leave empty. Only
+ * files in the manifest are touched. Returns the removed paths.
+ */
+export function prune(root, prefix, keep) {
+    const m = read(root);
+    const want = new Set(keep);
+    const removed = [];
+    for (const f of Object.keys(m.files)) {
+        if (!f.startsWith(prefix) || want.has(f) || f === FILE.split(path.sep).join("/")) continue;
+        const p = path.join(root, f);
+        if (exists(p)) fs.rmSync(p);
+        delete m.files[f];
+        removed.push(f);
+        for (let d = path.dirname(p); d.startsWith(path.join(root, prefix)) && d !== path.join(root, prefix.replace(/\/$/, "")); d = path.dirname(d)) {
+            if (fs.readdirSync(d).length) break;
+            fs.rmdirSync(d);
+        }
+    }
+    write(root, m);
+    return removed;
+}

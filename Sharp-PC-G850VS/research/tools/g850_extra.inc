@@ -2,7 +2,7 @@
 ; Hand-maintained part of g850.inc: RAM variables, I/O ports, key and
 ; character codes, error codes and far-call vectors that are NOT in the
 ; IOCS jump table. research/tools/mkinc.py copies this file into inc/g850.inc.
-; Edit this file, not g850.inc. Chapter numbers refer to the guide in docs/ (start at 00-introduction.md).
+; Edit this file, not g850.inc. Chapter numbers refer to the guide in ../docs/g850/ (start at 00-introduction.md).
 ; ======================================================================
 
 ; ---------------------------------------------------------------- memory map (ch. 2, 6)
@@ -217,7 +217,7 @@ SIOFMT      equ 78EEh       ; data bits, parity, stop bits, line end
 SIOEOF      equ 78EFh       ; end-of-file character
 SIOTIMEOUT  equ 779Eh       ; word: USART timeout in timer ticks
 
-; interpreter and system state (ch. 8, 9)
+; interpreter and system state (ch. 7, 8)
 CALLIX      equ 79B5h       ; BASIC CALL: saved text pointer, reloaded into IX after RET
 VNAME       equ 7F0Ah       ; variable name: 1st char, 2nd char + type bits
 VFLAGS      equ 7F33h       ; parser flags: bit1 create, bit2 string, bit3 array, bit4 fixed, bit5 read
@@ -306,7 +306,7 @@ V_PASSST    equ 0EFF8Eh     ; PASS
 V_POKEST    equ 0EFF91h     ; POKE (addresses >= 8000h skipped silently)
 V_PIOPUTST  equ 0EFFB8h     ; PIOPUT
 V_PIOSETST  equ 0EFFBBh     ; PIOSET
-; banks 01h, 03h, 0Fh (ch. 10)
+; banks 01h, 03h, 0Fh (ch. 9)
 V_TOKLINE   equ 01FF34h     ; tokenise program-line text (as TOKENIZE)
 V_OPENST    equ 01FF46h     ; OPEN statement handler
 V_CLOSEST   equ 01FF49h     ; CLOSE statement handler
@@ -415,7 +415,7 @@ V_RIGHT     equ 02F5AFh
 V_MID       equ 02F565h     ; EVALARGC = 3
 V_CONCAT    equ 02C000h     ; (stack top) + X, strings adjacent
 
-; ---- remaining bank vectors (chapter 11) ----
+; ---- remaining bank vectors (chapter 10) ----
 ; bank 01h
 V_LISTST    equ 01FFA9h  ; LIST statement (PRO mode)
 V_LLISTST   equ 01FFACh  ; LLIST statement
@@ -485,7 +485,7 @@ V_PICCLR    equ 15FFF4h  ; 7732h = 7736h = 0
 RNDSEED     equ 7A78h    ; RND seed, 8-byte BCD
 TICKCNT     equ 7A9Ch    ; 2-byte BCD tick counter
 CRESULT     equ 7C3Ah    ; C function return value
-; more bank vectors (chapter 11, second tables)
+; more bank vectors (chapter 10, second tables)
 V_LNINPUTST equ 01FF0Eh  ; LNINPUT #n, var$
 AUTOSIG     equ 0040h    ; autostart signature "MACHINE LANGUAGE" (16 bytes), see AUTOSTART macro
 AUTOJP      equ 0050h    ; autostart JP addr (C3 lo hi), entered when the signature is present

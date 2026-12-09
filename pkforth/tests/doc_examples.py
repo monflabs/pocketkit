@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the examples and links of the documentation (pkforth/docs/*.md and docs/platforms/*.md).
+"""Check the examples and links of pkforth's guide (docs/pkforth/*.md and docs/pkforth/platforms/*.md).
 
     python3 pkforth/tests/doc_examples.py        # every chapter
     python3 pkforth/tests/doc_examples.py -v     # also list each example
@@ -15,7 +15,7 @@ or, for several lines, by "Prints:" and a ```text block. The program is compiled
 --target z80 and run on z80sim; its output, without trailing spaces and blank lines, must be
 exactly that. Blocks without such a line are not run.
 
-Examples of the PC-G850VS pages (docs/05.1-g850-words.md and docs/platforms/g850.md), and any
+Examples of the PC-G850VS pages (05.1-g850-words.md and platforms/g850.md), and any
 in a heading marked (G), are
 skipped here: Sharp-PC-G850VS/forth/doc_examples.py compiles them with --target g850 and runs
 those that say what they print on rt850, comparing the screen.
@@ -30,7 +30,7 @@ import glob, os, re, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FORTH = os.path.dirname(HERE)
-DOCS = os.path.join(FORTH, "docs")
+DOCS = os.path.join(os.path.dirname(FORTH), "docs", "pkforth")   # the repository's docs/pkforth/
 OUT = os.path.join(FORTH, "build", "doc_examples")
 sys.path.insert(0, HERE)
 import machine  # noqa: E402
@@ -152,7 +152,7 @@ def main(verbose=False):
                 print("FAIL  %s: %s" % (where, err or "prints %r, the doc says %r" % (got, clean(want))))
             elif verbose:
                 print("ok    %s" % where)
-    print(("ok    " if not bad else "FAIL  ") + "%d examples in docs/ print what the doc says, links checked%s"
+    print(("ok    " if not bad else "FAIL  ") + "%d examples in docs/pkforth/ print what the doc says, links checked%s"
           % (n, "" if not bad else " (%d problems)" % bad))
     return not bad
 

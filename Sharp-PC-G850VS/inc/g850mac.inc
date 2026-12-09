@@ -461,7 +461,7 @@ ENDM
 ; AUTOSTART addr -- make BASIC start the code at addr by itself each time it
 ; starts the RUN-mode prompt (BASMODE, BASIC key, power on): writes the
 ; signature "MACHINE LANGUAGE" at AUTOSIG (0040h) and JP addr at AUTOJP
-; (0050h), which RUNLOOP checks through 01:FF23 (chapter 11.1). The code at
+; (0050h), which RUNLOOP checks through 01:FF23 (chapter 10.1). The code at
 ; addr is entered by a jump, with SP near 7FFEh: end it with TOBASIC, not RET.
 ; Destroys BC, DE, HL, flags. 32 bytes.
 MACRO AUTOSTART addr

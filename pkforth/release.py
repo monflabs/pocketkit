@@ -12,7 +12,7 @@ The package goes in pkforth/dist/, with its SHA-256 in dist/SHA256SUMS:
     pkforth-VERSION-windows-x64.zip         MSVC with the C runtime linked in (/MT)
     pkforth-VERSION-src.tar.gz              pkforth/ as committed: builds with any C compiler
 Each binary package holds the program, README.md, CHANGES.md, LICENSE.txt (if there is
-one) and docs/. The version comes from src/version.h.
+one) and the guide (../docs/pkforth/, as docs/). The version comes from src/version.h.
 """
 import hashlib, os, platform, re, shutil, subprocess, sys, tarfile, time, zipfile
 
@@ -98,7 +98,7 @@ def binary_package(ver, check):
             shutil.copy(os.path.join(HERE, f), stage)
         elif f == "LICENSE.txt":
             print("release: WARNING: pkforth/LICENSE.txt is missing: the package has no licence", file=sys.stderr)
-    shutil.copytree(os.path.join(HERE, "docs"), os.path.join(stage, "docs"))
+    shutil.copytree(os.path.join(os.path.dirname(HERE), "docs", "pkforth"), os.path.join(stage, "docs"))   # the guide
 
     os.makedirs(DIST, exist_ok=True)
     if tag.startswith("linux"):

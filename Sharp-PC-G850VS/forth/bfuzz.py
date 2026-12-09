@@ -13,7 +13,7 @@ In both, an expression that fails in BASIC must THROW pkforth's code for that er
     python3 Sharp-PC-G850VS/forth/bfuzz.py [rounds] [seed] [depth]
 
 Each round is 26 number expressions (the variables A-Z), then 26 string expressions.
-Left out, as known differences (pkforth/docs/05.1-g850-words.md): a zero written with an
+Left out, as known differences (docs/pkforth/05.1-g850-words.md): a zero written with an
 exponent (BASIC's evaluator keeps the exponent: COS 0E30 is an error), and more than one STR$
 in a string expression (BASIC's STR$ keeps the exponent form of the one before); DMS$ inside a
 string expression (BASIC's DMS$ does not keep its text in the string buffer); DMS, whose

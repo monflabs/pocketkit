@@ -17,8 +17,8 @@ done, and g800 starts with that memory. In g800:
   2. Type MON and RETURN, then G100 and RETURN: the program runs.
 G100 runs it again after it ends. F9 is BREAK, Home is CLS, F4 is g800's menu.
 
-docs/01-getting-started.md explains it all in section 1.7, and how to install g800 (maruhiro's
-emulator) in section 1.5.
+../docs/g850/tools.md explains it all ("Running any example in g800"), and how to install g800
+(maruhiro's emulator).
 The script looks for it in ~/tools/g800/g800/, or where --g800 PATH or $G800_EXE says ($G800 is
 rtbuild.py's: the folder of g800's source). It writes its
 own g800 settings in build/play/ (the model, this kit's ROM image, F9 for BREAK), so ~/.g800config
@@ -157,7 +157,7 @@ def main():
     g800 = g800_path(args)
     run = "--no-run" not in args
     if not os.path.exists(g800) and run:
-        sys.exit("g800 is not at %s: install it (docs/01-getting-started.md, section 1.5), "
+        sys.exit("g800 is not at %s: install it (../docs/g850/tools.md, g800 section), "
                  "or give its path with --g800 PATH" % g800)
 
     program = build(path)

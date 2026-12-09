@@ -1,11 +1,9 @@
-# Publishes the documentation site to GitHub Pages: site/build.py copies the pages the sidebar
-# names (pocketkit/README.md, Sharp-PC-G850VS/docs/, pkforth/docs/, ...) into build/site/ with
-# site/index.html (docsify), checks every link between them, and points the other links at the
-# files on GitHub. Nothing generated is checked in: the site documents the revision it comes from.
-# Local preview: python3 site/build.py && npx docsify-cli serve build/site
+# Publishes the documentation (docs/) to GitHub Pages. docsify renders the Markdown in the
+# browser, so docs/ is the site as it is: index.html, _sidebar.md, the introduction (README.md),
+# and the guides in cli/, g850/ and pkforth/. docs/check.py checks the sidebar and every link
+# first. Local preview: npx docsify-cli serve docs
 #
-# One-time setup: Settings -> Pages -> Source = "GitHub Actions". GitHub Pages needs the
-# repository to be public, or a paid plan for a private one (the site itself is then public).
+# One-time setup: Settings -> Pages -> Source = "GitHub Actions".
 name: Publish documentation
 
 on:
@@ -13,8 +11,7 @@ on:
     branches:
       - main
     paths:
-      - 'site/**'
-      - '**/*.md'
+      - 'docs/**'
       - '.github/workflows/docs.yml'
   workflow_dispatch:
 
@@ -36,9 +33,8 @@ jobs:
       - name: Check out code
         uses: actions/checkout@v7
 
-      # Links to files that are not pages go to this repository, at the branch published
-      - name: Build the site
-        run: python3 site/build.py --repo "${{ github.server_url }}/${{ github.repository }}" --branch "${{ github.ref_name }}"
+      - name: Check the sidebar and the links
+        run: python3 docs/check.py
 
       - name: Configure Pages
         uses: actions/configure-pages@v6
@@ -46,7 +42,7 @@ jobs:
       - name: Upload the site
         uses: actions/upload-pages-artifact@v5
         with:
-          path: build/site
+          path: docs
 
   deploy:
     needs: build

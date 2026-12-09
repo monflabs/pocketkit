@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The examples of pkforth's documentation that use PC-G850VS machine words (the entries
-of pkforth/docs/05.1-g850-words.md and platforms/g850.md, and any marked (G) elsewhere), on rt850 with --target g850. Each is
+of docs/pkforth/05.1-g850-words.md and platforms/g850.md, and any marked (G) elsewhere), on rt850 with --target g850. Each is
 compiled; those followed by "Prints ..." are also run, and the screen, without trailing spaces
 and blank rows, must be exactly that. pkforth/tests/doc_examples.py runs the other examples on
 z80sim.
@@ -36,7 +36,7 @@ def main(verbose=False):
                 print("FAIL  %s: %s" % (where, err or "prints %r, the doc says %r" % (got, doc.clean(want))))
             elif verbose:
                 print("ok    %s%s" % (where, "" if want is not None else " (compiled)"))
-    print(("ok    " if not bad else "FAIL  ") + "%d machine-word examples in pkforth/docs/ compile on --target g850, "
+    print(("ok    " if not bad else "FAIL  ") + "%d machine-word examples in docs/pkforth/ compile on --target g850, "
           "%d run on rt850 print what the doc says%s" % (n, ran, "" if not bad else " (%d problems)" % bad))
     return not bad
 

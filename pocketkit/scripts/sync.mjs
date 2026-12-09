@@ -1,6 +1,7 @@
 // Copy the kit's resources into resources/ (git-ignored): run before tests and before npm pack.
 // resources/g850/ mirrors the repository's layout, so the docs' relative links still work:
-//   Sharp-PC-G850VS/{docs,inc,examples}, Sharp-PC-G850VS/roms/SHA1SUMS, pkforth/docs, pkforth/lib
+//   docs/{g850,pkforth,cli} (the guides; their links to other files go to GitHub),
+//   Sharp-PC-G850VS/{inc,examples}, Sharp-PC-G850VS/roms/SHA1SUMS
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,13 +11,14 @@ const REPO = path.dirname(PKG);
 const OUT = path.join(PKG, "resources", "g850");
 
 const COPY = [
-    ["Sharp-PC-G850VS/docs", /\.md$/],
+    ["docs/g850", /\.md$/],
+    ["docs/pkforth", /\.md$/],
+    ["docs/cli", /\.md$/],
     ["Sharp-PC-G850VS/inc", /\.inc$/],
     ["Sharp-PC-G850VS/examples/asm", /\.(asm|md)$/],
     ["Sharp-PC-G850VS/examples/forth", /\.(fs|md)$/],
     ["Sharp-PC-G850VS/examples", /^README\.md$/, false],
     ["Sharp-PC-G850VS/roms", /^(SHA1SUMS|README\.md)$/, false],
-    ["pkforth/docs", /\.md$/],
 ];
 
 if (!fs.existsSync(path.join(REPO, "Sharp-PC-G850VS"))) {

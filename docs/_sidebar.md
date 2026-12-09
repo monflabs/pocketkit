@@ -1,0 +1,49 @@
+* [Introduction](/)
+
+* The pocket CLI
+  * [My first Sharp PC-G850VS project](/cli/first-project)
+  * [The pocket command](/cli/)
+
+* Sharp PC-G850V/VS
+  * ROM developer guide
+    * [Introduction](/g850/00-introduction)
+    * [1. Running a program on the machine](/g850/01-running-programs)
+    * [2. Basics: memory, banks, calling the ROM](/g850/02-basics)
+    * [3. Text display and graphics](/g850/03-display)
+    * [4. Keyboard, input, time, sound](/g850/04-keyboard-system)
+    * [5. Numbers, strings, BASIC variables](/g850/05-numbers-strings)
+    * [6. Memory, files and I/O](/g850/06-memory-files-io)
+    * [7. System internals](/g850/07-system-internals)
+    * [8. BASIC interpreter internals](/g850/08-interpreter-internals)
+    * [9. Bank vectors 01h, 03h, 0Fh](/g850/09-bank-vectors)
+    * [10. Other bank vectors](/g850/10-other-bank-vectors)
+    * [A. BASIC error codes](/g850/A-errors)
+    * [B. IOCS jump table](/g850/B-iocs-reference)
+  * Development kit
+    * [Helper macros (g850mac.inc)](/g850/macros)
+    * [The kit's tools](/g850/tools)
+  * On GitHub
+    * [The developer kit](https://github.com/monflabs/pocketkit/tree/main/Sharp-PC-G850VS)
+    * [Assembly examples](https://github.com/monflabs/pocketkit/blob/main/Sharp-PC-G850VS/examples/asm/README.md)
+    * [Forth applications](https://github.com/monflabs/pocketkit/blob/main/Sharp-PC-G850VS/examples/forth/README.md)
+    * [The kit's tools and rt850](https://github.com/monflabs/pocketkit/blob/main/Sharp-PC-G850VS/tools/README.md)
+
+* pkforth
+  * [Introduction](/pkforth/00-introduction)
+  * [1. Quick start](/pkforth/01-quick-start)
+  * [2. Command line](/pkforth/02-command-line)
+  * [3. How a program is compiled](/pkforth/03-how-a-program-is-compiled)
+  * [4. Runtime model](/pkforth/04-runtime-model)
+  * [5. Words](/pkforth/05-words)
+  * [5.1 PC-G850VS words](/pkforth/05.1-g850-words)
+  * [6. Differences from Forth850](/pkforth/06-differences-from-forth850)
+  * [7. Optimisations](/pkforth/07-optimisations)
+  * [7.1 Z80 optimisations](/pkforth/07.1-z80-optimisations)
+  * [7.2 PC-G850VS performance](/pkforth/07.2-g850-performance)
+  * [8. Reading the output](/pkforth/08-reading-the-output)
+  * [9. Inside the compiler](/pkforth/09-inside-the-compiler)
+  * [10. Testing](/pkforth/10-testing)
+  * [11. Platforms](/pkforth/11-platforms)
+  * [11.1 PC-G850V/VS](/pkforth/platforms/g850)
+  * [11.2 Plain Z80](/pkforth/platforms/z80)
+  * [Changes (GitHub)](https://github.com/monflabs/pocketkit/blob/main/pkforth/CHANGES.md)

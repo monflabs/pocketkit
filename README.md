@@ -1,11 +1,22 @@
 # pocketkit
 
-Tools and documentation for programming the Sharp PC-G850VS pocket computer.
+[![npm](https://img.shields.io/npm/v/@pocketkit/cli?label=%40pocketkit%2Fcli)](https://www.npmjs.com/package/@pocketkit/cli)
+[![docs](https://img.shields.io/badge/docs-monflabs.github.io%2Fpocketkit-blue)](https://monflabs.github.io/pocketkit/)
+
+Tools and documentation for programming pocket computers, starting with the Sharp PC-G850V / PC-G850VS: the `pocket` command, a ROM developer guide, and pkforth, an optimising Forth compiler.
+
+**Documentation: <https://monflabs.github.io/pocketkit/>**. Start with [My first Sharp PC-G850VS project](https://monflabs.github.io/pocketkit/#/cli/first-project), which goes from installing `pocket` to running a Forth program on a real machine.
+
+```sh
+npm install -g @pocketkit/cli     # the pocket command, with its tools prebuilt for macOS, Linux and Windows
+pocket new hello && cd hello && pocket setup && pocket test
+```
 
 | Folder | What is in it |
 |---|---|
-| [`Sharp-PC-G850VS/`](Sharp-PC-G850VS/README.md) | The PC-G850VS ROM developer kit: how to call the routines of the ROM from your own Z80 machine code. A developer guide ([`Sharp-PC-G850VS/docs/`](Sharp-PC-G850VS/docs/00-introduction.md)), include files for z88dk, 193 tested example programs, 11 Forth applications, and tools: `rt850`, a command-line emulator that runs the real ROM, a test runner, build and transfer scripts, and `play.py`, which opens any example in the g800 emulator. |
-| [`pkforth/`](pkforth/README.md) | pkforth (Pocket Forth): a Forth850-compatible compiler that turns a Forth program into native Z80 code, for the PC-G850V(S) (`--target g850`) or a plain Z80 (`--target z80`). Its guide is in [`pkforth/docs/`](pkforth/docs/00-introduction.md). It stands alone: it tests itself on its own Z80 emulator and needs nothing from `Sharp-PC-G850VS/`. |
+| [`docs/`](docs/README.md) | The documentation, published as it is on GitHub Pages with docsify: the introduction, the `pocket` command ([`docs/cli/`](docs/cli/README.md)), the PC-G850VS ROM developer guide ([`docs/g850/`](docs/g850/00-introduction.md)) and pkforth's guide ([`docs/pkforth/`](docs/pkforth/00-introduction.md)). |
+| [`Sharp-PC-G850VS/`](Sharp-PC-G850VS/README.md) | The PC-G850VS ROM developer kit: how to call the routines of the ROM from your own Z80 machine code. Its developer guide is in [`docs/g850/`](docs/g850/00-introduction.md). The kit has include files for z88dk, 214 tested example programs, 11 Forth applications, and tools: `rt850`, a command-line emulator that runs the real ROM, a test runner, build and transfer scripts, and `play.py`, which opens any example in the g800 emulator. |
+| [`pkforth/`](pkforth/README.md) | pkforth (Pocket Forth): an optimising ahead-of-time compiler for Forth850 programs, whose goal is Z80 code as close as possible to hand-written assembly. It turns a Forth program into native Z80 code, for the PC-G850V(S) (`--target g850`) or a plain Z80 (`--target z80`). Its guide is in [`docs/pkforth/`](docs/pkforth/00-introduction.md). It stands alone: it tests itself on its own Z80 emulator and needs nothing from `Sharp-PC-G850VS/`. |
 | [`pocketkit/`](pocketkit/README.md) | `pocket` (npm package `@pocketkit/cli`), a Node.js command for your own PC-G850VS projects in assembly or Forth: `pocket new`, `build`, `test` (on the real ROM), `run` (in g800), `deploy` (over serial). It ships pkforth, z88dk's assembler, rt850 and g800 prebuilt for macOS, Linux and Windows, and copies the kit's include files, guide, examples and agent skills into each project. |
 
 The dependency goes one way: [`Sharp-PC-G850VS/forth/`](Sharp-PC-G850VS/forth/README.md) uses pkforth, and tests its PC-G850VS target on the kit's emulator against the real Forth850.
@@ -13,7 +24,7 @@ The dependency goes one way: [`Sharp-PC-G850VS/forth/`](Sharp-PC-G850VS/forth/RE
 ## Testing
 
 ```sh
-python3 check.py               # every test: pkforth on its own Z80 emulator, then the kit
+python3 check.py               # every test: the docs' links, pkforth on its own Z80 emulator, then the kit
                                # (examples, pkforth on rt850, comparisons with Forth850)
 python3 check.py --quick       # the quick ones
 python3 check.py pkforth       # pkforth only (or: kit); add --quick for its quick tests
@@ -34,7 +45,7 @@ Everything else is in the repository: the Forth 2012 test suite files, Forth850,
 
 ## Running the examples
 
-The kit has 193 assembly examples and 11 Forth applications ([`Sharp-PC-G850VS/examples/`](Sharp-PC-G850VS/examples/README.md)). Once the [g800 emulator](Sharp-PC-G850VS/docs/01-getting-started.md#15-hello-world-on-g800) is installed, one command builds any of them and opens it in g800:
+The kit has 214 assembly examples and 11 Forth applications ([`Sharp-PC-G850VS/examples/`](Sharp-PC-G850VS/examples/README.md)). Once the [g800 emulator](docs/g850/tools.md#g800-the-emulator-with-a-window) is installed, one command builds any of them and opens it in g800:
 
 ```sh
 cd Sharp-PC-G850VS
@@ -42,22 +53,22 @@ python3 tools/play.py          # choose from a list
 python3 tools/play.py mandel   # or by name
 ```
 
-In g800, press N if it asks `MEMORY CLEAR O.K.?` (Y erases the program), then type `MON` and `G100`. [Section 1.7 of Getting started](Sharp-PC-G850VS/docs/01-getting-started.md#17-run-any-example-in-g800-with-playpy) says more.
+In g800, press N if it asks `MEMORY CLEAR O.K.?` (Y erases the program), then type `MON` and `G100`. [The kit's tools](docs/g850/tools.md#running-any-example-in-g800-playpy) say more.
 
 ## Getting started
 
-Start with [`Sharp-PC-G850VS/docs/01-getting-started.md`](Sharp-PC-G850VS/docs/01-getting-started.md), which builds a first program and runs it on a real machine and on the emulators. The commands of the kit run from `Sharp-PC-G850VS/`; those of pkforth run from this folder.
+Start with [My first Sharp PC-G850VS project](docs/cli/first-project.md), which takes a Forth program from a new project to a real machine with the `pocket` command. In this repository, [the kit's tools](docs/g850/tools.md) build, test and emulate the kit's own examples, and [chapter 1](docs/g850/01-running-programs.md) of the guide loads a program on the machine by hand. The commands of the kit run from `Sharp-PC-G850VS/`; those of pkforth run from this folder.
 
 ## Documentation site
 
-The guides are also published as a website with docsify: an introduction ([`site/README.md`](site/README.md)), then the CLI, the PC-G850V/VS kit and pkforth in the sidebar ([`site/_sidebar.md`](site/_sidebar.md)). The pages stay where they are; `site/build.py` copies them into `build/site/`, checks every link between them, and points the links to other files (examples, include files) at GitHub. A push to `main` publishes it (`.github/workflows/docs.yml`).
+`docs/` is the documentation site as it is: docsify renders its Markdown in the browser, and a push to `main` that changes it publishes it on GitHub Pages (`.github/workflows/docs.yml`). The sidebar is [`docs/_sidebar.md`](docs/_sidebar.md): a new page needs a line there.
 
 ```sh
-python3 site/build.py                    # fails on a broken link, or a chapter missing from the sidebar
-npx docsify-cli serve build/site         # preview at http://localhost:3000
+python3 docs/check.py                    # the sidebar and every link between the pages (also: python3 check.py docs)
+npx docsify-cli serve docs               # preview at http://localhost:3000
 ```
 
-A new chapter needs a line in `site/_sidebar.md`.
+Pages serves `docs/` only, so a page links to the repository's other files (an example's `.asm`, an include file) by their GitHub URL; `docs/check.py` refuses a relative link that leaves `docs/`.
 
 ## Licence
 

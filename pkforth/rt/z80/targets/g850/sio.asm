@@ -1,5 +1,5 @@
 ;! provides: rt_sioopen rt_sioclose rt_sioemit rt_siokey rt_siokeyq
-; The G850V/VS USART (the 11-pin port in UART mode), through the ROM (Sharp-PC-G850VS/docs/06,
+; The G850V/VS USART (the 11-pin port in UART mode), through the ROM (docs/g850/06,
 ; 6.7), with BASIC's settings: 78EDh speed (SIO-BAUD), 78EEh format, 78EFh end-of-file
 ; character, 779Eh timeout in seconds. Received bytes go to the ROM's ring buffer at 7B00h,
 ; which is PAD. Each returns an ior: 0, -28 for BREAK, else the BASIC error code (SIOERR:

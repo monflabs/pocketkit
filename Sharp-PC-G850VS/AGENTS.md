@@ -15,11 +15,11 @@ Each skill covers the whole path: set up, write, test on the real ROM, run in th
 - **Test before reporting.** A program is tested when `python3 tools/g850test.py FILE` prints `ok` on rt850, the emulator that runs the real ROM image. Write the test into the source as expect lines that check what the program is for.
 - **Untested is untested.** Report as untested anything rt850 cannot show: g800's window, real hardware, the serial port, the printer.
 - **Never guess.** Don't guess ROM addresses, key codes or word names:
-  - addresses: `inc/g850.inc` and `docs/`;
+  - addresses: `inc/g850.inc` and `../docs/g850/`;
   - key codes: `python3 research/tools/keys.py "TEXT"`;
-  - pkforth's words: `../pkforth/docs/05-words.md` and `05.1-g850-words.md`.
+  - pkforth's words: `../docs/pkforth/05-words.md` and `05.1-g850-words.md`.
 - **The ROM image** is Sharp's firmware. `roms/fetch.py` downloads it; never commit it.
-- **What not to edit.** Generated files say so in their first line (`docs/00-introduction.md`, `docs/B-iocs-reference.md`, `examples/asm/README.md`): change `research/tools/mkguide.py` or its sources instead.
+- **What not to edit.** Generated files say so in their first line (`../docs/g850/00-introduction.md`, `../docs/g850/B-iocs-reference.md`, `examples/asm/README.md`): change `research/tools/mkguide.py` or its sources instead.
 - **The checks:**
   - `python3 check.py --quick` (the assembly examples, pkforth's test files and the Forth applications, on rt850);
   - `python3 check.py` (everything);

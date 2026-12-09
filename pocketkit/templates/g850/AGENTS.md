@@ -13,9 +13,9 @@ This project makes programs for the Sharp PC-G850V / PC-G850VS pocket computer (
 - **Test before reporting.** A program is tested when `pocket test FILE` prints `ok`. It runs the program on rt850, an emulator that runs the real ROM image. Write the test into the source as expect lines that check what the program is for.
 - **Untested is untested.** Report as untested anything rt850 cannot show: g800's window (`pocket run`), real hardware (`pocket deploy`), the serial port, the printer.
 - **Never guess.** Don't guess ROM addresses, key codes or word names:
-  - addresses: `pocket ref NAME`, `inc/g850.inc`, and the guide in `.pocket/Sharp-PC-G850VS/docs/`;
+  - addresses: `pocket ref NAME`, `inc/g850.inc`, and the guide in `.pocket/docs/g850/`;
   - key codes: `pocket keys "TEXT"`;
-  - pkforth's words: `.pocket/pkforth/docs/05-words.md` and `05.1-g850-words.md`.
+  - pkforth's words: `.pocket/docs/pkforth/05-words.md` and `05.1-g850-words.md`.
 - **Missing `.pocket/`?** It is git-ignored: `pocket refresh` restores the guide and the docs. `pocket doctor` checks the tools, the ROM image and the snapshots.
 
 ## Commands

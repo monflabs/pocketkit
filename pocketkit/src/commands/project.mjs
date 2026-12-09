@@ -107,7 +107,10 @@ export function cmdRefresh(args, opts) {
     const t = targetFor(p, opts);
     console.log(`Refreshing ${rel(p.root)} from @pocketkit/cli ${VERSION}:`);
     report(manifest.install(p.root, t.files(["inc"]), { force: opts.force }), "inc/");
-    report(manifest.install(p.root, t.files(["docs"]), { force: true }), ".pocket/");
+    const docs = t.files(["docs"]);
+    report(manifest.install(p.root, docs, { force: true }), ".pocket/");
+    const gone = manifest.prune(p.root, ".pocket/", docs.map((f) => f.to));
+    if (gone.length) console.log(`  .pocket/: ${gone.length} removed (no longer part of this version)`);
     if (opts.agents !== false) report(manifest.install(p.root, t.files(["agents"]), { force: opts.force }), "AGENTS.md, CLAUDE.md, .claude/skills/");
     if (p.cfg.pocketkit !== VERSION) { p.cfg.pocketkit = VERSION; project.save(p.root, p.cfg); }
 }

@@ -29,12 +29,12 @@ description: Write, compile, test, emulate and deploy Forth programs for the Sha
    ```sh
    python3 tools/g850build.py path/prog.fs [--size]      # pkforth options after the file
    ```
-   Useful pkforth options (all in `../pkforth/docs/02-command-line.md`): `--size` (smaller, slightly slower code), `--entry WORD` (start at WORD instead of `MAIN`), `--no-break` (no BREAK checks), `--dstack N` / `--rstack N` (bytes, defaults 256 / 128), `--bstack N` (numbers on the B-stack, default 16). The `USER` address printed assumes the default stack sizes. Put the same options in the source as a `\ pkforth …` line so that `g850test.py` uses them too.
+   Useful pkforth options (all in `../docs/pkforth/02-command-line.md`): `--size` (smaller, slightly slower code), `--entry WORD` (start at WORD instead of `MAIN`), `--no-break` (no BREAK checks), `--dstack N` / `--rstack N` (bytes, defaults 256 / 128), `--bstack N` (numbers on the B-stack, default 16). The `USER` address printed assumes the default stack sizes. Put the same options in the source as a `\ pkforth …` line so that `g850test.py` uses them too.
    It writes `build/prog.bin`, `.hex` and `.txt`, in the kit's `build/` folder, which git ignores (so building never changes tracked files), and prints the `USER` end address, including the stacks (514 bytes with the default sizes; it counts the `--dstack`, `--rstack` and `--bstack` you give).
 5. **Run it by hand in g800**, if it is installed: `python3 tools/play.py path/prog.fs` (always with `USER3FFF`, so the program and its stacks must fit in 0100h–3FFFh; it compiles with pkforth's default options; `--no-run` only prepares `build/play/`).
    - **Tell the user:** press **N** if it asks `MEMORY CLEAR O.K.?`, then type `MON` RETURN and `G100` RETURN.
    - **You can't see g800's window:** only rt850 results count as tested.
-6. **Deploy to a real machine** (docs/01-getting-started.md 1.4):
+6. **Deploy to a real machine** (../docs/g850/01-running-programs.md 1.2):
    - `MON`, then `USER` plus the end address printed (`USER3FFF` fits any program up to about 15 KB and leaves BASIC its memory);
    - load the `.hex` with `R` and `tools/sendhex.py`, or type in the `.txt` with `S0100`;
    - start with `G100`, or `CALL &H100` from BASIC.
@@ -79,7 +79,7 @@ This exact program passes `g850test.py`: it types `12` and RETURN, and checks th
   - **BASIC's variables:** `B! A` and `B@ A` (A–Z need no memory); arrays with `9 DIM C()` or `2 3 DIM M(,)`, then `B# 5 1 2 B! M(,)` and `1 2 B@ M(,)`.
   - **Set the angle unit with `DEGREE`, `RADIAN` or `GRAD` before any trig:** it is the machine's setting, not yours.
   - **Speed:** `B*` takes about 20,000–33,000 T-states and `F*` about 2,400. Use cells, or fixed point with `M*`/`*/`, in inner loops.
-- **What the program sees:** pkforth's docs (`../pkforth/docs/`) give the full word list:
+- **What the program sees:** pkforth's docs (`../docs/pkforth/`) give the full word list:
   - 05-words.md covers every word, with examples;
   - 05.1-g850-words.md covers the machine words;
   - 06 lists the differences from Forth850.

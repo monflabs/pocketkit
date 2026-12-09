@@ -1,5 +1,5 @@
 ;! provides: rt_waitsec rt_battery rt_poweroff rt_pinset rt_pinget
-; Time, battery, power and the 11-pin lines, through the ROM (Sharp-PC-G850VS/docs/04).
+; Time, battery, power and the 11-pin lines, through the ROM (docs/g850/04).
 ; Machine-word convention (src/ir/prims.h): argument in HL, result in HL; keep IX.
 
 WAITSEC equ     0BC8Bh                  ; B ticks; B = 0 at the end, > 0 if a key ended it

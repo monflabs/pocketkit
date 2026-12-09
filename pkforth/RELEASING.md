@@ -15,7 +15,7 @@ Run `release.py` on each system, from the repository root. For a binary package 
 1. runs every test of pkforth (`check.py`), and stops if one fails (`--no-check` skips this step);
 2. builds a release binary from the same sources, with flags that let it run on other machines of the same system;
 3. checks that this binary reports the version and writes the same asm as the tested one, for both targets (and, on a Mac, that it holds both CPUs);
-4. writes the package to `pkforth/dist/`: the program, `README.md`, `CHANGES.md`, `LICENSE.txt` and `docs/`;
+4. writes the package to `pkforth/dist/`: the program, `README.md`, `CHANGES.md`, `LICENSE.txt` and `docs/` (the guide, from `../docs/pkforth/`);
 5. adds its SHA-256 to `pkforth/dist/SHA256SUMS`, replacing an older line for the same file.
 
 `--src` makes the source archive instead, with `git archive` from the last commit, without running the tests; it warns when `pkforth/` has uncommitted changes.

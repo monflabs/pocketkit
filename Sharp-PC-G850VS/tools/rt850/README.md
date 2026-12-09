@@ -19,7 +19,7 @@ make
                  # then reserve 0100-1FFF like MON USER1FFF and save ../../build/user.ram
 ```
 
-The full g800 archive also builds g800 itself (`make` there, with SDL2 installed), an emulator with a window and a keyboard that runs the real ROM interactively; [Getting started](../../docs/01-getting-started.md#15-hello-world-on-g800) sets it up.
+The full g800 archive also builds g800 itself (`make` there, with SDL2 installed), an emulator with a window and a keyboard that runs the real ROM interactively; [The kit's tools](../../../docs/g850/tools.md#g800-the-emulator-with-a-window) sets it up.
 
 ### The CPI/CPD fix
 

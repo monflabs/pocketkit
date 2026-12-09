@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Build and test everything, on macOS, Linux or Windows.
 
-    python3 check.py                  # every test: pkforth on z80sim, then the PC-G850VS kit
-    python3 check.py --quick          # the quick tests of both
+    python3 check.py                  # every test: the docs, pkforth on z80sim, then the PC-G850VS kit
+    python3 check.py --quick          # the quick tests of all three
+    python3 check.py docs             # only the documentation site's sidebar and links (docs/)
     python3 check.py pkforth          # only pkforth (add --quick for its test files only)
     python3 check.py kit              # only the kit (Sharp-PC-G850VS)
     python3 check.py clean            # remove what the builds and tests made
@@ -38,8 +39,10 @@ def main():
         clean()
         return True
     quick = "--quick" in args
-    parts = [a for a in args if a in ("pkforth", "kit")] or ["pkforth", "kit"]
+    parts = [a for a in args if a in ("docs", "pkforth", "kit")] or ["docs", "pkforth", "kit"]
     results = {}
+    if "docs" in parts:
+        results["docs"] = run(os.path.join(HERE, "docs", "check.py"), False)
     if "pkforth" in parts:
         results["pkforth"] = run(os.path.join(PKFORTH, "check.py"), quick)
     if "kit" in parts:

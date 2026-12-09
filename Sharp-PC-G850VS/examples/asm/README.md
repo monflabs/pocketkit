@@ -2,7 +2,7 @@
 
 # Example programs
 
-214 small Z80 programs that call the PC-G850VS ROM. Each one goes with a chapter of the [developer guide](../../docs/00-introduction.md), and each one is tested: `python3 tools/runex.py` assembles it, runs it from 0100h on the real ROM image in the `tools/rt850` emulator, and checks the `; @expect` lines at its top (screen text, memory, registers). Most examples leave their results at 1F00h and up for those checks.
+214 small Z80 programs that call the PC-G850VS ROM. Each one goes with a chapter of the [developer guide](../../../docs/g850/00-introduction.md), and each one is tested: `python3 tools/runex.py` assembles it, runs it from 0100h on the real ROM image in the `tools/rt850` emulator, and checks the `; @expect` lines at its top (screen text, memory, registers). Most examples leave their results at 1F00h and up for those checks.
 
 Assemble one by hand from the project folder (the include files are in `inc/`):
 
@@ -32,7 +32,7 @@ Run one or a group of them: `python3 tools/runex.py ex_hello` or `python3 tools/
 
 ## Basics: first programs, banks and far calls
 
-Guide: [02-basics.md](../../docs/02-basics.md)
+Guide: [02-basics.md](../../../docs/g850/02-basics.md)
 
 | Example | What it shows |
 |---|---|
@@ -46,7 +46,7 @@ Guide: [02-basics.md](../../docs/02-basics.md)
 
 ## Text display and graphics
 
-Guide: [03-display.md](../../docs/03-display.md)
+Guide: [03-display.md](../../../docs/g850/03-display.md)
 
 | Example | What it shows |
 |---|---|
@@ -76,7 +76,7 @@ Guide: [03-display.md](../../docs/03-display.md)
 
 ## Graphics-bank vectors: line editor, POINT, POKE and port statements
 
-Guide: [03-display.md](../../docs/03-display.md)
+Guide: [03-display.md](../../../docs/g850/03-display.md)
 
 | Example | What it shows |
 |---|---|
@@ -87,7 +87,7 @@ Guide: [03-display.md](../../docs/03-display.md)
 
 ## Keyboard, sound and power
 
-Guide: [04-keyboard-system.md](../../docs/04-keyboard-system.md)
+Guide: [04-keyboard-system.md](../../../docs/g850/04-keyboard-system.md)
 
 | Example | What it shows |
 |---|---|
@@ -113,7 +113,7 @@ Guide: [04-keyboard-system.md](../../docs/04-keyboard-system.md)
 
 ## Numbers, strings and BASIC variables
 
-Guide: [05-numbers-strings.md](../../docs/05-numbers-strings.md)
+Guide: [05-numbers-strings.md](../../../docs/g850/05-numbers-strings.md)
 
 | Example | What it shows |
 |---|---|
@@ -138,7 +138,7 @@ Guide: [05-numbers-strings.md](../../docs/05-numbers-strings.md)
 
 ## Memory, files and I/O
 
-Guide: [06-memory-files-io.md](../../docs/06-memory-files-io.md)
+Guide: [06-memory-files-io.md](../../../docs/g850/06-memory-files-io.md)
 
 | Example | What it shows |
 |---|---|
@@ -169,7 +169,7 @@ Guide: [06-memory-files-io.md](../../docs/06-memory-files-io.md)
 
 ## Program, TEXT area and file helpers
 
-Guide: [06-memory-files-io.md](../../docs/06-memory-files-io.md)
+Guide: [06-memory-files-io.md](../../../docs/g850/06-memory-files-io.md)
 
 | Example | What it shows |
 |---|---|
@@ -185,7 +185,7 @@ Guide: [06-memory-files-io.md](../../docs/06-memory-files-io.md)
 
 ## Helper macros (g850mac.inc)
 
-Guide: [07-macros.md](../../docs/07-macros.md)
+Guide: [macros.md](../../../docs/g850/macros.md)
 
 | Example | What it shows |
 |---|---|
@@ -219,7 +219,7 @@ Guide: [07-macros.md](../../docs/07-macros.md)
 
 ## System, editor and device internals
 
-Guide: [08-system-internals.md](../../docs/08-system-internals.md)
+Guide: [07-system-internals.md](../../../docs/g850/07-system-internals.md)
 
 | Example | What it shows |
 |---|---|
@@ -244,7 +244,7 @@ Guide: [08-system-internals.md](../../docs/08-system-internals.md)
 
 ## BASIC interpreter internals
 
-Guide: [09-interpreter-internals.md](../../docs/09-interpreter-internals.md)
+Guide: [08-interpreter-internals.md](../../../docs/g850/08-interpreter-internals.md)
 
 | Example | What it shows |
 |---|---|
@@ -261,7 +261,7 @@ Guide: [09-interpreter-internals.md](../../docs/09-interpreter-internals.md)
 
 ## Vector tables of banks 01h, 03h and 0Fh
 
-Guide: [10-bank-vectors.md](../../docs/10-bank-vectors.md)
+Guide: [09-bank-vectors.md](../../../docs/g850/09-bank-vectors.md)
 
 | Example | What it shows |
 |---|---|
@@ -287,7 +287,7 @@ Guide: [10-bank-vectors.md](../../docs/10-bank-vectors.md)
 
 ## Bank 01h vectors: BASIC statements and helpers
 
-Guide: [11-other-bank-vectors.md](../../docs/11-other-bank-vectors.md#111-bank-01h-vectors-ffa6fffd), section 11.1
+Guide: [10-other-bank-vectors.md](../../../docs/g850/10-other-bank-vectors.md#101-bank-01h-vectors-ffa6fffd), section 10.1
 
 | Example | What it shows |
 |---|---|
@@ -306,7 +306,7 @@ Guide: [11-other-bank-vectors.md](../../docs/11-other-bank-vectors.md#111-bank-0
 
 ## Bank 02h vectors: math, functions, statements
 
-Guide: [11-other-bank-vectors.md](../../docs/11-other-bank-vectors.md#112-bank-02h-math-functions-strings), section 11.2
+Guide: [10-other-bank-vectors.md](../../../docs/g850/10-other-bank-vectors.md#102-bank-02h-math-functions-strings), section 10.2
 
 | Example | What it shows |
 |---|---|
@@ -323,7 +323,7 @@ Guide: [11-other-bank-vectors.md](../../docs/11-other-bank-vectors.md#112-bank-0
 
 ## Banks 04h-0Ah: files, assembler, C menu and heap
 
-Guide: [11-other-bank-vectors.md](../../docs/11-other-bank-vectors.md#113-banks-04h0ah-files-assembler-self-test-c), section 11.3
+Guide: [10-other-bank-vectors.md](../../../docs/g850/10-other-bank-vectors.md#103-banks-04h0ah-files-assembler-self-test-c), section 10.3
 
 | Example | What it shows |
 |---|---|
@@ -339,7 +339,7 @@ Guide: [11-other-bank-vectors.md](../../docs/11-other-bank-vectors.md#113-banks-
 
 ## Banks 10h-15h: C graphics, DMS, PIC tools
 
-Guide: [11-other-bank-vectors.md](../../docs/11-other-bank-vectors.md#114-banks-10h15h-c-graphics-dms-pic-tools), section 11.4
+Guide: [10-other-bank-vectors.md](../../../docs/g850/10-other-bank-vectors.md#104-banks-10h15h-c-graphics-dms-pic-tools), section 10.4
 
 | Example | What it shows |
 |---|---|

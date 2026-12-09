@@ -125,7 +125,7 @@ def make_snapshot():
     typed = " ".join(key_codes(l) + " 28" for l in BOOT)
     rt.do("load " + BOOTED)
     # The cold-boot snapshot still has 7964h bit 7 set: with (7FFDh) = 0 the cursor blink then
-    # draws the ALL RESET screen (docs/03-display.md), which eats typed keys. Clear it.
+    # draws the ALL RESET screen (../docs/g850/03-display.md), which eats typed keys. Clear it.
     flags = rt.mem(0x7964, 1)[0] & 0x7F
     out = rt.do("w 7964 %02X" % flags,
                 "bank 3", "reg hl 7600", "reg de 0100", "call EFDC", "bank 1",   # MON USER75FF

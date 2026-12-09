@@ -1,6 +1,8 @@
 # pkforth (Pocket Forth): a Forth compiler for the PC-G850VS and the Z80
 
-`pkforth` (Pocket Forth) runs on a Mac, Linux or Windows PC. It compiles a Forth program, using the words and behaviour of [Forth850](https://github.com/Robert-van-Engelen/Forth850), into a single readable Z80 assembly file. z88dk assembles that file, and the result runs as native code with no Forth system in memory: on the PC-G850V(S) (`--target g850`, the default) or on a plain Z80 (`--target z80`).
+`pkforth` (Pocket Forth) is an optimising ahead-of-time (AOT) compiler. Its goal is to generate code as close as possible to what a programmer would write by hand in Z80 assembly, from a Forth program: no interpreter, no Forth system in memory, values kept in registers. On the PC-G850VS, its programs run 5 to 7 times faster than the same source on Forth850 ([7.2](../docs/pkforth/07.2-g850-performance.md)).
+
+It runs on a Mac, Linux or Windows PC. It compiles a Forth program, using the words and behaviour of [Forth850](https://github.com/Robert-van-Engelen/Forth850), into a single readable Z80 assembly file. z88dk assembles that file, and the result runs as native code with no Forth system in memory: on the PC-G850V(S) (`--target g850`, the default) or on a plain Z80 (`--target z80`).
 
 ```forth
 \ hello.fs
@@ -21,6 +23,7 @@ Load the program at 0100h and start it with `G100` in the monitor, or with `CALL
   - Subroutine-threaded code, with small words inlined.
   - The top of the data stack is kept in HL, the rest of the stack is on SP, and cells are 16 bits.
   - A virtual-stack code generator keeps intermediate values in registers or as constants.
+  - The goal is the code you would write by hand: a recursive word like `FIB` is a plain `call` and `ret`, and `DUP 2 < IF EXIT THEN` is a compare of HL and one `ret m`.
   - The generated code is meant to read like hand-written assembler. Each line of Forth source appears as a comment above its code. With `--comments code`, the exact Forth words also appear above each piece of code they generate.
 - **Only what is used.**
   - The compiler starts from the entry word and emits only the words, data and runtime routines that can be reached from it.
@@ -37,11 +40,11 @@ Load the program at 0100h and start it with `G100` in the monitor, or with `CALL
 - **Portable.**
   - Plain C99 with only the standard library, no dependencies.
   - The code is split into a front end, a target-independent analyser and optimiser, and a Z80 back end, so other processors can be added later.
-  - Each machine is one entry in a platform table plus a folder of runtime modules, and has its own page in the guide ([chapter 11](docs/11-platforms.md)).
+  - Each machine is one entry in a platform table plus a folder of runtime modules, and has its own page in the guide ([chapter 11](../docs/pkforth/11-platforms.md)).
 
-The full guide is in `docs/`, one file per chapter; start with [the introduction and contents](docs/00-introduction.md). It covers how to use the compiler, the runtime model, the word list, the differences from Forth850, every optimisation (target-independent, then Z80), testing, and one page per platform with its own words.
+The full guide is in the repository's [`docs/pkforth/`](../docs/pkforth/00-introduction.md) (published at <https://monflabs.github.io/pocketkit/>), one file per chapter; start with [the introduction and contents](../docs/pkforth/00-introduction.md). It covers how to use the compiler, the runtime model, the word list, the differences from Forth850, every optimisation (target-independent, then Z80), testing, and one page per platform with its own words.
 
-For whole programs, see the [example applications](../Sharp-PC-G850VS/examples/forth/README.md) for the PC-G850VS: statistics, a loan table, a fuel logbook kept in a file, sunrise and sunset with a graph, a Mandelbrot explorer, the Game of Life and more, each tested on the emulator. `python3 tools/play.py`, run from the `Sharp-PC-G850VS/` folder, compiles one and opens it in the g800 emulator ([how](../Sharp-PC-G850VS/docs/01-getting-started.md#17-run-any-example-in-g800-with-playpy)).
+For whole programs, see the [example applications](../Sharp-PC-G850VS/examples/forth/README.md) for the PC-G850VS: statistics, a loan table, a fuel logbook kept in a file, sunrise and sunset with a graph, a Mandelbrot explorer, the Game of Life and more, each tested on the emulator. `python3 tools/play.py`, run from the `Sharp-PC-G850VS/` folder, compiles one and opens it in the g800 emulator ([how](../docs/g850/tools.md#running-any-example-in-g800-playpy)).
 
 ## Building
 
@@ -86,14 +89,14 @@ On Windows, add the `pkforth` folder to the user's Path (Settings → System →
 
 ## Layout
 
+The compiler guide is in [`../docs/pkforth/`](../docs/pkforth/00-introduction.md), with `platforms/` holding one page per target; `release.py` puts it in pkforth's release packages.
+
 ```
 pkforth/
   README.md           this file
   CHANGES.md          what changed in each version
   RELEASING.md        how to make a release (release.py builds the packages)
   build.py, check.py  build pkforth and z80sim with any C compiler; run the tests (any system)
-  docs/*.md           the compiler guide, one file per chapter (00-introduction.md has the contents)
-  docs/platforms/     one page per target: g850.md (with the PC-G850VS words), z80.md
   Makefile
   src/
     main.c            command line
@@ -121,7 +124,7 @@ pkforth/
   tools/fmath.py      makes rt/z80/fmath_*.asm and src/fmath_code.c from mathr.asm (needs z88dk)
   tests/              *.fs tests, run_tests.py, fuzz.py, ffuzz.py (floats), suite.py (Forth 2012 test suite),
                       bench.py and bench/ (benchmarks), portable.py (the same output with char
-                      signed and unsigned), doc_examples.py (the examples in docs/),
+                      signed and unsigned), doc_examples.py (the examples in ../docs/pkforth/),
                       machine.py (how the scripts run a program)
 ```
 
@@ -135,12 +138,12 @@ python3 pkforth/tests/ffuzz.py 100 1      # 100 programs of float operations: th
 python3 pkforth/tests/suite.py            # Forth 2012 test suite (core, core ext, double, exception, string)
 python3 pkforth/tests/bench.py            # benchmarks (n-queens, sieve, fib, bubble sort), in T-states
 python3 pkforth/tests/portable.py         # the compiler's output does not depend on the signedness of char
-python3 pkforth/tests/doc_examples.py     # every example in docs/ prints what the documentation says
+python3 pkforth/tests/doc_examples.py     # every example in docs/pkforth/ prints what the documentation says
 python3 pkforth/tools/fmath.py --check    # the floating-point runtime is what tools/fmath.py makes from mathr.asm
 ```
 
 Or all of them: `python3 pkforth/check.py` (`--quick` for the test files, the documentation's examples and the `fmath.py` check only), or `make -C pkforth check` (`make -C pkforth test` for `--quick`). They need Python 3 and z88dk; the Makefile builds `tools/z80sim`. The Forth 2012 suite files are in the repository ([`tests/ext/forth2012-test-suite/`](tests/ext/forth2012-test-suite/README.md)), so nothing is downloaded.
-On the files it runs, all 1137 tests converted to Z80 code pass, plus 167 run at compile time ([10](docs/10-testing.md)).
+On the files it runs, all 1137 tests converted to Z80 code pass, plus 167 run at compile time ([10](../docs/pkforth/10-testing.md)).
 
 The same scripts run with `--target g850` on the PC-G850VS emulator, and against the real Forth850, from [`Sharp-PC-G850VS/forth/`](../Sharp-PC-G850VS/forth/README.md).
 

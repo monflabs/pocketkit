@@ -8,7 +8,7 @@ description: Write, test, emulate and deploy Z80 assembly programs for the Sharp
 This project has everything needed to write a program, check it on the real ROM, and put it on a machine:
 - the `pocket` command (pocketkit), which builds, tests, runs and deploys;
 - the include files in `inc/`;
-- the developer guide in `.pocket/Sharp-PC-G850VS/docs/` (`00-introduction.md` has the contents);
+- the developer guide in `.pocket/docs/g850/` (`00-introduction.md` has the contents);
 - the kit's tested examples (`pocket examples list`).
 
 Paths below are relative to the project folder (the one with `pocket.json`). The guide's paths are relative to `.pocket/Sharp-PC-G850VS/`.
@@ -53,7 +53,7 @@ Paths below are relative to the project folder (the one with `pocket.json`). The
 ; One line: what the program does.
 ; @expect text 0 "HELLO"
         include "g850.inc"      ; constants (ROM entry points, RAM variables, ports): always first
-        include "g850mac.inc"   ; optional macros: no code until used (guide chapter 7)
+        include "g850mac.inc"   ; optional macros: no code until used (guide: macros.md)
         org     0100h
 
         CLRSCR                  ; macro: 144 spaces from 0,0
@@ -98,7 +98,7 @@ Paths below are relative to the project folder (the one with `pocket.json`). The
 ## 5. Finding the right routine
 
 1. **Ask for it:** `pocket ref PUTSTR` (a name) or `pocket ref 0BFF1` (an address) prints its line in `inc/g850.inc` and where the guide describes it.
-2. **Find the topic** in `.pocket/Sharp-PC-G850VS/docs/00-introduction.md`, then read the chapter:
+2. **Find the topic** in `.pocket/docs/g850/00-introduction.md`, then read the chapter:
    - 3 display and graphics;
    - 4 keyboard, time, sound, power;
    - 5 numbers (BCD), strings, BASIC variables, the evaluator;

@@ -37,9 +37,9 @@ To run it on the machine:
 2. Load the `.hex` file, or type in the `.txt` listing.
 3. Start the program with `G100`, or with `CALL &H100` from BASIC.
 
-**On the g800 emulator, in one step:** `python3 tools/play.py loan` compiles the program and starts g800 with it already in memory, `USER3FFF` done. Answer N if it asks `MEMORY CLEAR O.K.?` (Y erases the program), then type `MON` and `G100`. Without a name, it lists the examples and asks which one. g800 must be installed first ([Getting started, section 1.5](../../docs/01-getting-started.md#15-hello-world-on-g800)); [section 1.7](../../docs/01-getting-started.md#17-run-any-example-in-g800-with-playpy) explains `play.py`.
+**On the g800 emulator, in one step:** `python3 tools/play.py loan` compiles the program and starts g800 with it already in memory, `USER3FFF` done. Answer N if it asks `MEMORY CLEAR O.K.?` (Y erases the program), then type `MON` and `G100`. Without a name, it lists the examples and asks which one. g800 must be installed first ([The kit's tools](../../../docs/g850/tools.md#g800-the-emulator-with-a-window)), which also [explains `play.py`](../../../docs/g850/tools.md#running-any-example-in-g800-playpy).
 
-[Getting started](../../docs/01-getting-started.md) shows how to transfer a program and how to run it on the g800 and PockEmul emulators. The program returns to the monitor (or BASIC) when it ends.
+[Chapter 1](../../../docs/g850/01-running-programs.md) of the guide shows how to load a program on the machine, and [the kit's tools](../../../docs/g850/tools.md) how to run it on the g800 and PockEmul emulators. The program returns to the monitor (or BASIC) when it ends.
 
 ## Tests
 

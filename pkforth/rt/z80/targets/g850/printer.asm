@@ -1,5 +1,5 @@
 ;! provides: rt_prtopen rt_prtemit rt_prtcr
-; The printer on the 11-pin port (e.g. the CE-126P), through the ROM (Sharp-PC-G850VS/docs/06,
+; The printer on the 11-pin port (e.g. the CE-126P), through the ROM (docs/g850/06,
 ; 6.5). Only PRT-OPEN can see that there is no printer: the byte routines then return 0.
 ; Machine-word convention (src/ir/prims.h): argument in HL, result in HL; keep IX.
 

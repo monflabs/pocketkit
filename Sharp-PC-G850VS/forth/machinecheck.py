@@ -7,7 +7,7 @@ same keys, compiled by pkforth (--target g850) and run in Forth850, both on rt85
 Each program ends with SNAP, which copies the six rows of the LCD (144 bytes each, read with
 VIEW) to 5000h; the two copies must be identical. Forth850 prints its OK prompt after the
 program, so the screens themselves are not compared. The ROM's cursor blink (7965h bit 2) is
-turned off for Forth850, as pkforth's GETKEY does (docs/06-differences-from-forth850.md).
+turned off for Forth850, as pkforth's GETKEY does (docs/pkforth/06-differences-from-forth850.md).
 
 Covers the words both have: GETKEY KEY INKEY KEY? KEY-CLEAR DRAW VIEW REVERSE ACCEPT EDIT,
 with AT-XY X@ Y@ EMIT TYPE PAGE around them.

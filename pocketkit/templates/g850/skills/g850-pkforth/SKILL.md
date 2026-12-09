@@ -7,7 +7,7 @@ description: Write, compile, test, emulate and deploy Forth programs for the Sha
 
 **What pkforth is.** pkforth compiles a whole Forth program ahead of time into native Z80 code, which runs on the machine without any Forth system. It is compatible with Forth850, the machine's resident Forth, and adds the PC-G850VS machine words. The `pocket` command calls it for you; `pocket pkforth -- ARGS` calls it directly.
 
-**Setup:** `pocket setup` once per computer (the ROM image and the emulator's snapshots); `pocket doctor` checks everything. Paths below are relative to the project folder (the one with `pocket.json`); pkforth's docs are in `.pocket/pkforth/docs/`.
+**Setup:** `pocket setup` once per computer (the ROM image and the emulator's snapshots); `pocket doctor` checks everything. Paths below are relative to the project folder (the one with `pocket.json`); pkforth's docs are in `.pocket/docs/pkforth/`.
 
 ## 1. The workflow
 
@@ -23,7 +23,7 @@ description: Write, compile, test, emulate and deploy Forth programs for the Sha
 4. **Build the transfer files:** `pocket build src/prog.fs`.
    - **Output:** `build/prog.bin`, `.hex` and `.txt`.
    - **It prints** the `USER` end address, including the stacks (514 bytes with the default sizes).
-   - **pkforth options:** in `pocket.json` (`"pkforth": ["--size"]`, for every file), in the source as a `\ pkforth --size` line, or after the file name. `pocket build` and `pocket test` use the same options. Useful ones (`.pocket/pkforth/docs/02-command-line.md`):
+   - **pkforth options:** in `pocket.json` (`"pkforth": ["--size"]`, for every file), in the source as a `\ pkforth --size` line, or after the file name. `pocket build` and `pocket test` use the same options. Useful ones (`.pocket/docs/pkforth/02-command-line.md`):
      - `--size`: smaller, slightly slower code;
      - `--entry WORD`: start at WORD instead of `MAIN`;
      - `--no-break`: no BREAK checks;
@@ -76,7 +76,7 @@ This exact program passes `pocket test`: it types `12` and RETURN, and checks th
   - **BASIC's variables:** `B! A` and `B@ A`; arrays with `9 DIM C()` or `2 3 DIM M(,)`, then `B# 5 1 2 B! M(,)` and `1 2 B@ M(,)`.
   - **Set the angle unit with `DEGREE`, `RADIAN` or `GRAD` before any trig:** it is the machine's setting, not yours.
   - **Speed:** `B*` takes about 20,000–33,000 T-states and `F*` about 2,400. Use cells, or fixed point with `M*`/`*/`, in inner loops.
-- **The word list:** `.pocket/pkforth/docs/05-words.md` covers every word, with examples; `05.1-g850-words.md` the machine words; `06` the differences from Forth850. Check a word there before using it.
+- **The word list:** `.pocket/docs/pkforth/05-words.md` covers every word, with examples; `05.1-g850-words.md` the machine words; `06` the differences from Forth850. Check a word there before using it.
 
 ## 4. Machine words and facts (`--target g850`)
 

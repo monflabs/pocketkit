@@ -13,7 +13,7 @@ test("a Forth project from new to build", { skip: !haveTools && "the native tool
     assert.equal(r.status, 0, r.out);
     const root = path.join(TMP, "proj");
     for (const f of ["pocket.json", "src/main.fs", "inc/g850.inc", "AGENTS.md", "CLAUDE.md", ".claude/skills/g850-pkforth/SKILL.md",
-                     ".pocket/Sharp-PC-G850VS/docs/00-introduction.md", ".pocket/pkforth/docs/05-words.md", ".gitignore"])
+                     ".pocket/docs/g850/00-introduction.md", ".pocket/docs/pkforth/05-words.md", ".gitignore"])
         assert.ok(fs.existsSync(path.join(root, f)), f);
     r = pocket(["setup"], root);
     assert.equal(r.status, 0, r.out);
@@ -31,7 +31,21 @@ test("a Forth project from new to build", { skip: !haveTools && "the native tool
     assert.equal(r.status, 0, r.out);
     assert.match(r.out, /4\/4 passed/);
     fs.appendFileSync(path.join(root, "inc", "g850mac.inc"), "; mine\n");
+    // a project made by an older pocket has its guide in .pocket/Sharp-PC-G850VS/docs/: refresh
+    // removes what pocket installed there, and leaves a file it does not know
+    const old = ".pocket/Sharp-PC-G850VS/docs/00-introduction.md";
+    fs.mkdirSync(path.join(root, path.dirname(old)), { recursive: true });
+    fs.writeFileSync(path.join(root, old), "old guide\n");
+    fs.writeFileSync(path.join(root, ".pocket", "notes.txt"), "mine\n");
+    const mf = path.join(root, ".pocket", "manifest.json");
+    const m = JSON.parse(fs.readFileSync(mf, "utf8"));
+    m.files[old] = "0".repeat(40);
+    fs.writeFileSync(mf, JSON.stringify(m));
     r = pocket(["refresh"], root);
+    assert.match(r.out, /\.pocket\/: 1 removed/);
+    assert.ok(!fs.existsSync(path.join(root, ".pocket", "Sharp-PC-G850VS", "docs")), "the old folder is gone");
+    assert.ok(fs.existsSync(path.join(root, ".pocket", "notes.txt")));
+    assert.ok(fs.existsSync(path.join(root, ".pocket", "docs", "g850", "00-introduction.md")));
     assert.match(r.out, /kept inc\/g850mac\.inc/);
     assert.ok(fs.existsSync(path.join(root, "inc", "g850mac.inc.new")));
     assert.match(fs.readFileSync(path.join(root, "inc", "g850mac.inc"), "utf8"), /; mine/);

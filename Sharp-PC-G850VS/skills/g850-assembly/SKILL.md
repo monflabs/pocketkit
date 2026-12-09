@@ -6,9 +6,9 @@ description: Write, test, emulate and deploy Z80 assembly programs for the Sharp
 # Z80 assembly for the PC-G850V(S)
 
 This repository has everything needed to write a program, check it on the real ROM, and put it on a machine:
-- the developer guide `docs/` (00-introduction.md has the contents);
+- the developer guide `../docs/g850/` (00-introduction.md has the contents);
 - the include files `inc/`;
-- 193 tested examples in `examples/asm/`;
+- 214 tested examples in `examples/asm/`;
 - `rt850`, a headless emulator that runs the real ROM image;
 - `tools/`: build, test, run in g800, send to the machine.
 
@@ -39,12 +39,12 @@ python3 tools/rt850/rtbuild.py     # build rt850 and the RAM snapshots in build/
    python3 tools/g850build.py path/prog.asm
    ```
    It writes `build/prog.bin`, `.hex` (Intel HEX) and `.txt` (monitor type-in listing, with checksums), in the kit's `build/` folder, which git ignores (so building never changes tracked files), and prints the `USER` end address needed. For a program assembled elsewhere than 0100h, add `--org ADDR` (hex, the same as the source's `org`); note that `g850test.py` always runs at 0100h.
-5. **Run it by hand in g800**, an emulator with a window, if it is installed (docs/01-getting-started.md 1.5):
+5. **Run it by hand in g800**, an emulator with a window, if it is installed (../docs/g850/tools.md, g800):
    ```sh
    python3 tools/play.py path/prog.asm
    ```
    Then tell the user: if g800 asks `MEMORY CLEAR O.K.?`, press **N**; type `MON` RETURN, then `G100` RETURN. You cannot see g800's window, so only rt850 results count as tested.
-6. **Deploy to a real machine** (docs/01-getting-started.md 1.4):
+6. **Deploy to a real machine** (../docs/g850/01-running-programs.md 1.2):
    - in the monitor (`MON`), reserve the area with `USER` plus the end address g850build printed;
    - load the program, by one of:
      - typing the `.txt` with `S0100`;
@@ -59,7 +59,7 @@ python3 tools/rt850/rtbuild.py     # build rt850 and the RAM snapshots in build/
 ; One line: what the program does.
 ; @expect text 0 "HELLO"
         include "g850.inc"      ; constants (ROM entry points, RAM variables, ports): always first
-        include "g850mac.inc"   ; optional macros: no code until used (docs/07-macros.md)
+        include "g850mac.inc"   ; optional macros: no code until used (../docs/g850/macros.md)
         org     0100h
 
         CLRSCR                  ; macro: 144 spaces from 0,0
@@ -83,13 +83,13 @@ python3 tools/rt850/rtbuild.py     # build rt850 and the RAM snapshots in build/
   - Bank 0 ROM is always at 8000h–BFFFh. One of 22 banks is mapped at C000h–FFFFh (port 69h, shadow byte 7900h).
 - **Entry and exit.**
   - `G100` enters with HL = 0100h, A = BC = DE = 0, SP = 7FF6h and bank 3 mapped; `ret` returns to the monitor.
-  - `CALL &H100` from BASIC enters with HL = DE = 0100h, A = 1 (the bank), BC = 0, SP = 7FF8h; `ret` returns to BASIC. Cy is cleared on return, so a BASIC error cannot be reported this way (docs/02-basics.md 2.2).
+  - `CALL &H100` from BASIC enters with HL = DE = 0100h, A = 1 (the bank), BC = 0, SP = 7FF8h; `ret` returns to BASIC. Cy is cleared on return, so a BASIC error cannot be reported this way (../docs/g850/02-basics.md 2.2).
   - To leave to BASIC without returning: `jp BASMODE` (BD48h).
   - **Never jump to 0000h or BFF4h**: that is the restart, which offers MEMORY CLEAR.
   - Keep SP balanced, and leave 79B5h/79B6h alone (BASIC's saved IX).
 - **Calling the ROM.**
   - Bank 0 routines (the IOCS table BB2Fh–BFFCh) are called directly: `call PUTCHR`.
-  - Routines in other banks go through the far call, `call FARCALL / defb bank / defw addr`, or the `FAR v` / `FSTUB v` macros with the `V_xxx` vectors of g850.inc (docs/02-basics.md 2.4).
+  - Routines in other banks go through the far call, `call FARCALL / defb bank / defw addr`, or the `FAR v` / `FSTUB v` macros with the `V_xxx` vectors of g850.inc (../docs/g850/02-basics.md 2.4).
   - Assume a ROM routine destroys AF, BC, DE, HL and the alternate set unless its entry says otherwise. IX and IY are used by parsers and memory routines.
   - Errors come back as Cy = 1, with the BASIC error code in 7F34h (`ERRCODE`); `call ERRDISP` prints `ERROR nn`.
 - **Interrupts.** Keep them enabled (IM 1). Key, timer and wait routines `HALT` until an interrupt. Disable them only around reading another bank's data, and keep 7900h in sync (2.4).
@@ -102,11 +102,11 @@ python3 tools/rt850/rtbuild.py     # build rt850 and the RAM snapshots in build/
   - `GETCHR` (or the `WAITCHAR` macro, which ignores the mode keys) waits for a character.
   - `INKEY` (BE53h) scans without waiting.
   - Mode keys (BASIC, TEXT) leave a program that waits with plain GETCHR.
-- **Sound.** The `SOUND tone, cycles, count` macro (docs/04-keyboard-system.md).
+- **Sound.** The `SOUND tone, cycles, count` macro (../docs/g850/04-keyboard-system.md).
 
 ## 5. Finding the right routine
 
-1. **Find the topic** in `docs/00-introduction.md`, the guide's contents, then read the chapter:
+1. **Find the topic** in `../docs/g850/00-introduction.md`, the guide's contents, then read the chapter:
    - 3 display and graphics;
    - 4 keyboard, time, sound, power;
    - 5 numbers (BCD), strings, BASIC variables, the evaluator;
@@ -115,8 +115,8 @@ python3 tools/rt850/rtbuild.py     # build rt850 and the RAM snapshots in build/
 
    Each routine's entry gives its inputs, outputs, kept registers and a tested example.
 
-   For common jobs, check the macros first: `grep -n "^MACRO" inc/g850mac.inc` lists them all (`PRINTAT`, `PRINTHEX8`, `GBOX`, `GLINE`, `WAITCHAR`, `INPUTNUM`, `SOUND`, …), and docs/07-macros.md describes them.
-2. **Look up the entry point:** `docs/B-iocs-reference.md` covers all 258 slots, with "tested" or "read from code". `inc/g850.inc` has every name with a one-line comment: `grep -n "PUTSTR" inc/g850.inc`.
+   For common jobs, check the macros first: `grep -n "^MACRO" inc/g850mac.inc` lists them all (`PRINTAT`, `PRINTHEX8`, `GBOX`, `GLINE`, `WAITCHAR`, `INPUTNUM`, `SOUND`, …), and ../docs/g850/macros.md describes them.
+2. **Look up the entry point:** `../docs/g850/B-iocs-reference.md` covers all 258 slots, with "tested" or "read from code". `inc/g850.inc` has every name with a one-line comment: `grep -n "PUTSTR" inc/g850.inc`.
 3. **Copy from a working example:** `examples/asm/README.md` lists them by topic (`exd_` display, `exk_` keys, `exn_` numbers, `exf_` files, `exm_` macros, …), and each passes `python3 tools/runex.py NAME`.
 4. **Prefer routines marked tested.** If you use one that is only "read from code", say so.
 

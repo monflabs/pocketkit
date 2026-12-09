@@ -5,7 +5,7 @@ the local ROM dump in `./roms/`. Nothing here has been verified by running code 
 
 This file is a research log: later sections overrule earlier ones. Sections 9 and 10 record the tests run on the
 rt850 emulator, and Appendix A is the current jump table. Where an early statement turned out wrong, it is kept
-and followed by "(corrected: …)" or "(superseded: …)". The developer guide (`docs/`) and `inc/g850.inc` hold
+and followed by "(corrected: …)" or "(superseded: …)". The developer guide (`../docs/g850/`) and `inc/g850.inc` hold
 the current, tested facts.
 
 Confidence tags used below:
@@ -818,7 +818,7 @@ The full list, with confidence and callers, is in **`research/csv/bank13_vectors
 
 ## 10. Findings from the developer-guide pass (2026-12-04) [EMU]
 
-The developer guide (`docs/`, starting at `00-introduction.md`; until 2026-12-05 it was also merged into one `DEVELOPER_GUIDE.md`) was written with 73 example programs, each run on rt850 (193 by 2026-12-08). 124 IOCS entries are now marked "emulator" in `research/csv/iocs_names.csv`. The rt850 harness gained:
+The developer guide (`../docs/g850/`, starting at `00-introduction.md`; until 2026-12-05 it was also merged into one `DEVELOPER_GUIDE.md`) was written with 73 example programs, each run on rt850 (193 by 2026-12-08). 124 IOCS entries are now marked "emulator" in `research/csv/iocs_names.csv`. The rt850 harness gained:
 - LCD memory, read back as text through the ROM font;
 - the 1 s timer;
 - queued keys, including SHIFT and BREAK;

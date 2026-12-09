@@ -22,8 +22,8 @@ export const pkforthTarget = PKFORTH_TARGET;
 export const tools = ["pkforth", "z80asm", "rt850", "g800"];     // what pocket doctor checks
 export const tester = "rt850";                                  // where pocket test runs programs
 export const screenCols = 24;
-export const docsDir = path.join(RES, "Sharp-PC-G850VS", "docs");           // for pocket ref
-export const projectDocs = ".pocket/Sharp-PC-G850VS/docs";
+export const docsDir = path.join(RES, "docs", "g850");           // for pocket ref
+export const projectDocs = ".pocket/docs/g850";
 
 /** The target's part of a new pocket.json. */
 export function config() {

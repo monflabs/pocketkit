@@ -4,7 +4,7 @@ How the developer kit was made. None of this is needed to use the guide, the inc
 
 | Path | What is in it |
 |---|---|
-| `850VS_DISCOVERY.md` | The reverse-engineering notes: memory map, banks, the IOCS jump table, BASIC internals, and a log of what was found and how. It is a log: later sections correct earlier ones, and the guide (`docs/`) and `inc/g850.inc` are the current reference. |
+| `850VS_DISCOVERY.md` | The reverse-engineering notes: memory map, banks, the IOCS jump table, BASIC internals, and a log of what was found and how. It is a log: later sections correct earlier ones, and the guide (`../docs/g850/`) and `inc/g850.inc` are the current reference. |
 | `PC-G850VSEng_V3_0.pdf` | *Sharp PC-G850V(S) Users Guide*, the unofficial English translation V3.0 (from J. Wrabetz's German version), used as a source. Not in the repository: download it from the Internet Archive ([PC-G850VSEng_V3_0.pdf](https://archive.org/download/pc-g850vs-manual-english-v1_1/PC-G850VSEng_V3_0.pdf), 5.5 MB) with `curl -fL -o research/PC-G850VSEng_V3_0.pdf https://archive.org/download/pc-g850vs-manual-english-v1_1/PC-G850VSEng_V3_0.pdf` |
 | `csv/` | Name tables: `iocs_names.csv` (all 258 IOCS entries, with inputs, outputs and confidence), and the vector tables of the other banks (`bank02_functions.csv`, `bank0d0e_vectors.csv`, `bank13_vectors.csv`, `other_bank_vectors.csv`). `inc/g850.inc` and appendix B of the guide are generated from `iocs_names.csv`. |
 | `tools/` | The scripts below. |
@@ -16,7 +16,7 @@ Python 3, standard library only unless noted below. Run them from the kit folder
 
 | Script | Purpose |
 |---|---|
-| `mkguide.py [--run]` | Regenerate `docs/00-introduction.md` (introduction and linked contents), `docs/B-iocs-reference.md` (from `csv/iocs_names.csv`) and `examples/asm/README.md` (each example described by the first sentence of its comment). `--run` first runs every example with `tools/runex.py` and stops if one fails. |
+| `mkguide.py [--run]` | Regenerate `../docs/g850/00-introduction.md` (introduction and linked contents), `../docs/g850/B-iocs-reference.md` (from `csv/iocs_names.csv`) and `examples/asm/README.md` (each example described by the first sentence of its comment). `--run` first runs every example with `tools/runex.py` and stops if one fails. |
 | `mkinc.py` | Regenerate `inc/g850.inc`: an EQU for every named IOCS entry in `csv/iocs_names.csv` (254: the 4 `UNUSED` slots get none), then the hand-maintained `g850_extra.inc`. Edit those two, not `g850.inc`. |
 | `g850_extra.inc` | Hand-maintained constants: RAM variables, ports, codes, far-call vectors, tokens. |
 | `jumptable.py [--names FILE] [--csv \| --md]` | Decode the bank-0 IOCS jump table BB2F–BFFC (258 entries: 102 `JP`, 152 far calls, 4 plain `CALL`), following each to its final bank and address, merged with the names from `csv/iocs_names.csv` (or FILE). `--csv` for CSV output, `--md` for the Markdown table of `850VS_DISCOVERY.md` Appendix A. |
