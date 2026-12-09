@@ -1,6 +1,6 @@
 # PC-G850VS ROM: developer kit
 
-How to call the routines of the Sharp PC-G850VS ROM from your own Z80 machine code, with tested examples. Part of [PocketPlayground](../README.md).
+How to call the routines of the Sharp PC-G850VS ROM from your own Z80 machine code, with tested examples. Part of [pocketkit](../README.md).
 
 | Folder | What is in it |
 |---|---|

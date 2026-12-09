@@ -38,8 +38,12 @@ Tools
   pocket keys "TEXT"              key codes that type TEXT (for test lines; add 28 for RETURN)
   pocket ref NAME|ADDR [--all]    a ROM routine, variable or macro: its definition and its place in the guide
   pocket clean                    remove build/
-  pocket pkforth -- ARGS          run the pkforth compiler itself
+  pocket pkforth -- ARGS          run the pkforth compiler itself, after the target's --target and
+                                  pocket.json's "pkforth" options
   pocket home                     the folder of the ROM image and snapshots (~/.pocketkit)
+
+In a project, the target (the pocket computer) and the tools' options come from pocket.json.
+Outside a project, --target NAME picks the target (default g850; targets: g850).
 `;
 
 const OPTIONS = {

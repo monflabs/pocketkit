@@ -1,4 +1,4 @@
-# PocketPlayground: build and test everything. The work is done by check.py, which also
+# pocketkit: build and test everything. The work is done by check.py, which also
 # runs without make (Windows: py check.py).
 #   make check          every test: pkforth on its own Z80 emulator, then the PC-G850VS kit
 #   make test           the quick tests of both

@@ -15,7 +15,7 @@
   "license": "SEE LICENSE IN LICENSES",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/priand/PocketPlayground.git",
+    "url": "git+https://github.com/priand/pocketkit.git",
     "directory": "pocketkit"
   },
   "publishConfig": {

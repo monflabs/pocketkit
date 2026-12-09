@@ -1,4 +1,5 @@
-// Commands about the tools and the machine: setup, doctor, keys, ref, clean, pkforth.
+// Commands about the tools and the machine: setup, doctor, keys, ref, clean, pkforth. What depends
+// on the machine comes from the project's target (pocket.json), or --target outside a project.
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
@@ -7,25 +8,23 @@ import * as project from "../core/project.mjs";
 import * as manifest from "../core/manifest.mjs";
 import { TOOLS, findTool, platformPackage, g800Config, tool } from "../core/tools.mjs";
 import { home } from "../core/home.mjs";
-import { ensureRom, romDir, romOk } from "../targets/g850/rom.mjs";
-import { ensureSnapshots, snapDir } from "../targets/g850/rt850.mjs";
-import { keys } from "../targets/g850/keys.mjs";
-import { KIT, RES } from "../targets/g850/index.mjs";
-import { listPorts } from "../targets/g850/serial.mjs";
+import { listPorts } from "../core/serial.mjs";
+import { targetFor } from "../targets/index.mjs";
 
-export async function cmdSetup() {
-    console.log(`ROM image: ${await ensureRom()} (${romDir()})`);
-    console.log(`snapshots: ${ensureSnapshots()}`);
-    console.log("ready: pocket test runs programs on the real ROM.");
+export async function cmdSetup(args, opts = {}) {
+    await targetFor(project.maybeLoad(), opts).setup();
 }
 
-export async function cmdDoctor() {
+export async function cmdDoctor(args, opts = {}) {
     let bad = 0;
     const line = (ok, what, detail = "") => { console.log(`${ok ? "ok  " : "--  "} ${what}${detail ? ": " + detail : ""}`); if (!ok) bad++; };
     const major = +process.versions.node.split(".")[0];
     line(major >= 18, `Node ${process.versions.node}`, major >= 18 ? "" : "pocket needs Node 18 or later");
     console.log(`     @pocketkit/cli ${VERSION} in ${PKG}; tools package for this system: ${platformPackage() || "none"}`);
-    for (const name of Object.keys(TOOLS)) {
+    const p = project.maybeLoad();
+    const tg = targetFor(p, opts);
+    console.log(`     target ${tg.name} (${tg.title})${p ? ", from pocket.json" : opts.target ? "" : ", the default: --target picks another"}`);
+    for (const name of tg.tools) {
         const t = findTool(name);
         let ver = "";
         if (t && name === "pkforth") ver = (spawnSync(t.path, ["--version"], { encoding: "utf8" }).stdout || "").trim();
@@ -34,13 +33,9 @@ export async function cmdDoctor() {
         if (t && name === "g800" && !g800Config(t.path)) { line(false, `${name} (${t.source})`, `${t.path}, but g800config.en is not next to it`); continue; }
         line(!!t, `${name}${t ? " (" + t.source + ")" : ""}`, t ? `${t.path}${ver ? "  [" + ver + "]" : ""}` : `not found: ${TOOLS[name].what}`);
     }
-    line(romOk(), "ROM image", romOk() ? romDir() : `missing: pocket setup`);
-    let snaps = false;
-    try { snaps = exists(path.join(snapDir(), "user.ram")); } catch { /* rt850 missing */ }
-    line(snaps, "RAM snapshots", snaps ? snapDir() : "missing: pocket setup");
+    for (const c of tg.checks()) line(c.ok, c.what, c.detail);
     const ports = await listPorts();
     line(ports !== null, "serial module (deploy --port)", ports === null ? "serialport is not installed: deploy prints the manual steps only" : `${ports.length} port(s)`);
-    const p = project.maybeLoad();
     if (p) {
         const m = manifest.read(p.root);
         const changed = Object.entries(m.files).filter(([f, h]) => !f.startsWith(".pocket/") && exists(p.file(f)) && sha1(fs.readFileSync(p.file(f))) !== h).map(([f]) => f);
@@ -52,9 +47,9 @@ export async function cmdDoctor() {
     if (bad) process.exitCode = 1;
 }
 
-export function cmdKeys(args) {
+export function cmdKeys(args, opts = {}) {
     if (!args.length) fail('usage: pocket keys "TEXT"   (then add 28 for RETURN)');
-    console.log(keys(args.join(" ")));
+    console.log(targetFor(project.maybeLoad(), opts).keys(args.join(" ")));
 }
 
 /** Where a ROM routine, RAM variable or constant is defined, and where the guide talks about it. */
@@ -62,7 +57,8 @@ export function cmdRef(args, opts) {
     const q = args[0];
     if (!q) fail("usage: pocket ref NAME|ADDRESS   e.g. pocket ref PUTSTR, pocket ref BFF1");
     const p = project.maybeLoad();
-    const incDir = p && exists(p.file("inc")) ? p.file("inc") : path.join(KIT, "inc");
+    const t = targetFor(p, opts);
+    const incDir = t.incDirs(p)[0];
     // a query that reads as a 16-bit hex number (BFF1, 0BFF1h, 0x7F10) is also looked up as an address
     const hx = /^(?:0x)?0?([0-9a-f]{1,4})h?$/i.exec(q);
     const addr = hx ? parseInt(hx[1], 16) : null;
@@ -82,8 +78,8 @@ export function cmdRef(args, opts) {
     for (const h of shown) console.log(h.line);
     if (!exact.length && hits.length > shown.length) console.log(`(${hits.length - shown.length} more: --all)`);
     const names = [...new Set(shown.map((h) => h.name))].slice(0, 3);
-    const docs = path.join(RES, "Sharp-PC-G850VS", "docs");
-    const local = p && exists(p.file(".pocket", "Sharp-PC-G850VS", "docs")) ? ".pocket/Sharp-PC-G850VS/docs" : rel(docs);
+    const docs = t.docsDir;
+    const local = p && exists(p.file(t.projectDocs)) ? t.projectDocs : rel(docs);
     for (const nm of names) {
         const re = new RegExp(`^#+ .*\\b${nm}\\b|^\\| *(\\w+ +)?\\b${nm}\\b`, "m");
         const found = [];
@@ -101,8 +97,13 @@ export function cmdClean() {
     console.log("removed build/");
 }
 
+/** pkforth itself, with the target's --target and (in a project) pocket.json's "pkforth" options first:
+ *  the options given here come after them, so they win (a later --target replaces the target's). */
 export function cmdPkforth(args) {
-    const r = spawnSync(tool("pkforth"), args, { stdio: "inherit" });
+    const p = project.maybeLoad();
+    const t = targetFor(p);
+    if (!t.pkforthTarget) fail(`the ${t.name} target does not use pkforth`);
+    const r = spawnSync(tool("pkforth"), ["--target", t.pkforthTarget, ...(p?.cfg.pkforth || []), ...args], { stdio: "inherit" });
     process.exitCode = r.status ?? 1;
 }
 

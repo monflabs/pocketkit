@@ -1,7 +1,7 @@
-// Sending a file to the machine over a serial adapter (ported from Sharp-PC-G850VS/tools/sendhex.py).
-// The machine's default format: 8 data bits, no parity, 1 stop bit, RTS/CTS flow control
-// (TEXT > SIO > Format: flow = RS/CS). The baud rate must match the machine's (default 1200).
-import { fail } from "../../core/util.mjs";
+// Sending a file to a machine over a serial adapter (ported from Sharp-PC-G850VS/tools/sendhex.py):
+// 8 data bits, no parity, 1 stop bit, RTS/CTS flow control when flow is on, in 64-byte chunks.
+// The baud rate and flow come from pocket.json's "serial" (the PC-G850VS: TEXT > SIO, 1200 by default).
+import { fail } from "./util.mjs";
 
 export const BAUDS = [300, 600, 1200, 2400, 4800, 9600];
 

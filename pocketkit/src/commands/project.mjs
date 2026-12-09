@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 import { VERSION, fail, exists, mkdirp, rel } from "../core/util.mjs";
 import * as project from "../core/project.mjs";
 import * as manifest from "../core/manifest.mjs";
-import { target } from "../targets/index.mjs";
+import { target, targetFor, DEFAULT } from "../targets/index.mjs";
 
 function report(res, what) {
     const parts = [`${res.written.length} written`];
@@ -18,7 +18,7 @@ function report(res, what) {
 export function cmdNew(args, opts) {
     const dir = args[0];
     if (!dir) fail("usage: pocket new DIR [--target g850] [--lang forth|asm] [--example NAME] [--no-agents] [--no-git]");
-    const t = target(opts.target || "g850");
+    const t = target(opts.target || DEFAULT);
     const lang = opts.lang || t.defaults.lang;
     if (!["forth", "asm"].includes(lang)) fail("--lang is forth or asm");
     const root = path.resolve(dir);
@@ -35,8 +35,7 @@ export function cmdNew(args, opts) {
     } else {
         fs.writeFileSync(path.join(root, main), t.source(lang, base, main));
     }
-    const cfg = { target: t.name, main, org: t.defaults.org, pkforth: [], test: { user: t.defaults.testUser },
-                  run: { user: t.defaults.runUser }, serial: { port: null, baud: 1200, flow: true }, pocketkit: VERSION };
+    const cfg = { target: t.name, main, ...t.config(), pocketkit: VERSION };
     project.save(root, cfg);
     if (!exists(path.join(root, ".gitignore"))) fs.writeFileSync(path.join(root, ".gitignore"), t.gitignore());
     console.log(`Created ${rel(root)} for the ${t.title} (${lang}): ${main}`);
@@ -47,7 +46,7 @@ export function cmdNew(args, opts) {
         const g = spawnSync("git", ["init", "-q"], { cwd: root });
         if (g.status === 0) console.log("  git: initialized");
     }
-    console.log(`\nNext:\n  cd ${rel(root)}\n  pocket setup        # once per computer: the ROM image and the emulator\n  pocket test         # build ${main} and run its test on the real ROM\n  pocket run          # open it in g800`);
+    console.log(t.nextSteps(rel(root), main));
 }
 
 export function findExample(t, nameArg) {
@@ -63,7 +62,7 @@ export function findExample(t, nameArg) {
 
 export function cmdAdd(args, opts) {
     const p = project.load();
-    const t = target(p.cfg.target);
+    const t = targetFor(p, opts);
     const nm = args[0];
     if (!nm || !/^[A-Za-z0-9_-]+$/.test(nm)) fail("usage: pocket add NAME [--asm|--forth]  (NAME: letters, digits, _ and -)");
     const lang = opts.asm ? "asm" : opts.forth ? "forth" : /\.asm$/.test(p.cfg.main) ? "asm" : "forth";
@@ -76,7 +75,7 @@ export function cmdAdd(args, opts) {
 
 export function cmdExamples(args, opts) {
     const sub = args[0] || "list";
-    const t = target(project.maybeLoad()?.cfg.target || "g850");
+    const t = targetFor(project.maybeLoad(), opts);
     const all = t.examples().filter((e) => (opts.asm ? e.lang === "asm" : opts.forth ? e.lang === "forth" : true));
     if (sub === "list") {
         for (const lang of ["forth", "asm"]) {
@@ -105,7 +104,7 @@ export function cmdExamples(args, opts) {
 
 export function cmdRefresh(args, opts) {
     const p = project.load();
-    const t = target(p.cfg.target);
+    const t = targetFor(p, opts);
     console.log(`Refreshing ${rel(p.root)} from @pocketkit/cli ${VERSION}:`);
     report(manifest.install(p.root, t.files(["inc"]), { force: opts.force }), "inc/");
     report(manifest.install(p.root, t.files(["docs"]), { force: true }), ".pocket/");

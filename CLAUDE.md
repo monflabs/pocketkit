@@ -1,4 +1,4 @@
-# PocketPlayground
+# pocketkit
 
 Three projects for the Sharp PC-G850V / PC-G850VS pocket computer:
 

@@ -19,7 +19,7 @@
   ],
   "scripts": {
     "sync": "node scripts/sync.mjs",
-    "test": "node scripts/sync.mjs && node --test test/unit.test.mjs test/templates.test.mjs test/project.test.mjs test/conformance.test.mjs",
+    "test": "node scripts/sync.mjs && node --test test/unit.test.mjs test/templates.test.mjs test/targets.test.mjs test/project.test.mjs test/conformance.test.mjs",
     "prepack": "node scripts/sync.mjs"
   },
   "optionalDependencies": {
@@ -40,7 +40,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/priand/PocketPlayground.git",
+    "url": "git+https://github.com/priand/pocketkit.git",
     "directory": "pocketkit"
   },
   "publishConfig": {

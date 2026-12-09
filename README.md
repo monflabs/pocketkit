@@ -1,4 +1,4 @@
-# PocketPlayground
+# pocketkit
 
 Tools and documentation for programming the Sharp PC-G850VS pocket computer.
 

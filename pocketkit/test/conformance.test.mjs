@@ -52,7 +52,10 @@ test("the Forth applications build to g850build.py's files", { skip, timeout: 60
 test("the kit's and pkforth's Forth tests pass", { skip, timeout: 600000 }, () => {
     const root = path.join(TMP, "conf");
     const files = [path.join(KIT, "forth", "tests"), path.join(REPO, "pkforth", "tests")]
-        .flatMap((d) => fs.readdirSync(d).filter((f) => f.endsWith(".fs")).map((f) => path.join(d, f)));
+        .flatMap((d) => fs.readdirSync(d).filter((f) => f.endsWith(".fs")).map((f) => path.join(d, f)))
+        // pkforth's tests of another target (\ pkforth --target z80) are not PC-G850 programs: pocket
+        // refuses a --target other than the project's
+        .filter((f) => !/^\s*\\\s+pkforth\b.*--target/m.test(fs.readFileSync(f, "utf8")));
     const r = pocket(["test", "--user", "1FFF", ...files], root);
     assert.equal(r.status, 0, r.out.split("\n").filter((l) => /FAIL|^ {6}/.test(l)).join("\n"));
 });

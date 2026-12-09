@@ -1,6 +1,6 @@
 // Finds the native programs: pkforth, z80asm, rt850 and g800.
 // Order: the POCKET_<TOOL> environment variable; the per-OS package @pocketkit/<platform>;
-// when pocketkit runs from the PocketPlayground repository, the tools built there; the PATH.
+// when pocketkit runs from the pocketkit repository, the tools built there; the PATH.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";

@@ -5,17 +5,17 @@ import fs from "node:fs";
 import path from "node:path";
 import { fail, hex4, mkdirp } from "../../core/util.mjs";
 import { parseAsm, parseForth } from "./directives.mjs";
-import { assemble, compileForth, forthOptions, stackBytes } from "./build.mjs";
+import { assemble, asmOptions, compileForth, forthOptions, stackBytes } from "./build.mjs";
 import { rt850, file, ensureSnapshots, userSnapshot, lcdRows, dumps } from "./rt850.mjs";
 import { ocr, pixel } from "./screen.mjs";
 
 const name = (p) => path.basename(p).replace(/\.[^.]+$/, "");
 
 /** Run an assembly source; returns { fails, screen, lcd, out, status, states, size }. */
-export function testAsm(src, { incDirs, outDir }) {
+export function testAsm(src, { project = null, incDirs, outDir }) {
     const spec = parseAsm(fs.readFileSync(src, "utf8"));
     const bin = path.join(outDir, name(src) + ".bin");
-    const data = assemble(src, bin, incDirs);
+    const data = assemble(src, bin, incDirs, asmOptions(project));
     const dir = ensureSnapshots();
     const cmds = [`load ${spec.snapshot}.ram`, ...spec.setup, `loadbin 0100 ${file(bin, dir)}`];
     if (spec.timer) cmds.push("timer 1");
@@ -88,7 +88,7 @@ export function testForth(src, { project, extra = [], userEnd = 0x3fff, incDirs,
         return res;
     }
     if (!c.ok) { res.fails.push("compile failed:\n" + c.stderr.trim()); return res; }
-    const data = assemble(asm, path.join(outDir, name(src) + ".bin"), incDirs);
+    const data = assemble(asm, path.join(outDir, name(src) + ".bin"), incDirs, asmOptions(project));
     res.size = data.length;
     const room = userEnd + 1 - 0x100 - stackBytes(opts);
     if (data.length > room)
