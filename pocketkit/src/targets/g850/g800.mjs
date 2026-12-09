@@ -22,12 +22,26 @@ export function prepare(program, userEnd, runDir) {
     const src = g800Config(g800);
     if (!src) fail(`g800config.en is not next to g800 (${g800})`);
     let text = fs.readFileSync(src, "latin1");
-    for (const [key, value] of [["machine", "PC-G850VS"], ["rom_dir", romDir()], ["ram_path", ramFile], ["on", "f9"]]) {
+    const paths = { rom_dir: g800Path(romDir(), runDir), ram_path: g800Path(ramFile, runDir) };
+    for (const [key, value] of [["machine", "PC-G850VS"], ["rom_dir", paths.rom_dir], ["ram_path", paths.ram_path], ["on", "f9"]]) {
         const re = new RegExp(`^${key}\\t.*$`, "m");
         text = re.test(text) ? text.replace(re, () => `${key}\t${value}`) : text + `${key}\t${value}\n`;
     }
     fs.writeFileSync(path.join(runDir, ".g800config"), text, "latin1");
     return { g800, ramFile };
+}
+
+// g800 keeps each setting in 128 bytes (conf.h: char value[128]): a longer path is cut, and g800
+// then starts with an empty memory, without an error. g800 runs in runDir, so a path relative to it
+// is used when it is shorter.
+export const G800_VALUE_MAX = 127;
+export function g800Path(p, runDir) {
+    const rel = path.relative(runDir, p);
+    const best = rel.length < p.length ? rel : p;
+    if (Buffer.byteLength(best) > G800_VALUE_MAX)
+        fail(`g800 cannot use this path, longer than ${G800_VALUE_MAX} bytes: ${best}\n` +
+             `Move the project, or the ROM image (POCKET_ROMS), to a shorter path.`);
+    return best;
 }
 
 export function launch(g800, runDir) {

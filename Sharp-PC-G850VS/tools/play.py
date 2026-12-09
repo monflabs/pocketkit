@@ -126,6 +126,17 @@ def g800_path(args):
     return os.environ.get("G800_EXE") or os.path.expanduser("~/tools/g800/g800/g800" + EXE)
 
 
+def setting_path(p):
+    """g800 keeps each setting in 128 bytes (conf.h: char value[128]): a longer path is cut, and g800
+    then starts with an empty memory, without an error. g800 runs in build/play, so a path relative
+    to it is used when it is shorter."""
+    rel = os.path.relpath(p, PLAY)
+    best = rel if len(rel) < len(p) else p
+    if len(best.encode()) > 127:
+        sys.exit("g800 cannot use this path, longer than 127 bytes: %s\nMove the kit to a shorter path." % best)
+    return best
+
+
 def settings(g800, ram):
     """build/play/.g800config: g800's English settings with this kit's model, ROM and RAM file.
     g800 reads ./.g800config before ~/.g800config, and it starts in build/play."""
@@ -133,8 +144,8 @@ def settings(g800, ram):
     if not os.path.exists(src):
         sys.exit("g800config.en is not next to g800 (%s): is it g800's build folder?" % src)
     text = open(src, encoding="utf-8", errors="replace").read()
-    for key, value in (("machine", "PC-G850VS"), ("rom_dir", os.path.join(ROOT, "roms")),
-                       ("ram_path", ram), ("on", "f9")):
+    for key, value in (("machine", "PC-G850VS"), ("rom_dir", setting_path(os.path.join(ROOT, "roms"))),
+                       ("ram_path", setting_path(ram)), ("on", "f9")):
         text, n = re.subn(r"(?m)^%s\t.*$" % key, lambda m: "%s\t%s" % (key, value), text)
         if not n:
             text += "%s\t%s\n" % (key, value)

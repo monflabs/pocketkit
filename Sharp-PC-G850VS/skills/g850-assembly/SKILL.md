@@ -111,7 +111,7 @@ python3 tools/rt850/rtbuild.py     # build rt850 and the RAM snapshots in build/
    - 4 keyboard, time, sound, power;
    - 5 numbers (BCD), strings, BASIC variables, the evaluator;
    - 6 memory, files, 11-pin I/O;
-   - 7 macros.
+   - 7 and 8 the system's and the interpreter's internals.
 
    Each routine's entry gives its inputs, outputs, kept registers and a tested example.
 

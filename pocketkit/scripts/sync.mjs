@@ -13,7 +13,7 @@ const OUT = path.join(PKG, "resources", "g850");
 const COPY = [
     ["docs/g850", /\.md$/],
     ["docs/pkforth", /\.md$/],
-    ["docs/cli", /\.md$/],
+    ["docs/cli", /\.(md|png)$/],
     ["Sharp-PC-G850VS/inc", /\.inc$/],
     ["Sharp-PC-G850VS/examples/asm", /\.(asm|md)$/],
     ["Sharp-PC-G850VS/examples/forth", /\.(fs|md)$/],

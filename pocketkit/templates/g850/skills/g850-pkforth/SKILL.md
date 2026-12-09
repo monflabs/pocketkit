@@ -11,7 +11,7 @@ description: Write, compile, test, emulate and deploy Forth programs for the Sha
 
 ## 1. The workflow
 
-1. **Write** `src/prog.fs` (`pocket add prog` makes it from the skeleton in section 2). Read section 3 first: a compiled Forth is not an interactive one.
+1. **Write** `src/prog.fs` (`pocket add prog --forth` makes it from the skeleton in section 2). Read section 3 first: a compiled Forth is not an interactive one.
 2. **Put the test in the source** as `\ …` comment lines (section 5): the keys typed and what the screen, memory or LCD must show at the end.
 3. **Test on the real ROM:**
    ```sh
@@ -76,7 +76,7 @@ This exact program passes `pocket test`: it types `12` and RETURN, and checks th
   - **BASIC's variables:** `B! A` and `B@ A`; arrays with `9 DIM C()` or `2 3 DIM M(,)`, then `B# 5 1 2 B! M(,)` and `1 2 B@ M(,)`.
   - **Set the angle unit with `DEGREE`, `RADIAN` or `GRAD` before any trig:** it is the machine's setting, not yours.
   - **Speed:** `B*` takes about 20,000–33,000 T-states and `F*` about 2,400. Use cells, or fixed point with `M*`/`*/`, in inner loops.
-- **The word list:** `.pocket/docs/pkforth/05-words.md` covers every word, with examples; `platforms/g850-words.md` the machine words; `06` the differences from Forth850. Check a word there before using it.
+- **The word list:** `.pocket/docs/pkforth/05-words.md` covers every word, with examples; `platforms/g850-words.md` the machine words; `06-differences-from-forth850.md` the differences from Forth850. Check a word there before using it.
 
 ## 4. Machine words and facts (`--target g850`)
 
@@ -94,7 +94,7 @@ This exact program passes `pocket test`: it types `12` and RETURN, and checks th
 - **Files** (the RAM disk; Forth 2012 names): `S" LOG.DAT" R/O OPEN-FILE ( fid ior )`, `CREATE-FILE` (its size comes from the value `FILE-SIZE-NEW`), `READ-LINE`, `WRITE-LINE`, `CLOSE-FILE`, `DELETE-FILE`. An ior of 0 means success. At most two files are open, and they need memory above the USER area.
 - **Serial port and printer:** `SIO-…`, `PRT-…`. rt850 can't emulate them, so only their error paths can be tested.
 - **Memory.** Program and stacks share the USER area: the data stack (256 bytes) and, when needed, the return stack (128) and the B-stack (16 numbers × 8) sit at its end. `PAD` (7B00h) and `TIB` (7C00h) are used by the serial port, `CIRCLE` and `PAINT`.
-- **Quick logic checks on the PC:** `pocket pkforth -- --target z80 --run src/prog.fs` runs the entry word in the compiler's own evaluator and prints its output. A machine word stops it with `… is a machine word: it runs only in compiled code`.
+- **Quick logic checks on the PC:** `pocket pkforth -- --run src/prog.fs` runs the entry word in the compiler's own evaluator and prints its output. A machine word stops it with `… is a machine word: it runs only in compiled code`.
 
 ## 5. Test directives (comment lines in the .fs)
 

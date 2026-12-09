@@ -82,7 +82,7 @@ This exact program passes `g850test.py`: it types `12` and RETURN, and checks th
 - **What the program sees:** pkforth's docs (`../docs/pkforth/`) give the full word list:
   - 05-words.md covers every word, with examples;
   - platforms/g850-words.md covers the machine words;
-  - 06 lists the differences from Forth850.
+  - 06-differences-from-forth850.md lists the differences from Forth850.
 
   Check a word there before using it.
 
@@ -123,6 +123,7 @@ This exact program passes `g850test.py`: it types `12` and RETURN, and checks th
 | `\ expect pixel X Y V` | LCD dot is 0/1 |
 | `\ expect beeps` / `\ expect out PORT` | the buzzer sounded / the port was written |
 | `\ expect halt` | ends in HALT (`POWER-OFF`) instead of returning |
+| `\ expect size-max N` | the program is at most N bytes |
 | `\ error MESSAGE` | must **not** compile, and the error contains MESSAGE |
 | `\ setup keys 2C 28` | keys typed when the program waits (+80h = SHIFT, 100 = BREAK) |
 | `\ setup CMD` | any rt850 command before the run: `keybusy 100000`, `timer 1`, `w ADDR BYTES` |

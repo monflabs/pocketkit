@@ -72,4 +72,4 @@ Pages serves `docs/` only, so a page links to the repository's other files (an e
 
 MIT, see [LICENSE](LICENSE). Third-party files keep their own licences (Forth850, g800's Z80 core, the Forth 2012 test suite); LICENSE lists them. The Sharp ROM images are not in the repository: `Sharp-PC-G850VS/roms/fetch.py` downloads them.
 
-AI agents: see [CLAUDE.md](CLAUDE.md) and [Sharp-PC-G850VS/AGENTS.md](Sharp-PC-G850VS/AGENTS.md).
+AI agents: see [AGENTS.md](AGENTS.md), which points to the kit's [Sharp-PC-G850VS/AGENTS.md](Sharp-PC-G850VS/AGENTS.md) and its skills (Claude Code reads both through [CLAUDE.md](CLAUDE.md)).

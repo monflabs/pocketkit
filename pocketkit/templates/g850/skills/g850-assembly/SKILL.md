@@ -11,7 +11,7 @@ This project has everything needed to write a program, check it on the real ROM,
 - the developer guide in `.pocket/docs/g850/` (`00-introduction.md` has the contents);
 - the kit's tested examples (`pocket examples list`).
 
-Paths below are relative to the project folder (the one with `pocket.json`). The guide's paths are relative to `.pocket/Sharp-PC-G850VS/`.
+Paths below are relative to the project folder (the one with `pocket.json`). When the guide names a file of the kit (`inc/…`, `examples/asm/…`), its copy is in `.pocket/Sharp-PC-G850VS/`; the project's own `inc/` is the one to include.
 
 ## 1. Setup
 
@@ -77,23 +77,23 @@ Paths below are relative to the project folder (the one with `pocket.json`). The
   - Bank 0 ROM is always at 8000h–BFFFh. One of 22 banks is mapped at C000h–FFFFh (port 69h, shadow byte 7900h).
 - **Entry and exit.**
   - `G100` enters with HL = 0100h, A = BC = DE = 0, SP = 7FF6h and bank 3 mapped; `ret` returns to the monitor.
-  - `CALL &H100` from BASIC enters with HL = DE = 0100h, A = 1 (the bank), BC = 0, SP = 7FF8h; `ret` returns to BASIC.
+  - `CALL &H100` from BASIC enters with HL = DE = 0100h, A = 1 (the bank), BC = 0, SP = 7FF8h; `ret` returns to BASIC. Cy is cleared on return, so a BASIC error cannot be reported this way (`.pocket/docs/g850/02-basics.md` 2.2).
   - To leave to BASIC without returning: `jp BASMODE` (BD48h).
   - **Never jump to 0000h or BFF4h**: that is the restart, which offers MEMORY CLEAR.
   - Keep SP balanced, and leave 79B5h/79B6h alone (BASIC's saved IX).
 - **Calling the ROM.**
   - Bank 0 routines (the IOCS table BB2Fh–BFFCh) are called directly: `call PUTCHR`.
-  - Routines in other banks go through the far call, `call FARCALL / defb bank / defw addr`, or the `FAR v` / `FSTUB v` macros with the `V_xxx` vectors of g850.inc (guide 2.4).
+  - Routines in other banks go through the far call, `call FARCALL / defb bank / defw addr`, or the `FAR v` / `FSTUB v` macros with the `V_xxx` vectors of g850.inc (`.pocket/docs/g850/02-basics.md` 2.4).
   - Assume a ROM routine destroys AF, BC, DE, HL and the alternate set unless its entry says otherwise. IX and IY are used by parsers and memory routines.
   - Errors come back as Cy = 1, with the BASIC error code in 7F34h (`ERRCODE`); `call ERRDISP` prints `ERROR nn`.
-- **Interrupts.** Keep them enabled (IM 1). Key, timer and wait routines `HALT` until an interrupt.
+- **Interrupts.** Keep them enabled (IM 1). Key, timer and wait routines `HALT` until an interrupt. Disable them only around reading another bank's data, and keep 7900h in sync (2.4).
 - **Screen.**
   - Text is 24 columns × 6 rows (PUTCHR: A = char, D = row, E = column).
   - Graphics are 144 × 48 dots: x 0–143, y 0–47, signed and clipped.
   - **Before any line or box, set the pattern:** `GINIT GM_SET`. The boot pattern 0 draws nothing.
   - PAINT and CIRCLE need 1440 free bytes after the BASIC program, and use 7C00h–7C6Fh.
 - **Keyboard.** `GETCHR` (or the `WAITCHAR` macro, which ignores the mode keys) waits for a character; `INKEY` (BE53h) scans without waiting. Mode keys (BASIC, TEXT) leave a program that waits with plain GETCHR.
-- **Sound.** The `SOUND tone, cycles, count` macro (guide chapter 4).
+- **Sound.** The `SOUND tone, cycles, count` macro (`.pocket/docs/g850/04-keyboard-system.md`).
 
 ## 5. Finding the right routine
 
@@ -103,9 +103,11 @@ Paths below are relative to the project folder (the one with `pocket.json`). The
    - 4 keyboard, time, sound, power;
    - 5 numbers (BCD), strings, BASIC variables, the evaluator;
    - 6 memory, files, 11-pin I/O;
-   - 7 macros (`grep -n "^MACRO" inc/g850mac.inc` lists them: `PRINTAT`, `PRINTHEX8`, `GBOX`, `GLINE`, `WAITCHAR`, `INPUTNUM`, `SOUND`, …).
+   - 7 and 8 the system's and the interpreter's internals.
 
-   Each routine's entry gives its inputs, outputs, kept registers and a tested example. Appendix B (`B-iocs-reference.md`) covers all 258 IOCS slots, and says for each whether it is tested.
+   Each routine's entry gives its inputs, outputs, kept registers and a tested example.
+
+   For common jobs, check the macros first: `grep -n "^MACRO" inc/g850mac.inc` lists them all (`PRINTAT`, `PRINTHEX8`, `GBOX`, `GLINE`, `WAITCHAR`, `INPUTNUM`, `SOUND`, …), and `.pocket/docs/g850/macros.md` describes them. Appendix B (`B-iocs-reference.md`) covers all 258 IOCS slots, and says for each whether it is tested.
 3. **Copy from a working example:** `pocket examples list --asm` lists them by topic (`exd_` display, `exk_` keys, `exn_` numbers, `exf_` files, `exm_` macros, …); `pocket examples add NAME` copies one into `examples/`, where `pocket test` passes it.
 4. **Prefer routines marked tested.** If you use one that is only "read from code", say so.
 
