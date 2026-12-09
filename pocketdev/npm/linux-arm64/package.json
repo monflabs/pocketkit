@@ -1,0 +1,21 @@
+{
+  "name": "@pocketdev/linux-arm64",
+  "version": "0.1.0",
+  "description": "pocketdev's native tools for Linux on ARM64: pkforth, z88dk-z80asm, rt850, g800",
+  "os": [
+    "linux"
+  ],
+  "cpu": [
+    "arm64"
+  ],
+  "files": [
+    "bin",
+    "LICENSES"
+  ],
+  "license": "SEE LICENSE IN LICENSES",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/priand/PocketPlayground.git",
+    "directory": "pocketdev"
+  }
+}

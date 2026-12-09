@@ -213,6 +213,21 @@ When the program ends it returns to the `*` prompt; `G100` runs it again. Each F
 
 **What was tested.** On macOS: `play.py` with each kind of choice (list, number, name, start of a name, an assembly example, an unknown or ambiguous name), and the memory image it writes, loaded back into `rt850`, on which pressing N, `MON` and `G100` runs the program (mandel drew its view, `Q` returned to the monitor, the program was still in memory). That g800 loads the image from its RAM file comes from g800's source (`loadRAM`, before the boot); g800 was started this way here, but its screen was not checked. Not tried on Linux or Windows.
 
+## 1.8 The same without Python or z88dk: the pocket command
+
+[pocketdev](../../pocketdev/README.md) is a Node.js command, `pocket`, that does this whole page in a project folder of your own. It comes with the compiler, the assembler, rt850 and g800 prebuilt for macOS, Linux and Windows. It also copies in the include files, this guide, the examples and the AI agent skills.
+
+```sh
+pocket new hello --lang asm     # src/main.asm, inc/, the guide in .pocket/
+cd hello
+pocket setup                    # the ROM image and the emulator, once per computer
+pocket test -v                  # as in section 1.2
+pocket run                      # as in sections 1.5 and 1.7
+pocket deploy --port PORT       # as in section 1.4, method B
+```
+
+Its programs and test lines are the kit's own: the examples run unchanged.
+
 ## Next steps
 
 - [Chapter 2](02-basics.md): the memory map, what a program receives on entry, and how to call the ROM (directly and with far calls).

@@ -36,3 +36,5 @@ Each skill covers the whole path: set up, write, test on the real ROM, run in th
 | `python3 tools/runex.py [PREFIX...] [-v]` / `python3 forth/examples.py [NAME] [-v]` | the kit's own examples |
 | `tools/rt850/rt850 roms` | the emulator's command line (commands in `tools/rt850/README.md`) |
 | `python3 research/tools/keys.py "TEXT"` | the key codes that type TEXT (add `28` for RETURN) |
+
+Outside this repository, in a project made with `pocket new` (`../pocketdev/`), the same tools are `pocket test`, `pocket build`, `pocket run`, `pocket deploy` and `pocket keys`; that project's own AGENTS.md describes them.

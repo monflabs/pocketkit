@@ -1,0 +1,5 @@
+/build/
+# pocketdev's copy of the guide and the pkforth docs: "pocket refresh" restores it
+/.pocket/*
+!/.pocket/manifest.json
+*.new

@@ -1,0 +1,46 @@
+{
+  "name": "pocketdev",
+  "version": "0.1.0",
+  "description": "Create, build, test, emulate and deploy programs for pocket computers (Sharp PC-G850V/VS): Z80 assembly and pkforth",
+  "type": "module",
+  "bin": {
+    "pocket": "bin/pocket.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "files": [
+    "bin",
+    "src",
+    "templates",
+    "resources",
+    "LICENSE",
+    "README.md"
+  ],
+  "scripts": {
+    "sync": "node scripts/sync.mjs",
+    "test": "node scripts/sync.mjs && node --test test/unit.test.mjs test/templates.test.mjs test/project.test.mjs test/conformance.test.mjs",
+    "prepack": "node scripts/sync.mjs"
+  },
+  "optionalDependencies": {
+    "@pocketdev/darwin-universal": "0.1.0",
+    "@pocketdev/linux-x64": "0.1.0",
+    "@pocketdev/linux-arm64": "0.1.0",
+    "@pocketdev/win32-x64": "0.1.0",
+    "serialport": "^12.0.0"
+  },
+  "keywords": [
+    "sharp",
+    "pc-g850",
+    "pocket computer",
+    "z80",
+    "forth",
+    "emulator"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/priand/PocketPlayground.git",
+    "directory": "pocketdev"
+  }
+}

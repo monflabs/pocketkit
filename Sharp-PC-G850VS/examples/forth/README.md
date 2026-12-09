@@ -30,7 +30,7 @@ From the `Sharp-PC-G850VS/` folder, like the kit's other commands:
 python3 tools/g850build.py examples/forth/loan.fs     # build/loan.bin, .hex and .txt
 ```
 
-`g850build.py` compiles a `.fs` file with pkforth (`--target g850`), building pkforth first if needed, then assembles it. It prints the smallest USER area for the program and its stacks (`USER19FF` for loan); `USER3FFF`, below, fits every example. pkforth's options go after the file name, for example `python3 tools/g850build.py examples/forth/fuel.fs --size`.
+`g850build.py` compiles a `.fs` file with pkforth (`--target g850`), building pkforth first if needed, then assembles it. It prints the smallest USER area for the program and its stacks (`USER11FF` for loan); `USER3FFF`, below, fits every example. pkforth's options go after the file name, for example `python3 tools/g850build.py examples/forth/fuel.fs --size`.
 
 To run it on the machine:
 1. In the monitor (`MON`), reserve the user area with **`USER3FFF`**. That is enough for any of these programs and their stacks: the largest is under 9 KB, and pkforth's stacks take about 512 bytes more at the end of the area. The memory above `3FFF` stays free for BASIC and the RAM disk: `fuel.fs` needs it for its file, and `pie.fs` for `CIRCLE`, `PAINT` and its array `A()`.
