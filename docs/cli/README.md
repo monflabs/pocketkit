@@ -4,6 +4,8 @@
 
 New to pocket? [My first Sharp PC-G850VS project](first-project.md) goes step by step from installing it to running a Forth program on a real machine.
 
+## Quick start
+
 ```sh
 npm install -g @pocketkit/cli
 pocket new hello              # a Forth project; --lang asm for assembly
@@ -13,6 +15,10 @@ pocket test                   # builds src/main.fs and checks its test lines on 
 pocket run                    # opens it in the g800 emulator (then MON, G100)
 pocket deploy --port /dev/cu.usbserial-XXXX   # sends it to a real machine over serial
 ```
+
+## Installing
+
+`npm install -g @pocketkit/cli` installs the `pocket` command, and the package of native tools for your system ([below](#the-native-tools)). `pocket --version` prints its version, and `pocket doctor` checks that everything is in place.
 
 On Windows, PowerShell's default execution policy blocks the `pocket.ps1` wrapper that npm installs: type `pocket.cmd` there (the Command Prompt takes `pocket`).
 
@@ -49,6 +55,8 @@ hello/
   build/             what build, test and run write (git-ignored)
 ```
 
+`pocket refresh` updates `inc/`, `.pocket/` and the agent files to the installed version of `@pocketkit/cli`. If you changed one of them, it keeps your version and writes the new one next to it as `NAME.new` (`--force` overwrites instead).
+
 ## The target and pocket.json
 
 The target is the pocket computer a project is for. `pocket new` writes it in `pocket.json` (`--target`, `g850` by default, the only target for now), and every other command reads it there: the files a project gets, how its programs are built and tested, the emulator `pocket run` opens, and how `pocket deploy` loads the program on the machine. Outside a project, `--target NAME` picks the target. Inside one, a `--target` other than the project's is an error.
@@ -78,39 +86,75 @@ The target is the pocket computer a project is for. `pocket new` writes it in `p
 | `serial` | deploy: the port, the baud rate and RTS/CTS flow control (`--port`, `--baud`, `--noflow` override them) |
 | `pocketkit` | the version of `@pocketkit/cli` that made the project |
 
-`pocket refresh` updates `inc/`, `.pocket/` and the agent files to the installed version of `@pocketkit/cli`. If you changed one of them, it keeps your version and writes the new one next to it as `NAME.new` (`--force` overwrites instead).
-
 ## Commands
+
+`pocket --help` lists them. FILE is a `.fs` or `.asm` path, or a name in `src/` or `examples/`; without it, a command uses the `main` of `pocket.json`.
+
+**Project**
 
 | Command | Does |
 |---|---|
-| `pocket new DIR [--target g850] [--lang forth\|asm] [--example NAME] [--no-agents] [--no-git]` | a new project (`--example` starts from one of the kit's examples) |
-| `pocket add NAME [--asm\|--forth]` | a new source file in `src/`, with test lines |
-| `pocket examples [list \| add NAME… \| add --all] [--asm\|--forth]` | copies the kit's tested examples (193 in assembly, 11 Forth applications) into `examples/` |
-| `pocket build [FILE] [--org ADDR] [-- PKFORTH-OPTIONS]` | `build/NAME.bin`, `.hex` and `.txt`; prints the size and the `USER` command the machine needs |
-| `pocket test [FILE…] [-v] [-a]` | runs each program on rt850, an emulator that runs the real ROM, and checks its test lines; `-v` shows the screen and the registers, `-a` the screen pixel by pixel |
-| `pocket run [FILE] [--no-run]` | opens the program in g800, already loaded at 0100h |
-| `pocket deploy [FILE] [--port P] [--baud N] [--noflow]` | prints the steps for a real machine; with `--port`, sends the Intel HEX over serial |
+| `pocket new DIR [--lang forth\|asm] [--example NAME] [--target g850] [--no-agents] [--no-git]` | a new project (`--example` starts from one of the kit's examples) |
+| `pocket add NAME [--asm\|--forth]` | a new source file in `src/`, with its test lines |
+| `pocket examples [list \| add NAME… \| add --all] [--asm\|--forth]` | copies the kit's tested examples (214 in assembly, 11 Forth applications) into `examples/` |
+| `pocket refresh [--force]` | updates `inc/`, `.pocket/` and the agent files to this version of `pocket` ([above](#what-a-project-holds)) |
+
+**Programs**
+
+| Command | Does |
+|---|---|
+| `pocket build [FILE] [--org ADDR] [-- PKFORTH-OPTIONS]` | `build/NAME.bin`, `.hex` and `.txt` (and `.asm` for Forth); prints the size and the `USER` command the machine needs |
+| `pocket test [FILE…] [-v] [-a] [--user END]` | runs each program on rt850, an emulator that runs the real ROM, and checks its [test lines](#test-lines); without FILE, `main` and every source with test lines. `-v` shows the screen and the registers, `-a` the screen pixel by pixel |
+| `pocket run [FILE] [--user END] [--no-run]` | opens the program in g800, already loaded at 0100h; `--no-run` only prepares it, in `build/run/` |
+| `pocket deploy [FILE] [--port P] [--baud N] [--noflow]` | prints the steps for a real machine; with a port, sends the Intel HEX over serial |
 | `pocket ports` | lists the serial ports |
 | `pocket watch [FILE…]` | tests again each time a source changes |
-| `pocket setup` / `pocket doctor` | prepares the ROM and the snapshots / checks the tools, the ROM and the project |
-| `pocket keys "TEXT"` | the key codes that type TEXT, for test lines |
-| `pocket ref NAME\|ADDR` | a ROM routine, variable or macro: its definition in `inc/` and its place in the guide |
-| `pocket clean`, `pocket home`, `pocket pkforth -- ARGS` | removes `build/`; shows the cache folder; runs pkforth itself, with the target's `--target` and `pocket.json`'s `pkforth` options before ARGS |
 
-FILE is a path, or a name in `src/` or `examples/`; without it, the `main` of `pocket.json`.
+**Tools**
+
+| Command | Does |
+|---|---|
+| `pocket setup` | once per computer: the ROM image and the emulator's snapshots ([below](#the-rom-image)) |
+| `pocket doctor` | checks the tools, the ROM, the snapshots and the project |
+| `pocket keys "TEXT"` | the key codes that type TEXT, for test lines (add 28 for RETURN) |
+| `pocket ref NAME\|ADDR [--all]` | a ROM routine, variable or macro: its definition in `inc/` and its place in the guide |
+| `pocket clean` | removes `build/` |
+| `pocket pkforth -- ARGS` | runs pkforth itself, with the target's `--target` and `pocket.json`'s `pkforth` options before ARGS |
+| `pocket home` | shows the cache folder (`~/.pocketkit`) |
 
 ## Test lines
 
-A Forth source says what its screen must show:
+A source says in comments what the program must do; `pocket test` runs it and checks. The two languages have the same lines, written their own way.
+
+**Forth**: `\ ` then the line. For example, `pocket new`'s program types 1, 2 and RETURN, then checks two rows of the screen:
 
 ```forth
-\ setup keys 2C 2D 28          types 1, 2, RETURN (pocket keys "12" gives the codes)
-\ expect text 0 "N? 12"        row 0 of the screen
+\ setup keys 2C 2D 28
+\ expect text 0 "N? 12"
 \ expect text 1 "144"
 ```
 
-An assembly source uses `; @expect`, `; @keys`, `; @mem`, `; @reg` and the other words of the kit's test runner. The guide's chapter on testing, in `.pocket/`, lists them all, and so do the agent skills.
+`pocket keys "12"` gives the codes `2C 2D`; 28 is RETURN. pkforth's [chapter 8](../pkforth/08-testing-programs.md#82-directives) lists every line: `\ expect text`, `mem`, `pixel`, `out`, `beeps`, `halt` and `size-max`, `\ setup`, `\ pkforth` and `\ error`.
+
+**Assembly**: `; @` then the line:
+
+| Line | Does |
+|---|---|
+| `; @expect text R "TEXT"` | screen row R (0–5) shows TEXT, trailing spaces ignored; `; @expect text R C "TEXT"` from column C |
+| `; @expect mem ADDR BYTES` | memory at ADDR (hex) holds BYTES (hex) |
+| `; @expect reg R VAL` | register `a` … `l`, `bc`, `de`, `hl`, `ix` or `iy` holds VAL (hex), or flag `cy` or `z` is 0 or 1 |
+| `; @expect pixel X Y V` | LCD dot (X 0–143, Y 0–47) is V (0 or 1) |
+| `; @expect out PORT` | the program wrote to I/O port PORT |
+| `; @expect beeps` | the speaker sounded |
+| `; @expect halt` | the program stops in HALT, waiting for a key, instead of returning |
+| `; @keys 2C 2D 28` | keys pressed one by one whenever the program waits in HALT; code + 80h is with SHIFT |
+| `; @setup COMMAND` | an rt850 command, run before the call |
+| `; @timer` | lets HALT wait for the 1-second timer, for timed routines |
+| `; @jump` | starts the program with a jump, for a program that never returns (with `; @expect halt`) |
+| `; @snapshot booted` | starts from a machine with no USER area |
+| `; @max N` | the budget in T-states (hex, default 4000000) |
+
+Any comment of the form `; @word …` is read as a test line.
 
 ## The ROM image
 

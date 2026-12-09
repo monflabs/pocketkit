@@ -41,7 +41,7 @@ pocket new square
 ```text
 Created square for the Sharp PC-G850V / PC-G850VS (forth): src/main.fs
   inc/: 3 written
-  .pocket/ (the guide and pkforth's docs): 264 written
+  .pocket/ (the guide and pkforth's docs): 269 written
   AGENTS.md, CLAUDE.md, .claude/skills/: 4 written
   git: initialized
 ```
@@ -281,7 +281,7 @@ The program goes at 0100h in the machine's RAM, in the **USER area**, which the 
 The PC-G850V(S) has an 11-pin serial port on its left side. Its signals are **inverted TTL levels**, so a PC's serial port or an ordinary USB-serial adapter can't be connected to it directly. Use one of:
 
 - Sharp's **CE-T800** or **CE-T801** cable, with a USB to RS-232 adapter on the computer side;
-- or an **FTDI FT232R USB to TTL cable (5 V)**, with its signals inverted once with FTDI's FT_PROG tool and wired to the port. Section [1.4 of the developer guide](../g850/01-running-programs.md#12-loading-a-program) gives the wiring.
+- or an **FTDI FT232R USB to TTL cable (5 V)**, with its signals inverted once with FTDI's FT_PROG tool and wired to the port. Section [1.2 of the developer guide](../g850/01-running-programs.md#12-loading-a-program) gives the wiring.
 
 Plug it in, then list the serial ports:
 
