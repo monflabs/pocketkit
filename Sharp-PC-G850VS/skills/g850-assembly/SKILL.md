@@ -77,9 +77,9 @@ python3 tools/rt850/rtbuild.py     # build rt850 and the RAM snapshots in build/
 
 - **CPU and timing.** Z80 at 8 MHz: 8,000,000 T-states a second. rt850 reports T-states (`states=`), so you can state run times.
 - **Memory.**
-  - RAM 0000h–7FFFh. Your program goes in the USER area, 0100h … (7FFEh)−1.
+  - RAM 0000h–7FFFh. Your program goes in the USER area, from 0100h to the end that `USER` set (the word at 7FFEh, minus 1).
   - The tests reserve 0100h–1FFFh (`USER1FFF`), so a tested program and its data must fit in about 7.9 KB.
-  - The system work area is 7700h–7FFFh. Use your own data inside your program (`defs`), not random RAM.
+  - The system work area is 7700h–7FFFh. Keep your data inside your program (`defs`), not in random RAM.
   - Bank 0 ROM is always at 8000h–BFFFh. One of 22 banks is mapped at C000h–FFFFh (port 69h, shadow byte 7900h).
 - **Entry and exit.**
   - `G100` enters with HL = 0100h, A = BC = DE = 0, SP = 7FF6h and bank 3 mapped; `ret` returns to the monitor.
@@ -143,7 +143,7 @@ python3 tools/rt850/rtbuild.py     # build rt850 and the RAM snapshots in build/
 - **How screen text is read.** The LCD is read back cell by cell (6 dots wide, 8 high) and matched against the ROM font. Only the first 5 dot columns of a cell are compared; the 6th, the gap between characters, is ignored, so a dot there doesn't show in the text. A cell that matches no character reads `?`, and one that matches a graphic symbol of the font reads `¤`; a frame round the screen gives `?` on the left edge, `¤` along the top and bottom, and a space on the right edge. So, for text next to graphics, check from the column where the text starts (`text R C "…"`) and check the graphics with `pixel`. Run once with `-v` to see what the reader gives.
 - **Key codes are not ASCII.** Always generate them: `python3 research/tools/keys.py "TEXT"` (for example A is `09`, 1 is `2C`). Append `28` for RETURN.
 - **Any comment `; @word …` is read as a directive.** Don't write `@` at the start of ordinary comments.
-- **More than six rows of output:** only the final screen is visible to `@expect text`. Check earlier results with `@expect mem`, or keep the final screen meaningful.
+- **Only the final screen is checked.** Check earlier results with `@expect mem`, or keep the final screen meaningful.
 - **Deeper checks** (memory dumps, registers mid-run): drive rt850 directly. Its commands are in `tools/rt850/README.md`, e.g. `printf "load build/user.ram\nloadbin 0100 build/examples/prog.bin\nkeys 09\ncall 0100\nscreen\nr 1F00 10\n" | tools/rt850/rt850 roms` (numbers are hex). The `.bin` that g850test builds is in `build/examples/`.
 
 ## 7. What rt850 cannot prove

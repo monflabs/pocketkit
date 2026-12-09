@@ -71,7 +71,7 @@ Paths below are relative to the project folder (the one with `pocket.json`). Whe
 
 - **CPU and timing.** Z80 at 8 MHz: 8,000,000 T-states a second. `pocket test -v` reports T-states (`states=`), so you can state run times.
 - **Memory.**
-  - RAM 0000h–7FFFh. Your program goes in the USER area, from 0100h.
+  - RAM 0000h–7FFFh. Your program goes in the USER area, from 0100h to the end that `USER` set (the word at 7FFEh, minus 1).
   - The tests reserve 0100h–1FFFh (`USER1FFF`), so a tested program and its data must fit in about 7.9 KB.
   - The system work area is 7700h–7FFFh. Keep your data inside your program (`defs`), not in random RAM.
   - Bank 0 ROM is always at 8000h–BFFFh. One of 22 banks is mapped at C000h–FFFFh (port 69h, shadow byte 7900h).
@@ -92,7 +92,10 @@ Paths below are relative to the project folder (the one with `pocket.json`). Whe
   - Graphics are 144 × 48 dots: x 0–143, y 0–47, signed and clipped.
   - **Before any line or box, set the pattern:** `GINIT GM_SET`. The boot pattern 0 draws nothing.
   - PAINT and CIRCLE need 1440 free bytes after the BASIC program, and use 7C00h–7C6Fh.
-- **Keyboard.** `GETCHR` (or the `WAITCHAR` macro, which ignores the mode keys) waits for a character; `INKEY` (BE53h) scans without waiting. Mode keys (BASIC, TEXT) leave a program that waits with plain GETCHR.
+- **Keyboard.**
+  - `GETCHR` (or the `WAITCHAR` macro, which ignores the mode keys) waits for a character.
+  - `INKEY` (BE53h) scans without waiting.
+  - Mode keys (BASIC, TEXT) leave a program that waits with plain GETCHR.
 - **Sound.** The `SOUND tone, cycles, count` macro (`.pocket/docs/g850/04-keyboard-system.md`).
 
 ## 5. Finding the right routine
@@ -127,11 +130,11 @@ Paths below are relative to the project folder (the one with `pocket.json`). Whe
 | `; @setup CMD` | any rt850 command before the run, e.g. `; @setup w 1F00 0102` |
 | `; @timer` | HALT waits for the real 1 s timer (WAITSEC, clocks) |
 | `; @snapshot booted` | run with no USER area reserved instead of `MON USER1FFF` |
-| `; @max N` | T-state budget in hex: the default 4000000 is 67 million T-states, 8.4 s on the machine |
+| `; @max N` | T-state budget in hex: the default 4000000 is 67 million T-states, 8.4 s on the machine; raise it for slower programs |
 | `; @jump` + `; @expect halt` | for programs that leave to BASIC and reset SP |
 
-- **Syntax:** in a `.asm` file every directive starts with `; @`. The Forth form (`\ expect`, `\ setup keys`) does not apply here.
-- **How screen text is read.** The LCD is read back cell by cell (6 dots wide, 8 high) and matched against the ROM font. Only the first 5 dot columns of a cell are compared. A cell that matches no character reads `?`, and one that matches a graphic symbol of the font reads `¤`. For text next to graphics, check from the column where the text starts (`text R C "…"`) and check the graphics with `pixel`. Run once with `-v` to see what the reader gives.
+- **Syntax:** in a `.asm` file every directive starts with `; @` (`; @keys`, `; @expect`). The Forth form (`\ expect`, `\ setup keys`) does not apply here.
+- **How screen text is read.** The LCD is read back cell by cell (6 dots wide, 8 high) and matched against the ROM font. Only the first 5 dot columns of a cell are compared; the 6th, the gap between characters, is ignored, so a dot there doesn't show in the text. A cell that matches no character reads `?`, and one that matches a graphic symbol of the font reads `¤`; a frame round the screen gives `?` on the left edge, `¤` along the top and bottom, and a space on the right edge. So, for text next to graphics, check from the column where the text starts (`text R C "…"`) and check the graphics with `pixel`. Run once with `-v` to see what the reader gives.
 - **Key codes are not ASCII.** Always generate them: `pocket keys "TEXT"` (for example A is `09`, 1 is `2C`). Append `28` for RETURN.
 - **Any comment `; @word …` is read as a directive.** Don't write `@` at the start of ordinary comments.
 - **Only the final screen is checked.** Check earlier results with `@expect mem`, or keep the final screen meaningful.

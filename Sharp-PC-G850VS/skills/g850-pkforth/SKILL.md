@@ -7,17 +7,18 @@ description: Write, compile, test, emulate and deploy Forth programs for the Sha
 
 **What pkforth is.** pkforth (`../pkforth/`) compiles a whole Forth program ahead of time into native Z80 code, which runs on the machine without any Forth system. It is compatible with Forth850, the machine's resident Forth, and adds the PC-G850VS machine words. The kit (`Sharp-PC-G850VS/`) compiles, tests and runs pkforth programs on the real ROM.
 
-**Run every command from the `Sharp-PC-G850VS/` folder.** pkforth is built automatically by the tools below; you never need to call it by its path.
+**Run every command from the `Sharp-PC-G850VS/` folder.** All paths below are relative to it. pkforth is built automatically by the tools below; you never need to call it by its path.
 
-**Setup and prerequisites:**
+## 1. One-time setup
+
 - **Once:** `python3 roms/fetch.py` (the ROM image), then `python3 tools/rt850/rtbuild.py` (the emulator and snapshots).
 - **Also needed:** Python 3, a C compiler, and z88dk's `z88dk-z80asm` in `$Z88DK`, else `~/tools/z88dk`, else the PATH.
 - **Check:** `python3 forth/examples.py loan` must print `1/1 passed`.
 
-## 1. The workflow
+## 2. The workflow
 
-1. **Write** `prog.fs`: the skeleton is in section 2. Read section 3 first: a compiled Forth is not an interactive one.
-2. **Put the test in the source** as `\ …` comment lines (section 5): the keys typed and what the screen, memory or LCD must show at the end.
+1. **Write** `prog.fs`: the skeleton is in section 3. Read section 4 first: a compiled Forth is not an interactive one.
+2. **Put the test in the source** as `\ …` comment lines (section 6): the keys typed and what the screen, memory or LCD must show at the end.
 3. **Test on the real ROM:**
    ```sh
    python3 tools/g850test.py path/prog.fs -v      # -v: final screen, status, T-states, size
@@ -41,7 +42,7 @@ description: Write, compile, test, emulate and deploy Forth programs for the Sha
 
    Deploying needs the user's hardware. Give the steps; don't claim it was done.
 
-## 2. Program skeleton
+## 3. Program skeleton
 
 ```forth
 \ One line: what the program does, how to use it.
@@ -58,7 +59,7 @@ This exact program passes `g850test.py`: it types `12` and RETURN, and checks th
 
 `>NUMBER` reads a 16-bit integer only. To read a decimal number such as `17.5`, or a large one, read it onto the B-stack with BASIC's `VAL`: `BUF 16 ACCEPT BUF SWAP VAL` (as `loan.fs` does). For output, `B.` prints like BASIC's PRINT, and `B>STR ( B: r -- ) ( -- c-addr u )` gives the digits with no leading space.
 
-## 3. How pkforth differs from an interactive Forth
+## 4. How pkforth differs from an interactive Forth
 
 - **Two phases.**
   - Code **outside** definitions runs **at compile time**, on the PC: constants, tables with `CREATE` `,` `C,` `ALLOT`, `DOES>` words, your `IMMEDIATE` words.
@@ -76,9 +77,9 @@ This exact program passes `g850test.py`: it types `12` and RETURN, and checks th
     - `B# 2 BSQR B.` prints `1.414213562`;
     - the operators are `B+ B- B* B/`, and the functions `BSIN BCOS BATN BLN BEXP …`;
     - `S>B` and `B>S` convert to and from cells.
-  - **BASIC's variables:** `B! A` and `B@ A` (A–Z need no memory); arrays with `9 DIM C()` or `2 3 DIM M(,)`, then `B# 5 1 2 B! M(,)` and `1 2 B@ M(,)`.
+  - **BASIC's variables:** `B! A` and `B@ A` (A–Z need no memory); arrays with `9 DIM C()` or `2 3 DIM M(,)`, run inside a word (it is BASIC's `DIM`: the array is in BASIC's memory, above the USER area), then `B# 5 1 2 B! M(,)` and `1 2 B@ M(,)`.
   - **Set the angle unit with `DEGREE`, `RADIAN` or `GRAD` before any trig:** it is the machine's setting, not yours.
-  - **Speed:** `B*` takes about 20,000–33,000 T-states and `F*` about 2,400. Use cells, or fixed point with `M*`/`*/`, in inner loops.
+  - **Speed:** `B*` takes about 10,000–24,000 T-states and `F*` about 2,400. Use cells, or fixed point with `M*`/`*/`, in inner loops.
 - **What the program sees:** pkforth's docs (`../docs/pkforth/`) give the full word list:
   - 05-words.md covers every word, with examples;
   - platforms/g850-words.md covers the machine words;
@@ -86,7 +87,7 @@ This exact program passes `g850test.py`: it types `12` and RETURN, and checks th
 
   Check a word there before using it.
 
-## 4. Machine words and facts (`--target g850`)
+## 5. Machine words and facts (`--target g850`)
 
 - **Screen.**
   - 24 × 6 characters. `PAGE` clears; `AT-XY ( x y )`.
@@ -113,7 +114,7 @@ This exact program passes `g850test.py`: it types `12` and RETURN, and checks th
   - `PAD` (7B00h) and `TIB` (7C00h) are used by the serial port, `CIRCLE` and `PAINT`.
 - **z80 target:** words marked (G) don't exist with `--target z80`. `../pkforth/pkforth --run prog.fs` runs the entry word in the compiler's own evaluator on the PC and prints its output, for quick logic checks; a machine word stops it with `… is a machine word: it runs only in compiled code`. (`pkforth` exists once any tool has built it, or after `python3 ../pkforth/build.py`.)
 
-## 5. Test directives (comment lines in the .fs)
+## 6. Test directives (comment lines in the .fs)
 
 | Line | Meaning |
 |---|---|
@@ -136,7 +137,7 @@ This exact program passes `g850test.py`: it types `12` and RETURN, and checks th
 - **Budget:** the run stops after 268 million T-states, 33.5 s on the machine. A long computation needs a smaller test case.
 - **Larger programs:** `--user 75FF` gives a USER area up to 75FFh, but then almost no memory is left for files or `CIRCLE`/`PAINT`.
 
-## 6. Models to copy
+## 7. Models to copy
 
 - **`examples/forth/`** has 11 tested applications; README.md says what each shows:
   - doubles and calendar maths (`dates.fs`);
@@ -153,11 +154,17 @@ This exact program passes `g850test.py`: it types `12` and RETURN, and checks th
   Each passes `python3 forth/examples.py NAME`.
 - **`forth/tests/*.fs`** cover every machine word, in small cases.
 
-## 7. Before you report
+## 8. What rt850 cannot prove
+
+- **Not emulated:** the serial port (`SIO-…`) and the printer (`PRT-…`), the cassette, LCD contrast and power-on wake-up. Words using them can only be tested on their error paths.
+- **Not seen:** what g800 or real hardware shows. Report these as untested.
+- **What "tested" means:** state it only for what `g850test.py` actually passed, with the T-states if speed matters.
+
+## 9. Before you report
 
 - [ ] `python3 tools/g850test.py prog.fs` prints `ok`, and the expect lines check the program's purpose (the computed result, the drawn dots), not just that it ran.
 - [ ] For maths, check the expected values independently (Python), and say so.
 - [ ] `python3 tools/g850build.py prog.fs` gave the size and `USER` command.
-- [ ] Untested parts (g800's window, hardware, serial, printer) are named as such.
+- [ ] Untested parts (g800's window, hardware, serial, printer) are named as such (section 8).
 - [ ] If you changed pkforth itself: `python3 ../pkforth/check.py` and `python3 check.py` (the kit's) pass.
 - [ ] If you added a program to `examples/forth/`: `python3 forth/examples.py` passes, and its README table lists it.
