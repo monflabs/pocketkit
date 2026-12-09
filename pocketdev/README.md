@@ -109,4 +109,20 @@ The conformance test checks pocketdev against the kit's Python tools:
 - **Linux:** gcc, g++, make, perl, cmake, and the X11 and ALSA/PulseAudio development headers that SDL2 uses.
 - **Windows:** Visual Studio's C compiler for pkforth and rt850, and MSYS2's MinGW gcc for g800.
 
-The GitHub workflow `.github/workflows/pocketdev.yml` builds and tests the four packages on each system and keeps them as artifacts. Publishing them to npm is done by hand: the four `npm/<platform>` packages first, then pocketdev itself, all at the same version.
+### Building and publishing a release
+
+The packages are built and published by hand, each per-OS package on its own system:
+
+1. Set the version in `package.json`, then run `node scripts/platforms.mjs`. It gives the four per-OS packages the same version and lists them in pocketdev's `optionalDependencies`.
+2. On each system:
+   - macOS, for `darwin-universal`;
+   - Linux x64, for `linux-x64`;
+   - Linux ARM64, for `linux-arm64`;
+   - Windows, for `win32-x64`.
+
+   There, run `python3 pocketdev/scripts/build_native.py`, then `npm test` in `pocketdev/`, then `npm publish --access public` in `pocketdev/npm/<platform>/`.
+3. Last, publish pocketdev itself: `npm publish` in `pocketdev/`. Its `prepack` script copies the resources from the kit first.
+
+Linux binaries run on systems whose C library is at least as recent as the build machine's, so build them on an older distribution (Ubuntu 22.04, for example) for the widest reach.
+
+The GitHub workflow `.github/workflows/pocketdev.yml` builds and tests the four packages and keeps them as artifacts. It is disabled for now: it runs only when started by hand (`gh workflow run pocketdev`, or the Actions tab).

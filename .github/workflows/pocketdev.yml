@@ -2,11 +2,13 @@
 # packages as artifacts. Publishing to npm is a separate, manual step (pocketdev/README.md).
 name: pocketdev
 
+# Disabled for now: it runs only when started by hand (Actions tab, or gh workflow run pocketdev).
+# The packages are built and published locally (pocketdev/README.md). To turn it back on, add:
+#   push:
+#     paths: ["pocketdev/**", "pkforth/**", "Sharp-PC-G850VS/**", ".github/workflows/pocketdev.yml"]
+#   pull_request:
+#     paths: ["pocketdev/**", "pkforth/**", "Sharp-PC-G850VS/**", ".github/workflows/pocketdev.yml"]
 on:
-  push:
-    paths: ["pocketdev/**", "pkforth/**", "Sharp-PC-G850VS/**", ".github/workflows/pocketdev.yml"]
-  pull_request:
-    paths: ["pocketdev/**", "pkforth/**", "Sharp-PC-G850VS/**", ".github/workflows/pocketdev.yml"]
   workflow_dispatch:
 
 jobs:
