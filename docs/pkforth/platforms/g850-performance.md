@@ -1,8 +1,8 @@
-# 7.2 PC-G850VS performance
+# 9.3 PC-G850VS performance
 
 How fast pkforth's programs run on the PC-G850VS, and how much memory they take, compared with Forth850 on the same machine, and with pkforth's options `--size` and `--no-opt`.
 
-## 7.2.1 How it is measured
+## 9.3.1 How it is measured
 
 - **The machine.** rt850, the PC-G850VS emulator of the kit (`Sharp-PC-G850VS/`), which counts the Z80's T-states. Forth850's n-queens takes 6,923,319 T-states on it, 0.865 s at 8 MHz; the README of Forth850's project on GitHub gives a time for the real machine to compare with (that README is not in this repository, so the comparison was not checked again here).
 - **The programs.** pkforth's four benchmarks, `pkforth/tests/bench/*.fs`. The same source runs in both systems: each defines `BENCH ( -- n )`, and both must print the expected n.
@@ -20,7 +20,7 @@ How fast pkforth's programs run on the PC-G850VS, and how much memory they take,
 
 `python3 Sharp-PC-G850VS/forth/perf.py` measures everything again and prints the tables below, in a few seconds (`perf.py nqueens fib` measures some of them). The tables were measured again with it for this version of the page; the two lists of figures marked "when it was added" are history and cannot be measured again.
 
-## 7.2.2 Time
+## 9.3.2 Time
 
 | Benchmark | Forth850 | pkforth | pkforth `--size` | pkforth `--no-opt` |
 |---|---|---|---|---|
@@ -31,14 +31,14 @@ How fast pkforth's programs run on the PC-G850VS, and how much memory they take,
 
 pkforth is **5.0 to 7.3 times faster** than Forth850. Where the time goes:
 
-- **`fib`** gains most (7.3×): `FIB` is a recursive word of class keep ([7.1.1](07.1-z80-optimisations.md#711-word-classes)), so a call is a plain `call` and `ret`, with no frame and no return stack, and `DUP 2 < IF EXIT THEN` is a signed compare of HL and one conditional `ret m`.
-- **`sieve`** (5.9×) spends its time in a `DO` loop over the flags, whose index stays in BC, and in the inner `BEGIN ... WHILE ... REPEAT` loop that crosses out multiples, whose two values stay in registers ([7.1.5](07.1-z80-optimisations.md#715-registers-across-branches-and-loops)). Its `DO` loop does not run on the address, because it also uses `I` as a number (`I 2* 3 +`).
-- **`nqueens`** (5.3×) works on `VALUE`s and a byte array, which live in memory on both sides; pkforth's gain is in the compares, the branches and `+TO`, and in not reloading a `VALUE` that a register still holds ([7.1.10](07.1-z80-optimisations.md#7110-assembly-peephole)): 1,357,897 T-states before that pass, 1,308,591 after (−3.6 %), when it was added.
-- **`bubble`** (5.0×) is the case of [7.1.6](07.1-z80-optimisations.md#716-loops-and-the-return-stack): its inner loop runs on the address of the table (strength reduction), with `ROT` compiled without BC so that the index can stay in BC.
+- **`fib`** gains most (7.3×): `FIB` is a recursive word of class keep ([11.1](../11-z80-optimisations.md#111-word-classes)), so a call is a plain `call` and `ret`, with no frame and no return stack, and `DUP 2 < IF EXIT THEN` is a signed compare of HL and one conditional `ret m`.
+- **`sieve`** (5.9×) spends its time in a `DO` loop over the flags, whose index stays in BC, and in the inner `BEGIN ... WHILE ... REPEAT` loop that crosses out multiples, whose two values stay in registers ([11.5](../11-z80-optimisations.md#115-registers-across-branches-and-loops)). Its `DO` loop does not run on the address, because it also uses `I` as a number (`I 2* 3 +`).
+- **`nqueens`** (5.3×) works on `VALUE`s and a byte array, which live in memory on both sides; pkforth's gain is in the compares, the branches and `+TO`, and in not reloading a `VALUE` that a register still holds ([11.10](../11-z80-optimisations.md#1110-assembly-peephole)): 1,357,897 T-states before that pass, 1,308,591 after (−3.6 %), when it was added.
+- **`bubble`** (5.0×) is the case of [11.6](../11-z80-optimisations.md#116-loops-and-the-return-stack): its inner loop runs on the address of the table (strength reduction), with `ROT` compiled without BC so that the index can stay in BC.
 
 **`--size`** costs nothing on `fib` and `nqueens` and 1.3 % on `sieve` (its `jr` are 2 T-states slower when taken). On `bubble` it costs 8.9 %: its inner loop has a variable count (`N I - 0 DO`), so `--size` does not compile it twice, and it runs on the index.
 
-**`--no-opt`** (no inlining, folding or IR rewriting; the back end is unchanged) is within 0.2 % of the default here. These four programs spend their time in one or two words, whose code the back end alone already makes good; the IR optimiser matters more for programs built from many small words, where inlining removes the calls and lets constants fold through them ([chapter 7](07-optimisations.md)).
+**`--no-opt`** (no inlining, folding or IR rewriting; the back end is unchanged) is within 0.2 % of the default here. These four programs spend their time in one or two words, whose code the back end alone already makes good; the IR optimiser matters more for programs built from many small words, where inlining removes the calls and lets constants fold through them ([chapter 10](../10-optimisations.md)).
 
 **The optimisations on `bubble`**, measured as they were added (history: the earlier versions are not kept):
 
@@ -46,10 +46,10 @@ pkforth is **5.0 to 7.3 times faster** than Forth850. Where the time goes:
 |---|---|---|
 | before | 16,082,222 | 4.4× |
 | `ROT` and `-ROT` without BC, so that the inner loop keeps its index in BC | 15,281,637 | 4.6× |
-| and the loop on the address, with the test of the count ([7.1.6](07.1-z80-optimisations.md#716-loops-and-the-return-stack)) | 14,156,333 | 5.0× |
-| and no reloads of what a register holds ([7.1.10](07.1-z80-optimisations.md#7110-assembly-peephole)) | 14,153,333 | 5.0× |
+| and the loop on the address, with the test of the count ([11.6](../11-z80-optimisations.md#116-loops-and-the-return-stack)) | 14,156,333 | 5.0× |
+| and no reloads of what a register holds ([11.10](../11-z80-optimisations.md#1110-assembly-peephole)) | 14,153,333 | 5.0× |
 
-## 7.2.3 Memory
+## 9.3.3 Memory
 
 | Benchmark | Forth850: dictionary | Forth850: with its system | pkforth: file / USER area | `--size`: file / USER area | `--no-opt`: file / USER area |
 |---|---|---|---|---|---|
@@ -67,8 +67,8 @@ All sizes are in bytes. Some points to read it correctly:
 - **`--no-opt`** makes the files 0.2 to 8 % larger (`fib` 7.9 %, `bubble` 5.2 %, `nqueens` 5.5 %, `sieve` 0.2 %): without inlining, every small word keeps its own entry and exit code.
 - **The stacks.** pkforth's data stack has a fixed size (`--dstack`, 256 bytes by default); the memory return stack (`--rstack`, 128 bytes) is there when the program needs one, which is the case of all four here (`fib` for its recursion, the others for the `CATCH` frame of the uncaught-error handler). Both can be made smaller when a program is known to need less. Forth850's stacks are inside its own memory and are not counted here.
 
-The USER area to reserve on the machine is the file plus the stacks, rounded up to the end of a page ([11.1](platforms/g850.md#running-a-program)): for `bubble`, 0100h + 1,828 bytes ends at 0823h, so `USER08FF`.
+The USER area to reserve on the machine is the file plus the stacks, rounded up to the end of a page ([9.1](g850.md#running-a-program)): for `bubble`, 0100h + 1,828 bytes ends at 0823h, so `USER08FF`.
 
-## 7.2.4 On z80sim
+## 9.3.4 On z80sim
 
-pkforth's own benchmark script, `python3 pkforth/tests/bench.py`, runs the same programs with `--target z80` on z80sim. The times are lower and the files smaller than on the PC-G850VS: that target has no BREAK checks, and its `EMIT` is one `out` instruction instead of the terminal code that calls the ROM ([11](11-platforms.md#what-differs-between-platforms)). For example `bubble` takes 13,009,596 T-states and 999 bytes on z80sim, against 14,153,333 and 1,444 on the PC-G850VS.
+pkforth's own benchmark script, `python3 pkforth/tests/bench.py`, runs the same programs with `--target z80` on z80sim. The times are lower and the files smaller than on the PC-G850VS: that target has no BREAK checks, and its `EMIT` is one `out` instruction instead of the terminal code that calls the ROM ([9](../09-platforms.md#what-differs-between-platforms)). For example `bubble` takes 13,009,596 T-states and 999 bytes on z80sim, against 14,153,333 and 1,444 on the PC-G850VS.

@@ -1,0 +1,53 @@
+# Appendix A. pkforth on its own
+
+The [`pocket` command](01-quick-start.md) is the way to use pkforth. This appendix is for the other cases:
+- **contributors** to pkforth or to the PC-G850VS kit, who build and test them in this repository;
+- **embedders**, who call pkforth from another toolchain or build system.
+
+## A.1 Building pkforth
+
+You need Python 3, a C compiler and z88dk's assembler `z88dk-z80asm` on the PATH (the [root README](https://github.com/monflabs/pocketkit/blob/main/README.md#testing) says where to get it). The commands below run from the repository root.
+
+```sh
+python3 pkforth/build.py        # pkforth/pkforth and pkforth/tools/z80sim, on any system
+```
+
+`build.py` finds a C compiler on macOS, Linux and Windows. `make -C pkforth` builds the compiler alone, and `make -C pkforth tools/z80sim` the emulator; [12.13](12-inside-the-compiler.md#1213-building) has the details. pkforth is one program with no files beside it: its runtime and prelude are compiled in.
+
+## A.2 A program on a plain Z80
+
+The program of the [quick start](01-quick-start.md#12-a-program), compiled for a plain Z80, assembled, and run on pkforth's own Z80 emulator ([9.4](platforms/z80.md)):
+
+```sh
+pkforth/pkforth --target z80 squares.fs      # writes squares.asm
+z88dk-z80asm -b squares.asm                  # writes squares.bin (and squares.o)
+pkforth/tools/z80sim squares.bin
+```
+
+`z80sim` prints what the program prints, then, on stderr, how long it ran:
+
+```text
+1 4 9 16 25 36 49 64 81
+SUM 285 z80sim: returned states=72099
+```
+
+## A.3 For the PC-G850VS, with the kit's tools
+
+The kit in `Sharp-PC-G850VS/` has Python tools that do what `pocket build` and `pocket test` do ([the kit's tools](../g850/tools.md)):
+
+```sh
+python3 Sharp-PC-G850VS/tools/g850build.py squares.fs   # Sharp-PC-G850VS/build/squares.bin, .hex, .txt
+```
+
+It compiles the file with pkforth (`--target g850`; more pkforth options can follow the file name) and assembles it. It prints the same as `pocket build`, with its files in `Sharp-PC-G850VS/build/`; the assembly is `Sharp-PC-G850VS/build/squares.asm`. This version is larger than the 437 bytes of the z80 one: `EMIT` is Forth850's terminal output, and the loop has a BREAK check, which brings in `THROW` and the error message.
+
+`python3 tools/g850test.py squares.fs -v`, run from `Sharp-PC-G850VS/`, tests it on rt850 as `pocket test` does ([chapter 8](08-testing-programs.md)).
+
+## A.4 Calling pkforth from another toolchain
+
+What a build system needs to know:
+- **Input and output.** pkforth reads one source file, and the files it `INCLUDE`s, and writes one assembly file for `z88dk-z80asm`. That file includes nothing: the runtime routines the program uses are copied into it ([chapter 7](07-reading-the-output.md)). Assemble it with `z88dk-z80asm -b`; the result is the raw binary for `--org`.
+- **The command line** is in [chapter 2](02-command-line.md): options, errors as `file:line:col: error: ...` on stderr, and the exit status (0, 1 for a compile error, 2 for a usage error).
+- **Memory.** The program needs room after its code for its stacks: [9.1](platforms/g850.md#running-a-program) gives the count for the PC-G850VS, [9.4](platforms/z80.md#memory-map) the plain Z80's map.
+- **Another Z80 machine** is a new platform: [chapter 9](09-platforms.md#adding-a-platform).
+- **A binary.** `pocket pkforth -- ARGS` runs the prebuilt pkforth that `pocket` installs. pkforth's own release packages, made by `release.py`, hold the program alone with its guide ([RELEASING.md](https://github.com/monflabs/pocketkit/blob/main/pkforth/RELEASING.md)).

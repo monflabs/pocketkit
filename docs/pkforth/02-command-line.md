@@ -4,6 +4,8 @@
 pkforth [options] prog.fs [-o out.asm]
 ```
 
+With the `pocket` command, these options go in the project's `pocket.json`, as a list: `"pkforth": ["--dstack", "512", "--size"]`. `pocket build` and `pocket test` pass them to pkforth, followed by the source's own `\ pkforth` lines ([chapter 8](08-testing-programs.md#82-directives)). `--target` is always the project's, so it does not go there. `pocket pkforth -- ARGS` runs pkforth itself with those options and ARGS. Calling pkforth without `pocket` is in [appendix A](A-pkforth-on-its-own.md).
+
 Options and the file name can come in any order. With no file, or with an option it does not know, `pkforth` prints its list of options and stops. That list is the table below.
 
 | Option | Meaning |
@@ -14,10 +16,10 @@ Options and the file name can come in any order. With no file, or with an option
 | `--org ADDR` | Load address. The default is the target's, `0100h` for both `g850` and `z80`. |
 | `--dstack N` | Bytes reserved for the data stack. The default is 256. |
 | `--rstack N` | Bytes for the memory return stack, used only by recursive words and CATCH. The default is 128. |
-| `--bstack N` | Numbers on the B-stack of BASIC's numbers, 8 bytes each ([5.1.10](05.1-g850-words.md#5110-basics-numbers), `--target g850`). The default is 16 (128 bytes). Only a program that uses BASIC's numbers has a B-stack. |
+| `--bstack N` | Numbers on the B-stack of BASIC's numbers, 8 bytes each ([9.2.10](platforms/g850-words.md#9210-basics-numbers), `--target g850`). The default is 16 (128 bytes). Only a program that uses BASIC's numbers has a B-stack. |
 | `--no-break` | Leave out the BREAK-key checks (see [4.7](04-runtime-model.md#47-break)). `--target z80` never has them. |
-| `--size` | Smaller code, slightly slower: a `jp` becomes `jr` where its target is certainly in reach ([7.1.10](07.1-z80-optimisations.md#7110-assembly-peephole)), the floating-point words `F+` `F-` `F*` `F/` and the conversions are calls to shared routines instead of inline code ([7.1.8](07.1-z80-optimisations.md#718-floating-point)), and a loop over a table of cells with a variable count is not compiled twice ([7.1.6](07.1-z80-optimisations.md#716-loops-and-the-return-stack)). The effect on the benchmarks is in [7.2](07.2-g850-performance.md). |
-| `--comments MODE` | How much Forth source goes into the asm as comments: `none`, `lines` (the default: each source line once) or `code` (also the exact Forth words above each piece of code they generate). See [8.1](08-reading-the-output.md#81-source-comments). |
+| `--size` | Smaller code, slightly slower: a `jp` becomes `jr` where its target is certainly in reach ([11.10](11-z80-optimisations.md#1110-assembly-peephole)), the floating-point words `F+` `F-` `F*` `F/` and the conversions are calls to shared routines instead of inline code ([11.8](11-z80-optimisations.md#118-floating-point)), and a loop over a table of cells with a variable count is not compiled twice ([11.6](11-z80-optimisations.md#116-loops-and-the-return-stack)). The effect on the benchmarks is in [9.3](platforms/g850-performance.md). |
+| `--comments MODE` | How much Forth source goes into the asm as comments: `none`, `lines` (the default: each source line once) or `code` (also the exact Forth words above each piece of code they generate). See [7.1](07-reading-the-output.md#71-source-comments). |
 | `--no-opt` | Turn off the IR optimiser: no inlining, folding or IR peepholes. The back end still uses its virtual stack. |
 | `-I DIR` | Add a folder to the `INCLUDE` search path. May be repeated. |
 | `--dump-ir` | Print the IR of every compiled word on stderr: after the optimiser, or before it with `--no-opt`. |
@@ -42,10 +44,11 @@ Options and the file name can come in any order. With no file, or with an option
 | 1 | a compile error, a source file that cannot be read, or an uncaught THROW during `--run` |
 | 2 | a usage error: no source file, an unknown option or `--comments` mode, an unknown target |
 
-For example, with `prog.fs` holding `: MAIN 6 7 * . ;`, from the repository root:
+For example, with `src/prog.fs` holding `: MAIN 6 7 * . ;`, in a project:
 
 ```sh
-pkforth/pkforth --run prog.fs                          # prints 42
-pkforth/pkforth --target z80 prog.fs                   # writes prog.asm
-pkforth/pkforth --size --comments code prog.fs -o small.asm
+pocket pkforth -- --run src/prog.fs                    # prints 42
+pocket pkforth -- --size --comments code src/prog.fs -o small.asm
 ```
+
+Called directly ([appendix A](A-pkforth-on-its-own.md)), the same are `pkforth --run src/prog.fs` and `pkforth --size --comments code src/prog.fs -o small.asm`.

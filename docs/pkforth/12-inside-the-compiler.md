@@ -1,10 +1,10 @@
-# 9. Inside the compiler
+# 12. Inside the compiler
 
-This chapter is for those who want to change pkforth. It explains how the compiler is built: the stages a program goes through, the data structures they share, which file does what, and how to add a word, a runtime module, a machine or a processor. What the generated code looks like, and why, is in [chapter 4](04-runtime-model.md) (the runtime model) and [chapter 7](07-optimisations.md) (the optimisations); this chapter links to them rather than repeating them.
+This chapter is for those who want to change pkforth. It explains how the compiler is built: the stages a program goes through, the data structures they share, which file does what, and how to add a word, a runtime module, a machine or a processor. What the generated code looks like, and why, is in [chapter 4](04-runtime-model.md) (the runtime model) and [chapter 10](10-optimisations.md) (the optimisations); this chapter links to them rather than repeating them.
 
-pkforth is C99 with the standard library only: about 8,200 lines written by hand, plus two generated files (`src/embedded.c`, `src/fmath_code.c`). It builds with one command on any system ([9.13](#913-building)).
+pkforth is C99 with the standard library only: about 8,200 lines written by hand, plus two generated files (`src/embedded.c`, `src/fmath_code.c`). It builds with one command on any system ([12.13](#1213-building)).
 
-## 9.1 The stages
+## 12.1 The stages
 
 ```
 source ──► front end ──────► IR ──► analyser ──► optimiser ──► analyser ──► back end ──► .asm
@@ -16,7 +16,7 @@ source ──► front end ──────► IR ──► analyser ──►
 
 `main()` (`src/main.c`) runs them in this order:
 
-1. **Options.** It reads the command line into the `Program` ([9.4](#94-the-program-representation)): the platform (`--target`), `--org`, the stack sizes (`--dstack`, `--rstack`, `--bstack`), `--no-break`, `--size`, `--no-opt`, the comment mode, and `-I` directories for `INCLUDE`.
+1. **Options.** It reads the command line into the `Program` ([12.4](#124-the-program-representation)): the platform (`--target`), `--org`, the stack sizes (`--dstack`, `--rstack`, `--bstack`), `--no-break`, `--size`, `--no-opt`, the comment mode, and `-I` directories for `INCLUDE`.
 2. **Front end.** It compiles the prelude (the files of `lib/`, embedded in the program) with `c->in_prelude` set, then the user's file. Code outside definitions runs at once in the evaluator. Every definition becomes IR.
 3. **Entry word.** It picks the word to run: `--entry`, else `MAIN`, else the last colon definition that is not from the prelude and not a `DOES>` body.
 4. **`--run`** stops here: the evaluator runs the entry word on the host, printing to stdout. The tests use it to compare the evaluator with the compiled code.
@@ -25,15 +25,15 @@ source ──► front end ──────► IR ──► analyser ──►
 7. **`--dump-ir`** prints the IR of each reachable word to stderr.
 8. **Back end** (`target_z80.generate()`): the assembly file. If it reports errors, the half-written file is deleted.
 
-A stage that finds an error reports it and keeps going, so that one run shows as many errors as it can; `main()` then stops before the next stage ([9.14](#914-errors)).
+A stage that finds an error reports it and keeps going, so that one run shows as many errors as it can; `main()` then stops before the next stage ([12.14](#1214-errors)).
 
-## 9.2 Where things are
+## 12.2 Where things are
 
 | Path | What it is |
 |---|---|
-| `src/main.c` | the driver: options and stages ([9.1](#91-the-stages)) |
+| `src/main.c` | the driver: options and stages ([12.1](#121-the-stages)) |
 | `src/util.c`, `util.h` | memory that aborts on failure, growable arrays (`VEC`), string buffers (`Buf`), diagnostics, case-insensitive hashing, the source texts kept for comments |
-| `src/cell.h` | the target's integer types: `cell` (16 bits) and `dcell` (32 bits), the same on every host ([9.3](#93-foundations)) |
+| `src/cell.h` | the target's integer types: `cell` (16 bits) and `dcell` (32 bits), the same on every host ([12.3](#123-foundations)) |
 | `src/version.h` | the version string |
 | `src/front/lexer.c`, `lexer.h` | source texts, `INCLUDE`, words and delimited text, locations, number syntax |
 | `src/front/compile.c`, `compile.h` | the dictionary, the outer interpreter, compiling to IR, control flow, defining words, the compiler words (`SPECIAL_LIST`) |
@@ -47,20 +47,20 @@ A stage that finds an error reports it and keeps going, so that one run shows as
 | `src/z80/z80_gen.c` | the Z80 back end |
 | `src/z80/z80cpu.h` | a Z80 core, shared by `tools/z80sim.c` and `src/fmath.c` |
 | `src/platform.c`, `platform.h` | the machines (`--target`), and which runtime routines each one provides |
-| `src/fmath.c`, `fmath.h` | floating point at compile time ([9.8](#98-floating-point-at-compile-time)) |
+| `src/fmath.c`, `fmath.h` | floating point at compile time ([12.8](#128-floating-point-at-compile-time)) |
 | `src/fmath_code.c` | generated by `tools/fmath.py`: Forth850's float library as bytes |
 | `src/embedded.c` | generated by `tools/embed.c`: the runtime modules and the prelude, as C arrays |
 | `rt/z80/*.asm` | runtime modules shared by all Z80 machines |
-| `rt/z80/targets/<name>/*.asm` | a machine's own modules (`g850`: EMIT and the cursor, BREAK, and the machine words of [chapter 5.1](05.1-g850-words.md); `z80`: the console) |
+| `rt/z80/targets/<name>/*.asm` | a machine's own modules (`g850`: EMIT and the cursor, BREAK, and the machine words of [chapter 9.2](platforms/g850-words.md); `z80`: the console) |
 | `rt/z80/ext/forth850/` | Forth850's `mathr.asm`, unchanged, with its licence |
 | `lib/prelude.fs` | the words written in Forth ([3.3](03-how-a-program-is-compiled.md#33-the-prelude)) |
 | `lib/targets/<name>.fs` | a machine's own words written in Forth (`g850`: `KEY`, `EDIT`, `ACCEPT`, the graphics, file and serial words built on its machine words) |
 | `tools/embed.c` | build tool: text files to C arrays |
 | `tools/fmath.py` | build tool: `mathr.asm` to `rt/z80/fmath_*.asm` and `src/fmath_code.c` |
-| `tools/z80sim.c` | the plain Z80 machine the tests run on ([chapter 10](10-testing.md)) |
+| `tools/z80sim.c` | the plain Z80 machine the tests run on ([chapter 13](13-testing-the-compiler.md)) |
 | `Makefile`, `build.py` | the build, with make or with Python only |
 
-## 9.3 Foundations
+## 12.3 Foundations
 
 - **Diagnostics** (`util.h`). Every error has a `Loc`: file, line and column.
   - `diag_error()` prints `file:line:col: error: …`, counts the error in `g_errors` and returns, so the compiler goes on and can report more. After 20 errors it stops.
@@ -70,7 +70,7 @@ A stage that finds an error reports it and keeps going, so that one run shows as
 - **Cells.** All arithmetic on the target's values goes through `cell_of()` and `dcell_of()` (`cell.h`), which wrap a value to 16 or 32 bits without relying on implementation-defined C conversions. The types come from `<stdint.h>`, never from `short`, `int`, `long` or plain `char`, whose sizes and signedness differ between hosts. `cell.h` stops the build on a host that breaks the remaining assumptions (8-bit bytes, an `int` of at least 32 bits, two's complement, arithmetic right shift), and `tests/portable.py` checks that the output does not depend on the C compiler.
 - **Source texts.** `lex_push_text()` registers every source with `src_register()`, so the back end can copy source lines into the comments of the output (`src_line()`, `src_line_raw()`).
 
-## 9.4 The program representation
+## 12.4 The program representation
 
 Everything the stages share is in `src/ir/ir.h`.
 
@@ -78,9 +78,9 @@ Everything the stages share is in `src/ir/ir.h`.
 
 - `words`: every word ever defined, in order, including the primitives and the compiler words;
 - `entry`: the word to run;
-- the data space built at compile time: `dmem` (64 KB), `dsize` (how much is used), and `dreloc`, which holds, for each byte offset, the symbol of an address stored there, or NULL ([9.7](#97-the-compile-time-evaluator));
+- the data space built at compile time: `dmem` (64 KB), `dsize` (how much is used), and `dreloc`, which holds, for each byte offset, the symbol of an address stored there, or NULL ([12.7](#127-the-compile-time-evaluator));
 - `dsym`, the symbol of the data space (`forth_data`), and `syms`, every symbol;
-- the options: `opt`, `brk_mode` (0: no BREAK checks; 1: on backward branches; 2, also on calls, is planned and not used yet), `opt_size`, `comments`, `org`, `dstack`, `rstack`, `bstack` (the numbers of the B-stack of [BASIC's numbers](05.1-g850-words.md#5110-basics-numbers)), and `plat`, the platform.
+- the options: `opt`, `brk_mode` (0: no BREAK checks; 1: on backward branches; 2, also on calls, is planned and not used yet), `opt_size`, `comments`, `org`, `dstack`, `rstack`, `bstack` (the numbers of the B-stack of [BASIC's numbers](platforms/g850-words.md#9210-basics-numbers)), and `plat`, the platform.
 
 **`Word`** is one dictionary entry:
 
@@ -101,7 +101,7 @@ Other fields: `immediate`, `from_prelude` and `loc`, then what the later stages 
 - `recursive`: it is part of a cycle in the call graph;
 - `ncalls`: its static call sites;
 - the Tarjan fields;
-- the stack-effect fields `fx_*` ([9.9](#99-the-analyser)).
+- the stack-effect fields `fx_*` ([12.9](#129-the-analyser)).
 
 **`Def`** is the body of a colon definition: a list of `Ir`, plus:
 - `nlabels`: labels are numbered 0 to `nlabels`-1;
@@ -130,7 +130,7 @@ Other fields: `immediate`, `from_prelude` and `loc`, then what the later stages 
 | `I_NOP` | nothing (removed by the optimiser) |
 | `I_DOES`, `I_COMPILE`, `I_COMPLIT`, `I_SPECIAL` | compile time only: the rest is the `DOES>` part of `w`; compile a reference to `w`; compile the top of the stack as a literal; run compiler word `a` |
 
-The last four exist only in words that run at compile time (defining words, `IMMEDIATE` words). A reachable word that contains one is an error ([9.9](#99-the-analyser)).
+The last four exist only in words that run at compile time (defining words, `IMMEDIATE` words). A reachable word that contains one is an error ([12.9](#129-the-analyser)).
 
 **`Value`** is a cell: `{ n, sym }`. With `sym` NULL it is the number `n`; otherwise it is the address `sym + n`, which only the assembler resolves. This is how a compile-time address (a variable, a string, an xt) stays relocatable through folding, the evaluator and the data space.
 
@@ -138,14 +138,14 @@ The last four exist only in words that run at compile time (defining words, `IMM
 
 | Kind | What it names | Label in the output |
 |---|---|---|
-| `SYM_DATA` | the data space (one symbol, `dsym`) | the label of the area that holds the offset ([9.11](#911-the-z80-back-end)) |
+| `SYM_DATA` | the data space (one symbol, `dsym`) | the label of the area that holds the offset ([12.11](#1211-the-z80-back-end)) |
 | `SYM_WORD` | the xt of a word (`sym_word()`, one per word) | `w_…` |
 | `SYM_STR` | a string literal (`sym_str()`) | `s_…` |
 | `SYM_RT` | a named runtime cell or routine (`sym_rt()`, e.g. `rt_base`) | its name |
 
 Each symbol has a `used` flag, set by the analyser, so that only what the program uses is emitted.
 
-## 9.5 The primitive table
+## 12.5 The primitive table
 
 `src/ir/prims.h` defines every primitive once, in the X-macro `PRIM_LIST`:
 
@@ -160,7 +160,7 @@ PRIM(id, "NAME", in, out, flags)
 | Flag | Value | Meaning |
 |---|---|---|
 | `PF_COMPILE_OK` | 1 | the evaluator can run it, outside definitions |
-| `PF_RSTACK` | 2 | it touches the return stack: the front end turns it into slot operations ([9.6](#96-the-front-end)) |
+| `PF_RSTACK` | 2 | it touches the return stack: the front end turns it into slot operations ([12.6](#126-the-front-end)) |
 | `PF_HOSTONLY` | 4 | compile-time data space (`HERE`, `ALLOT`, `,`): not in compiled code |
 | `PF_MACHINE` | 8 | a machine word: only the targets that have its routine have it |
 | `PF_THROWS` | 16 | it can throw: the analyser does not give its callers the class keep ([4.3](04-runtime-model.md#43-how-calls-are-compiled)) |
@@ -185,20 +185,20 @@ Words that are easier to write in Forth go in `lib/prelude.fs` instead and are c
 - **`NEED`**: the back end has the word's own code in `gen_prim()` (the cursor words, which read and write the cursor cells directly).
 - **`MCALL`**: the back end emits one fixed calling convention, so the word needs no C at all. The arguments are in HL (1); DE, HL (2); or BC, DE, HL (3), the top of the stack last. The results are in HL (1), or DE then HL (2). With no argument the old top of stack is pushed first, and with no result it is popped after. The routine keeps IX and SP balanced; everything else is free. So `gen_prim()` emits `pop de` and `pop bc` as needed, the `call`, then `pop hl` or `push de`. Words with more than 3 cells of arguments (`LINE`, `EDIT`, the file words) are written in Forth, in the target's prelude, on top of `MCALL` words of at most 3.
 
-`prim_needs(p)` (`ir.c`) returns the routine's name, or NULL; `prim_mcall(p)` is true for the `MCALL` form. A target has the word when one of its own modules provides the routine; `platform_provides()` reads the `;! provides:` lines of `plat->rt` ([9.12](#912-platforms-and-runtime-modules)). There are two checks:
+`prim_needs(p)` (`ir.c`) returns the routine's name, or NULL; `prim_mcall(p)` is true for the `MCALL` form. A target has the word when one of its own modules provides the routine; `platform_provides()` reads the `;! provides:` lines of `plat->rt` ([12.12](#1212-platforms-and-runtime-modules)). There are two checks:
 
-- **In the analyser**, as it walks the reachable code ([9.9](#99-the-analyser)). On a target without the routine, the error is `X! is only available with --target g850`, at the use, or at the `[']` that took the word's xt. `platforms_providing()` builds the list of targets for the message. A definition that is never used is not checked, because it is not compiled.
+- **In the analyser**, as it walks the reachable code ([12.9](#129-the-analyser)). On a target without the routine, the error is `X! is only available with --target g850`, at the use, or at the `[']` that took the word's xt. `platforms_providing()` builds the list of targets for the message. A definition that is never used is not checked, because it is not compiled.
 - **In the evaluator.** A machine word outside a definition is an error. On a target that lacks the routine the message is the same as above; on one that has it, the message says the word "runs only in compiled code".
 
 The back end then generates the word's code without checking anything. [4.8](04-runtime-model.md#machine-words) describes the user's view.
 
-## 9.6 The front end
+## 12.6 The front end
 
 **Lexer** (`src/front/lexer.c`).
 - Sources are a stack of `Src` (name, text, position, line, column). `INCLUDE` pushes one, and the end of a source pops back to the file that included it.
 - `lex_word()` returns the next blank-delimited word with its `Loc`. `lex_parse()` returns the text up to a delimiter, after the one blank that ended the previous word (for `."`, `S"`, `(`, `CHAR`…).
 - The lexer does not change case: the dictionary compares names without case.
-- `parse_number()` reads Forth850's integer syntax: an optional `-`, the prefixes `$` `#` `%`, character literals `'c'`, and a `.` anywhere for a double. Floats are read by `fmath_atof()` ([9.8](#98-floating-point-at-compile-time)).
+- `parse_number()` reads Forth850's integer syntax: an optional `-`, the prefixes `$` `#` `%`, character literals `'c'`, and a `.` anywhere for a double. Floats are read by `fmath_atof()` ([12.8](#128-floating-point-at-compile-time)).
 
 **Dictionary** (`compile.c`).
 - `word_new()` appends to `Program.words` and links the word at the head of one of 4096 hash chains (`str_hash_ci()`, case-insensitive FNV-1a), so `dict_find()` finds the newest word of a name.
@@ -229,7 +229,7 @@ The back end then generates the word's code without checking anything. [4.8](04-
 - `rpush()` gives each `>R` the next slot number of the definition (`I_RPUSH a`). `R>` and `R@` use the newest one, and `nslots` keeps the highest number used.
 - `compile_prim()` expands `RDROP`, `DUP>R`, `2>R`, `2R>` and `2R@` into slot operations.
 - `R>` or `R@` with nothing pushed in the same definition is an error.
-- Where the slots end up (BC, a fixed cell, or a frame) is the back end's choice ([7.1.6](07.1-z80-optimisations.md#716-loops-and-the-return-stack)).
+- Where the slots end up (BC, a fixed cell, or a frame) is the back end's choice ([11.6](11-z80-optimisations.md#116-loops-and-the-return-stack)).
 
 **Control flow.** A control-flow stack (`cf[]`, `cf_push()`/`cf_pop()`) holds the open structures: an origin (`IF`, `AHEAD`, `WHILE`, `OF`), a destination (`BEGIN`), a DO loop, or a `CASE`. Each entry records its label, the return-stack depth, and whether the path that reaches it is dead (after `EXIT`).
 - At `THEN`, `ELSE` or `REPEAT` the depths of the paths that meet must match, unless one is dead. When the branches of an `IF` do their own `R>`, `rsplit` is set.
@@ -264,7 +264,7 @@ The back end then generates the word's code without checking anything. [4.8](04-
 
 <a id="target-prelude-words"></a>**Words of another target's prelude.** When a word is undefined, `undefined()` (`compile.c`) asks `platforms_defining()` (`platform.c`) whether another target's prelude defines it: it looks for a defining word (`:` `CONSTANT` `VALUE` `CREATE`…) followed by that name, ignoring case. If one does, the error is `LINE is only available with --target g850` instead of `undefined word LINE`.
 
-## 9.7 The compile-time evaluator
+## 12.7 The compile-time evaluator
 
 `src/front/eval.c` runs Forth on the host while the program is compiled: code outside definitions, `IMMEDIATE` words, defining words with `CREATE … DOES>`, and the whole program with `--run`.
 
@@ -281,15 +281,15 @@ The back end then generates the word's code without checking anything. [4.8](04-
 - **`BASE`** is the symbolic `rt_base`. Its accesses are redirected to `c->base`, which the lexer uses.
 - **Primitives.** `eval_prim()` is one switch, with a case for each primitive that has `PF_COMPILE_OK`, plus the compile-time-only ones (`HERE`, `ALLOT`, `,`, `C,`).
   - Output (`EMIT`, `TYPE`) goes to stderr, or to stdout with `--run`.
-  - Any other primitive ends in `too_early()`: "not available at compile time", or the machine-word messages of [9.5](#machine-words-internals).
+  - Any other primitive ends in `too_early()`: "not available at compile time", or the machine-word messages of [12.5](#machine-words-internals).
 - **Definitions.** `run_def()` interprets the ops of a `Def`.
   - Each call has its own return slots and loop states. Label positions are found on demand, and calls nest at most 2000 deep.
   - It also runs the compile-time ops: `I_DOES`, `I_COMPILE`, `I_COMPLIT` and `I_SPECIAL`.
   - `c->loc` follows each op, so an error points at the right place in the source.
 - **`CATCH` and `THROW`** use `setjmp`/`longjmp`. A `CATCH` frame saves the data-stack depth; an uncaught `THROW` is an error.
-- **Floats** are computed by the same code as on the machine ([9.8](#98-floating-point-at-compile-time)), and throw the same exceptions.
+- **Floats** are computed by the same code as on the machine ([12.8](#128-floating-point-at-compile-time)), and throw the same exceptions.
 
-## 9.8 Floating point at compile time
+## 12.8 Floating point at compile time
 
 pkforth's floats are Forth850's, computed by Forth850's own library (`rt/z80/ext/forth850/mathr.asm`). To give the same results at compile time, the compiler does not reimplement the library in C: it runs the same machine code on a Z80 emulator.
 
@@ -307,20 +307,20 @@ pkforth's floats are Forth850's, computed by Forth850's own library (`rt/z80/ext
   - the evaluator: the float words, `>FLOAT` and `REPRESENT`;
   - the optimiser: folding, through `foldf()`. An operation that would throw is not folded, so it throws at run time, as it should.
 
-## 9.9 The analyser
+## 12.9 The analyser
 
 `analyze()` (`src/analyze/callgraph.c`) finds what the entry word needs.
 
 - **Data areas** (`build_areas()`). The data space is split into areas at the address of each word that owns data (`CREATE`, `VARIABLE`, `VALUE`, `DEFER`…); an area runs to the next one. Data laid down before the first such word is an anonymous area, always kept.
 - **Reachability.** A work list starts from the entry word. Walking a word (`walk_word()`) marks:
   - the words it calls;
-  - the symbols of its literals (`mark_sym()`). An xt marks its word as reachable and `xt_taken`. A data address marks the area that holds it, and also the area that ends there, for an address one past the end; but not the own address of a `CREATE` word or a `VALUE` (`mark_sym_at()` with `exact`): the front end tags that literal with its word (`compile_addr()`, `Ir.w`), and walking a kept area's owner marks its address the same way ([7.3](07-optimisations.md#73-dead-code-removal));
+  - the symbols of its literals (`mark_sym()`). An xt marks its word as reachable and `xt_taken`. A data address marks the area that holds it, and also the area that ends there, for an address one past the end; but not the own address of a `CREATE` word or a `VALUE` (`mark_sym_at()` with `exact`): the front end tags that literal with its word (`compile_addr()`, `Ir.w`), and walking a kept area's owner marks its address the same way ([10.3](10-optimisations.md#103-dead-code-removal));
   - inside a reachable area, every address stored in it (`dreloc`), so that a table of xts keeps its words;
   - `uses_indirect` (`EXECUTE`, `CATCH`, a `DEFER`) and `uses_rstack`.
 - **Execution-token bodies** (`synth()`). A word whose xt is taken must exist as a callable routine, even if it is a constant or a primitive. `synth()` gives it a one-op body: `LIT` or the primitive, then `EXIT`. Primitives that touch the return stack, or that exist only at compile time, cannot be executed this way: that is an error.
 - **Checks.** Some errors can only be found here, because they depend on what is reachable:
   - a compile-time-only primitive in compiled code;
-  - a machine word the target does not have ([9.5](#machine-words-internals));
+  - a machine word the target does not have ([12.5](#machine-words-internals));
   - a reachable word that contains compile-time ops: it uses `DOES>`, `POSTPONE` or a defining word, so it cannot run on the machine.
 - **Recursion** (Tarjan's algorithm, `strongconnect()`). A word that is part of a cycle of the call graph is `recursive`. `EXECUTE`, `CATCH` and a `DEFER` call count as calls to every word whose xt is taken, because they may reach any of them. A recursive word needs the memory return stack, so the program does too.
 - **The result** (`Analysis`) lists the reachable words that need code, in definition order, and the data areas.
@@ -338,9 +338,9 @@ It is a fixed point over all the words:
 
 The back end uses it to choose the **keep** class ([4.3](04-runtime-model.md#43-how-calls-are-compiled)).
 
-## 9.10 The optimiser
+## 12.10 The optimiser
 
-`optimize()` (`src/analyze/opt.c`) changes the IR in place; what each optimisation does to the code is in [7.2–7.9](07-optimisations.md). It takes the reachable words in definition order. Callees are usually defined first, so they are optimised before they are inlined. For each word:
+`optimize()` (`src/analyze/opt.c`) changes the IR in place; what each optimisation does to the code is in [10.2–10.9](10-optimisations.md). It takes the reachable words in definition order. Callees are usually defined first, so they are optimised before they are inlined. For each word:
 
 1. `simplify()`: `peephole()` and `flow()` until neither changes anything (at most 50 rounds);
 2. inlining: each call that `can_inline()` accepts is replaced by a copy of the callee's body (`inline_at()`), at most 200 per word;
@@ -364,9 +364,9 @@ The back end uses it to choose the **keep** class ([4.3](04-runtime-model.md#43-
 - **`fold_calls()`** runs a call on literal arguments at compile time and replaces the arguments and the call by the results. It uses `pure_run()`, a small interpreter of plain arithmetic and stack words with step and depth limits. A call that touches memory, output or anything else stays.
 - **`compact()`** removes the `I_NOP`s and widens the `ecol` of the op before, so that `--comments code` still shows the source of folded words.
 
-The back end has its own, target-specific optimisations ([9.11](#911-the-z80-back-end)).
+The back end has its own, target-specific optimisations ([12.11](#1211-the-z80-back-end)).
 
-## 9.11 The Z80 back end
+## 12.11 The Z80 back end
 
 `src/z80/z80_gen.c` writes the program as one assembly file. Its only export is `target_z80` (`src/target.h`), whose `generate()` is `z80_generate()`.
 
@@ -399,7 +399,7 @@ There are no sections: the data and the cells are `defb`/`defw` after the code.
 4. It runs the assembly peephole, then `use_djnz()`, then, with `--size`, `use_jr()`.
 5. It adds the word's fixed cells that the final code still names (`names_cell()`).
 
-**The virtual stack** ([7.1.3](07.1-z80-optimisations.md#713-virtual-stack)). While a word is generated, `vs[]` describes the top cells of the data stack. It holds up to 12 items, each a register (HL, DE, BC), a constant `Value`, or a condition held in the CPU flags (only on top). The normal state is one item, TOS in HL, with the rest in memory.
+**The virtual stack** ([11.3](11-z80-optimisations.md#113-virtual-stack)). While a word is generated, `vs[]` describes the top cells of the data stack. It holds up to 12 items, each a register (HL, DE, BC), a constant `Value`, or a condition held in the CPU flags (only on top). The normal state is one item, TOS in HL, with the rest in memory.
 
 - `I_LIT` pushes a constant: no code yet.
 - `I_PRIM` first tries `v_prim()`, which works on the virtual stack:
@@ -410,13 +410,13 @@ There are no sections: the data and the cells are `defb`/`defw` after the code.
 - `I_CALL` flushes, as every call expects the normal state.
 - Helpers move items: `free_reg()`, `spill_bottom()`, `fill()`, `to_reg()`, `own()`, `pair_hl()`, and `materialize()`, which turns a condition into -1 or 0.
 
-**Branches** ([7.1.4](07.1-z80-optimisations.md#714-compare-and-branch), [7.1.5](07.1-z80-optimisations.md#715-registers-across-branches-and-loops)).
+**Branches** ([11.4](11-z80-optimisations.md#114-compare-and-branch), [11.5](11-z80-optimisations.md#115-registers-across-branches-and-loops)).
 - A comparison leaves a condition, and `I_0BRANCH` on a condition is one conditional jump. A constant flag makes the jump static.
 - `v_logic_test()` fuses `AND` or `OR` with the branch, and `v_cfetch_test()` fuses `C@ n =` and similar tests.
 - Each label has a fixed layout, `k` = 0, 1 or 2 items in registers. The first path to reach a label fixes it, and the other paths conform with `conform_k()`, using only moves that keep the flags.
 - For a loop start, `body_reach()` decides the layout from what the body uses.
 
-**Loops and `>R`** ([7.1.6](07.1-z80-optimisations.md#716-loops-and-the-return-stack)).
+**Loops and `>R`** ([11.6](11-z80-optimisations.md#116-loops-and-the-return-stack)).
 - `bc_loop_ok()` keeps the index of an innermost loop in BC when its body makes no call, has no other loop, and uses only primitives that leave BC alone (`bc_safe_prim()`).
 - A loop in BC that never reads `I` counts down (`gen_countdown_do()`), ending with `djnz` or `dec bc`.
 - Otherwise the index and limit are fixed cells, or frame cells in a recursive word.
@@ -448,7 +448,7 @@ There are no sections: the data and the cells are `defb`/`defw` after the code.
 - The modules that have an included piece are written in table order, each under `; ---- name`: the header, then the included pieces in their order in the module. Leaving pieces out only brings the others closer, so every `jr` stays in range.
 - The `;! needs:` line of a module is documentation only: what is linked comes from the `rt_` names in the code.
 
-**Assembly peephole** ([7.1.10](07.1-z80-optimisations.md#7110-assembly-peephole)). `peephole_asm()` repeats these rules until nothing changes:
+**Assembly peephole** ([11.10](11-z80-optimisations.md#1110-assembly-peephole)). `peephole_asm()` repeats these rules until nothing changes:
 - a `jp` to the next line is removed;
 - `jp cc,L / ret / L:` → `ret !cc`;
 - `push X / pop X` is removed;
@@ -459,13 +459,13 @@ There are no sections: the data and the cells are `defb`/`defw` after the code.
 
 Then `use_djnz()` turns `dec b / jp nz,L` into `djnz L` when L is in reach. With `--size`, `use_jr()` turns `jp` into `jr` where the target is in reach. Both measure the distance with `max_size()`, an upper bound per instruction, so a `jr` is never out of range.
 
-**Comments** ([8.1](08-reading-the-output.md#81-source-comments)).
+**Comments** ([7.1](07-reading-the-output.md#71-source-comments)).
 - Each word starts with `; ---- name (file:line) [class]`.
 - `source_comment()` copies each source line once.
 - With `--comments code`, `code_note()` puts the exact Forth words above the code they became.
 - A comment never starts with `; @` followed by a letter, because the kit's test runner reads that as a directive.
 
-## 9.12 Platforms and runtime modules
+## 12.12 Platforms and runtime modules
 
 **Platforms** (`src/platform.c`). A `Platform` is what depends on the machine the Z80 code runs on:
 
@@ -491,7 +491,7 @@ Then `use_djnz()` turns `dec b / jp nz,L` into `djnz L` when L is in reach. With
 - The linker reads `provides`: the routines and cells other code may use.
 - `needs` documents what the module uses. The linker finds that by itself, from the `rt_` names in the text.
 - All modules end up in one file, so every label starts with `rt_` and must be unique across all of them. The float modules use `rt_m_`.
-- Only the routines a program uses are written ([runtime linking, 9.11](#911-the-z80-back-end)), so a module may hold many. Each label starts a piece that can be left out, so:
+- Only the routines a program uses are written ([runtime linking, 9.11](#1211-the-z80-back-end)), so a module may hold many. Each label starts a piece that can be left out, so:
   - an address computed from a label (`rt_b_stub + 3`) must stay inside that label's piece, up to the next label;
   - code that runs into the next label must not end with `ret` or an unconditional `jp` or `jr` (the linker then takes both).
 - Routines take their arguments in registers, and a comment says which registers they keep. Most keep IX, which holds return addresses ([4.1](04-runtime-model.md#41-registers-and-stacks)). A routine that calls the ROM saves IX around the call unless the ROM is known to keep it (`CIRCLE` and `PAINT` change it).
@@ -499,14 +499,14 @@ Then `use_djnz()` turns `dec b / jp nz,L` into `djnz L` when L is in reach. With
 
 **Embedded files.** The modules and the prelude are compiled into pkforth, so it is one program with nothing to install. `tools/embed.c` turns each group of files into a C array of `EmbeddedFile { name, text }` and a count, in `src/embedded.c`. The arrays are `z80_rt_modules`, `target_g850_modules`, `target_z80_modules`, `forth_lib_files` and `target_g850_lib`, declared in `src/target.h`.
 
-## 9.13 Building
+## 12.13 Building
 
 - **`Makefile`**: `make` builds `tools/embed`, then `src/embedded.c`, then `pkforth`, with `-std=c99 -O2 -Wall -Wextra -pedantic`. `make tools/z80sim` builds the test machine; `make test` and `make check` run `check.py`.
 - **`build.py`** does the same with Python and any C compiler: `$CC`, `cc`, `gcc`, `clang`, or `cl`, which it finds through Visual Studio's `vswhere` on Windows. It rebuilds only what is out of date. The test scripts call its `ensure_pkforth()` and `ensure_z80sim()`, so they always run the current compiler.
 - **Without either**, the three commands at the top of the `Makefile` build pkforth.
 - `src/fmath_code.c` and `rt/z80/fmath_*.asm` are generated by `tools/fmath.py` and kept in the repository, so the build does not need Python. Run it again after changing `rt/z80/ext/forth850/mathr.asm` or the translator.
 
-## 9.14 Errors
+## 12.14 Errors
 
 | Where | What it finds | How |
 |---|---|---|
@@ -517,7 +517,7 @@ Then `use_djnz()` turns `dec b / jp nz,L` into `djnz L` when L is in reach. With
 
 When a stage reports errors, `main()` stops before the next one. So the analyser never sees a program with front-end errors, and the back end never sees one that failed the analyser's checks.
 
-## 9.15 Extending pkforth
+## 12.15 Extending pkforth
 
 **A word written in Forth.** Add it to `lib/prelude.fs`. It is compiled before every program and costs nothing unless used. Document it in [chapter 5](05-words.md) with an example; `tests/doc_examples.py` runs the example.
 
@@ -531,14 +531,14 @@ When a stage reports errors, `main()` stops before the next one. So the analyser
 
 **A machine word.** Add it as a primitive with flag 8 (`PF_MACHINE`), plus 16 (`PF_THROWS`) if it can throw, and no evaluator case, plus:
 - an `MCALL(word, "routine")` line in `MACHINE_LIST`, and the routine, following the `MCALL` convention, in the modules of each target that has it. (Or a `NEED` line and the word's own code in `gen_prim()`.) A word with more arguments, or easier in Forth, goes in `lib/targets/<name>.fs` on top of such words;
-- its entry in the chapter of that platform's words ([5.1](05.1-g850-words.md) for the PC-G850VS), in its summary table; the examples there are run on rt850, not z80sim;
+- its entry in the chapter of that platform's words ([9.2](platforms/g850-words.md) for the PC-G850VS), in its summary table; the examples there are run on rt850, not z80sim;
 - a test in the kit, `Sharp-PC-G850VS/forth/tests/`, which runs on rt850.
 
 **A compiler word** (one that parses, or acts at compile time): an `SP` line in `SPECIAL_LIST` (`src/front/compile.h`) and its case in `special_run()` (`src/front/compile.c`).
 
 **A runtime module.** A file in `rt/z80/` (or in a target's folder) with a `;! provides:` line. `make` and `build.py` embed every `.asm` file of those folders; there is nothing else to register.
 
-**A Z80 machine** ([11](11-platforms.md#adding-a-platform)). It takes:
+**A Z80 machine** ([9](09-platforms.md#adding-a-platform)). It takes:
 - an entry in `platforms[]` (`src/platform.c`);
 - a folder `rt/z80/targets/<name>/` with at least `rt_emit`, plus its BREAK test and the routines of its machine words if it has them;
 - its group in the `Makefile`, `build.py` and `src/target.h`.

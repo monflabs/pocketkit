@@ -17,7 +17,7 @@ comment lines that runex.py's docstring lists: @keys, @setup, @timer, @snapshot,
 Forth (.fs): compiled with pkforth (--target g850, built first if needed), loaded at 0100h into a
 machine with MON USERxxxx done (USER3FFF unless --user says otherwise; BASIC keeps the memory above,
 which files, CIRCLE and PAINT need), and called at 0100h. Its directives are the "\\ ..." comment
-lines of docs/pkforth/10-testing.md: "\\ setup keys 2C 28" (rt850 commands run before the call,
+lines of docs/pkforth/08-testing-programs.md: "\\ setup keys 2C 28" (rt850 commands run before the call,
 here keys to type), "\\ pkforth --size" (compiler options), and "\\ expect text ROW [COL] "..."",
 "\\ expect mem ADDR BYTES", "\\ expect pixel X Y V", "\\ expect out PORT", "\\ expect beeps",
 "\\ expect halt", "\\ error MESSAGE" (must not compile).

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Time and memory of pkforth's benchmarks on the PC-G850VS (rt850), against Forth850, with
 pkforth's default options, --size and --no-opt. Prints the Markdown tables of
-docs/pkforth/07.2-g850-performance.md.
+docs/pkforth/platforms/g850-performance.md.
 
     python3 Sharp-PC-G850VS/forth/perf.py                 # all of pkforth/tests/bench/*.fs
     python3 Sharp-PC-G850VS/forth/perf.py nqueens fib     # some of them

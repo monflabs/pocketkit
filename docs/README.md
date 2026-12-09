@@ -25,7 +25,7 @@ pkforth takes the other route. It is an **optimising ahead-of-time (AOT) compile
 - comparisons become a compare and a conditional jump, or a conditional return;
 - only the words, data and runtime routines the program uses are kept.
 
-For example, a recursive word like `FIB` compiles to a plain `call` and `ret`, and its `DUP 2 < IF EXIT THEN` to a compare of the HL register and one `ret m`. On the PC-G850VS, pkforth's programs run **5 to 7 times faster** than the same source on Forth850, and need no Forth system in memory ([the measurements](pkforth/07.2-g850-performance.md)). The assembly it writes is meant to be read: each line of Forth appears as a comment above its code.
+For example, a recursive word like `FIB` compiles to a plain `call` and `ret`, and its `DUP 2 < IF EXIT THEN` to a compare of the HL register and one `ret m`. On the PC-G850VS, pkforth's programs run **5 to 7 times faster** than the same source on Forth850, and need no Forth system in memory ([the measurements](pkforth/platforms/g850-performance.md)). The assembly it writes is meant to be read: each line of Forth appears as a comment above its code.
 
 ## Quick start
 
@@ -46,7 +46,7 @@ npx @pocketkit/cli run           # opens it in the g800 emulator (then MON, G100
 - **New to pocket:** [My first Sharp PC-G850VS project](cli/first-project.md) creates a Forth program, tests it, runs it in an emulator and sends it to a real machine.
 - **New to the machine:** [chapter 1](g850/01-running-programs.md) of the developer guide loads a program on a real PC-G850VS by hand, and [chapter 2](g850/02-basics.md) explains the memory, the banks and how to call the ROM.
 - **Writing assembly:** after chapter 2, chapters 3 to 6 cover the display, the keyboard, numbers and strings, memory and files, each with tested examples; [Helper macros](g850/macros.md) wraps the common calls in macros.
-- **Writing Forth:** pkforth's [quick start](pkforth/01-quick-start.md), then its [words](pkforth/05-words.md) and the [PC-G850VS words](pkforth/05.1-g850-words.md).
+- **Writing Forth:** pkforth's [quick start](pkforth/01-quick-start.md), then its [words](pkforth/05-words.md) and the [PC-G850VS words](pkforth/platforms/g850-words.md).
 
 ## Licence
 

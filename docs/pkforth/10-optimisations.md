@@ -1,41 +1,41 @@
-# 7. Optimisations
+# 10. Optimisations
 
 pkforth's optimisations come in two layers, each with its own chapter:
 - **This chapter** is the target-independent layer (`src/analyze/`). It works on the program itself, before any machine code exists: which words and data are kept, inlining, constant folding, rewriting the intermediate code, running pure words at compile time, and computing stack effects. It is the same for every target, and a back end for another processor would get it for free.
-- **[Chapter 7.1](07.1-z80-optimisations.md)** is the Z80 code generator (`src/z80/z80_gen.c`): how calls are compiled, which values stay in registers, how comparisons and loops become Z80 instructions, and a final pass on the assembly text.
+- **[Chapter 11](11-z80-optimisations.md)** is the Z80 code generator (`src/z80/z80_gen.c`): how calls are compiled, which values stay in registers, how comparisons and loops become Z80 instructions, and a final pass on the assembly text.
 
 **Where the techniques come from.** Forth is a stack machine, like the Java virtual machine's bytecode or .NET's, and compiling it to registers is the problem the compilers of these virtual machines solve. pkforth uses their techniques:
 
 | Technique | In stack-VM compilers | In pkforth |
 |---|---|---|
-| Simulating the stack at compile time | JIT compilers run the bytecode's operand stack abstractly, so that stack slots become registers and pushes and pops disappear; native-code Forth compilers keep the top stack items in registers the same way | the virtual stack of the back end ([7.1.3](07.1-z80-optimisations.md#713-virtual-stack)) |
-| Knowing each method's stack use | the JVM's verifier computes the stack depth at every instruction | the stack effect of every word ([7.9](#79-stack-effects)), which chooses how each word handles its return address and allows tail calls |
-| Inlining and constant folding | JITs inline small methods and propagate constants through them | [7.4](#74-inlining) and [7.5](#75-constant-folding) |
-| Rewriting instruction sequences | peephole rewriting of frequent bytecode sequences into one operation | IR rewriting ([7.6](#76-ir-rewriting)), compare-and-branch ([7.1.4](07.1-z80-optimisations.md#714-compare-and-branch)) |
-| Loop optimisation | counted loops in registers, strength reduction of the induction variable | loop counters in BC, loops over tables that run on the address ([7.1.6](07.1-z80-optimisations.md#716-loops-and-the-return-stack)) |
-| Redundant load elimination | a field or local read twice is loaded once | reloads of what a register holds are removed ([7.1.10](07.1-z80-optimisations.md#7110-assembly-peephole)) |
+| Simulating the stack at compile time | JIT compilers run the bytecode's operand stack abstractly, so that stack slots become registers and pushes and pops disappear; native-code Forth compilers keep the top stack items in registers the same way | the virtual stack of the back end ([11.3](11-z80-optimisations.md#113-virtual-stack)) |
+| Knowing each method's stack use | the JVM's verifier computes the stack depth at every instruction | the stack effect of every word ([10.9](#109-stack-effects)), which chooses how each word handles its return address and allows tail calls |
+| Inlining and constant folding | JITs inline small methods and propagate constants through them | [10.4](#104-inlining) and [10.5](#105-constant-folding) |
+| Rewriting instruction sequences | peephole rewriting of frequent bytecode sequences into one operation | IR rewriting ([10.6](#106-ir-rewriting)), compare-and-branch ([11.4](11-z80-optimisations.md#114-compare-and-branch)) |
+| Loop optimisation | counted loops in registers, strength reduction of the induction variable | loop counters in BC, loops over tables that run on the address ([11.6](11-z80-optimisations.md#116-loops-and-the-return-stack)) |
+| Redundant load elimination | a field or local read twice is loaded once | reloads of what a register holds are removed ([11.10](11-z80-optimisations.md#1110-assembly-peephole)) |
 
-The difference is that pkforth compiles ahead of time and sees the whole program. A JIT inlines and specialises on what it has seen so far, and must keep guards and a way back for code loaded later or a call target that changes. pkforth knows every word and every caller: it removes what is never called ([7.3](#73-dead-code-removal)), inlines with no guard, and runs at compile time what depends only on constants ([7.8](#78-pure-calls-run-at-compile-time)). What it cannot use is a JIT's knowledge of the running program (the values actually seen, the hot paths); the benchmarks on the machine ([7.2 PC-G850VS performance](07.2-g850-performance.md)) stand in for it.
+The difference is that pkforth compiles ahead of time and sees the whole program. A JIT inlines and specialises on what it has seen so far, and must keep guards and a way back for code loaded later or a call target that changes. pkforth knows every word and every caller: it removes what is never called ([10.3](#103-dead-code-removal)), inlines with no guard, and runs at compile time what depends only on constants ([10.8](#108-pure-calls-run-at-compile-time)). What it cannot use is a JIT's knowledge of the running program (the values actually seen, the hot paths); the benchmarks on the machine ([9.3 PC-G850VS performance](platforms/g850-performance.md)) stand in for it.
 
 All the examples below are real output of pkforth 0.8.0. They were compiled with `--comments none` to keep them short; most use `--target z80`, and those that show BREAK checks use `--target g850`.
 
-## 7.1 The stages, and how to watch them
+## 10.1 The stages, and how to watch them
 
 | Stage | Where | What it does to the program |
 |---|---|---|
-| Front end | `src/front/` | Compiles each definition into IR, and runs the code outside definitions at once, in the evaluator ([7.2](#72-compile-time-execution)) |
-| Reachability | `src/analyze/callgraph.c` | Keeps only what the entry word can reach ([7.3](#73-dead-code-removal)) |
-| IR optimiser | `src/analyze/opt.c` | Inlining, folding, rewriting, pure calls ([7.4](#74-inlining) to [7.8](#78-pure-calls-run-at-compile-time)) |
+| Front end | `src/front/` | Compiles each definition into IR, and runs the code outside definitions at once, in the evaluator ([10.2](#102-compile-time-execution)) |
+| Reachability | `src/analyze/callgraph.c` | Keeps only what the entry word can reach ([10.3](#103-dead-code-removal)) |
+| IR optimiser | `src/analyze/opt.c` | Inlining, folding, rewriting, pure calls ([10.4](#104-inlining) to [10.8](#108-pure-calls-run-at-compile-time)) |
 | Reachability again | `src/analyze/callgraph.c` | Drops the words that are no longer called after inlining |
-| Stack effects | `src/analyze/stackfx.c` | What each word does to the data stack, whether it can throw ([7.9](#79-stack-effects)) |
-| Z80 back end | `src/z80/z80_gen.c` | Code generation with a virtual stack, word classes, loops in registers, assembly peephole ([7.1](07.1-z80-optimisations.md)) |
-| Linking | `src/z80/z80_gen.c` | Includes only the runtime routines the code uses, routine by routine ([7.1.9](07.1-z80-optimisations.md#719-runtime-routines-and-linking)) |
+| Stack effects | `src/analyze/stackfx.c` | What each word does to the data stack, whether it can throw ([10.9](#109-stack-effects)) |
+| Z80 back end | `src/z80/z80_gen.c` | Code generation with a virtual stack, word classes, loops in registers, assembly peephole ([11](11-z80-optimisations.md)) |
+| Linking | `src/z80/z80_gen.c` | Includes only the runtime routines the code uses, routine by routine ([11.9](11-z80-optimisations.md#119-runtime-routines-and-linking)) |
 
 How to see what happened:
 - `--dump-ir` prints the optimised IR of every word that is kept. `--no-opt --dump-ir` prints it before optimisation.
-- `--no-opt` turns off the IR optimiser (this chapter, except reachability and stack effects). The back end still does everything in [chapter 7.1](07.1-z80-optimisations.md).
-- In the output, each word's header shows its class: `; ---- CLAMP0   (o3.fs:2)   [keep]` ([7.1.1](07.1-z80-optimisations.md#711-word-classes)).
-- `--comments code` writes, above each piece of code, the Forth words it came from ([8.1](08-reading-the-output.md#81-source-comments)). Words folded away show up next to the code that used their result.
+- `--no-opt` turns off the IR optimiser (this chapter, except reachability and stack effects). The back end still does everything in [chapter 11](11-z80-optimisations.md).
+- In the output, each word's header shows its class: `; ---- CLAMP0   (o3.fs:2)   [keep]` ([11.1](11-z80-optimisations.md#111-word-classes)).
+- `--comments code` writes, above each piece of code, the Forth words it came from ([7.1](07-reading-the-output.md#71-source-comments)). Words folded away show up next to the code that used their result.
 
 An example of this chapter's passes on their own. This program:
 
@@ -80,7 +80,7 @@ and this one after the optimiser:
 
 `BUMP`, `SQ` and `AREA` were inlined; `5 SQ` and `3 4 AREA` were computed; `1+ 1+ 1+` became one `3 +`. The three words are no longer in the output at all. The back end then turns `X @ 3 + X !` into `ld de,(v_x)` / `inc de` / `inc de` / `inc de` / `ld (v_x),de`.
 
-## 7.2 Compile-time execution
+## 10.2 Compile-time execution
 
 The code outside definitions does not go into the program: the front end runs it at once, in the compiler's evaluator ([3.1](03-how-a-program-is-compiled.md#31-compile-time-and-run-time)). So a table built with a loop at the top level, a `CONSTANT` computed from other constants, or `[ ... ] LITERAL` inside a definition costs nothing at run time: the program only gets the results, as data or as literals.
 
@@ -91,9 +91,9 @@ CREATE SQUARES  16 SQUARES,
 ```
 Prints `36`.
 
-`SQUARES,` runs at compile time and is never used by the program, so it is not compiled ([7.3](#73-dead-code-removal)). `SQUARES` holds the 16 values as data (`defb 0, 0, 1, 0, 4, 0, 9, 0` …), and `MAIN` reads the seventh one with a single `ld de,(v_squares+12)`.
+`SQUARES,` runs at compile time and is never used by the program, so it is not compiled ([10.3](#103-dead-code-removal)). `SQUARES` holds the 16 values as data (`defb 0, 0, 1, 0, 4, 0, 9, 0` …), and `MAIN` reads the seventh one with a single `ld de,(v_squares+12)`.
 
-## 7.3 Dead-code removal
+## 10.3 Dead-code removal
 
 `analyze()` (`callgraph.c`) walks the program from the entry word (`MAIN`, `--entry`, or the last colon definition). Only what it reaches is compiled.
 
@@ -104,17 +104,17 @@ Prints `36`.
 - **One past the end.** A computed address on the boundary between two areas also keeps the area that ends there, because `HOLD-AREA 40 +` (the end of a buffer) is a normal way to point at a buffer.
 - **A word's own address is exact.** The address that a `CREATE` word, a `VARIABLE` or a `VALUE` gives (and the one `TO` stores into) is the start of that word's own area, so it keeps that area only, even though it is also the end of the area before. With `CREATE A 100 ALLOT  CREATE B 2 ALLOT  : MAIN B @ . ;`, A's 100 bytes are left out; with `: TOP T 4 + ;`, T is kept (`tests/data_areas.fs` checks both). Once the optimiser has folded such an address with a number, the rule above applies again.
 
-**Recursion.** `strongconnect()` finds the cycles of the call graph (Tarjan's algorithm). A word in a cycle is *recursive*: it is never inlined, and the back end gives it a return-stack frame if it needs one ([7.1.1](07.1-z80-optimisations.md#711-word-classes)). `EXECUTE`, `CATCH` and calls to a `DEFER` word count as calls to every word whose xt is taken, so a word that can come back to itself through an xt is recursive too.
+**Recursion.** `strongconnect()` finds the cycles of the call graph (Tarjan's algorithm). A word in a cycle is *recursive*: it is never inlined, and the back end gives it a return-stack frame if it needs one ([11.1](11-z80-optimisations.md#111-word-classes)). `EXECUTE`, `CATCH` and calls to a `DEFER` word count as calls to every word whose xt is taken, so a word that can come back to itself through an xt is recursive too.
 
 **What else is left out:**
 - the memory return stack `rt_rp` and its setup, when no word is recursive and the program does not use `CATCH`;
 - `rt_base` (the `BASE` variable) when nothing reads it;
-- runtime modules no code calls ([7.1.9](07.1-z80-optimisations.md#719-runtime-routines-and-linking));
-- the static cells of a word (return address, `>R` cells, loop index and limit) that the final code never names ([7.1.6](07.1-z80-optimisations.md#716-loops-and-the-return-stack)).
+- runtime modules no code calls ([11.9](11-z80-optimisations.md#119-runtime-routines-and-linking));
+- the static cells of a word (return address, `>R` cells, loop index and limit) that the final code never names ([11.6](11-z80-optimisations.md#116-loops-and-the-return-stack)).
 
 After the IR optimiser, the walk is done again from scratch (`analyze_reset()`): the words that were inlined everywhere, and the data only they used, disappear.
 
-## 7.4 Inlining
+## 10.4 Inlining
 
 `optimize()` (`opt.c`) goes through the kept words in the order they were defined, so the words a definition calls have usually been optimised already; their size is measured on the optimised body. In each word, a call is replaced by the body of the called word when:
 - the called word is a colon definition, not the word itself, and not recursive;
@@ -153,9 +153,9 @@ Each word can inline at most 200 calls (a guard against blow-up), and the inline
 ```
 Prints `0 7`.
 
-`-5 CLAMP0` folds to `0` and `7 CLAMP0` to `7`: `-5 0<` is a constant, so the `IF` takes one branch ([7.7](#77-control-flow)), and no code of `CLAMP0` is left.
+`-5 CLAMP0` folds to `0` and `7 CLAMP0` to `7`: `-5 0<` is a constant, so the `IF` takes one branch ([10.7](#107-control-flow)), and no code of `CLAMP0` is left.
 
-## 7.5 Constant folding
+## 10.5 Constant folding
 
 A primitive whose operands are literals is replaced by its result (`fold1()`, `fold2()`):
 
@@ -169,11 +169,11 @@ A primitive whose operands are literals is replaced by its result (`fold1()`, `f
 - **Shifts** of 16 or more give 0, as on the machine.
 - **Addresses.** An address is a symbol plus an offset, so `BUF 10 +`, `BUF CELL+`, `X 1+` and `BUF 10 + 3 -` all fold into one constant `BUF+n`. An address plus a number, or minus a number, folds; two addresses are never added, and a number minus an address is not folded.
 
-**Floats.** A float word on literal floats is folded too (`foldf()`): `F+` `F-` `F*` `F/` `FTRUNC` `FLOOR` `FROUND` `FNEGATE` `FABS` `D>F` `F>D`. The result is computed by Forth850's own library, run on the compiler's Z80 emulator ([9.8](09-inside-the-compiler.md#98-floating-point-at-compile-time)), so it is the bit pattern the machine would compute: `1E 3E F/` becomes the two cells of 0.3333333. An operation that would fail (`3E38 10E F*`, `1E 0E F/`, a `FLOOR` or `F>D` out of range) is not folded: it stays, to raise its exception at run time.
+**Floats.** A float word on literal floats is folded too (`foldf()`): `F+` `F-` `F*` `F/` `FTRUNC` `FLOOR` `FROUND` `FNEGATE` `FABS` `D>F` `F>D`. The result is computed by Forth850's own library, run on the compiler's Z80 emulator ([12.8](12-inside-the-compiler.md#128-floating-point-at-compile-time)), so it is the bit pattern the machine would compute: `1E 3E F/` becomes the two cells of 0.3333333. An operation that would fail (`3E38 10E F*`, `1E 0E F/`, a `FLOOR` or `F>D` out of range) is not folded: it stays, to raise its exception at run time.
 
-## 7.6 IR rewriting
+## 10.6 IR rewriting
 
-`peephole()` (`opt.c`) rewrites short sequences of IR ops. Together with folding and the control-flow pass ([7.7](#77-control-flow)), it runs again and again until nothing changes (at most 50 rounds), before inlining, after it, and after pure calls ([7.8](#78-pure-calls-run-at-compile-time)).
+`peephole()` (`opt.c`) rewrites short sequences of IR ops. Together with folding and the control-flow pass ([10.7](#107-control-flow)), it runs again and again until nothing changes (at most 50 rounds), before inlining, after it, and after pure calls ([10.8](#108-pure-calls-run-at-compile-time)).
 
 | Sequence | Becomes | Why |
 |---|---|---|
@@ -191,7 +191,7 @@ A primitive whose operands are literals is replaced by its result (`fold1()`, `f
 
 These patterns are common after inlining: a word that ends with `SWAP` called before one that starts with `SWAP`, a `DUP` whose copy the next word drops, a word that adds 1 called on `CELL+`.
 
-## 7.7 Control flow
+## 10.7 Control flow
 
 `flow()` (`opt.c`) cleans the branches:
 - **Static branches.** `IF`, `WHILE` or `UNTIL` on a literal keeps only the branch that runs: a non-zero number, or an address (never 0), removes the test; a 0 turns it into a jump.
@@ -200,9 +200,9 @@ These patterns are common after inlining: a word that ends with `SWAP` called be
 - **Labels** that no jump or loop uses are removed.
 - A word always ends with `EXIT`.
 
-Fewer labels matter beyond the bytes saved: at a label the back end may keep only two stack items in registers ([7.1.5](07.1-z80-optimisations.md#715-registers-across-branches-and-loops)), so a label that disappears lets the virtual stack run on.
+Fewer labels matter beyond the bytes saved: at a label the back end may keep only two stack items in registers ([11.5](11-z80-optimisations.md#115-registers-across-branches-and-loops)), so a label that disappears lets the virtual stack run on.
 
-## 7.8 Pure calls run at compile time
+## 10.8 Pure calls run at compile time
 
 A call preceded by literals is run by the compiler when the called word turns out to be **pure**: it computes only on the stack. The literals and the call are then replaced by the results (`fold_call()`):
 
@@ -226,7 +226,7 @@ Prints `32 120`.
 
 **What counts as pure.** The word is run by a small interpreter (`pure_run()`) that knows:
 - literal numbers (not addresses);
-- the primitives that can be folded ([7.5](#75-constant-folding)), floats included;
+- the primitives that can be folded ([10.5](#105-constant-folding)), floats included;
 - the stack shuffles `DUP` `DROP` `SWAP` `OVER` `NIP` `TUCK` `ROT` `-ROT` `?DUP` `2DUP` `2DROP` `2SWAP` `2OVER`, and `WITHIN`;
 - `IF`, `ELSE`, `BEGIN` loops, `DO` … `LOOP` and `+LOOP` with `I` and `LEAVE`, `EXIT`;
 - `>R`, `R@` and `R>`;
@@ -249,7 +249,7 @@ The call does not need to use all the literals before it: those it never touches
 
 Pure calls are tried after inlining, then the IR is cleaned again. So a word too big to inline but pure, called with constants, still costs nothing.
 
-## 7.9 Stack effects
+## 10.9 Stack effects
 
 `stack_effects()` (`stackfx.c`) computes, for every kept word:
 - **min**: how deep below its entry it reaches on the data stack (-1: it takes one item of its caller);
@@ -259,12 +259,12 @@ Pure calls are tried after inlining, then the IR is cleaned again. So a word too
 
 It is a fixed point over all words. A word starts as *not known*; a call to a word not known yet cuts the path, as if it did not return. When all paths that end agree, the effect is *known*; a later round may only confirm it (or find a deeper min through a recursive path). The effect becomes *unknown* when something does not add up: a primitive with a variable effect (`?DUP` outside `?DUP IF`, `PICK`, `EXECUTE`, `CATCH`), two paths that meet with different depths, exits with different depths, or no settling after 50 rounds. `?DUP IF` is understood: the branch is taken with 0 consumed, the other path has the copy.
 
-Nothing is changed here. The Z80 back end uses the result to choose the cheapest way to handle the return address ([7.1.1](07.1-z80-optimisations.md#711-word-classes)) and to allow tail calls in such words ([7.1.2](07.1-z80-optimisations.md#712-tail-calls)). Another back end would use it the same way.
+Nothing is changed here. The Z80 back end uses the result to choose the cheapest way to handle the return address ([11.1](11-z80-optimisations.md#111-word-classes)) and to allow tail calls in such words ([11.2](11-z80-optimisations.md#112-tail-calls)). Another back end would use it the same way.
 
-## 7.10 What is not optimised yet
+## 10.10 What is not optimised yet
 
 - No common-subexpression elimination, and no value numbering: `X @ … X @` reads X twice.
 - Words with `DOES>` bodies, and `DEFER` words, are never inlined.
 - Pure calls need literal inputs: `X @ CUBE` is a real call even when X is never changed.
 
-What the Z80 back end does not do yet is in [7.1.11](07.1-z80-optimisations.md#7111-what-is-not-optimised-yet).
+What the Z80 back end does not do yet is in [11.11](11-z80-optimisations.md#1111-what-is-not-optimised-yet).

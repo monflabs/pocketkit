@@ -15,7 +15,7 @@ or, for several lines, by "Prints:" and a ```text block. The program is compiled
 --target z80 and run on z80sim; its output, without trailing spaces and blank lines, must be
 exactly that. Blocks without such a line are not run.
 
-Examples of the PC-G850VS pages (05.1-g850-words.md and platforms/g850.md), and any
+Examples of the PC-G850VS pages (platforms/g850-words.md and platforms/g850.md), and any
 in a heading marked (G), are
 skipped here: Sharp-PC-G850VS/forth/doc_examples.py compiles them with --target g850 and runs
 those that say what they print on rt850, comparing the screen.
@@ -23,7 +23,7 @@ those that say what they print on rt850, comparing the screen.
 Links: every link to #id (Markdown or <a href>) must have an <a id="id"></a> or a heading of that
 name in its page; a link to another page (file.md#id) must reach an existing file, and that
 anchor in it; a link to any other file or folder must reach one. In the pages of words
-(05-words.md, 05.1-g850-words.md, the platform pages), every word's entry must be linked from a
+(05-words.md and the platform pages), every word's entry must be linked from a
 summary table.
 """
 import glob, os, re, subprocess, sys
@@ -47,7 +47,7 @@ def pages():
 
 def g850_page(path):
     """the PC-G850VS pages, whose examples need --target g850"""
-    return os.path.normpath(path) in (os.path.join(DOCS, "05.1-g850-words.md"), os.path.join(DOCS, "platforms", "g850.md"))
+    return os.path.normpath(path) in (os.path.join(DOCS, "platforms", "g850-words.md"), os.path.join(DOCS, "platforms", "g850.md"))
 
 
 def page_name(path, line):
@@ -123,7 +123,7 @@ def check_links(path, text):
             errs.append("%s: link to %s, which does not exist" % (me, f))
         elif anchor and f.endswith(".md") and anchor[1:] not in page_ids(open(full, encoding="utf-8").read()):
             errs.append("%s: link to %s%s, which does not exist" % (me, f, anchor))
-    if me in ("05-words.md", "05.1-g850-words.md") or me.startswith("platforms" + os.sep):
+    if me == "05-words.md" or me.startswith("platforms" + os.sep):
         anchors = re.findall(r'<a id="([^"]+)"></a>', text)
         for a in sorted(set(a for a in anchors if anchors.count(a) > 1)):
             errs.append("%s: two entries with the id %s" % (me, a))

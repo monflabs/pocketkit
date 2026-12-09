@@ -1,11 +1,11 @@
-# 11. Platforms
+# 9. Platforms
 
 pkforth compiles the same Forth for several machines, chosen with `--target`. Everything that depends on the machine is described in one page per platform:
 
 | Platform | `--target` | Page |
 |---|---|---|
-| Sharp PC-G850V and PC-G850VS | `g850` (the default) | [11.1 PC-G850V and PC-G850VS](platforms/g850.md): running a program, memory map, screen, BREAK, the ROM, errors; its words are in [chapter 5.1](05.1-g850-words.md) |
-| Plain Z80 with a console on port 1 | `z80` | [11.2 Plain Z80](platforms/z80.md): pkforth's test machine and its emulator, z80sim |
+| Sharp PC-G850V and PC-G850VS | `g850` (the default) | [9.1 PC-G850V and PC-G850VS](platforms/g850.md): running a program, memory map, screen, BREAK, the ROM, errors; its words are in [chapter 9.2](platforms/g850-words.md) |
+| Plain Z80 with a console on port 1 | `z80` | [9.4 Plain Z80](platforms/z80.md): pkforth's test machine and its emulator, z80sim |
 
 `pkforth --target help` lists them. The words of [chapter 5](05-words.md) work on every platform; the words on a platform's page work only there.
 
@@ -17,7 +17,7 @@ The code generator emits the same Z80 code for every platform. A platform only a
 |---|---|---|
 | Default load address | 0100h | 0100h |
 | Start-up: set SP | `ld sp,(7FFEh)`, the end of the USER area | `ld sp,0`: the stacks at the top of the 64 KB |
-| Memory map | [11.1](platforms/g850.md#memory-map) | [11.2](platforms/z80.md#memory-map) |
+| Memory map | [9.1](platforms/g850.md#memory-map) | [9.4](platforms/z80.md#memory-map) |
 | Before returning to the caller | fill 7D00h–7DFFh with 0Dh | nothing |
 | BREAK test on backward branches | `in a,(1Fh)` / `add a,a` / `call c,rt_break` | none |
 | `PAD`, `TIB` | 7B00h, 7C00h | FB00h, FC00h |
@@ -25,9 +25,9 @@ The code generator emits the same Z80 code for every platform. A platform only a
 | `PAGE` | clears the screen | sends a form feed (0Ch) |
 | Runtime modules of its own | `rt/z80/targets/g850/`: `emit.asm`, `brk.asm`, and the modules of the machine words | `rt/z80/targets/z80/console.asm` |
 | Prelude of its own | `lib/targets/g850.fs`: the machine words written in Forth | none |
-| Machine words | 132, marked (G) in [chapter 5.1](05.1-g850-words.md) | none |
+| Machine words | 132, marked (G) in [chapter 9.2](platforms/g850-words.md) | none |
 
-The other runtime modules, in `rt/z80/`, are shared by all platforms: multiplication and division, CATCH and THROW, MOVE and FILL, TYPE, the double-cell words, floating point and the uncaught-error message (which prints through `rt_emit`). The linker looks for a routine in the shared modules first, then in the platform's ([7.1.9](07.1-z80-optimisations.md#719-runtime-routines-and-linking)).
+The other runtime modules, in `rt/z80/`, are shared by all platforms: multiplication and division, CATCH and THROW, MOVE and FILL, TYPE, the double-cell words, floating point and the uncaught-error message (which prints through `rt_emit`). The linker looks for a routine in the shared modules first, then in the platform's ([11.9](11-z80-optimisations.md#119-runtime-routines-and-linking)).
 
 The generated file includes no other file: a platform's modules define the ROM addresses they call.
 
@@ -38,7 +38,7 @@ A word that only some platforms have is a **machine word**. Each one names, in `
 - A definition that is never called, or whose xt is never taken, is not compiled, so it is not checked: a source file can hold words for several platforms.
 - A machine word runs only in compiled code: outside definitions, at compile time, it is an error.
 
-The details are in [4.8](04-runtime-model.md#machine-words) and [9.5](09-inside-the-compiler.md#machine-words-internals).
+The details are in [4.8](04-runtime-model.md#machine-words) and [12.5](12-inside-the-compiler.md#machine-words-internals).
 
 ## Adding a platform
 
@@ -46,8 +46,8 @@ A new Z80 machine takes:
 1. an entry in `src/platform.c` (the `Platform` structure of `src/platform.h`): its name and description, an assembly file to include (normally none), the load address, `PAD` and `TIB`, the lines of assembly for the start (setting SP), the exit and the BREAK test (or none), its modules, and its prelude (or none); then add it to the `platforms[]` list, which `--target help` prints;
 2. a folder `rt/z80/targets/<name>/` with at least `rt_emit` (the character in A, keeping BC, DE, HL and IX), `rt_break` if it has a BREAK test, and the routines of the machine words it has (`rt_xy` for the cursor words); optionally a prelude of its own, `lib/targets/<name>.fs`;
 3. an `-a target_<name>_modules rt/z80/targets/<name>/*.asm` group in the `Makefile` and `build.py` (and `-a target_<name>_lib` for the prelude), and their declarations in `src/target.h`;
-4. a page `docs/platforms/<name>.md` here, and a line in the table above.
+4. a page `docs/pkforth/platforms/<name>.md`, and a line in the table above.
 
-Adding a machine word takes its `PRIM` in `prims.h` with the flag `PF_MACHINE`, an `MCALL(word, "routine")` line in `MACHINE_LIST`, and the routine in the modules of the platforms that have it, following the `MCALL` calling convention ([9.5](09-inside-the-compiler.md#machine-words-internals)).
+Adding a machine word takes its `PRIM` in `prims.h` with the flag `PF_MACHINE`, an `MCALL(word, "routine")` line in `MACHINE_LIST`, and the routine in the modules of the platforms that have it, following the `MCALL` calling convention ([12.5](12-inside-the-compiler.md#machine-words-internals)).
 
-The front end, the analyser, the optimiser and the code generator need no change. Another processor would add a back end next to `src/z80/` and its own `rt/<cpu>/`; the target-independent optimisations of [chapter 7](07-optimisations.md) would apply to it unchanged, and [chapter 7.1](07.1-z80-optimisations.md) shows what such a back end does.
+The front end, the analyser, the optimiser and the code generator need no change. Another processor would add a back end next to `src/z80/` and its own `rt/<cpu>/`; the target-independent optimisations of [chapter 10](10-optimisations.md) would apply to it unchanged, and [chapter 11](11-z80-optimisations.md) shows what such a back end does.

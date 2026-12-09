@@ -1,6 +1,6 @@
 # pkforth (Pocket Forth): a Forth compiler for the PC-G850VS and the Z80
 
-`pkforth` (Pocket Forth) is an optimising ahead-of-time (AOT) compiler. Its goal is to generate code as close as possible to what a programmer would write by hand in Z80 assembly, from a Forth program: no interpreter, no Forth system in memory, values kept in registers. On the PC-G850VS, its programs run 5 to 7 times faster than the same source on Forth850 ([7.2](../docs/pkforth/07.2-g850-performance.md)).
+`pkforth` (Pocket Forth) is an optimising ahead-of-time (AOT) compiler. Its goal is to generate code as close as possible to what a programmer would write by hand in Z80 assembly, from a Forth program: no interpreter, no Forth system in memory, values kept in registers. On the PC-G850VS, its programs run 5 to 7 times faster than the same source on Forth850 ([9.3](../docs/pkforth/platforms/g850-performance.md)).
 
 It runs on a Mac, Linux or Windows PC. It compiles a Forth program, using the words and behaviour of [Forth850](https://github.com/Robert-van-Engelen/Forth850), into a single readable Z80 assembly file. z88dk assembles that file, and the result runs as native code with no Forth system in memory: on the PC-G850V(S) (`--target g850`, the default) or on a plain Z80 (`--target z80`).
 
@@ -8,6 +8,15 @@ It runs on a Mac, Linux or Windows PC. It compiles a Forth program, using the wo
 \ hello.fs
 : MAIN ." HELLO, WORLD" CR 6 7 * . ;
 ```
+
+The easiest way to use it is the `pocket` command, which needs only Node.js and brings pkforth prebuilt, with nothing to compile:
+
+```sh
+npx @pocketkit/cli new hello && cd hello    # then put the program in src/main.fs
+npx @pocketkit/cli build                    # -> build/main.bin / .hex / .txt
+```
+
+See pkforth's [quick start](../docs/pkforth/01-quick-start.md). The rest of this README is for working on pkforth in this repository, or calling it from another toolchain ([appendix A](../docs/pkforth/A-pkforth-on-its-own.md)). Here, the kit's tool does the same:
 
 ```sh
 python3 Sharp-PC-G850VS/tools/g850build.py hello.fs   # -> Sharp-PC-G850VS/build/hello.bin / .hex / .txt
@@ -40,7 +49,7 @@ Load the program at 0100h and start it with `G100` in the monitor, or with `CALL
 - **Portable.**
   - Plain C99 with only the standard library, no dependencies.
   - The code is split into a front end, a target-independent analyser and optimiser, and a Z80 back end, so other processors can be added later.
-  - Each machine is one entry in a platform table plus a folder of runtime modules, and has its own page in the guide ([chapter 11](../docs/pkforth/11-platforms.md)).
+  - Each machine is one entry in a platform table plus a folder of runtime modules, and has its own page in the guide ([chapter 9](../docs/pkforth/09-platforms.md)).
 
 The full guide is in the repository's [`docs/pkforth/`](../docs/pkforth/00-introduction.md) (published at <https://monflabs.github.io/pocketkit/>), one file per chapter; start with [the introduction and contents](../docs/pkforth/00-introduction.md). It covers how to use the compiler, the runtime model, the word list, the differences from Forth850, every optimisation (target-independent, then Z80), testing, and one page per platform with its own words.
 
@@ -143,7 +152,7 @@ python3 pkforth/tools/fmath.py --check    # the floating-point runtime is what t
 ```
 
 Or all of them: `python3 pkforth/check.py` (`--quick` for the test files, the documentation's examples and the `fmath.py` check only), or `make -C pkforth check` (`make -C pkforth test` for `--quick`). They need Python 3 and z88dk; the Makefile builds `tools/z80sim`. The Forth 2012 suite files are in the repository ([`tests/ext/forth2012-test-suite/`](tests/ext/forth2012-test-suite/README.md)), so nothing is downloaded.
-On the files it runs, all 1137 tests converted to Z80 code pass, plus 167 run at compile time ([10](../docs/pkforth/10-testing.md)).
+On the files it runs, all 1137 tests converted to Z80 code pass, plus 167 run at compile time ([13](../docs/pkforth/13-testing-the-compiler.md)).
 
 The same scripts run with `--target g850` on the PC-G850VS emulator, and against the real Forth850, from [`Sharp-PC-G850VS/forth/`](../Sharp-PC-G850VS/forth/README.md).
 

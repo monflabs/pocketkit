@@ -81,7 +81,7 @@ This exact program passes `g850test.py`: it types `12` and RETURN, and checks th
   - **Speed:** `B*` takes about 20,000–33,000 T-states and `F*` about 2,400. Use cells, or fixed point with `M*`/`*/`, in inner loops.
 - **What the program sees:** pkforth's docs (`../docs/pkforth/`) give the full word list:
   - 05-words.md covers every word, with examples;
-  - 05.1-g850-words.md covers the machine words;
+  - platforms/g850-words.md covers the machine words;
   - 06 lists the differences from Forth850.
 
   Check a word there before using it.

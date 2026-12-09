@@ -76,7 +76,7 @@ This exact program passes `pocket test`: it types `12` and RETURN, and checks th
   - **BASIC's variables:** `B! A` and `B@ A`; arrays with `9 DIM C()` or `2 3 DIM M(,)`, then `B# 5 1 2 B! M(,)` and `1 2 B@ M(,)`.
   - **Set the angle unit with `DEGREE`, `RADIAN` or `GRAD` before any trig:** it is the machine's setting, not yours.
   - **Speed:** `B*` takes about 20,000–33,000 T-states and `F*` about 2,400. Use cells, or fixed point with `M*`/`*/`, in inner loops.
-- **The word list:** `.pocket/docs/pkforth/05-words.md` covers every word, with examples; `05.1-g850-words.md` the machine words; `06` the differences from Forth850. Check a word there before using it.
+- **The word list:** `.pocket/docs/pkforth/05-words.md` covers every word, with examples; `platforms/g850-words.md` the machine words; `06` the differences from Forth850. Check a word there before using it.
 
 ## 4. Machine words and facts (`--target g850`)
 

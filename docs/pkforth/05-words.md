@@ -1,9 +1,9 @@
 # 5. Words
 
-This chapter lists every word pkforth knows on every target: first a summary in tables, then an entry for each word with its stack effect and, in most cases, an example. The words of one machine only, such as the PC-G850VS's keyboard, graphics and file words, are in their own chapter: [5.1 PC-G850VS words](05.1-g850-words.md).
+This chapter lists every word pkforth knows on every target: first a summary in tables, then an entry for each word with its stack effect and, in most cases, an example. The words of one machine only, such as the PC-G850VS's keyboard, graphics and file words, are in their own chapter: [9.2 PC-G850VS words](platforms/g850-words.md).
 
 - **Stack effects:** `( before -- after )`, with the top of the stack on the right. `n` is a signed number, `u` an unsigned one, `x` any cell, `d`/`ud` a double, `c-addr u` a string, `xt` an execution token, `flag` 0 or -1, and `( R: ... )` the return stack.
-- **Where a word works:** unmarked words work everywhere: in compiled code, and outside definitions at compile time. **(C)** marks a word for compiled code, **(T)** a word for compile time only (see [3.2](03-how-a-program-is-compiled.md#32-compile-time-only-words)). The machine words of the PC-G850VS, marked **(G)**, are in [chapter 5.1](05.1-g850-words.md).
+- **Where a word works:** unmarked words work everywhere: in compiled code, and outside definitions at compile time. **(C)** marks a word for compiled code, **(T)** a word for compile time only (see [3.2](03-how-a-program-is-compiled.md#32-compile-time-only-words)). The machine words of the PC-G850VS, marked **(G)**, are in [chapter 9.2](platforms/g850-words.md).
 - **Examples** are whole programs that compile with `pkforth --target z80` and print what is shown; `tests/doc_examples.py` checks each of them.
 
 ## 5.1 Summary
@@ -1458,7 +1458,7 @@ The addresses are the machine's: 7B00h and 7C00h on the PC-G850VS, as in Forth85
 <a id="pad"></a>
 #### `PAD` `( -- addr )` (C)
 
-A 256-byte scratch buffer. On the PC-G850VS, the serial port receives into it while it is open ([`SIO-OPEN`](05.1-g850-words.md#sio-minus-open)).
+A 256-byte scratch buffer. On the PC-G850VS, the serial port receives into it while it is open ([`SIO-OPEN`](platforms/g850-words.md#sio-minus-open)).
 
 ```forth
 : MAIN  PAD 3 'z' FILL  PAD 3 TYPE ;
@@ -1468,7 +1468,7 @@ Prints `zzz`.
 <a id="tib"></a>
 #### `TIB` `( -- addr )` (C)
 
-The 256-byte terminal input buffer of Forth850, where its `ACCEPT` puts a line typed at the prompt. pkforth's [`ACCEPT`](05.1-g850-words.md#accept) takes its buffer as an argument, so `TIB` is free for the program, but on the PC-G850VS [`CIRCLE`](05.1-g850-words.md#circle) and [`PAINT`](05.1-g850-words.md#paint) use its first 112 bytes (7C00h–7C6Fh).
+The 256-byte terminal input buffer of Forth850, where its `ACCEPT` puts a line typed at the prompt. pkforth's [`ACCEPT`](platforms/g850-words.md#accept) takes its buffer as an argument, so `TIB` is free for the program, but on the PC-G850VS [`CIRCLE`](platforms/g850-words.md#circle) and [`PAINT`](platforms/g850-words.md#paint) use its first 112 bytes (7C00h–7C6Fh).
 
 ```forth
 : MAIN  TIB HEX U. ;
@@ -1700,7 +1700,7 @@ Prints `x/123`.
 
 ## 5.7 Output
 
-Output goes to the screen on the PC-G850VS (24 × 6 characters, with Forth850's cursor, wrapping and scrolling: see [Screen output](platforms/g850.md#screen-output), and the cursor words in [5.1.2](05.1-g850-words.md#512-cursor)) and to the console with `--target z80` ([11.2](platforms/z80.md#console)).
+Output goes to the screen on the PC-G850VS (24 × 6 characters, with Forth850's cursor, wrapping and scrolling: see [Screen output](platforms/g850.md#screen-output), and the cursor words in [9.2.2](platforms/g850-words.md#922-cursor)) and to the console with `--target z80` ([9.4](platforms/z80.md#console)).
 
 ### Characters and text
 
@@ -2665,7 +2665,7 @@ Compile another source file here. It is looked for in the including file's folde
 
 ### Exceptions
 
-Codes are Forth850's: -1 `ABORT`, -2 `ABORT"`, -11 result out of range (`D>S`, `F>S`, `F>D`), -28 BREAK pressed (PC-G850VS), -42 floating-point divide by zero, -43 floating-point result out of range (see [5.12](#512-floating-point)), -256 unset `DEFER`. Some PC-G850VS words raise others: see [chapter 5.1](05.1-g850-words.md). An exception that nothing catches ends the program with `ERROR n` (nothing for -1 and -2; `ABORT"` shows its message).
+Codes are Forth850's: -1 `ABORT`, -2 `ABORT"`, -11 result out of range (`D>S`, `F>S`, `F>D`), -28 BREAK pressed (PC-G850VS), -42 floating-point divide by zero, -43 floating-point result out of range (see [5.12](#512-floating-point)), -256 unset `DEFER`. Some PC-G850VS words raise others: see [chapter 9.2](platforms/g850-words.md). An exception that nothing catches ends the program with `ERROR n` (nothing for -1 and -2; `ABORT"` shows its message).
 
 <a id="catch"></a>
 #### `CATCH` `( ... xt -- ... 0 | ... n )` (C)

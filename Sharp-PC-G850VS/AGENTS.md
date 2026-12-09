@@ -17,7 +17,7 @@ Each skill covers the whole path: set up, write, test on the real ROM, run in th
 - **Never guess.** Don't guess ROM addresses, key codes or word names:
   - addresses: `inc/g850.inc` and `../docs/g850/`;
   - key codes: `python3 research/tools/keys.py "TEXT"`;
-  - pkforth's words: `../docs/pkforth/05-words.md` and `05.1-g850-words.md`.
+  - pkforth's words: `../docs/pkforth/05-words.md` and `platforms/g850-words.md`.
 - **The ROM image** is Sharp's firmware. `roms/fetch.py` downloads it; never commit it.
 - **What not to edit.** Generated files say so in their first line (`../docs/g850/00-introduction.md`, `../docs/g850/B-iocs-reference.md`, `examples/asm/README.md`): change `research/tools/mkguide.py` or its sources instead.
 - **The checks:**

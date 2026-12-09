@@ -1,10 +1,10 @@
-# 7.1 Z80 optimisations
+# 11. Z80 optimisations
 
-What the Z80 back end (`src/z80/z80_gen.c`) does with the IR that [chapter 7](07-optimisations.md) produced, with techniques from the compilers of stack-based virtual machines ([where they come from](07-optimisations.md#7-optimisations)): how calls are compiled, which values stay in registers, how comparisons and loops become Z80 instructions, and a final pass on the assembly text. Another processor's back end would replace this chapter, and keep chapter 7.
+What the Z80 back end (`src/z80/z80_gen.c`) does with the IR that [chapter 10](10-optimisations.md) produced, with techniques from the compilers of stack-based virtual machines ([where they come from](10-optimisations.md#10-optimisations)): how calls are compiled, which values stay in registers, how comparisons and loops become Z80 instructions, and a final pass on the assembly text. Another processor's back end would replace this chapter, and keep [chapter 10](10-optimisations.md).
 
 The runtime model behind it is in [chapter 4](04-runtime-model.md): TOS in HL, the rest of the data stack at SP, return addresses in IX, static cells or a memory return stack. The examples are real output of pkforth 0.8.0, compiled with `--comments none`; most use `--target z80`, and those that show BREAK checks use `--target g850`.
 
-## 7.1.1 Word classes
+## 11.1 Word classes
 
 A Forth word is entered with `call`, so its return address is on the data stack, under the items it was given. Each word gets the cheapest of five ways to deal with it:
 
@@ -16,7 +16,7 @@ A Forth word is entered with `call`, so its return address is on the data stack,
 | **static** | calls words, not recursive | `pop ix` / `ld (w__ret),ix` | `ld ix,(w__ret)` / `jp (ix)` |
 | **rstack** | recursive, or re-entered through an xt, and not keep | a frame on the memory return stack `rt_rp` (7 instructions, 20 bytes) | 8 instructions, 21 bytes |
 
-- **keep** is tried first, from the stack effect ([7.9](07-optimisations.md#79-stack-effects)). The return address stays where `call` put it; the word works on the items above it, and since it ends at the same depth, `ret` finds the address on top. It may call other words. It cannot throw, because `THROW` restores SP and finds the cells the xt changed at their places in memory ([4.5](04-runtime-model.md#45-execution-tokens-defer-catch)), and a return address in between would shift them.
+- **keep** is tried first, from the stack effect ([10.9](10-optimisations.md#109-stack-effects)). The return address stays where `call` put it; the word works on the items above it, and since it ends at the same depth, `ret` finds the address on top. It may call other words. It cannot throw, because `THROW` restores SP and finds the cells the xt changed at their places in memory ([4.5](04-runtime-model.md#45-execution-tokens-defer-catch)), and a return address in between would shift them.
 - Otherwise a recursive word is **rstack**, with a frame of 2 bytes for the return address, 2 per `>R` cell and 4 per `DO` loop.
 - Otherwise the class is chosen **after** the word's code is generated, by looking at it (`scan_body()`): a `call w_…`, `rt_exec_de` or `rt_catch` gives **static**; a `push`, `pop` or `sp` gives **ix**; otherwise **leaf**.
 
@@ -77,7 +77,7 @@ What each costs per call, besides the `call` (17 T-states, 3 bytes) and the body
 | static | 12 | 62 | a 2-byte cell |
 | rstack | 41 | 237 | the frame on `rt_rp` |
 
-## 7.1.2 Tail calls
+## 11.2 Tail calls
 
 A call followed by the end of the word (`CALL w EXIT`) becomes a jump, so the called word returns directly to the caller, and the stack does not grow:
 
@@ -88,14 +88,14 @@ A call followed by the end of the word (`CALL w EXIT`) becomes a jump, so the ca
 | static | not a tail call: `call w`, then the exit |
 | rstack | not a tail call: its frame must be freed after w returns |
 
-When the tail call is the only call of a word, the word no longer counts as calling a word ([7.1.1](#711-word-classes)): it becomes ix or leaf instead of static. The `MAIN` of [7.8](07-optimisations.md#78-pure-calls-run-at-compile-time) ends with `jp w_both` for its last word.
+When the tail call is the only call of a word, the word no longer counts as calling a word ([11.1](#111-word-classes)): it becomes ix or leaf instead of static. The `MAIN` of [10.8](10-optimisations.md#108-pure-calls-run-at-compile-time) ends with `jp w_both` for its last word.
 
-## 7.1.3 Virtual stack
+## 11.3 Virtual stack
 
 The back end does not push every value. It keeps a model of the top of the data stack, up to 12 items, each one:
 - **a register**, HL, DE or BC; after `DUP` or `OVER` two items can be the same register;
 - **a constant**: a number, or a symbol plus an offset (an address);
-- **a condition**: a comparison result that exists only in the CPU flags (`z`, `nz`, `c`, `nc`, `m`, `p`), always the top item ([7.1.4](#714-compare-and-branch)).
+- **a condition**: a comparison result that exists only in the CPU flags (`z`, `nz`, `c`, `nc`, `m`, `p`), always the top item ([11.4](#114-compare-and-branch)).
 
 The rest of the stack is in memory at SP. The **standard form** is the TOS in HL and everything else in memory: it is the state at the start of a word, after a call, and before a call or a primitive with no fast path.
 
@@ -103,9 +103,9 @@ The rest of the stack is in memory at SP. The **standard form** is the TOS in HL
 - **Spill:** when a register is needed and none is free, the bottom item of the model is pushed. A constant is pushed through a free register, or with `push hl` / `ld hl,n` / `ex (sp),hl`.
 - **Fill:** when an operation needs more items than the model holds, they are popped into free registers (HL, then DE, then BC).
 - **Flush:** the model is brought to the standard form, before a call and before a primitive's generic code.
-- BC is reserved while it holds a loop index or a `>R` value ([7.1.6](#716-loops-and-the-return-stack)).
+- BC is reserved while it holds a loop index or a `>R` value ([11.6](#116-loops-and-the-return-stack)).
 
-Each primitive has a **fast path** on the model (`v_prim()`), which either does the whole job or gives up without changing anything. Then the generic code, written for the standard form, takes over. So any combination of items is handled, and the fast paths only have to cover the common cases. Stack shuffles (`SWAP` `OVER` `ROT` `-ROT` `NIP` `TUCK` `DUP` `DROP` `2DUP` `2DROP`) usually emit nothing at all: only the model changes. Constants are folded a second time here, for values that only become constant after inlining ([chapter 7](07-optimisations.md) works on literals, the model also on the constants it holds).
+Each primitive has a **fast path** on the model (`v_prim()`), which either does the whole job or gives up without changing anything. Then the generic code, written for the standard form, takes over. So any combination of items is handled, and the fast paths only have to cover the common cases. Stack shuffles (`SWAP` `OVER` `ROT` `-ROT` `NIP` `TUCK` `DUP` `DROP` `2DUP` `2DROP`) usually emit nothing at all: only the model changes. Constants are folded a second time here, for values that only become constant after inlining ([chapter 10](10-optimisations.md) works on literals, the model also on the constants it holds).
 
 | Forth | Code |
 |---|---|
@@ -128,7 +128,7 @@ Each primitive has a **fast path** on the model (`v_prim()`), which either does 
 
 **Byte-wise add and subtract.** `+` and `-` normally go through HL (`add hl,rr`; `or a` / `sbc hl,rr`). When HL holds another item, neither operand is in HL, and no register is free, the sum is computed in A, byte by byte, into the register of the first operand: `ld a,c` / `sub e` / `ld c,a` / `ld a,b` / `sbc a,d` / `ld b,a`. This avoids moving HL out of the way with `push` and `pop`. The second operand may also be a constant or an address (`(v_flags) & 255`, `(v_flags) >> 8`).
 
-## 7.1.4 Compare and branch
+## 11.4 Compare and branch
 
 A comparison does not build a -1/0 flag unless one is needed. It leaves a **condition** on the model, which `IF`, `WHILE` and `UNTIL` turn into one conditional jump:
 
@@ -238,7 +238,7 @@ w_main__k1:
         call    w_dot
 ```
 
-## 7.1.5 Registers across branches and loops
+## 11.5 Registers across branches and loops
 
 Forth control structures join paths: at `THEN` both branches of an `IF` meet, and at `BEGIN` the loop comes back to its start. The model cannot be different on the two paths, so each label has a **layout**, fixed by the first path that reaches it:
 - **k = 0:** the whole stack in memory, HL free;
@@ -280,13 +280,13 @@ w_countup__1:
 
 BC is never part of a layout, because it may hold a loop counter or a `>R` value. `Mecrisp-Across` does the same kind of register allocation across control structures.
 
-## 7.1.6 Loops and the return stack
+## 11.6 Loops and the return stack
 
-**`DO` loops.** In the general case, the index and the limit are stored in two cells: static cells next to the word (`w_x__i0`, `w_x__l0`), or the frame on `rt_rp` in an rstack word. `LOOP` then uses only A and BC: `ld bc,(index)` / `inc bc` / `ld (index),bc`, then a compare of C and B with the limit. The model keeps its registers across the loop ([7.1.5](#715-registers-across-branches-and-loops)). The faster forms:
+**`DO` loops.** In the general case, the index and the limit are stored in two cells: static cells next to the word (`w_x__i0`, `w_x__l0`), or the frame on `rt_rp` in an rstack word. `LOOP` then uses only A and BC: `ld bc,(index)` / `inc bc` / `ld (index),bc`, then a compare of C and B with the limit. The model keeps its registers across the loop ([11.5](#115-registers-across-branches-and-loops)). The faster forms:
 
 - **Constant limit.** With `10 0 DO`, the limit is not stored: `LOOP` compares with the immediate value (`ld a,c` / `cp 10` / `jp nz` / `ld a,b` / `cp 0` / `jp nz`).
 - **Index in BC.** In an innermost loop whose body has no call, no other loop and no `+LOOP`, and uses only primitives that leave BC alone, the index lives in BC: `LOOP` is `inc bc` plus the end test, and `I` is a copy of BC into a free register (`ld d,b` / `ld e,c`). The primitives that leave BC alone are the stack shuffles (`ROT` has a second version for these loops that does not use BC: 67 T-states instead of 61), arithmetic and logic without multiplication or division, comparisons, `@` `C@` `!` `C!` `+!`, `EMIT` `CR` `SPACE` `PAGE`, `MAX` `MIN`, `ON` `OFF` `COUNT` `S>D` `D0=` `D0<`, the cursor words, `PICK` `DEPTH` `PAD` `TIB` `BASE`, `FABS` `FNEGATE`.
-- **Counting down.** When such a loop never reads `I`, BC holds the number of turns left instead: `DO` computes `limit - index` once (byte by byte in A), and `LOOP` is `dec bc` / `ld a,b` / `or c` / `jp nz`. With a constant count of 1 to 256, only B is used, and `LOOP` is `djnz` (2 bytes, 13 T-states, 8 on the last turn), or `dec b` / `jp nz` when the body may be too long for `djnz` ([7.1.10](#7110-assembly-peephole)).
+- **Counting down.** When such a loop never reads `I`, BC holds the number of turns left instead: `DO` computes `limit - index` once (byte by byte in A), and `LOOP` is `dec bc` / `ld a,b` / `or c` / `jp nz`. With a constant count of 1 to 256, only B is used, and `LOOP` is `djnz` (2 bytes, 13 T-states, 8 on the last turn), or `dec b` / `jp nz` when the body may be too long for `djnz` ([11.10](#1110-assembly-peephole)).
 - **`?DO`** compares the index and the limit byte by byte, or tests the count for 0 in a counting-down loop. With two equal constants, the loop is skipped at compile time and not emitted.
 - **`+LOOP`** works on the index with a bias of 8000h, so that the crossing of the boundary between limit-1 and limit, in either direction, is the overflow flag of one `adc hl,de` (`jp po` loops again). Its index stays in memory.
 
@@ -405,26 +405,26 @@ The base must be a constant: a loop over a table whose address is on the stack (
 
 **Static cells.** The cells of a non-recursive word (its return address in the static class, `>R` cells, loop index and limit) are emitted after the code only if the final code names them. Cells replaced by BC or by an immediate limit cost no memory.
 
-## 7.1.7 BREAK checks
+## 11.7 BREAK checks
 
 On targets with a BREAK key, a check is compiled on every backward jump: `LOOP`, `+LOOP`, `REPEAT`, `AGAIN`, and the jump back of `UNTIL`. Not on calls, and not on forward jumps, so a program cannot loop without passing one, but straight code pays nothing. On `--target g850` it is `in a,(1Fh)` / `add a,a` / `call c,rt_break`: 6 bytes and 25 T-states per turn when BREAK is not pressed. It changes A and the flags only. `--no-break` removes the checks, and `--target z80` has none ([4.7](04-runtime-model.md#47-break)).
 
-## 7.1.8 Floating point
+## 11.8 Floating point
 
-A float word compiles to a call of Forth850's routine with the operands in BCDE and BCDE', then a test of the carry for an error: 16 to 20 bytes inline for `F+` `F-` `F*` `F/`, which saves a call and a return on each operation. With `--size`, each one is instead a 3-byte call to a shared stub (`rt/z80/fop2.asm`), which does the same. `F/` tests for a zero divisor inline before the call. Float words on literal floats were already computed at compile time ([7.5](07-optimisations.md#75-constant-folding)).
+A float word compiles to a call of Forth850's routine with the operands in BCDE and BCDE', then a test of the carry for an error: 16 to 20 bytes inline for `F+` `F-` `F*` `F/`, which saves a call and a return on each operation. With `--size`, each one is instead a 3-byte call to a shared stub (`rt/z80/fop2.asm`), which does the same. `F/` tests for a zero divisor inline before the call. Float words on literal floats were already computed at compile time ([10.5](10-optimisations.md#105-constant-folding)).
 
-## 7.1.9 Runtime routines and linking
+## 11.9 Runtime routines and linking
 
 **Registers, not stack frames.** The runtime routines take their arguments in registers and keep IX, so calling one needs no stack frame and often no flush:
 - `rt_emit`: the character in A; keeps BC, DE and HL.
 - `rt_type`: DE = address, BC = length; keeps HL.
 - `rt_mul`: HL × DE.
 - `rt_umdiv`: HL:BC / DE.
-- The machine words follow one convention for up to three arguments in BC, DE and HL ([9.5](09-inside-the-compiler.md#machine-words-internals)).
+- The machine words follow one convention for up to three arguments in BC, DE and HL ([12.5](12-inside-the-compiler.md#machine-words-internals)).
 
 **Linking by name, routine by routine** (`gen_runtime()`). The code is scanned for `rt_` names. Each module is cut at its labels, and a routine is included only when a name it defines is used, by the program or by a routine already included, until nothing new is needed. A routine that runs into the next one brings that one too. So a program that uses `UM*` but not `M*` gets only `rt_umstar` from `umstar.asm`, and a program that prints but never divides does not get the division. Compared with including whole modules, this saves from about 100 bytes on the kit's Forth applications to about 780 on those that use BASIC's numbers.
 
-## 7.1.10 Assembly peephole
+## 11.10 Assembly peephole
 
 The last pass works on the assembly text of each word (`peephole_asm()`), and is repeated until nothing changes (at most 20 rounds):
 
@@ -466,7 +466,7 @@ w_bench__3:
 - a store through a pointer (`ld (hl),e`, `!` to an address on the stack), a store to any other address, a block instruction (`ldir`), every `call` and every instruction the pass does not know forget all variables;
 - a label that is not only the target of this word's jumps (the word's entry, an address taken) starts with nothing known.
 
-On the PC-G850VS this saved 3.6 % of the time of `nqueens` and 9 of its bytes, and 6 bytes of `bubble`, when the pass was added ([7.2](07.2-g850-performance.md#722-time)); there is no option to turn it off, so these figures cannot be measured again.
+On the PC-G850VS this saved 3.6 % of the time of `nqueens` and 9 of its bytes, and 6 bytes of `bubble`, when the pass was added ([9.3.2](platforms/g850-performance.md#932-time)); there is no option to turn it off, so these figures cannot be measured again.
 
 Then two passes on jumps:
 - **`djnz`.** `dec b` / `jp nz,L` becomes `djnz L` when L is certainly within reach: each instruction from L is counted at an upper bound of its size (4 bytes unless it is known to be shorter), and the total must be at most 126 bytes. The Z flag is not needed after the loop, because its exit label is also reached by `LEAVE` and `?DO`.
@@ -474,16 +474,16 @@ Then two passes on jumps:
 
 By default branches use `jp`, because a taken `jr` costs 12 T-states against 10 for `jp`. On the 19 test programs of `tests/run_tests.py` (`--target z80`), `--size` saves 368 bytes out of 24,085 (1.5 %), measured with `python3 pkforth/tests/run_tests.py -v`, then again with `PKFORTH_OPTS=--size`: most of a binary is runtime routines and data, which already use `jr` where it pays.
 
-## 7.1.11 What is not optimised yet
+## 11.11 What is not optimised yet
 
 - Values are not kept in registers across a call; at labels, at most two (HL and DE).
 - With HL and DE in the layout and BC holding `I`, a loop body that needs a third register pushes and pops on every turn.
 - `UM/MOD`, `/` and similar words go through the standard form, without a register fast path.
 - `n VAR +!` with a constant n outside -3 to 3, or with n in DE or BC, goes through the generic code: `10 V +!` is `push hl` / `ld hl,10` / `push hl` / `ld hl,v_v` / `pop de`, then an add in memory byte by byte, and `pop hl`.
 - Loops with `+LOOP`, nested loops, and loops containing calls keep their index in memory.
-- A table loop runs on the address only when the table's base is a constant and `I` is used for nothing else ([7.1.6](#716-loops-and-the-return-stack)): not `OVER I CELLS +`, nor a loop that also uses `I` as a number (the sieve benchmark).
+- A table loop runs on the address only when the table's base is a constant and `I` is used for nothing else ([11.6](#116-loops-and-the-return-stack)): not `OVER I CELLS +`, nor a loop that also uses `I` as a number (the sieve benchmark).
 - A value read by `R@` or `I` is copied into a register pair even when only its low byte is needed (`I EMIT`).
 - The `LOOP` end test compares a zero high byte with `cp 0` instead of the shorter `or a`.
-- Registers are not kept across a call: a variable read before a call and after it is loaded twice ([7.1.10](#7110-assembly-peephole)), even when the called word does not touch it or the register.
+- Registers are not kept across a call: a variable read before a call and after it is loaded twice ([11.10](#1110-assembly-peephole)), even when the called word does not touch it or the register.
 
-What the target-independent part does not do yet is in [7.10](07-optimisations.md#710-what-is-not-optimised-yet).
+What the target-independent part does not do yet is in [10.10](10-optimisations.md#1010-what-is-not-optimised-yet).

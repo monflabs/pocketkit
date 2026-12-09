@@ -17,4 +17,4 @@ Six files of the Forth 2012 test suite, unchanged, used by `pkforth/tests/suite.
   - `core.fr` is John Hayes' original: "(C) 1995 Johns Hopkins University / Applied Physics Laboratory. May be distributed freely as long as this copyright notice remains."
   - The other files are by Gerry Jackson and others: "in the public domain - it can be distributed and/or modified in any way but please retain this notice."
 
-To update, copy the same files from a newer checkout and change the commit above. Then run `make check`: the result tables in `docs/pkforth/10-testing.md` and `Sharp-PC-G850VS/forth/README.md` may change.
+To update, copy the same files from a newer checkout and change the commit above. Then run `make check`: the result tables in `docs/pkforth/13-testing-the-compiler.md` and `Sharp-PC-G850VS/forth/README.md` may change.

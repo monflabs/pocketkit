@@ -1,4 +1,6 @@
-# 10. Testing
+# 13. Testing the compiler
+
+This chapter is about testing pkforth itself, for those who work on the compiler. To test a program of your own, see [chapter 8](08-testing-programs.md).
 
 pkforth tests itself on a plain Z80. Its tests need only a C compiler, Python 3 and z88dk, and nothing from the PC-G850VS kit.
 
@@ -6,7 +8,7 @@ pkforth tests itself on a plain Z80. Its tests need only a C compiler, Python 3 
   - It has 64 KB of RAM. `OUT (1),A` writes a character to standard output, and `IN A,(1)` reads from the `--in` text.
   - It counts T-states for every documented instruction, plus the undocumented ones that use IXH/IXL/IYH/IYL.
   - The programs are compiled with `--target z80` ([4.8](04-runtime-model.md#48-platforms)). The program is loaded at 0100h, called with a return to a HALT at 0000h, and stopped when it returns there.
-  - `pkforth/tools/z80sim --dump FB00h 16 prog.bin` also prints 16 bytes of memory from FB00h (`PAD` on this target) after the run, in hex. Write hexadecimal addresses with `h` or `0x`: a bare `FB00` is not read as hexadecimal. Its options are in [11.2](platforms/z80.md#z80sim).
+  - `pkforth/tools/z80sim --dump FB00h 16 prog.bin` also prints 16 bytes of memory from FB00h (`PAD` on this target) after the run, in hex. Write hexadecimal addresses with `h` or `0x`: a bare `FB00` is not read as hexadecimal. Its options are in [9.4](platforms/z80.md#z80sim).
   - The scripts reach it through `tests/machine.py`, which assembles and runs a program and returns the output lines, the memory dumps, the T-states and the size. Another emulator can be plugged in the same way: [`Sharp-PC-G850VS/forth/`](https://github.com/monflabs/pocketkit/blob/main/Sharp-PC-G850VS/forth/README.md) does this for rt850, the PC-G850VS emulator, and runs all of these scripts with `--target g850`. It also checks z80sim against that emulator, instruction by instruction and on whole programs.
 
 - **`tests/run_tests.py`** compiles each `tests/*.fs`, assembles it, runs it on z80sim, and checks the expectations written in the source.
@@ -16,30 +18,7 @@ pkforth tests itself on a plain Z80. Its tests need only a C compiler, Python 3 
   python3 pkforth/tests/run_tests.py arith -v   # the tests whose name contains "arith"; -v shows the output
   ```
 
-  It prints `ok` or `FAIL` and the reasons for each file, then `N/M passed on z80sim (--target z80)`. A directive is a `\` comment at the start of a line: `\`, a space, a keyword, then its arguments. The PC-G850VS kit's runners read the same directives ([on rt850](#on-the-pc-g850vs)):
-
-  | Directive | Checks |
-  |---|---|
-  | `\ expect text ROW "TEXT"` | output line ROW (from 0) is TEXT, trailing spaces ignored. On a machine with a screen, ROW is a screen row |
-  | `\ expect text ROW COL "TEXT"` | the same, from column COL (for a screen row that also holds graphics) |
-  | `\ expect mem ADDR BYTES` | memory at ADDR (hexadecimal, no `h`) holds BYTES (hexadecimal) after the run: `\ expect mem FB00 0300` |
-  | `\ expect pixel X Y V` | LCD dot (X, Y) is V, 0 or 1 (machines with an LCD: rt850) |
-  | `\ expect out PORT` | I/O port PORT (hexadecimal) was written (machines that count port writes: rt850) |
-  | `\ expect beeps` | the speaker sounded (rt850) |
-  | `\ expect halt` | the program ends in HALT instead of returning (`POWER-OFF`) |
-  | `\ expect size-max N` | the program is at most N bytes (decimal) |
-  | `\ pkforth OPTIONS` | extra compiler options: `\ pkforth --no-break` |
-  | `\ error` | the file must NOT compile |
-  | `\ error MESSAGE` | the same, and the compiler's errors must contain MESSAGE; may be repeated |
-  | `\ setup COMMAND` | a command for the machine, run before the program is loaded: on rt850, any of its commands (`\ setup brk 1` holds BREAK, `\ setup keys 2C 28` types keys); z80sim has none and fails the test |
-
-  Without an `expect halt`, the program must also return. The tests here use only what every target has: they print with `EMIT`, `TYPE` and `.`, or store results in memory. For example, `tests/hello.fs`:
-
-  ```forth
-  \ The smallest program.
-  \ expect text 0 "HELLO"
-  : MAIN ." HELLO" ;
-  ```
+  It prints `ok` or `FAIL` and the reasons for each file, then `N/M passed on z80sim (--target z80)`. The expectations are the directives of [chapter 8](08-testing-programs.md#82-directives), the same that `pocket test` and the kit's runners read. The tests here use only what every target has: they print with `EMIT`, `TYPE` and `.`, or store results in memory.
 
 - **`tests/fuzz.py N SEED`** is a differential fuzzer.
   - It generates random words from literals, variables, stack shuffles, arithmetic, comparisons, `IF`/`ELSE`, loops, `>R`, calls, `EXECUTE`, `CATCH` and a recursive word.
@@ -90,16 +69,16 @@ pkforth tests itself on a plain Z80. Its tests need only a C compiler, Python 3 
   | `fib` | recursive `20 FIB` | 2265743 | 0.283 | 75 |
   | `bubble` | bubble sort of 300 cells | 13009596 | 1.626 | 999 |
 
-  `python3 pkforth/tests/bench.py nqueens fib` runs some of them. The z80 target has no BREAK test in its loops, and its `EMIT` is one `out`, so it is a little faster than `--target g850`. The comparison with Forth850 on the PC-G850VS is in [7.2](07.2-g850-performance.md) and in [`Sharp-PC-G850VS/forth/README.md`](https://github.com/monflabs/pocketkit/blob/main/Sharp-PC-G850VS/forth/README.md#benchmarks): pkforth is 5.0 to 7.3 times faster.
+  `python3 pkforth/tests/bench.py nqueens fib` runs some of them. The z80 target has no BREAK test in its loops, and its `EMIT` is one `out`, so it is a little faster than `--target g850`. The comparison with Forth850 on the PC-G850VS is in [9.3](platforms/g850-performance.md) and in [`Sharp-PC-G850VS/forth/README.md`](https://github.com/monflabs/pocketkit/blob/main/Sharp-PC-G850VS/forth/README.md#benchmarks): pkforth is 5.0 to 7.3 times faster.
 
-- **`tests/doc_examples.py`** checks the documentation (`-v` lists each example). Every ```` ```forth ```` block in `docs/` and `docs/platforms/` that is followed by a line saying what it prints ("Prints `…`.", or "Prints:" and a ```` ```text ```` block) is compiled with `--target z80` and run on z80sim. Its output, without trailing spaces and blank lines, must be exactly that. Blocks without such a line are not compiled. The examples of the PC-G850VS pages ([chapter 5.1](05.1-g850-words.md) and [11.1](platforms/g850.md)), and those under a heading marked (G), are left to the kit, which compiles all of them and runs those that say what they print on rt850 ([11.1](platforms/g850.md#testing)). For example, this block in a chapter:
+- **`tests/doc_examples.py`** checks the documentation (`-v` lists each example). Every ```` ```forth ```` block in `docs/pkforth/` and `docs/pkforth/platforms/` that is followed by a line saying what it prints ("Prints `…`.", or "Prints:" and a ```` ```text ```` block) is compiled with `--target z80` and run on z80sim. Its output, without trailing spaces and blank lines, must be exactly that. Blocks without such a line are not compiled. The examples of the PC-G850VS pages ([chapter 9.2](platforms/g850-words.md) and [9.1](platforms/g850.md)), and those under a heading marked (G), are left to the kit, which compiles all of them and runs those that say what they print on rt850 ([9.1](platforms/g850.md#testing)). For example, this block in a chapter:
 
   ````
   ```forth
   : MAIN  7 2 /MOD . . ;
   ```
   Prints `3 1`.
-  ```` It also checks the links: every link to an anchor, in its page or in another one, and every link to a file, must lead somewhere, and every word entry in [chapters 5](05-words.md) and [5.1](05.1-g850-words.md) must be linked from a summary table.
+  ```` It also checks the links: every link to an anchor, in its page or in another one, and every link to a file, must lead somewhere, and every word entry in [chapters 5](05-words.md) and [9.2](platforms/g850-words.md) must be linked from a summary table.
 
 - **`tests/portable.py [N]`** checks that the compiler's output does not depend on the C compiler it was built with. It builds pkforth twice more, with plain `char` signed and unsigned (`-fsigned-char`/`-funsigned-char`, MSVC `/J`), and compiles the test files, the benchmarks and N fuzz programs (100 by default) with all three builds, for both targets, with and without the optimiser; the fuzz programs also run in the compile-time evaluator. Everything they write must be identical. `char` is unsigned on ARM Linux and signed on macOS, x86 and Windows, so this finds such a bug on any machine. The sizes of `short`, `int` and `long` cannot differ in the same way: the compiler computes with the target's cells through the fixed-size types of `src/cell.h` (from `<stdint.h>`), and that header stops the build on a host that breaks its remaining assumptions (8-bit bytes, a 32-bit `int`, two's complement, arithmetic right shift).
 
@@ -107,14 +86,4 @@ pkforth tests itself on a plain Z80. Its tests need only a C compiler, Python 3 
 
 - **Everything at once:** `python3 pkforth/check.py` (or `make -C pkforth check`) runs the test files, `doc_examples.py`, `tools/fmath.py --check`, the fuzzer (300 programs), the float fuzzer (100), the suite with and without the optimiser, the benchmarks and `portable.py`, then prints `pkforth: all passed` or the steps that failed. `--quick` (or `make -C pkforth test`) runs only the first three. `python3 check.py` at the repository root does this and then runs the PC-G850VS kit's tests too. The scripts run the same on macOS, Linux and Windows; `pkforth/build.py` builds the compiler and z80sim with whatever C compiler there is.
 
-- **`--run` as a reference:** to check a program of your own without an emulator, run `pkforth --run prog.fs` and compare its output with what the machine shows.
-
-<a id="on-the-pc-g850vs"></a>
-- **On the PC-G850VS.** The kit runs the same scripts on rt850, its emulator of the real machine, with `--target g850` ([11.1](platforms/g850.md#testing)). For one program of your own, `python3 tools/g850test.py prog.fs -v`, run from `Sharp-PC-G850VS/`, compiles it, runs it on rt850 with `USER3FFF` (`--user` changes that), and checks its directives; `-v` shows the screen and `-a` the LCD dots. With `\ setup brk 1`, the BREAK key is held from the start:
-
-  ```forth
-  \ setup brk 1
-  \ expect text 0 "STOPPED"
-  : SPIN  BEGIN AGAIN ;
-  : MAIN  ['] SPIN CATCH  -28 = IF ." STOPPED" THEN ;
-  ```
+- **On the PC-G850VS.** The kit runs the same scripts on rt850, its emulator of the real machine, with `--target g850` ([9.1](platforms/g850.md#testing)).

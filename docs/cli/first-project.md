@@ -321,5 +321,5 @@ The cable transfer has been tested against g800's emulated serial port and a vir
 - `pocket examples list` lists the kit's 214 assembly examples and 11 Forth applications. `pocket examples add NAME` copies one into `examples/`, where `pocket test` and `pocket run` find it. Try `mandel` or `loan`.
 - `pocket add NAME` adds another source file to `src/`, with its test lines. `pocket new NAME --lang asm` starts a project in Z80 assembly instead.
 - The [pocket command's page](README.md) lists every command and option.
-- pkforth's [guide](../pkforth/00-introduction.md) covers the language, and its [PC-G850VS words](../pkforth/05.1-g850-words.md) cover graphics, sound, the keyboard and files.
+- pkforth's [guide](../pkforth/00-introduction.md) covers the language, and its [PC-G850VS words](../pkforth/platforms/g850-words.md) cover graphics, sound, the keyboard and files.
 - The PC-G850VS [developer guide](../g850/00-introduction.md) explains the machine and its ROM, for programs in assembly.
