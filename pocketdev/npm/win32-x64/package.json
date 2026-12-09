@@ -1,7 +1,7 @@
 {
-  "name": "@pocketdev/win32-x64",
+  "name": "@pocketkit/win32-x64",
   "version": "0.1.0",
-  "description": "pocketdev's native tools for Windows on x64: pkforth, z88dk-z80asm, rt850, g800",
+  "description": "The native tools of @pocketkit/cli for Windows on x64: pkforth, z88dk-z80asm, rt850, g800",
   "os": [
     "win32"
   ],
@@ -17,5 +17,8 @@
     "type": "git",
     "url": "git+https://github.com/priand/PocketPlayground.git",
     "directory": "pocketdev"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

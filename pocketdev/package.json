@@ -1,5 +1,5 @@
 {
-  "name": "pocketdev",
+  "name": "@pocketkit/cli",
   "version": "0.1.0",
   "description": "Create, build, test, emulate and deploy programs for pocket computers (Sharp PC-G850V/VS): Z80 assembly and pkforth",
   "type": "module",
@@ -23,10 +23,10 @@
     "prepack": "node scripts/sync.mjs"
   },
   "optionalDependencies": {
-    "@pocketdev/darwin-universal": "0.1.0",
-    "@pocketdev/linux-x64": "0.1.0",
-    "@pocketdev/linux-arm64": "0.1.0",
-    "@pocketdev/win32-x64": "0.1.0",
+    "@pocketkit/darwin-universal": "0.1.0",
+    "@pocketkit/linux-x64": "0.1.0",
+    "@pocketkit/linux-arm64": "0.1.0",
+    "@pocketkit/win32-x64": "0.1.0",
     "serialport": "^12.0.0"
   },
   "keywords": [
@@ -42,5 +42,8 @@
     "type": "git",
     "url": "git+https://github.com/priand/PocketPlayground.git",
     "directory": "pocketdev"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

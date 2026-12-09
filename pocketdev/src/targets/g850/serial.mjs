@@ -19,7 +19,7 @@ export async function listPorts() {
 export async function send(port, data, { baud = 1200, flow = true, progress = () => {} } = {}) {
     if (!BAUDS.includes(baud)) fail(`baud must be one of ${BAUDS.join(", ")}`);
     const SP = await serialport();
-    if (!SP) fail("the serialport module is not installed (npm install -g serialport, or reinstall pocketdev): use the manual steps above");
+    if (!SP) fail("the serialport module is not installed (npm install -g serialport, or reinstall @pocketkit/cli): use the manual steps above");
     const sp = new SP({ path: port, baudRate: baud, dataBits: 8, parity: "none", stopBits: 1, rtscts: flow, autoOpen: false });
     await new Promise((res, rej) => sp.open((e) => (e ? rej(new Error(`cannot open ${port}: ${e.message}`)) : res())));
     try {

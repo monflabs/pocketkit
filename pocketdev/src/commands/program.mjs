@@ -138,7 +138,7 @@ On the PC-G850V(S):
 
 export async function cmdPorts() {
     const ports = await serial.listPorts();
-    if (ports === null) fail("the serialport module is not installed (reinstall pocketdev, or npm install -g serialport)");
+    if (ports === null) fail("the serialport module is not installed (reinstall @pocketkit/cli, or npm install -g serialport)");
     if (!ports.length) { console.log("no serial ports found"); return; }
     for (const p of ports) console.log(`${p.path}${p.manufacturer ? "  " + p.manufacturer : ""}${p.serialNumber ? "  " + p.serialNumber : ""}`);
 }

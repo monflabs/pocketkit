@@ -23,8 +23,8 @@ export async function cmdDoctor() {
     let bad = 0;
     const line = (ok, what, detail = "") => { console.log(`${ok ? "ok  " : "--  "} ${what}${detail ? ": " + detail : ""}`); if (!ok) bad++; };
     const major = +process.versions.node.split(".")[0];
-    line(major >= 18, `Node ${process.versions.node}`, major >= 18 ? "" : "pocketdev needs Node 18 or later");
-    console.log(`     pocketdev ${VERSION} in ${PKG}; tools package for this system: ${platformPackage() || "none"}`);
+    line(major >= 18, `Node ${process.versions.node}`, major >= 18 ? "" : "pocket needs Node 18 or later");
+    console.log(`     @pocketkit/cli ${VERSION} in ${PKG}; tools package for this system: ${platformPackage() || "none"}`);
     for (const name of Object.keys(TOOLS)) {
         const t = findTool(name);
         let ver = "";

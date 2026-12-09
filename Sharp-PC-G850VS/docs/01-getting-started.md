@@ -215,9 +215,10 @@ When the program ends it returns to the `*` prompt; `G100` runs it again. Each F
 
 ## 1.8 The same without Python or z88dk: the pocket command
 
-[pocketdev](../../pocketdev/README.md) is a Node.js command, `pocket`, that does this whole page in a project folder of your own. It comes with the compiler, the assembler, rt850 and g800 prebuilt for macOS, Linux and Windows. It also copies in the include files, this guide, the examples and the AI agent skills.
+The npm package `@pocketkit/cli` ([`pocketdev/`](../../pocketdev/README.md) in this repository) is a Node.js command, `pocket`, that does this whole page in a project folder of your own. It comes with the compiler, the assembler, rt850 and g800 prebuilt for macOS, Linux and Windows. It also copies in the include files, this guide, the examples and the AI agent skills.
 
 ```sh
+npm install -g @pocketkit/cli
 pocket new hello --lang asm     # src/main.asm, inc/, the guide in .pocket/
 cd hello
 pocket setup                    # the ROM image and the emulator, once per computer

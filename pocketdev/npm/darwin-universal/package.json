@@ -1,7 +1,7 @@
 {
-  "name": "@pocketdev/darwin-universal",
+  "name": "@pocketkit/darwin-universal",
   "version": "0.1.0",
-  "description": "pocketdev's native tools for macOS 11 or later, Apple Silicon and Intel: pkforth, z88dk-z80asm, rt850, g800",
+  "description": "The native tools of @pocketkit/cli for macOS 11 or later, Apple Silicon and Intel: pkforth, z88dk-z80asm, rt850, g800",
   "os": [
     "darwin"
   ],
@@ -18,5 +18,8 @@
     "type": "git",
     "url": "git+https://github.com/priand/PocketPlayground.git",
     "directory": "pocketdev"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

@@ -1,6 +1,6 @@
-# @pocketdev/win32-x64
+# @pocketkit/win32-x64
 
-The native programs of [pocketdev](https://www.npmjs.com/package/pocketdev) for Windows on x64. Installed with pocketdev; not meant to be used alone.
+The native programs of [@pocketkit/cli](https://www.npmjs.com/package/@pocketkit/cli) for Windows on x64. Installed with @pocketkit/cli; not meant to be used alone.
 
 - `pkforth`: the Forth-to-Z80 compiler (MIT, with Forth850's BSD-3-Clause code)
 - `z88dk-z80asm`: z88dk's Z80 assembler, v2.5 (Artistic License 2.0)

@@ -1,12 +1,15 @@
 {
-  "name": "@pocketdev/linux-x64",
+  "name": "@pocketkit/linux-x64",
   "version": "0.1.0",
-  "description": "pocketdev's native tools for Linux on x86-64: pkforth, z88dk-z80asm, rt850, g800",
+  "description": "The native tools of @pocketkit/cli for Linux on x86-64 (glibc): pkforth, z88dk-z80asm, rt850, g800",
   "os": [
     "linux"
   ],
   "cpu": [
     "x64"
+  ],
+  "libc": [
+    "glibc"
   ],
   "files": [
     "bin",
@@ -17,5 +20,8 @@
     "type": "git",
     "url": "git+https://github.com/priand/PocketPlayground.git",
     "directory": "pocketdev"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

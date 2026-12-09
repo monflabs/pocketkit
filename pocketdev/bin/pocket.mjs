@@ -6,6 +6,9 @@ import { cmdNew, cmdAdd, cmdExamples, cmdRefresh } from "../src/commands/project
 import { cmdBuild, cmdTest, cmdRun, cmdDeploy, cmdPorts, cmdWatch } from "../src/commands/program.mjs";
 import { cmdSetup, cmdDoctor, cmdKeys, cmdRef, cmdClean, cmdPkforth, cmdHome } from "../src/commands/tools.mjs";
 
+// output piped into a program that stops reading (pocket doctor | head): end quietly
+for (const s of [process.stdout, process.stderr]) s.on("error", (e) => { if (e.code === "EPIPE") process.exit(0); throw e; });
+
 const HELP = `pocket ${VERSION}: programs for the Sharp PC-G850V/VS in Z80 assembly or Forth (pkforth)
 
 Project
@@ -14,7 +17,7 @@ Project
   pocket add NAME [--asm|--forth] a new source file in src/, with its test lines
   pocket examples [list|add NAME…|add --all] [--asm|--forth]
                                   the kit's tested examples, copied into examples/
-  pocket refresh [--force]        update inc/, .pocket/ (docs) and the agent files from this pocketdev
+  pocket refresh [--force]        update inc/, .pocket/ (docs) and the agent files from this version of pocket
 
 Programs (FILE: a .fs or .asm path, or a NAME in src/ or examples/; default: main in pocket.json)
   pocket build [FILE] [--org ADDR] [-- PKFORTH-OPTIONS]

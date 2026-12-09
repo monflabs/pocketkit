@@ -106,7 +106,7 @@ export function cmdExamples(args, opts) {
 export function cmdRefresh(args, opts) {
     const p = project.load();
     const t = target(p.cfg.target);
-    console.log(`Refreshing ${rel(p.root)} from pocketdev ${VERSION}:`);
+    console.log(`Refreshing ${rel(p.root)} from @pocketkit/cli ${VERSION}:`);
     report(manifest.install(p.root, t.files(["inc"]), { force: opts.force }), "inc/");
     report(manifest.install(p.root, t.files(["docs"]), { force: true }), ".pocket/");
     if (opts.agents !== false) report(manifest.install(p.root, t.files(["agents"]), { force: opts.force }), "AGENTS.md, CLAUDE.md, .claude/skills/");

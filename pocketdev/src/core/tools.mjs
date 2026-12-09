@@ -1,5 +1,5 @@
 // Finds the native programs: pkforth, z80asm, rt850 and g800.
-// Order: the POCKET_<TOOL> environment variable; the per-OS package @pocketdev/<platform>;
+// Order: the POCKET_<TOOL> environment variable; the per-OS package @pocketkit/<platform>;
 // when pocketdev runs from the PocketPlayground repository, the tools built there; the PATH.
 import fs from "node:fs";
 import os from "node:os";
@@ -16,12 +16,18 @@ export const TOOLS = {
     g800: { file: "g800", env: "POCKET_G800", what: "g800, the PC-G850VS emulator with a window" },
 };
 
+/** Linux with musl (Alpine) rather than glibc: the Linux packages are for glibc only. */
+function musl() {
+    if (process.platform !== "linux") return false;
+    try { return !process.report.getReport().header.glibcVersionRuntime; } catch { return false; }
+}
+
 /** The npm package that holds this system's binaries. */
 export function platformPackage() {
     const p = process.platform, a = process.arch;
-    if (p === "darwin") return "@pocketdev/darwin-universal";
-    if (p === "linux" && (a === "x64" || a === "arm64")) return `@pocketdev/linux-${a}`;
-    if (p === "win32" && a === "x64") return "@pocketdev/win32-x64";
+    if (p === "darwin") return "@pocketkit/darwin-universal";
+    if (p === "linux" && (a === "x64" || a === "arm64") && !musl()) return `@pocketkit/linux-${a}`;
+    if (p === "win32" && a === "x64") return "@pocketkit/win32-x64";
     return null;
 }
 
@@ -77,8 +83,8 @@ export function tool(name) {
     if (t) return t.path;
     const pkg = platformPackage();
     fail(`${TOOLS[name].what} was not found. ` +
-         (pkg ? `It comes with the package ${pkg}, installed with pocketdev: reinstall pocketdev (npm install -g pocketdev), `
-              : `pocketdev has no prebuilt tools for ${process.platform}-${process.arch}: `) +
+         (pkg ? `It comes with the package ${pkg}, installed with @pocketkit/cli: reinstall it (npm install -g @pocketkit/cli), `
+              : `@pocketkit/cli has no prebuilt tools for ${process.platform}-${process.arch}${musl() ? " with musl (its Linux tools need glibc)" : ""}: `) +
          `or set ${TOOLS[name].env} to its path. (pocket doctor checks every tool.)`);
 }
 
