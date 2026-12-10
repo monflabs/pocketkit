@@ -87,4 +87,10 @@ for p in cli darwin-universal linux-x64 linux-arm64 win32-x64; do npm view @pock
 
 Then install from npm: `scripts/release/check-install.sh x64|arm64 ROMS npm` on Linux, and `npx @pocketkit/cli@$V doctor`, `new`, `build`, `test` in an empty folder on macOS and Windows.
 
+**Wait until every tarball downloads before installing.** A package's metadata can be visible (`npm view` works) before its tarball is: for 0.9.0, `linux-x64` and `win32-x64` answered 404 for about 5 minutes after the others worked, and npm's CDN keeps such a 404 for a few minutes once it is asked. npm skips an optional dependency it cannot download without an error, so `pocket` then installs without its tools (doctor: `pkforth: not found`). And npx keeps that incomplete install in its cache (`~/.npm/_npx`, or `%LocalAppData%\npm-cache\_npx`): clear it before trying again. Check the tarballs first:
+
+```sh
+for p in cli darwin-universal linux-x64 linux-arm64 win32-x64; do curl -s -o /dev/null -w "$p %{http_code}\n" https://registry.npmjs.org/@pocketkit/$p/-/$p-$V.tgz; done
+```
+
 **7. Tag** the commit the packages were built from, and push the tag: `git tag -a v$V -m "..."`, `git push origin v$V`.

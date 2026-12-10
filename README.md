@@ -5,23 +5,48 @@
 
 Tools and documentation for programming pocket computers, starting with the Sharp PC-G850V / PC-G850VS: the `pocket` command, a ROM developer guide, and pkforth, an optimising Forth compiler.
 
-**Documentation: <https://monflabs.github.io/pocketkit/>**. Start with [My first Sharp PC-G850VS project](https://monflabs.github.io/pocketkit/#/cli/first-project), which goes from installing `pocket` to running a Forth program on a real machine.
+**Documentation: <https://monflabs.github.io/pocketkit/>**
+
+## Start here: the `pocket` command
+
+The best way to use pocketkit is the `pocket` command, from npm. You do not need this repository: `pocket` brings everything with it, prebuilt for macOS, Linux and Windows (pkforth, z88dk's assembler, the rt850 and g800 emulators), and each project it makes gets the include files, the guides, the examples and the skills for AI agents. All you need is Node.js 18 or later.
 
 ```sh
-npm install -g @pocketkit/cli     # the pocket command, with its tools prebuilt for macOS, Linux and Windows
-pocket new hello && cd hello && pocket setup && pocket test
+npm install -g @pocketkit/cli     # the pocket command
+pocket new hello                  # a new project: src/main.fs, a small Forth program
+cd hello
+pocket setup                      # once per computer: the PC-G850VS ROM image and the emulator
+pocket run                        # build src/main.fs and open it in g800, a PC-G850VS on your screen
 ```
+
+`pocket setup` downloads the machine's ROM image (Sharp's firmware, which is not in this repository) after asking whether you own a PC-G850VS. `pocket run` compiles the program to Z80 machine code and opens the g800 emulator with it already in memory. In g800, press N if it asks `MEMORY CLEAR O.K.?`, then type `MON`, RETURN, and `G100`, RETURN: the program asks for a number and prints its square. Change `src/main.fs` and run it again.
+
+Then:
+- `pocket test` runs the program on the real ROM, without a window, and checks the screen against the test lines at the top of the file.
+- `pocket examples list` shows the 245 tested examples; `pocket examples add mandel` and `pocket run mandel` open a Mandelbrot explorer.
+- `pocket new NAME --lang asm` or `--lang basic` starts a project in Z80 assembly or in the machine's BASIC.
+- `pocket deploy --port P` sends the program to a real machine over a serial cable.
+
+Without installing anything, `npx @pocketkit/cli new hello` does the same, then `npx @pocketkit/cli run` and so on. [My first Sharp PC-G850VS project](https://monflabs.github.io/pocketkit/#/cli/first-project) goes through all of it, up to running a program on the real machine, and [the `pocket` command](https://monflabs.github.io/pocketkit/#/cli/) describes every command.
+
+## What is in this repository
 
 | Folder | What is in it |
 |---|---|
-| [`pocketkit/`](pocketkit/README.md) | `pocket` (npm package `@pocketkit/cli`), a Node.js command for your own PC-G850VS projects in assembly or Forth: `pocket new`, `build`, `test` (on the real ROM), `run` (in g800), `deploy` (over serial). It ships pkforth, z88dk's assembler, rt850 and g800 prebuilt for macOS, Linux and Windows, and copies the kit's include files, guide, examples and agent skills into each project. |
+| [`pocketkit/`](pocketkit/README.md) | `pocket` (npm package `@pocketkit/cli`), a Node.js command for your own PC-G850VS projects in Forth, assembly or BASIC: `pocket new`, `build`, `test` (on the real ROM), `run` (in g800), `deploy` (over serial). It ships pkforth, z88dk's assembler, rt850 and g800 prebuilt for macOS, Linux and Windows, and copies the kit's include files, guide, examples and agent skills into each project. |
+| [`pkforth/`](pkforth/README.md) | pkforth (Pocket Forth): an optimising ahead-of-time compiler for Forth850 programs, whose goal is Z80 code as close as possible to hand-written assembly. It turns a Forth program into native Z80 code, for the PC-G850V(S) (`--target g850`) or a plain Z80 (`--target z80`). Its guide is in [`docs/pkforth/`](docs/pkforth/00-introduction.md). It stands alone: it tests itself on its own Z80 emulator and needs nothing from `Sharp-PC-G850VS/`. |
 | [`docs/`](docs/README.md) | The documentation, published as it is on GitHub Pages with docsify: the introduction, the `pocket` command ([`docs/cli/`](docs/cli/README.md)), the PC-G850VS ROM developer guide ([`docs/g850/`](docs/g850/00-introduction.md)) and pkforth's guide ([`docs/pkforth/`](docs/pkforth/00-introduction.md)). |
 | [`Sharp-PC-G850VS/`](Sharp-PC-G850VS/README.md) | The PC-G850VS ROM developer kit: how to call the routines of the ROM from your own Z80 machine code. Its developer guide is in [`docs/g850/`](docs/g850/00-introduction.md). The kit has include files for z88dk, 214 tested example programs, 14 Forth applications, 17 BASIC programs, and tools: `rt850`, a command-line emulator that runs the real ROM, a test runner, build and transfer scripts, and `play.py`, which opens any example in the g800 emulator. |
-| [`pkforth/`](pkforth/README.md) | pkforth (Pocket Forth): an optimising ahead-of-time compiler for Forth850 programs, whose goal is Z80 code as close as possible to hand-written assembly. It turns a Forth program into native Z80 code, for the PC-G850V(S) (`--target g850`) or a plain Z80 (`--target z80`). Its guide is in [`docs/pkforth/`](docs/pkforth/00-introduction.md). It stands alone: it tests itself on its own Z80 emulator and needs nothing from `Sharp-PC-G850VS/`. |
 
 The dependency goes one way: [`Sharp-PC-G850VS/forth/`](Sharp-PC-G850VS/forth/README.md) uses pkforth, and tests its PC-G850VS target on the kit's emulator against the real Forth850.
 
-The rest of this README is for working in this repository: on the guide, the kit, pkforth or `pocket` itself. To write programs of your own, `pocket` is all you need ([My first project](docs/cli/first-project.md)). Here, the kit's commands run from `Sharp-PC-G850VS/` ([the kit's tools](docs/g850/tools.md)), and pkforth's from this folder ([pkforth on its own](docs/pkforth/A-pkforth-on-its-own.md)).
+---
+
+# Working in this repository - For Contributors
+
+> **The rest of this README is for contributors**: people who work on the guide, the kit, pkforth or `pocket` itself. To write programs for the PC-G850VS, you do not need any of it: use `pocket`, [above](#start-here-the-pocket-command).
+
+Here, the kit's commands run from `Sharp-PC-G850VS/` ([the kit's tools](docs/g850/tools.md)), and pkforth's from this folder ([pkforth on its own](docs/pkforth/A-pkforth-on-its-own.md)).
 
 ## Testing
 
