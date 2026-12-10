@@ -5,6 +5,7 @@
 //
 //   name, title          the --target name, and the machine's name for messages
 //   defaults             { lang, org, ... }: what pocket new uses
+//   langs                { lang: extension }: the languages of pocket new --lang and pocket add
 //   tools                the native tools the target uses (names in core/tools.mjs), for pocket doctor
 //   tester, screenCols   where pocket test runs programs (for its summary), and the screen's width
 //   docsDir, projectDocs the guide, in the package and in a project (pocket ref)
@@ -19,6 +20,8 @@
 //   run(src, { project, user, noRun, buildDir })     opens the program in an emulator; exit code
 //   deploy(r, { arg, baud, flow })                   → { file, steps, sending, sent }: the steps for a
 //                        real machine, and the file pocket deploy sends over serial
+//   receive({ baud, flow }) (optional)               → { steps, source(buf) }: pocket receive's steps,
+//                        and the source file made of what the machine sent
 //   setup(opts), checks() pocket setup (opts.ownMachine: --own-machine), and pocket doctor's checks of the target's own files
 //   keys(text)           key codes for test lines
 //   pkforthTarget        (optional) pkforth's --target for this machine; pocket pkforth passes it
@@ -31,7 +34,7 @@ import { fail } from "../core/util.mjs";
 export const TARGETS = { g850 };
 export const DEFAULT = "g850";
 
-export const REQUIRED = ["name", "title", "defaults", "tools", "tester", "screenCols", "docsDir", "projectDocs",
+export const REQUIRED = ["name", "title", "defaults", "langs", "tools", "tester", "screenCols", "docsDir", "projectDocs",
     "config", "nextSteps", "files", "source", "gitignore", "examples", "incDirs", "build", "test", "art", "run",
     "deploy", "setup", "checks", "keys"];
 

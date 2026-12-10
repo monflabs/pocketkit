@@ -17,6 +17,7 @@ const COPY = [
     ["Sharp-PC-G850VS/inc", /\.inc$/],
     ["Sharp-PC-G850VS/examples/asm", /\.(asm|md)$/],
     ["Sharp-PC-G850VS/examples/forth", /\.(fs|md)$/],
+    ["Sharp-PC-G850VS/examples/basic", /\.(bas|md)$/],
     ["Sharp-PC-G850VS/examples", /^README\.md$/, false],
     ["Sharp-PC-G850VS/roms", /^(SHA1SUMS|README\.md)$/, false],
 ];

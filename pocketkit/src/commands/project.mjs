@@ -17,17 +17,16 @@ function report(res, what) {
 
 export function cmdNew(args, opts) {
     const dir = args[0];
-    if (!dir) fail("usage: pocket new DIR [--target g850] [--lang forth|asm] [--example NAME] [--no-agents] [--no-git]");
+    if (!dir) fail("usage: pocket new DIR [--target g850] [--lang forth|asm|basic] [--example NAME] [--no-agents] [--no-git]");
     const t = target(opts.target || DEFAULT);
     const lang = opts.lang || t.defaults.lang;
-    if (!["forth", "asm"].includes(lang)) fail("--lang is forth or asm");
+    if (!(lang in t.langs)) fail(`--lang is ${Object.keys(t.langs).join(", ")}`);
     const root = path.resolve(dir);
     if (exists(path.join(root, project.CONFIG))) fail(`${rel(root)} is already a project`);
     if (exists(root) && fs.readdirSync(root).length && !opts.force) fail(`${rel(root)} is not empty (--force to use it anyway)`);
     mkdirp(path.join(root, "src"));
     const base = path.basename(root).toLowerCase().replace(/[^a-z0-9_-]/g, "_") || "main";
-    const ext = lang === "asm" ? ".asm" : ".fs";
-    let main = `src/main${ext}`;
+    let main = `src/main${t.langs[lang]}`;
     if (opts.example) {
         const ex = findExample(t, opts.example);
         main = `src/${ex.name}${path.extname(ex.path)}`;
@@ -51,7 +50,7 @@ export function cmdNew(args, opts) {
 
 export function findExample(t, nameArg) {
     const all = t.examples();
-    const n = nameArg.toLowerCase().replace(/\.(fs|asm)$/, "");
+    const n = nameArg.toLowerCase().replace(/\.(fs|asm|bas)$/, "");
     const exact = all.filter((e) => e.name.toLowerCase() === n);
     if (exact.length) return exact[0];
     const start = all.filter((e) => e.name.toLowerCase().startsWith(n));
@@ -64,9 +63,10 @@ export function cmdAdd(args, opts) {
     const p = project.load();
     const t = targetFor(p, opts);
     const nm = args[0];
-    if (!nm || !/^[A-Za-z0-9_-]+$/.test(nm)) fail("usage: pocket add NAME [--asm|--forth]  (NAME: letters, digits, _ and -)");
-    const lang = opts.asm ? "asm" : opts.forth ? "forth" : /\.asm$/.test(p.cfg.main) ? "asm" : "forth";
-    const file = `src/${nm}${lang === "asm" ? ".asm" : ".fs"}`;
+    if (!nm || !/^[A-Za-z0-9_-]+$/.test(nm)) fail("usage: pocket add NAME [--asm|--forth|--basic]  (NAME: letters, digits, _ and -)");
+    const lang = opts.asm ? "asm" : opts.forth ? "forth" : opts.basic ? "basic"
+        : Object.keys(t.langs).find((l) => p.cfg.main.endsWith(t.langs[l])) || t.defaults.lang;
+    const file = `src/${nm}${t.langs[lang]}`;
     if (exists(p.file(file))) fail(`${file} exists`);
     mkdirp(p.file("src"));
     fs.writeFileSync(p.file(file), t.source(lang, nm, file));
@@ -76,18 +76,21 @@ export function cmdAdd(args, opts) {
 export function cmdExamples(args, opts) {
     const sub = args[0] || "list";
     const t = targetFor(project.maybeLoad(), opts);
-    const all = t.examples().filter((e) => (opts.asm ? e.lang === "asm" : opts.forth ? e.lang === "forth" : true));
+    const only = ["asm", "forth", "basic"].filter((l) => opts[l]);
+    const all = t.examples().filter((e) => !only.length || only.includes(e.lang));
     if (sub === "list") {
-        for (const lang of ["forth", "asm"]) {
+        let first = true;
+        for (const lang of ["forth", "basic", "asm"]) {
             const xs = all.filter((e) => e.lang === lang);
             if (!xs.length) continue;
-            console.log(lang === "forth" ? "Forth applications:" : `\nAssembly examples (${xs.length}), by prefix: exd_ display, exg_ graphics/editor, exk_ keys, exn_ numbers, exs_ system, exf_ files, exm_ macros, exi_ interpreter:`);
+            console.log((first ? "" : "\n") + (lang === "forth" ? "Forth applications:" : lang === "basic" ? "BASIC programs:" : `Assembly examples (${xs.length}), by prefix: exd_ display, exg_ graphics/editor, exk_ keys, exn_ numbers, exs_ system, exf_ files, exm_ macros, exi_ interpreter:`));
+            first = false;
             for (const e of xs) console.log(`  ${e.name.padEnd(14)} ${e.summary.length > 62 ? e.summary.slice(0, 61) + "…" : e.summary}`);
         }
         console.log("\npocket examples add NAME…  copies them into examples/ (with --all: every one shown)");
         return;
     }
-    if (sub !== "add") fail("usage: pocket examples [list | add NAME… | add --all] [--asm|--forth]");
+    if (sub !== "add") fail("usage: pocket examples [list | add NAME… | add --all] [--asm|--forth|--basic]");
     const p = project.load();
     const pick = opts.all ? all : args.slice(1).map((n) => findExample(t, n));
     if (!pick.length) fail("usage: pocket examples add NAME…  (or --all)");

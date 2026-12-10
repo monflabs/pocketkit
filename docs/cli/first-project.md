@@ -502,7 +502,7 @@ ok    examples/mandel.fs
 ## Next steps
 
 - Try another example: `loan` and `stats` work with numbers you type, `life` and `pie` draw, and `morse` plays sounds.
-- `pocket add NAME` adds another source file to `src/`, with its test lines. `pocket new NAME --lang asm` starts a project in Z80 assembly instead.
+- `pocket add NAME` adds another source file to `src/`, with its test lines. `pocket new NAME --lang asm` starts a project in Z80 assembly instead, and `--lang basic` one in the machine's BASIC ([BASIC programs](README.md#basic-programs): test them on the ROM, send them over the same cable, and get them back).
 - The [pocket command's page](README.md) lists every command and option.
 - pkforth's [guide](../pkforth/00-introduction.md) covers the language, and its [PC-G850VS words](../pkforth/platforms/g850-words.md) cover graphics, sound, the keyboard and files.
 - The PC-G850VS [developer guide](../g850/00-introduction.md) explains the machine and its ROM, for programs in assembly.

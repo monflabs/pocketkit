@@ -37,7 +37,8 @@ The Makefile and `rtbuild.py` write a corrected copy, `z80fix.c` (generated, not
 | Display | SED1560-style controller on ports 40h–5Fh (column, page, start line, read-modify-write, dummy read), 166×8-page VRAM saved in snapshots. PUTCHR calls are also copied into a 24×6 text buffer (`screen`) |
 | Timer | port 14h bit 0 toggles every 4,000,000 T-states (0.5 s at 8 MHz), IRQ bit 2 |
 | Keyboard extras | SHIFT on port 13h bit 0, ON/BREAK on port 1Fh bit 7 |
-| Not emulated | serial/UART data, printer and cassette devices, LCD contrast/inverse/on-off, power-on wake-up |
+| Serial | off until `sio` or `sioin`. The 11-pin port in its legacy mode (TEXT > Sio, guide 6.6): one bit per read of port 1Fh or write of port 18h, as g800 does, in the order the ROM samples them. The USART (ports 70h–74h, guide 6.7): 8251-type status and data, CTS always on, received bytes raise IRQ bit 7 while RTS (port 63h bit 2) is on |
+| Not emulated | printer and cassette devices, LCD contrast/inverse/on-off, power-on wake-up |
 
 ## Commands
 
@@ -74,6 +75,10 @@ Start it as `rt850 [ROMDIR]`. ROMDIR is the folder of `base.bin` and `romNN.bin`
 | `loadbin ADDR FILE` | Load a binary file into RAM at ADDR (up to 7FFFh). A missing file stops rt850 (`no FILE`). | `loaded N bytes at ADDR` |
 | `savevram FILE` / `loadvram FILE` | Save / restore the LCD memory and start line only. | |
 | `echo TEXT` | Print TEXT (to mark the output of a script). | TEXT |
+| `sioin FILE` | Serial on, receiving: FILE's bytes come in, on the 11-pin port when the ROM reads it (port 18h bit 0 on; BUSY and DOUT both off starts again from the first byte), or on the USART, one byte every `siogap` T-states. A missing file stops rt850 (`no FILE`). | |
+| `sio 0/1` | Serial off / on, sending: what the ROM sends on either device is recorded (and port 1Fh bit 1 says the other side is ready). Clears both queues. | |
+| `sioout FILE` | Write the bytes sent so far to FILE, and forget them. | `sioout: N bytes sent, N of N received` |
+| `siogap N` | The USART's gap between received bytes, in T-states (hex, default 1000). | |
 
 ## Example
 

@@ -10,6 +10,8 @@ import { ensureRom, romDir, romOk } from "./rom.mjs";
 import { ensureSnapshots, snapDir } from "./rt850.mjs";
 import { keys as keyCodes } from "./keys.mjs";
 import * as g800 from "./g800.mjs";
+import { isBasic, buildBasic, testBasic, programRam, programIn, listing, sourceOf, fromSerial } from "./basic.mjs";
+import { parseIhex } from "../../core/ihex.mjs";
 
 export const name = "g850";
 export const title = "Sharp PC-G850V / PC-G850VS";
@@ -17,6 +19,7 @@ export const RES = path.join(PKG, "resources", "g850");
 export const KIT = path.join(RES, "Sharp-PC-G850VS");
 const TPL = path.join(PKG, "templates", "g850");
 
+export const langs = { forth: ".fs", asm: ".asm", basic: ".bas" };   // pocket new --lang, pocket add
 export const defaults = { lang: "forth", org: "0100", testUser: "3FFF", runUser: "3FFF" };
 export const pkforthTarget = PKFORTH_TARGET;
 export const tools = ["pkforth", "z80asm", "rt850", "g800"];     // what pocket doctor checks
@@ -56,7 +59,7 @@ export function files(groups = ["inc", "docs", "agents"]) {
 
 /** A new source file from the template, for NAME. */
 export function source(lang, nameOf, file) {
-    const t = fs.readFileSync(path.join(TPL, lang === "asm" ? "main.asm" : "main.fs"), "utf8");
+    const t = fs.readFileSync(path.join(TPL, "main" + langs[lang]), "utf8");
     return t.replaceAll("{{NAME}}", nameOf).replaceAll("{{FILE}}", file)
             .replaceAll("{{UNAME}}", nameOf.toUpperCase().replace(/[^A-Z0-9 ]/g, " ").slice(0, 13).trimEnd());
 }
@@ -66,8 +69,9 @@ export function gitignore() { return fs.readFileSync(path.join(TPL, "gitignore")
 /** The kit's examples: [{ name, lang, path, summary }]. */
 export function examples() {
     const out = [];
-    for (const [lang, dir, ext] of [["forth", "forth", ".fs"], ["asm", "asm", ".asm"]]) {
+    for (const [lang, dir, ext] of [["forth", "forth", ".fs"], ["asm", "asm", ".asm"], ["basic", "basic", ".bas"]]) {
         const d = path.join(KIT, "examples", dir);
+        if (!exists(d)) continue;
         for (const f of fs.readdirSync(d).filter((x) => x.endsWith(ext)).sort())
             out.push({ name: f.slice(0, -ext.length), lang, path: path.join(d, f), summary: summary(path.join(d, f)) });
     }
@@ -77,8 +81,8 @@ export function examples() {
 /** The first line of a file's header comment, without its program name (as play.py shows it). */
 function summary(p) {
     for (const line of fs.readFileSync(p, "utf8").split("\n")) {
-        const m = /^\s*(\\|;)\s*(.*\S)/.exec(line);
-        if (m && !m[2].startsWith("@")) return p.endsWith(".fs") ? m[2].replace(/^[A-Z0-9_]+:\s*/, "") : m[2];
+        const m = /^\s*(\\|;|')\s*(.*\S)/.exec(line);
+        if (m && !m[2].startsWith("@")) return /\.(fs|bas)$/.test(p) ? m[2].replace(/^[A-Z0-9_]+:\s*/, "") : m[2];
     }
     return "";
 }
@@ -90,6 +94,15 @@ export function incDirs(p) {
 
 /** Build src into outDir/NAME.{bin,hex,txt} (and .asm from Forth); returns the result and what to print. */
 export function build(src, { project, org, extra = [], outDir }) {
+    if (isBasic(src)) {
+        if (extra.length) fail(`unknown option ${extra[0]} (pkforth's options go with a .fs source)`);
+        const r = buildBasic(src, { outDir });
+        const b = rel(r.base);
+        r.lines = [`${r.name}: ${r.count} lines, ${r.data.length} bytes as a BASIC program (tokenised by the ROM; ${r.free} bytes free on a machine without a USER area)`,
+                   `wrote ${b}.bin (the program as BASIC stores it), ${b}.txt (the text TEXT > Sio > Load receives)`];
+        if (r.asked) r.lines.push("on the machine, Basic<-text will ask TEXT DELETE OK? (Y): the text and the program do not both fit; Y converts it");
+        return r;
+    }
     const r = buildProgram(src, { org: parseHex(org || project?.cfg.org || defaults.org), extra, incDirs: incDirs(project), project, outDir });
     const b = rel(r.base);
     r.lines = [`${r.name}: ${r.data.length} bytes, ${hex4(r.org)}h-${hex4(r.end)}h`,
@@ -102,6 +115,7 @@ export function build(src, { project, org, extra = [], outDir }) {
 /** Test src on rt850: { fails, screen, lcd, regsLine, size, states }. user: the USER area's end, for Forth. */
 export function test(src, { project, user, extra = [], outDir }) {
     mkdirp(outDir);
+    if (isBasic(src)) return testBasic(src, { outDir });
     return isForth(src)
         ? testForth(src, { project, extra, userEnd: parseHex(user || project?.cfg.test?.user || defaults.testUser), incDirs: incDirs(project), outDir })
         : testAsm(src, { project, incDirs: incDirs(project), outDir });
@@ -113,6 +127,7 @@ export function art(lcd) { return lcdArt(lcd); }
 /** Open src in g800, the emulator with a window. */
 export async function run(src, { project, user, noRun, buildDir }) {
     const runDir = path.join(buildDir, "run");
+    if (isBasic(src)) return runBasic(src, { noRun, runDir });
     const r = build(src, { project, org: "0100", outDir: runDir });
     const end = Math.max(parseHex(user || project?.cfg.run?.user || defaults.runUser), r.userEnd);
     if (end > 0x75ff) fail(`${r.name} needs USER${hex4(r.userEnd)}: more than the machine has (USER75FF)`);
@@ -124,8 +139,37 @@ export async function run(src, { project, user, noRun, buildDir }) {
     return g800.launch(exe, runDir);
 }
 
+/**
+ * A BASIC program in g800: the machine in RUN mode with the program in memory. g800 saves its RAM
+ * when its window closes; a program changed there is listed (by the ROM, in rt850) into
+ * build/run/NAME.bas.
+ */
+async function runBasic(src, { noRun, runDir }) {
+    const r = buildBasic(src, { outDir: runDir });
+    const { g800: exe, ramFile } = g800.prepareRam(programRam(r.data), runDir);
+    console.log(`${r.name}: ${r.count} lines, ${r.data.length} bytes, in the BASIC memory of a PC-G850VS in RUN mode.`);
+    console.log("In g800:\n  1. If it asks MEMORY CLEAR O.K.? (Y/N), press N: Y erases the program.\n" +
+                "  2. Type RUN and RETURN. The BASIC key switches to PRO mode, to change the program.\n" +
+                "F9 is BREAK, Home is CLS. Close the window to quit: a changed program is saved in build/run.");
+    if (noRun) { console.log(`(--no-run: g800's settings and memory are in ${rel(runDir)})`); return 0; }
+    const code = await g800.launch(exe, runDir);
+    let ram;
+    try {
+        ram = Buffer.alloc(0x8000);
+        for (const [a, v] of parseIhex(fs.readFileSync(ramFile, "latin1"))) if (a < 0x8000) ram[a] = v;
+    } catch { return code; }
+    const now = programIn(ram);
+    if (!now) { console.log("g800's memory has no BASIC program now: nothing saved."); return code; }
+    if (now.equals(r.data)) { console.log("The program was not changed in g800."); return code; }
+    const out = path.join(runDir, r.name + ".bas");
+    fs.writeFileSync(out, sourceOf(listing(now)));
+    console.log(`The program was changed in g800: saved as ${rel(out)} (copy what you want to keep into ${rel(src)}).`);
+    return code;
+}
+
 /** The steps to load a built program on the machine; the file pocket deploy sends over serial. */
 export function deploy(r, { arg = "", baud, flow }) {
+    if (r.basic) return deployBasic(r, { arg, baud, flow });
     const g = r.org.toString(16).toUpperCase();
     return {
         file: r.base + ".hex",
@@ -140,6 +184,38 @@ On the PC-G850V(S):
   3. Start it: G${g} (RETURN) in the monitor, or CALL &H${g} from BASIC.`,
         sending: "start R on the machine first.",
         sent: "The machine shows the address range it loaded, then the * prompt.",
+    };
+}
+
+const sioSettings = (baud, flow) =>
+    `the machine's TEXT > Sio > Format settings: ${baud} baud, 8 data bits, 1 stop bit, no parity, end of line CR LF,\n` +
+    `     end of file 1A, line number yes, flow ${flow ? "RS/CS" : "none"}`;
+
+function deployBasic(r, { arg, baud, flow }) {
+    return {
+        file: r.base + ".txt",
+        steps: `
+On the PC-G850V(S), with the serial cable (${sioSettings(baud, flow)}):
+  1. Press TEXT, then S (Sio), then L (Load): it shows --- RECEIVING ---.
+  2. Run  pocket deploy${arg ? " " + arg : ""} --port PORT${baud !== 1200 ? " --baud " + baud : ""}
+     (the TEXT area is replaced by the program's ${r.count} lines; the machine goes back to the SIO menu).
+  3. Press TEXT, then B (Basic), then B (Basic<-text): the text becomes the BASIC program.
+     If it asks BASIC DELETE OK? (Y), Y replaces the program in memory.${r.asked ? "\n     If it asks TEXT DELETE OK? (Y), Y lets it convert: the text and the program do not both fit." : ""}
+  4. Press BASIC, then type RUN (RETURN).`,
+        sending: "start Load on the machine first.",
+        sent: "The machine is back in the SIO menu: now TEXT, B, B.",
+    };
+}
+
+/** The steps to send a BASIC program from the machine, for pocket receive; and the received text as a source. */
+export function receive({ baud, flow }) {
+    return {
+        steps: `
+On the PC-G850V(S), with the serial cable (${sioSettings(baud, flow)}):
+  1. Press TEXT, then B (Basic), then T (Text<-basic): the BASIC program becomes text.
+     If it asks TEXT DELETE OK? (Y), Y replaces the TEXT area (the editor's lines).
+  2. Press TEXT, then S (Sio), then S (Save) once pocket is waiting: it shows --- SENDING ---.`,
+        source: (buf) => fromSerial(buf),
     };
 }
 

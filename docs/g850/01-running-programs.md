@@ -81,6 +81,25 @@ Why CLS first: when the program returns, the monitor moves to a new line. If the
 
 The program stays in the USER area until the area is removed or memory is cleared, so it can be run again at any time.
 
+## 1.4 BASIC programs over the cable
+
+The machine sends and receives BASIC programs as text, in TEXT mode, over the same cable and the same 11-pin port as `R` (B above). The text editor's lines (the TEXT area, [6.3](06-memory-files-io.md#the-text-area)) sit between the serial line and the BASIC program; its BASIC CONVERTER turns them into a program and back. Tested in rt850, whose emulated 11-pin port runs the ROM's own code ([6.6](06-memory-files-io.md#66-legacy-11-pin-serial-port)); not yet on a real machine.
+
+| Keys | Screen | Does |
+|---|---|---|
+| TEXT | `*** TEXT EDITOR ***`: Edit Del Print / Sio File Basic Rfile | the TEXT menu |
+| TEXT, S | `<< SIO >>`: Save Load Format | the serial menu |
+| TEXT, S, F | baud rate, data bit, stop bit, parity, end of line, end of file, line number, flow | the settings (1.2 B); line number must be yes |
+| TEXT, S, L | `--- RECEIVING ---` | receives lines into the TEXT area, **replacing** it without asking, until the end-of-file byte; then the SIO menu again |
+| TEXT, S, S | `--- SENDING ---` | sends the TEXT area, then the end-of-file byte |
+| TEXT, B | `<< BASIC CONVERTER >>`: Basic←text Text←basic | the converter |
+| TEXT, B, B | `--- CONVERTING ---` | **Basic←text** (TXT2BAS): the TEXT area becomes the BASIC program. If a program exists it asks `BASIC DELETE OK? (Y)` first: Y replaces it |
+| TEXT, B, T | `--- CONVERTING ---` | **Text←basic** (BAS2TXT): the program becomes the TEXT area. If the TEXT area has lines it asks `TEXT DELETE OK? (Y)` first |
+
+The keys are the letters, not the arrows: B and T run the code at 03:CD8Eh and 03:CDB1h. Each line goes over the cable as its number, then its text, then the end of line. Load keeps everything after the digits as the line's text, including a space; Basic←text keeps that space too, as one more byte in the line. Save writes the number and the text with nothing between them. So `10PRINT A` gives the program that typing `10 PRINT A` gives, and a program converted with Text←basic is sent as `10PRINT A`.
+
+To send a program: TEXT, S, L on the machine, then send the text from the computer (`pocket deploy FILE.bas --port PORT`), then TEXT, B, B. To get one back: TEXT, B, T, then TEXT, S, S while the computer listens (`pocket receive FILE.bas --port PORT`). [The pocket command](../cli/README.md#basic-programs) has the details.
+
 ## Next steps
 
 - [Chapter 2](02-basics.md): the memory map, what a program receives on entry, and how to call the ROM (directly and with far calls).

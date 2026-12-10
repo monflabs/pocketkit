@@ -1,17 +1,19 @@
 # Instructions for AI agents: a PC-G850V(S) project
 
-This project makes programs for the Sharp PC-G850V / PC-G850VS pocket computer (Z80 at 8 MHz, 32 KB RAM, a 144 × 48 LCD), in Z80 assembly or in Forth compiled by pkforth. The `pocket` command (the pocketkit package) builds, tests, emulates and deploys them. Before writing code, read the skill that matches the task and follow it:
+This project makes programs for the Sharp PC-G850V / PC-G850VS pocket computer (Z80 at 8 MHz, 32 KB RAM, a 144 × 48 LCD), in Z80 assembly, in Forth compiled by pkforth, or in the machine's own BASIC. The `pocket` command (the pocketkit package) builds, tests, emulates and deploys them. Before writing code, read the skill that matches the task and follow it:
 
 | Task | Skill |
 |---|---|
 | Z80 assembly: machine code that calls the ROM's routines | [`.claude/skills/g850-assembly/SKILL.md`](.claude/skills/g850-assembly/SKILL.md) |
 | Forth, compiled with pkforth | [`.claude/skills/g850-pkforth/SKILL.md`](.claude/skills/g850-pkforth/SKILL.md) |
 
+For BASIC (`.bas`, numbered lines; lines starting with `'` are comments and test lines such as `' @type 12` and `' @expect text 3 20 "144."`), read the BASIC section of `.pocket/docs/cli/README.md` and the examples in `pocket examples list --basic`.
+
 ## Rules
 
 - **Where to run.** Run `pocket` commands anywhere inside the project (the folder with `pocket.json`).
 - **Test before reporting.** A program is tested when `pocket test FILE` prints `ok`. It runs the program on rt850, an emulator that runs the real ROM image. Write the test into the source as expect lines that check what the program is for.
-- **Untested is untested.** Report as untested anything rt850 cannot show: g800's window (`pocket run`), real hardware (`pocket deploy`), the serial port, the printer.
+- **Untested is untested.** Report as untested anything rt850 cannot show: g800's window (`pocket run`), real hardware (`pocket deploy`, `pocket receive`), the serial cable, the printer.
 - **Never guess.** Don't guess ROM addresses, key codes or word names:
   - addresses: `pocket ref NAME`, `inc/g850.inc`, and the guide in `.pocket/docs/g850/` (the macros of `inc/g850mac.inc`: `.pocket/docs/g850/macros.md`);
   - key codes: `pocket keys "TEXT"`;
@@ -28,8 +30,9 @@ This project makes programs for the Sharp PC-G850V / PC-G850VS pocket computer (
 | `pocket build [FILE] [--org ADDR]` | write `build/NAME.bin`, `.hex`, `.txt`; print the size and the `USER` command |
 | `pocket run [FILE]` | open the program in g800 (a window for the user; you can't see it) |
 | `pocket deploy [FILE] [--port P]` | the steps for a real machine; with `--port`, send the program over a serial cable (the user's hardware) |
+| `pocket receive FILE.bas [--port P]` | the steps for sending the machine's BASIC program; with `--port`, receive it (the user's hardware) |
 | `pocket ports` | list the serial ports |
-| `pocket add NAME [--asm\|--forth]` | a new source file in `src/`, with test lines |
+| `pocket add NAME [--asm\|--forth\|--basic]` | a new source file in `src/`, with test lines |
 | `pocket examples list` / `add NAME…` / `add --all` | the kit's tested examples, copied into `examples/` |
 | `pocket keys "TEXT"` | key codes for test lines |
 | `pocket ref NAME\|ADDR` | a ROM routine, RAM variable or macro: its definition and its entry in the guide |

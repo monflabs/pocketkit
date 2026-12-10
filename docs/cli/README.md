@@ -1,6 +1,6 @@
 # The pocket command
 
-`pocket` (npm package `@pocketkit/cli`) creates and runs projects for pocket computers. Its first target is the Sharp PC-G850V / PC-G850VS, programmed in Z80 assembly or in Forth (pkforth). It needs only Node.js 18 or later. The compiler, the assembler and both emulators come prebuilt for your system.
+`pocket` (npm package `@pocketkit/cli`) creates and runs projects for pocket computers. Its first target is the Sharp PC-G850V / PC-G850VS, programmed in Z80 assembly, in Forth (pkforth) or in the machine's own BASIC. It needs only Node.js 18 or later. The compiler, the assembler and both emulators come prebuilt for your system.
 
 New to pocket? [My first Sharp PC-G850VS project](first-project.md) goes step by step from installing it to running a Forth program on a real machine.
 
@@ -8,7 +8,7 @@ New to pocket? [My first Sharp PC-G850VS project](first-project.md) goes step by
 
 ```sh
 npm install -g @pocketkit/cli
-pocket new hello              # a Forth project; --lang asm for assembly
+pocket new hello              # a Forth project; --lang asm for assembly, --lang basic for BASIC
 cd hello
 pocket setup                  # once per computer: the ROM image (if you own the machine), the emulator
 pocket test                   # builds src/main.fs and checks its test lines on the real ROM
@@ -88,25 +88,26 @@ The target is the pocket computer a project is for. `pocket new` writes it in `p
 
 ## Commands
 
-`pocket --help` lists them. FILE is a `.fs` or `.asm` path, or a name in `src/` or `examples/`; without it, a command uses the `main` of `pocket.json`.
+`pocket --help` lists them. FILE is a `.fs`, `.asm` or `.bas` path, or a name in `src/` or `examples/`; without it, a command uses the `main` of `pocket.json`.
 
 **Project**
 
 | Command | Does |
 |---|---|
-| `pocket new DIR [--lang forth\|asm] [--example NAME] [--target g850] [--no-agents] [--no-git]` | a new project (`--example` starts from one of the kit's examples) |
-| `pocket add NAME [--asm\|--forth]` | a new source file in `src/`, with its test lines |
-| `pocket examples [list \| add NAME… \| add --all] [--asm\|--forth]` | copies the kit's tested examples (214 in assembly, 11 Forth applications) into `examples/` |
+| `pocket new DIR [--lang forth\|asm\|basic] [--example NAME] [--target g850] [--no-agents] [--no-git]` | a new project (`--example` starts from one of the kit's examples) |
+| `pocket add NAME [--asm\|--forth\|--basic]` | a new source file in `src/`, with its test lines (by default in the language of `main`) |
+| `pocket examples [list \| add NAME… \| add --all] [--asm\|--forth\|--basic]` | copies the kit's tested examples (214 in assembly, 11 Forth applications, 3 BASIC programs) into `examples/` |
 | `pocket refresh [--force]` | updates `inc/`, `.pocket/` and the agent files to this version of `pocket` ([above](#what-a-project-holds)) |
 
 **Programs**
 
 | Command | Does |
 |---|---|
-| `pocket build [FILE] [--org ADDR] [-- PKFORTH-OPTIONS]` | `build/NAME.bin`, `.hex` and `.txt` (and `.asm` for Forth); prints the size and the `USER` command the machine needs |
+| `pocket build [FILE] [--org ADDR] [-- PKFORTH-OPTIONS]` | `build/NAME.bin`, `.hex` and `.txt` (and `.asm` for Forth); prints the size and the `USER` command the machine needs. For BASIC, [below](#basic-programs) |
 | `pocket test [FILE…] [-v] [-a] [--user END]` | runs each program on rt850, an emulator that runs the real ROM, and checks its [test lines](#test-lines); without FILE, `main` and every source with test lines. `-v` shows the screen and the registers, `-a` the screen pixel by pixel |
-| `pocket run [FILE] [--user END] [--no-run]` | opens the program in g800, already loaded at 0100h; `--no-run` only prepares it, in `build/run/` |
-| `pocket deploy [FILE] [--port P] [--baud N] [--noflow]` | prints the steps for a real machine; with a port, sends the Intel HEX over serial |
+| `pocket run [FILE] [--user END] [--no-run]` | opens the program in g800, already loaded at 0100h (a BASIC program: in BASIC's memory, and read back when the window closes); `--no-run` only prepares it, in `build/run/` |
+| `pocket deploy [FILE] [--port P] [--baud N] [--noflow]` | prints the steps for a real machine; with a port, sends the Intel HEX over serial (a BASIC program: its text) |
+| `pocket receive FILE.bas [--port P] [--baud N] [--noflow] [--force]` | prints the steps for sending the machine's BASIC program; with a port, receives it into FILE.bas |
 | `pocket ports` | lists the serial ports |
 | `pocket watch [FILE…]` | tests again each time a source changes |
 
@@ -124,7 +125,7 @@ The target is the pocket computer a project is for. `pocket new` writes it in `p
 
 ## Test lines
 
-A source says in comments what the program must do; `pocket test` runs it and checks. The two languages have the same lines, written their own way.
+A source says in comments what the program must do; `pocket test` runs it and checks. The languages have the same lines, written their own way.
 
 **Forth**: `\ ` then the line. For example, `pocket new`'s program types 1, 2 and RETURN, then checks two rows of the screen:
 
@@ -155,6 +156,46 @@ A source says in comments what the program must do; `pocket test` runs it and ch
 | `; @max N` | the budget in T-states (hex, default 4000000) |
 
 Any comment of the form `; @word …` is read as a test line.
+
+**BASIC**: `' @` then the line, on a line of its own without a number. `' @expect text`, `mem`, `pixel`, `out` and `beeps` are as in assembly, and `' @setup` too; then:
+
+| Line | Does |
+|---|---|
+| `' @type TEXT` | TEXT, then RETURN, typed when the program waits for input (one line per `INPUT`) |
+| `' @keys 2C 2D 28` | key codes, as in assembly |
+| `' @max N` | look at the screen after N T-states (hex) even if the program is still running: for a program that loops on purpose |
+
+The test types `RUN` in RUN mode, so rows 0 and 1 show `RUN MODE` and `RUN` until the program clears the screen. Without `@max`, the program must end, or wait for a key, within 10000000h T-states. A BASIC error (`ERROR 21 IN 10`) fails the test, unless an `@expect` line looks for `ERROR`.
+
+## BASIC programs
+
+A `.bas` file is the program as text, one numbered line per line, as you would type it:
+
+```basic
+' SQUARE: asks for a number and prints its square
+' @type 12
+' @expect text 3 20 "144."
+10 INPUT "N? ";N
+20 PRINT N*N
+30 END
+```
+
+Blank lines and lines that start with `'` are pocket's: comments and [test lines](#test-lines). They never reach the machine. pocket checks the rest: numbers from 1 to 65279 that go up, no empty line, ASCII only.
+
+The machine's own ROM does the work, in rt850, as on the machine:
+
+- `pocket build` turns the text into the program as BASIC stores it, by the ROM's TEXT > Basic conversion. It writes `build/NAME.bin` (the tokenised program) and `build/NAME.txt` (the text that `deploy` sends), and prints the size and the free memory.
+- `pocket test` puts that program in the memory of a machine just reset, types `RUN`, then checks the test lines.
+- `pocket run` opens g800 with the program in BASIC's memory, in RUN mode: type `RUN`. When you close the window, g800 saves its memory. If you changed the program there (BASIC key, PRO mode), pocket lists it, again with the ROM, into `build/run/NAME.bas`; copy what you want to keep into your source.
+
+**To the machine and back.** The PC-G850V(S) reads and writes BASIC programs as text, in its TEXT mode, over the 11-pin serial cable that `deploy` already uses. Its settings are in TEXT, S (Sio), F (Format): pocket's defaults are the machine's, 1200 baud, 8 bits, 1 stop bit, no parity, end of line CR LF, end of file 1A, line number yes, flow RS/CS.
+
+- `pocket deploy FILE.bas --port P`. On the machine first: TEXT, S (Sio), L (Load), which shows `--- RECEIVING ---`. When the text has arrived, the machine is back in the SIO menu. Then TEXT, B (Basic), B (Basic←text) makes it the BASIC program; `BASIC DELETE OK? (Y)` means there is one already, and Y replaces it. Load replaces the TEXT area (the text editor's lines) without asking.
+- `pocket receive FILE.bas --port P`. On the machine: TEXT, B (Basic), T (Text←basic) turns the program into text (Y to `TEXT DELETE OK? (Y)` replaces the TEXT area). Then TEXT, S (Sio), S (Save), once pocket waits. pocket stops at the end-of-file byte and writes FILE.bas, which it will not overwrite without `--force`.
+
+Without `--port`, both commands only print these steps. The lines go as the machine's own Save sends them: the number, then the text, with nothing between (`10INPUT "N? ";N`), CR LF, and 1Ah at the end. A space after the number would stay in the program: Load keeps it, and the conversion keeps it as a byte of the line. What `receive` writes has a space after each number again.
+
+How this was checked: rt850 emulates the machine's 11-pin serial port at the bit level, so pocket's tests run the ROM's own Load and Save. The text `deploy` sends becomes the same program as `build/NAME.bin`, and what Save sends gives the source back (`pocketkit/test/basic.test.mjs`). The bytes `deploy` writes to a serial port, and `receive` reads, were checked through a pseudo-terminal. The cable itself, its timing and its flow control, has not yet been tried with these commands on a real machine.
 
 ## The ROM image
 

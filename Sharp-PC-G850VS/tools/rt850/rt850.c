@@ -63,11 +63,72 @@ static uint8 port18;
 static int keyq[KEYQ_MAX], keyqn, keyqh, keydown = -1;
 static long keyhold;
 static int brk, timeron, shiftdown;
+/* Serial data, off until a sio/sioin command. sioin: bytes to receive; sio 1: record what is sent.
+ * Two devices share them:
+ * - the 11-pin port in its legacy mode (TEXT > SIO, MON R/W, LPRINT): as g800 (sio.c) does it, one
+ *   bit per access, so the ROM's delay loops do not matter. Out 18h: bit 0 BUSY, bit 1 DOUT,
+ *   bit 7 XOUT. In 1Fh bit 2 = XIN, when port 15h bit 7 is set. Receiving, each read of 1Fh with
+ *   BUSY on gives the next of 14 samples per byte (2 idle, start, 8 data, parity, 2 end); BUSY and
+ *   DOUT both off starts again from the first byte. Sending, each write of 18h with DOUT on is one
+ *   of 10 bits (start, 8 data, stop); XOUT is inverted. ACK (1Fh bit 1) is always on: the other
+ *   side is ready.
+ * - the G850V(S) USART (8251-type, ports 70h-74h; the ROM's driver is in bank 0Eh): 72h data,
+ *   71h status (bit 0 TxRDY, bit 1 RxRDY, bit 2 TxEMPTY), 63h bit 2 RTS (written by the machine),
+ *   bit 3 CTS (always on here). A received byte raises IRQ bit 7, which the ROM never masks. Bytes
+ *   arrive one at a time, siogap states apart, while RTS is on. */
+#define SIO_MAX 0x40000
+static uint8 siorx[SIO_MAX], siotx[SIO_MAX], port63, siodata, port15, pinbyte;
+static int sioon, siomode, siorxn, siorxh, siotxn, siordy;   /* siomode 1 receive, 2 send */
+static long pintx = -1;                                          /* 11-pin send: bit counter */
+static long siogap = 0x1000, siosince;
 static long keybusy, sincekey;          /* keybusy>0: also press queued keys after N busy states */                       /* ON/BREAK held (port 1Fh bit 7) */
 
 int z80subroutine(Z80stat *s, uint16 a) { return -1; }
 int z80bank(const Z80stat *s, uint16 a) { return a >= 0xC000 ? curbank : 0; }
 void z80log(const Z80stat *s) {}
+
+/* 11-pin receive: XIN for this read of port 1Fh. The ROM (00:9110h) reads the start bit three
+ * times (detect, check half a bit later, then once more into the shifted-out bit), then the data
+ * bits (8, or 7 when 78EEh bit 7 is clear), then the parity bit when 78EEh bit 6 is set; it does not
+ * read the stop bit. Each byte is preceded by 2 idle reads. XIN set = a 0 bit (and the start bit). */
+static int pinpos;                                        /* read number within the current frame */
+static uint8 pinread(void)
+{
+	if (siomode != 1) return 0;
+	if (port18 & 0x01) {                                  /* BUSY: receiving */
+		if (siorxh >= siorxn) return 0;
+		uint8 c = siorx[siorxh], fmt = memory[0x78EE];
+		int nbits = fmt & 0x80 ? 8 : 7, par = fmt & 0x40 ? 1 : 0, k = pinpos++ - 2, x = 0;
+		if (k < 0) return 0;                              /* idle */
+		if (k < 3) return 0x04;                           /* start */
+		if (k < 3 + nbits) return (c >> (k - 3)) & 1 ? 0 : 0x04;
+		if (par && k == 3 + nbits) {                      /* even parity if 78EEh bit 5, else odd */
+			int n = 0; for (int b = 0; b < nbits; b++) n += c >> b & 1;
+			x = ((n & 1) ^ ((fmt & 0x20) ? 0 : 1)) ? 0 : 0x04;
+		}
+		if (k >= 3 + nbits + par - 1) { siorxh++; pinpos = 0; }
+		return x;
+	}
+	if (!(port18 & 0x02)) pinpos = 0;                     /* stopped */
+	return 0;
+}
+
+/* 11-pin send: a write of port 18h (g800's sioWrite/putBit) */
+static void pinwrite(void)
+{
+	if (siomode != 2) return;
+	if (pintx >= 0) {
+		if (port18 & 0x02) {                              /* DOUT: one bit */
+			int k = pintx % 10;
+			if (k >= 1 && k <= 8) { if (!(port18 & 0x80)) pinbyte |= 1 << (k - 1); else pinbyte &= ~(1 << (k - 1)); }
+			if (k == 9 && siotxn < SIO_MAX) siotx[siotxn++] = pinbyte;
+			if (k == 9) pinbyte = 0;
+			pintx++;
+		} else pintx = -1;                                /* end of the transmission */
+	} else if (port18 & 0x02) { pintx = 0; pinbyte = 0; } /* start */
+}
+
+static inline int imask(void) { return irqmask | (sioon ? 0x80 : 0); }
 
 static void setbank(int b)
 {
@@ -83,11 +144,15 @@ int z80inport(Z80stat *s, uint8 *v, uint16 port)
 	case 0x69: *v = curbank; break;
 	case 0x14: *v = timer14; break;
 	case 0x18: *v = port18; break;
-	case 0x1F: *v = brk ? 0x80 : 0; break;
+	case 0x1F: *v = (brk ? 0x80 : 0) | ((port15 & 0x80) ? pinread() : 0) | (siomode == 2 ? 0x02 : 0); break;   /* ACK: always ready */
+	case 0x15: *v = port15; break;
 	case 0x13: *v = shiftdown; break;
 	case 0x10: { uint8 x = 0; for (int i = 0; i < 10; i++) if (strobe & (1 << i)) x |= keymat[i]; *v = x; break; }
 	case 0x16: *v = irqflags; break;
 	case 0x17: *v = irqmask; break;
+	case 0x71: *v = sioon ? 0x05 | (siordy ? 0x02 : 0) : 0; break;
+	case 0x72: *v = siodata; if (siordy) { siordy = 0; irqflags &= ~0x80; siosince = 0; } break;
+	case 0x63: *v = sioon ? (port63 & ~0x08) | 0x08 : 0; break;
 	default:
 		if ((port & 0xFF) >= 0x40 && (port & 0xFF) <= 0x5F) {
 			if (!(port & 1)) { *v = 0; break; }           /* status: never busy */
@@ -111,7 +176,10 @@ int z80outport(Z80stat *s, uint16 port, uint8 v)
 	case 0x17: irqmask = v; break;
 	case 0x19: port19 = v; if ((v & 0x0F) != (curbank & 0x0F)) setbank(v & 0x0F); break;
 	case 0x14: timer14 = 0; break;
-	case 0x18: if ((v & 0xC0) & ~port18) beeps++; port18 = v; break;
+	case 0x18: if ((v & 0xC0) & ~port18) beeps++; port18 = v; pinwrite(); break;
+	case 0x15: port15 = v; break;
+	case 0x63: port63 = v; break;
+	case 0x72: if (sioon && siotxn < SIO_MAX) siotx[siotxn++] = v; break;
 	default:
 		if ((port & 0xFF) >= 0x40 && (port & 0xFF) <= 0x5F) {
 			lcdRead = 0;
@@ -174,30 +242,35 @@ static int run(long maxstates)
 			keydown = -1; shiftdown = 0; keyhold = 0x30000; sincekey = 0;
 		}
 		if (keydown < 0 && keyqh < keyqn && keyhold <= 0 &&
-		    ((z.r.halt && !(irqflags & irqmask)) || (keybusy > 0 && sincekey >= keybusy))) {
+		    ((z.r.halt && !(irqflags & imask())) || (keybusy > 0 && sincekey >= keybusy))) {
 			int k = keyq[keyqh++];                    /* press next queued key */
 			if (k == 0x100) { brk = 1; keydown = 0x1000; irqflags |= 0x02; }   /* ON/BREAK */
 			else { shiftdown = (k & 0x80) ? 1 : 0; k &= 0x7F;
 			       keydown = k - 1; keymat[keydown / 8] |= 1 << (keydown % 8); irqflags |= 0x01; }
 			keyhold = 0x30000; sincekey = 0;
 		}
-		if (z.r.halt && !(irqflags & irqmask)) {
+		if (z.r.halt && !(irqflags & imask())) {
 			if (0) {
 			} else if (keyhold > 0 || keydown >= 0) {        /* time passes while halted */
-				long d = keyhold > 0 ? keyhold : 4; used += d; now += d; tickcnt += d; keyhold -= d;
+				long d = keyhold > 0 ? keyhold : 4; used += d; now += d; tickcnt += d; keyhold -= d; siosince += d;
+			} else if (siomode == 1 && !siordy && siorxh < siorxn && (port63 & 0x04)) {   /* wait for the next byte */
+				long d = siogap - siosince; if (d < 1) d = 1; used += d; now += d; tickcnt += d; siosince += d;
 			} else if (timeron && (irqmask & 0x04)) {        /* wait for the timer */
-				long d = tick - tickcnt; if (d < 1) d = 1; used += d; now += d; tickcnt += d;
+				long d = tick - tickcnt; if (d < 1) d = 1; used += d; now += d; tickcnt += d; siosince += d;
 			} else { r = Z80_HALT; break; }
 		}
 		if (tickcnt >= tick) { tickcnt -= tick; timer14 ^= 1; irqflags |= 0x04; }
-		if ((irqflags & irqmask) && z80int1chk(&z)) {
+		if (siomode == 1 && !siordy && siorxh < siorxn && (port63 & 0x04) && siosince >= siogap) {
+			siodata = siorx[siorxh++]; siordy = 1; irqflags |= 0x80;      /* a byte arrives */
+		}
+		if ((irqflags & imask()) && z80int1chk(&z)) {
 			z80int1(&z);
 		}
-		if (z.r.halt && !(irqflags & irqmask)) continue;   /* fast-forwarded above */
+		if (z.r.halt && !(irqflags & imask())) continue;   /* fast-forwarded above */
 		z.i.states = 1;
 		r = z80exec(&z);
-		if (r == Z80_HALT) { r = Z80_RUN; used += 4; now += 4; tickcnt += 4; if (keyhold > 0) keyhold -= 4; continue; }
-		{ long d = 1 - z.i.states; used += d; now += d; tickcnt += d; sincekey += d; if (keyhold > 0) keyhold -= d; }
+		if (r == Z80_HALT) { r = Z80_RUN; used += 4; now += 4; tickcnt += 4; siosince += 4; if (keyhold > 0) keyhold -= 4; continue; }
+		{ long d = 1 - z.i.states; used += d; now += d; tickcnt += d; siosince += d; sincekey += d; if (keyhold > 0) keyhold -= d; }
 		if (r != Z80_RUN) break;
 	}
 	z.i.total_states = (int)used;
@@ -349,6 +422,19 @@ int main(int argc, char **argv)
 		else if (!strcmp(cmd, "timer")) timeron = strtol(rest, NULL, 16);
 		else if (!strcmp(cmd, "keybusy")) keybusy = strtol(rest, NULL, 16);
 		else if (!strcmp(cmd, "tick")) tick = strtol(rest, NULL, 16);
+		else if (!strcmp(cmd, "sio")) {          /* sio 0/1: the USART off / on (empty queues) */
+			sioon = strtol(rest, NULL, 16) != 0; siomode = sioon ? 2 : 0;
+			siorxn = siorxh = siotxn = siordy = 0; siosince = siogap; pintx = -1; pinpos = 0;
+		} else if (!strcmp(cmd, "sioin")) {      /* sioin FILE: the USART on, FILE's bytes to be received */
+			sscanf(rest, "%1023s", a1);
+			FILE *t = fopen(a1, "rb"); if (!t) { fprintf(stderr, "no %s\n", a1); exit(1); } fclose(t);
+			int n = loadfile(a1, siorx, SIO_MAX);
+			sioon = 1; siomode = 1; siorxn = n; siorxh = 0; siordy = 0; siosince = siogap; pinpos = 0;
+		} else if (!strcmp(cmd, "sioout")) {     /* sioout FILE: write the bytes sent so far, and forget them */
+			FILE *f; sscanf(rest, "%1023s", a1);
+			if ((f = fopen(a1, "wb"))) { fwrite(siotx, 1, siotxn, f); fclose(f); }
+			printf("sioout: %d bytes sent, %d of %d received\n", siotxn, siorxh, siorxn); siotxn = 0;
+		} else if (!strcmp(cmd, "siogap")) siogap = strtol(rest, NULL, 16);
 		else if (!strcmp(cmd, "ports")) {         /* write counts and last values */
 			for (int i = 0; i < 256; i++) if (outcount[i]) printf("out %02X: n=%ld last=%02X\n", i, outcount[i], outlast[i]);
 			printf("beeps=%d keysleft=%d time=%ld\n", beeps, keyqn - keyqh, now);

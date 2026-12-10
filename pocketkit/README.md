@@ -3,11 +3,11 @@
 [![npm](https://img.shields.io/npm/v/@pocketkit/cli?label=%40pocketkit%2Fcli)](https://www.npmjs.com/package/@pocketkit/cli)
 [![docs](https://img.shields.io/badge/docs-monflabs.github.io%2Fpocketkit-blue)](https://monflabs.github.io/pocketkit/)
 
-`pocket` creates, tests and runs projects for pocket computers. Its first target is the Sharp PC-G850V / PC-G850VS, programmed in Forth (with pkforth, an optimising compiler to native Z80 code) or in Z80 assembly. It needs only Node.js 18 or later: the compiler, the assembler and two emulators come prebuilt for macOS, Linux and Windows.
+`pocket` creates, tests and runs projects for pocket computers. Its first target is the Sharp PC-G850V / PC-G850VS, programmed in Forth (with pkforth, an optimising compiler to native Z80 code), in Z80 assembly, or in the machine's own BASIC. It needs only Node.js 18 or later: the compiler, the assembler and two emulators come prebuilt for macOS, Linux and Windows.
 
 ```sh
 npm install -g @pocketkit/cli     # or type npx @pocketkit/cli instead of pocket
-pocket new hello                  # a Forth project; --lang asm for assembly
+pocket new hello                  # a Forth project; --lang asm for assembly, --lang basic for BASIC
 cd hello
 pocket setup                      # once per computer: the ROM image (if you own the machine), the emulator
 pocket test                       # builds src/main.fs and checks its test lines on the real ROM
@@ -51,6 +51,8 @@ The conformance test checks `pocket` against the kit's Python tools:
 - the 214 assembly examples must give the same bytes as `runex.py`, and pass;
 - the 11 Forth applications must give the same `.bin`, `.hex` and `.txt` as `g850build.py`;
 - the kit's and pkforth's Forth tests for the g850 must pass (42 of them; the 3 that compile for `--target z80` are left out).
+
+`test/basic.test.mjs` runs the kit's BASIC examples, and sends a program both ways through the ROM's own TEXT > Sio code, which rt850 emulates at the bit level of the 11-pin port.
 
 `build_native.py` downloads its sources at fixed versions and checks their SHA-256: z88dk 2.5, g800 `g800src_20250727.tgz` and SDL2 2.32.10. It needs:
 - **macOS:** Xcode's command-line tools and cmake.

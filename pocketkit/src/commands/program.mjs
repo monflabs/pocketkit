@@ -17,12 +17,12 @@ function context(opts = {}) {
 /** A source named on the command line: a path, or NAME in src/ or examples/; else the project's main. */
 function source(ctx, arg) {
     if (!arg) {
-        if (!ctx.p) fail("give a .fs or .asm file (or run inside a project, where pocket.json names the main one)");
+        if (!ctx.p) fail("give a .fs, .asm or .bas file (or run inside a project, where pocket.json names the main one)");
         return ctx.p.file(ctx.p.cfg.main);
     }
     if (isFile(arg)) return path.resolve(arg);
     for (const dir of ["src", "examples"])
-        for (const ext of ["", ".fs", ".asm"]) {
+        for (const ext of ["", ".fs", ".asm", ".bas"]) {
             const f = path.join(ctx.root, dir, arg + ext);
             if (isFile(f)) return f;
         }
@@ -44,9 +44,9 @@ function testSources(ctx) {
         const d = path.join(ctx.root, dir);
         if (!exists(d)) continue;
         for (const f of walk(d)) {
-            if (!/\.(fs|asm)$/i.test(f)) continue;
+            if (!/\.(fs|asm|bas)$/i.test(f)) continue;
             const text = fs.readFileSync(path.join(d, f), "utf8");
-            if (/^\s*;\s*@(expect|keys)\b|^\s*\\\s+(expect|error|setup)\b/m.test(text)) out.add(path.join(d, f));
+            if (/^\s*[;']\s*@(expect|keys|type)\b|^\s*\\\s+(expect|error|setup)\b/m.test(text)) out.add(path.join(d, f));
         }
     }
     return [...out].filter(isFile);
@@ -99,6 +99,34 @@ export async function cmdDeploy(args, opts) {
     console.log(`${tty ? "\n" : ""}Sent ${data.length} bytes. ${d.sent}`);
 }
 
+/** pocket receive FILE: a BASIC program sent by the machine (TEXT > Sio > Save), as a source. */
+export async function cmdReceive(args, opts) {
+    const ctx = context(opts);
+    if (args.length !== 1) fail("usage: pocket receive FILE.bas [--port P] [--baud N] [--noflow] [--force]");
+    if (!ctx.t.receive) fail(`the ${ctx.t.title} has no receive`);
+    const out = path.resolve(args[0]);
+    if (!/\.bas$/i.test(out)) fail("the file to write is a BASIC source: FILE.bas");
+    if (exists(out) && !opts.force) fail(`${rel(out)} exists: --force replaces it`);
+    const port = opts.port || ctx.p?.cfg.serial?.port;
+    const baud = +(opts.baud || ctx.p?.cfg.serial?.baud || 1200);
+    const flow = opts.noflow ? false : ctx.p?.cfg.serial?.flow !== false;
+    const r = ctx.t.receive({ baud, flow });
+    console.log(r.steps);
+    if (!port) { console.log("\n(No port given: nothing was received. pocket ports lists the serial ports.)"); return; }
+    const tty = process.stdout.isTTY;
+    const data = await serial.receive(port, {
+        baud, flow,
+        waiting: () => console.log(`\nWaiting on ${port} at ${baud} baud: start Save on the machine (Ctrl-C stops).`),
+        progress: (n) => { if (tty) process.stdout.write(`\r${n} bytes`); },
+    });
+    if (tty && data.length) process.stdout.write("\n");
+    if (!data.length) fail("nothing was received");
+    const text = r.source(data);
+    const lines = text.split("\n").filter(Boolean).length;
+    fs.writeFileSync(out, text);
+    console.log(`Received ${data.length} bytes${data.includes(0x1a) ? "" : " (no end-of-file byte: the transfer may be incomplete)"}: ${lines} lines, written to ${rel(out)}.`);
+}
+
 export async function cmdPorts() {
     const ports = await serial.listPorts();
     if (ports === null) fail("the serialport module is not installed (reinstall @pocketkit/cli, or npm install -g serialport)");
@@ -123,7 +151,7 @@ export async function cmdWatch(args, opts, extra) {
     console.log("watching src/, examples/ and inc/ (Ctrl-C to stop)");
     setInterval(() => {
         const now = stamp();
-        const changed = [...now].filter(([f, t]) => last.get(f) !== t).map(([f]) => f).filter((f) => /\.(fs|asm)$/i.test(f) && !f.includes(`${path.sep}inc${path.sep}`));
+        const changed = [...now].filter(([f, t]) => last.get(f) !== t).map(([f]) => f).filter((f) => /\.(fs|asm|bas)$/i.test(f) && !f.includes(`${path.sep}inc${path.sep}`));
         const incChanged = [...now].some(([f, t]) => last.get(f) !== t && f.includes(`${path.sep}inc${path.sep}`));
         last = now;
         if (incChanged) run([]);

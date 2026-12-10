@@ -12,12 +12,17 @@ import { romDir } from "./rom.mjs";
 import { userSnapshot } from "./rt850.mjs";
 
 export function prepare(program, userEnd, runDir) {
-    mkdirp(runDir);
     const ram = Buffer.from(fs.readFileSync(userSnapshot(userEnd)).subarray(0, 0x8000));
     ram[0x7964] = 0;                     // no "ALL RESET" blink from the cold boot
     program.copy(ram, 0x100);
+    return prepareRam(ram, runDir);
+}
+
+/** g800's settings and RAM file (ram: 0000h-7FFFh) in runDir: { g800, ramFile }. */
+export function prepareRam(ram, runDir) {
+    mkdirp(runDir);
     const ramFile = path.join(runDir, "g800user.txt");
-    fs.writeFileSync(ramFile, ihex(ram.subarray(0x40), 0x40));
+    fs.writeFileSync(ramFile, ihex(ram.subarray(0x40, 0x8000), 0x40));
     const g800 = tool("g800");
     const src = g800Config(g800);
     if (!src) fail(`g800config.en is not next to g800 (${g800})`);

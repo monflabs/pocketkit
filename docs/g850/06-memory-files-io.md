@@ -639,6 +639,10 @@ With nothing connected WRASR, WSTSR, HEXSEND and the RDBSR1/2 readers wait forev
 
 Example: `examples/asm/exf_sio11.asm` (holds BREAK down with `@setup brk 1`).
 
+**How the ROM samples the line** (00:9110h, the receiver of TEXT > Sio > Load; read from code and run in rt850). It sets port 18h = 3 (bit 0 tells the other side to send, bit 1 is held), then polls port 1Fh for the start bit (bit 2 high) or BREAK (bit 7). It reads the start bit again half a bit later, then once more into a bit that is shifted out, then the data bits (8, or 7 when 78EEh bit 7 is clear), then the parity bit when 78EEh bit 6 is set. It does not read the stop bit. A data bit is 0 when port 1Fh bit 2 is high. Sending (00:90F2h), it raises port 18h bit 1 and waits for port 1Fh bit 1 (the other side ready) or BREAK, then writes each bit to port 18h bit 7, inverted. TEXT > Sio Load and Save use this port, not the USART of 6.7 (port 60h = 0); MON R and W are in 6.8.
+
+rt850 emulates this port at the same level ([rt850's commands](https://github.com/monflabs/pocketkit/blob/main/Sharp-PC-G850VS/tools/rt850/README.md) `sioin`, `sio` and `sioout`), as g800 does: one bit for each read of port 1Fh, or each write of port 18h, so the ROM's delay loops do not matter. That is how the TEXT > Sio steps in [1.4](01-running-programs.md#14-basic-programs-over-the-cable) were run.
+
 ## 6.7 G850V USART
 
 The G850V/VS has a real USART on ports 70h–74h; port 60h selects the 11-pin mode (0 legacy, 1 PIO, 2 UART).

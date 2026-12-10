@@ -36,3 +36,35 @@ export async function send(port, data, { baud = 1200, flow = true, progress = ()
         await new Promise((res) => sp.close(() => res()));
     }
 }
+
+/**
+ * Receive from a machine: the port is opened (8N1, RTS/CTS when flow is on), then bytes are collected
+ * until the end-of-file byte (1Ah), or until nothing has come for `idle` ms once something has.
+ * waiting(): called once the port is open, to tell the user to start sending.
+ */
+export async function receive(port, { baud = 1200, flow = true, eof = 0x1a, idle = 3000, waiting = () => {}, progress = () => {} } = {}) {
+    if (!BAUDS.includes(baud)) fail(`baud must be one of ${BAUDS.join(", ")}`);
+    const SP = await serialport();
+    if (!SP) fail("the serialport module is not installed (npm install -g serialport, or reinstall @pocketkit/cli)");
+    const sp = new SP({ path: port, baudRate: baud, dataBits: 8, parity: "none", stopBits: 1, rtscts: flow, autoOpen: false });
+    await new Promise((res, rej) => sp.open((e) => (e ? rej(new Error(`cannot open ${port}: ${e.message}`)) : res())));
+    const parts = [];
+    let n = 0;
+    try {
+        await new Promise((resolve) => {
+            let timer = null;
+            const done = () => { clearTimeout(timer); sp.removeAllListeners("data"); process.removeListener("SIGINT", done); resolve(); };
+            process.once("SIGINT", done);                   // Ctrl-C: keep what came
+            sp.on("data", (d) => {
+                parts.push(d); n += d.length; progress(n);
+                clearTimeout(timer);
+                if (d.includes(eof)) return done();
+                timer = setTimeout(done, idle);
+            });
+            waiting();
+        });
+    } finally {
+        await new Promise((res) => sp.close(() => res()));
+    }
+    return Buffer.concat(parts);
+}

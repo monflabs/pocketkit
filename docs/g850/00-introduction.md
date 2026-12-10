@@ -30,6 +30,7 @@ The guide is one Markdown file per chapter in the repository's `docs/g850/`; the
   - [1.1 Where a program can live: the USER area and its limits](01-running-programs.md#11-where-a-program-can-live-the-user-area-and-its-limits)
   - [1.2 Loading a program](01-running-programs.md#12-loading-a-program)
   - [1.3 Starting a program](01-running-programs.md#13-starting-a-program)
+  - [1.4 BASIC programs over the cable](01-running-programs.md#14-basic-programs-over-the-cable)
   - [Next steps](01-running-programs.md#next-steps)
 - [2. Basics: memory, banks and calling the ROM](02-basics.md)
   - [2.1 Memory map seen by a program](02-basics.md#21-memory-map-seen-by-a-program)
