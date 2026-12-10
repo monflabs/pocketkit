@@ -10,7 +10,7 @@
 //   tester, screenCols   where pocket test runs programs (for its summary), and the screen's width
 //   docsDir, projectDocs the guide, in the package and in a project (pocket ref)
 //   config()             the target's part of a new pocket.json (options of the tools, settings)
-//   nextSteps(dir, main) what pocket new prints at the end
+//   nextSteps(dir, main, cmd) what pocket new prints at the end; cmd: how pocket was typed (invokedAs)
 //   files(groups)        the files a project gets: "inc", "docs", "agents" → [{ to, data }]
 //   source(lang, name, file), gitignore(), examples()
 //   incDirs(project)     the folders searched for include files

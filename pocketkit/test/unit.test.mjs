@@ -62,3 +62,12 @@ test("deploy of a HEX file: the end-of-file byte and a pause after each record, 
     assert.deepEqual([...d.after], [0x1a]);
     assert.ok(d.linePause >= 10, "R needs 5.7 ms after each record");
 });
+
+test("pocket new's next steps: the command as the user typed it, and how to install it after npx", async () => {
+    const g850 = await import("../src/targets/g850/index.mjs");
+    assert.match(g850.nextSteps("hello", "src/main.fs"), /^  pocket test +# build src\/main.fs/m);
+    const npx = g850.nextSteps("hello", "src/main.fs", "npx @pocketkit/cli");
+    assert.match(npx, /^  npx @pocketkit\/cli setup +#/m);
+    assert.match(npx, /npm install -g @pocketkit\/cli/);
+    assert.doesNotMatch(g850.nextSteps("hello", "src/main.fs", "npx pocket"), /npm install -g/);
+});

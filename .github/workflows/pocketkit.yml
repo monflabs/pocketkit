@@ -1,9 +1,9 @@
 # Build pocketkit's native tools on each system, run its tests with them, and keep the per-OS
-# packages as artifacts. Publishing to npm is a separate, manual step (pocketkit/README.md).
+# packages as artifacts. Publishing to npm is a separate, manual step (pocketkit/AGENTS.md).
 name: pocketkit
 
 # Disabled for now: it runs only when started by hand (Actions tab, or gh workflow run pocketkit).
-# The packages are built and published locally (pocketkit/README.md). To turn it back on, add:
+# The packages are built and published locally (pocketkit/AGENTS.md). To turn it back on, add:
 #   push:
 #     paths: ["pocketkit/**", "pkforth/**", "Sharp-PC-G850VS/**", ".github/workflows/pocketkit.yml"]
 #   pull_request:

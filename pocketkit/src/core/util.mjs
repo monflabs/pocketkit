@@ -8,6 +8,13 @@ export const PKG = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".
 export const VERSION = JSON.parse(fs.readFileSync(path.join(PKG, "package.json"), "utf8")).version;
 export const EXE = process.platform === "win32" ? ".exe" : "";
 
+/** How the user typed pocket: "npx @pocketkit/cli" when npx runs it from its cache (no pocket command
+ * exists then), "npx pocket" from a project's own devDependency, else "pocket". */
+export function invokedAs() {
+    if (process.env.npm_command !== "exec") return "pocket";
+    return PKG.split(path.sep).includes("_npx") ? "npx @pocketkit/cli" : "npx pocket";
+}
+
 /** An error the CLI prints without a stack trace. */
 export class UserError extends Error {}
 export function fail(msg) { throw new UserError(msg); }

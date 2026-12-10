@@ -8,7 +8,7 @@ The documentation and three projects for the Sharp PC-G850V / PC-G850VS pocket c
   - Generated files say so in their first line (`g850/00-introduction.md`, `g850/B-iocs-reference.md`, made by the kit's `research/tools/mkguide.py`): change the generator or its sources instead.
 - `Sharp-PC-G850VS/`: the developer kit (include files, examples, the rt850 test emulator, tools; its guide is in `docs/g850/`). Its commands run from that folder.
 - `pkforth/`: the Forth-to-Z80 compiler (its guide is in `docs/pkforth/`). Its commands run from this folder.
-- `pocketkit/`: the `pocket` Node.js command, which packages the kit and pkforth for users' own projects (user documentation in `docs/cli/`, development notes in `pocketkit/README.md`).
+- `pocketkit/`: the `pocket` Node.js command, which packages the kit and pkforth for users' own projects (user documentation in `docs/cli/`, development and release notes in `pocketkit/AGENTS.md`).
   - Its resources are copied from the kit and `docs/` by `npm run sync`: edit those, never `pocketkit/resources/`.
   - Its project templates (`pocketkit/templates/g850/`) hold their own AGENTS.md and skills, written for the `pocket` commands: when a kit skill changes, update them too.
   - Test it with `npm test` in `pocketkit/`.

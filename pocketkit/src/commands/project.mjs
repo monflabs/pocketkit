@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { VERSION, fail, exists, mkdirp, rel } from "../core/util.mjs";
+import { VERSION, fail, exists, mkdirp, rel, invokedAs } from "../core/util.mjs";
 import * as project from "../core/project.mjs";
 import * as manifest from "../core/manifest.mjs";
 import { target, targetFor, DEFAULT } from "../targets/index.mjs";
@@ -45,7 +45,7 @@ export function cmdNew(args, opts) {
         const g = spawnSync("git", ["init", "-q"], { cwd: root });
         if (g.status === 0) console.log("  git: initialized");
     }
-    console.log(t.nextSteps(rel(root), main));
+    console.log(t.nextSteps(rel(root), main, invokedAs()));
 }
 
 export function findExample(t, nameArg) {

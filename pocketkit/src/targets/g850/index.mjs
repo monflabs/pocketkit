@@ -35,9 +35,14 @@ export function config() {
 }
 
 /** What pocket new prints after creating a project. */
-export function nextSteps(dir, main) {
-    return `\nNext:\n  cd ${dir}\n  pocket setup        # once per computer: the ROM image and the emulator\n` +
-           `  pocket test         # build ${main} and run its test on the real ROM\n  pocket run          # open it in g800`;
+export function nextSteps(dir, main, cmd = "pocket") {
+    const pad = (s) => s.padEnd(cmd.length + 14);
+    let out = `\nNext:\n  cd ${dir}\n  ${pad(cmd + " setup")}# once per computer: the ROM image and the emulator\n` +
+              `  ${pad(cmd + " test")}# build ${main} and run its test on the real ROM\n  ${pad(cmd + " run")}# open it in g800`;
+    if (cmd.startsWith("npx @pocketkit/cli"))
+        out += `\n\nnpx runs pocket without installing a command: type "${cmd}" where the docs say "pocket",\n` +
+               `or install the pocket command once with: npm install -g @pocketkit/cli`;
+    return out;
 }
 
 const read = (p) => fs.readFileSync(p);
