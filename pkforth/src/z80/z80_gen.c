@@ -380,11 +380,11 @@ static void gen_prim(G *g, Prim p, Loc loc)
         ins(g, "ex      (sp), hl"); ins(g, "push    hl"); ins(g, "push    de"); ins(g, "ld      h, b");
         ins(g, "ld      l, c");
         break;
-    case P_TWOOVER:
+    case P_TWOOVER:                     /* without BC, so a loop index can stay there */
         ins(g, "push    hl"); ins(g, "ld      hl, 4"); ins(g, "add     hl, sp");
-        ins(g, "ld      c, (hl)"); ins(g, "inc     hl"); ins(g, "ld      b, (hl)"); ins(g, "inc     hl");
-        ins(g, "ld      e, (hl)"); ins(g, "inc     hl"); ins(g, "ld      d, (hl)");
-        ins(g, "push    de"); ins(g, "ld      h, b"); ins(g, "ld      l, c");
+        ins(g, "ld      e, (hl)"); ins(g, "inc     hl"); ins(g, "ld      d, (hl)"); ins(g, "inc     hl");
+        ins(g, "ld      a, (hl)"); ins(g, "inc     hl"); ins(g, "ld      h, (hl)"); ins(g, "ld      l, a");
+        ins(g, "push    hl"); ins(g, "ex      de, hl");
         break;
     case P_PICK:
         ins(g, "add     hl, hl"); ins(g, "add     hl, sp"); ins(g, "ld      a, (hl)");
@@ -402,7 +402,11 @@ static void gen_prim(G *g, Prim p, Loc loc)
     /* arithmetic */
     case P_PLUS: ins(g, "pop     de"); ins(g, "add     hl, de"); break;
     case P_MINUS: ins(g, "pop     de"); ins(g, "ex      de, hl"); ins(g, "or      a"); ins(g, "sbc     hl, de"); break;
-    case P_STAR: ins(g, "pop     de"); ins(g, "call    rt_mul"); break;
+    case P_STAR:                        /* rt_mul uses BC: kept when it holds a loop index */
+        ins(g, "pop     de");
+        if (bc_reserved()) { ins(g, "push    bc"); ins(g, "call    rt_mul"); ins(g, "pop     bc"); }
+        else ins(g, "call    rt_mul");
+        break;
     case P_SLASH: case P_MOD: case P_SLMOD:
         ins(g, "ex      de, hl"); ins(g, "pop     bc"); ins(g, "call    rt_sdiv");
         if (p == P_SLMOD) ins(g, "push    hl");
@@ -557,11 +561,10 @@ static void gen_prim(G *g, Prim p, Loc loc)
         ins(g, "add     hl, hl"); ins(g, "ccf"); ins(g, "sbc     hl, hl");
         klabel(g, k);
         break;
-    case P_WITHIN:
-        ins(g, "pop     de"); ins(g, "pop     bc"); ins(g, "or      a"); ins(g, "sbc     hl, de");
-        ins(g, "ld      a, c"); ins(g, "sub     e"); ins(g, "ld      c, a"); ins(g, "ld      a, b");
-        ins(g, "sbc     a, d"); ins(g, "ld      b, a");
-        ins(g, "ld      a, c"); ins(g, "sub     l"); ins(g, "ld      a, b"); ins(g, "sbc     a, h");
+    case P_WITHIN:                      /* (n-lo) U< (hi-lo), without BC */
+        ins(g, "pop     de"); ins(g, "or      a"); ins(g, "sbc     hl, de");      /* hi-lo; DE = lo */
+        ins(g, "ex      (sp), hl"); ins(g, "or      a"); ins(g, "sbc     hl, de");  /* n-lo */
+        ins(g, "pop     de"); ins(g, "or      a"); ins(g, "sbc     hl, de");
         ins(g, "sbc     hl, hl");
         break;
     case P_DZEQ:
@@ -1637,13 +1640,13 @@ static int v_div(G *g, Prim p)
     return 1;
 }
 
-/* Generic code for these calls rt_mul or rt_sdiv, which change BC: with BC holding a loop index
+/* Generic code for these calls rt_sdiv, which changes BC: with BC holding a loop index
  * or a >R value, bc_safe_op() promised the fast path would take them. */
 static void bc_generic_check(G *g, Prim p)
 {
     Loc l = { NULL, 0, 0 };
     (void)g;
-    if (bc_reserved() && (p == P_STAR || p == P_SLASH || p == P_MOD || p == P_SLMOD))
+    if (bc_reserved() && (p == P_SLASH || p == P_MOD || p == P_SLMOD))
         diag_fatal(l, "internal: z80 generic multiply or divide with BC reserved");
 }
 
@@ -3049,6 +3052,9 @@ static int bc_safe_prim(int p)
             case P_UMAX: case P_UMIN: case P_ON: case P_OFF: case P_COUNT: case P_STOD: case P_DZEQ:
             case P_DZLT: case P_XFETCH: case P_YFETCH: case P_XSTORE: case P_YSTORE: case P_ATXY:
             case P_PICK: case P_DEPTH: case P_PAD: case P_TIB: case P_BASE: case P_FABS: case P_FNEGATE:
+            case P_QDUP: case P_TWOFETCH: case P_TWOSTORE: case P_TWOOVER: case P_WITHIN:
+            case P_LSHIFT: case P_RSHIFT:   /* rt_lshift, rt_rshift: A, E and HL only */
+            case P_STAR:                    /* rt_mul between push bc and pop bc */
                 return 1;
             default:
                 return 0;
@@ -3232,6 +3238,7 @@ static int names_cell(const char *text, const char *name)
  * The first copy runs on the address, the second (loop numbers in noptr[]) on the index.
  * With --size the loop is not doubled: it runs on the index. */
 static char *noptr;
+static char *force_mem;                     /* per loop: keep the index in memory (chosen by gen_word) */
 
 static int loop_end(Def *d, int i)
 {
@@ -3311,15 +3318,13 @@ static void guard_ptr_loops(Def *d, int size)
     free(safe.a);
 }
 
-static void gen_word(G *g, Word *w)
+/* Generate the code of word w (its IR already guarded by guard_ptr_loops) into ls, and the
+ * whole text into full. Can run several times for one word: gen_word tries loops both ways. */
+static void gen_code(G *g, Word *w, Lines *ls, Buf *full)
 {
     Def *d = w->def;
-    Buf body = { 0 }, full = { 0 };
-    Lines ls = { 0 };
+    Buf body = { 0 };
     int i, uses_sp, calls;
-    g->w = w;
-    guard_ptr_loops(d, g->p->opt_size);
-    g->wl = word_label(g, w);
     g->klab = 0;
     g->frame = 2 + 2 * d->nslots + 4 * d->nloops;
     g->last_file = NULL;
@@ -3332,7 +3337,7 @@ static void gen_word(G *g, Word *w)
     for (i = 0; i < d->code.n; i++)
         if (d->code.a[i].op == I_DO) {
             LoopInfo *li = &loops[d->code.a[i].a];
-            li->in_bc = bc_loop_ok(d, i);
+            li->in_bc = bc_loop_ok(d, i) && !force_mem[d->code.a[i].a];
             li->countdown = li->in_bc && !loop_uses_i(d, i);
             if (li->in_bc && !li->countdown && !noptr[d->code.a[i].a]) ptr_loop(d, i, li);
         }
@@ -3368,8 +3373,6 @@ static void gen_word(G *g, Word *w)
     if (pend.n) code_note_flush(&body);             /* words that produced no code at all */
     free(loops);
     loops = NULL;
-    free(noptr);
-    noptr = NULL;
     free(rbc);
     rbc = NULL;
     free(lay);
@@ -3387,18 +3390,153 @@ static void gen_word(G *g, Word *w)
         g->cls = calls ? C_STATIC : uses_sp ? C_IX : C_LEAF;
         /* a tail call needs no saved return address when it is the only call */
     }
-    g->out = &full;
-    buf_printf(&full, "\n; ---- %s", w->name);
-    if (w->loc.file) buf_printf(&full, "   (%s:%d)", base_name(w->loc.file), w->loc.line);
-    buf_printf(&full, "   [%s]\n", cls_name[g->cls]);
+    g->out = full;
+    buf_printf(full, "\n; ---- %s", w->name);
+    if (w->loc.file) buf_printf(full, "   (%s:%d)", base_name(w->loc.file), w->loc.line);
+    buf_printf(full, "   [%s]\n", cls_name[g->cls]);
     lab(g, "%s", g->wl);
     prologue(g);
-    expand_body(g, body.s ? body.s : "", &full);
-    split_lines(full.s, &ls);
-    peephole_asm(&ls);
-    redundant_loads(g, &ls);
-    use_djnz(&ls);
-    if (g->p->opt_size) use_jr(&ls);
+    expand_body(g, body.s ? body.s : "", full);
+    split_lines(full->s, ls);
+    peephole_asm(ls);
+    redundant_loads(g, ls);
+    use_djnz(ls);
+    if (g->p->opt_size) use_jr(ls);
+    buf_free(&body);
+}
+
+/* T-states of one instruction, roughly (taken jumps; a call counts only its own 17). Used to
+ * compare two versions of a loop body, so only the difference between them matters. */
+static int tstates(const char *l)
+{
+    char m[8] = "", a[40] = "";
+    while (*l == ' ' || *l == '\t') l++;
+    if (!*l || *l == ';' || strchr(l, ':')) return 0;      /* empty, comment, label */
+    sscanf(l, "%7s %39[^;\n]", m, a);
+    if (!strcmp(m, "push")) return strstr(a, "ix") ? 15 : 11;
+    if (!strcmp(m, "pop")) return strstr(a, "ix") ? 14 : 10;
+    if (!strcmp(m, "ex")) return strstr(a, "(sp)") ? 19 : 4;
+    if (!strcmp(m, "exx")) return 4;
+    if (!strcmp(m, "call")) return 17;
+    if (!strcmp(m, "ret")) return 10;
+    if (!strcmp(m, "jp")) return strstr(a, "(") ? 4 : 10;
+    if (!strcmp(m, "jr")) return 12;
+    if (!strcmp(m, "djnz")) return 13;
+    if (!strcmp(m, "inc") || !strcmp(m, "dec")) {
+        if (strstr(a, "(hl)")) return 11;
+        if (strstr(a, "(ix")) return 23;
+        return strlen(a) == 2 ? 6 : 4;                      /* a pair, or one register */
+    }
+    if (!strcmp(m, "add") || !strcmp(m, "adc") || !strcmp(m, "sbc")) {
+        if (!strncmp(a, "hl", 2) || !strncmp(a, "ix", 2)) return !strcmp(m, "add") ? 11 : 15;
+    }
+    if (!strcmp(m, "add") || !strcmp(m, "adc") || !strcmp(m, "sub") || !strcmp(m, "sbc") || !strcmp(m, "and")
+        || !strcmp(m, "or") || !strcmp(m, "xor") || !strcmp(m, "cp")) {
+        const char *o = strrchr(a, ',') ? strrchr(a, ',') + 1 : a;
+        while (*o == ' ') o++;
+        if (strstr(o, "(ix")) return 19;
+        if (*o == '(' && !strncmp(o, "(hl)", 4)) return 7;
+        return strlen(o) == 1 ? 4 : 7;                     /* a register, or a number */
+    }
+    if (!strcmp(m, "ld")) {
+        char *c = strchr(a, ',');
+        const char *dst = a, *src = c ? c + 1 : "";
+        int dl = c ? (int)(c - a) : 0;
+        while (*src == ' ') src++;
+        if (strstr(a, "(ix")) return 19;
+        if (dl == 2 && strcmp(src, "a") && *src != '(' && strlen(src) > 2) return 10;     /* rr, nn */
+        if (dl == 2 && *src == '(') return strncmp(dst, "hl", 2) ? 20 : 16;               /* rr, (nn) */
+        if (*dst == '(' && strncmp(dst, "(hl)", 4) && strncmp(dst, "(de)", 4) && strncmp(dst, "(bc)", 4))
+            return strlen(src) == 2 ? (strcmp(src, "hl") ? 20 : 16) : 13;                /* (nn), rr / a */
+        if (*src == '(' && strncmp(src, "(hl)", 4) && strncmp(src, "(de)", 4) && strncmp(src, "(bc)", 4))
+            return 13;                                                                   /* a, (nn) */
+        if (*src == '(' || *dst == '(') return 7;
+        if (dl == 2 && strlen(src) == 2) return 6;                                       /* sp, hl */
+        return strlen(src) == 1 ? 4 : 7;
+    }
+    if (!strcmp(m, "bit") || !strcmp(m, "set") || !strcmp(m, "res") || !strcmp(m, "rl") || !strcmp(m, "rr")
+        || !strcmp(m, "sla") || !strcmp(m, "sra") || !strcmp(m, "srl") || !strcmp(m, "rlc") || !strcmp(m, "rrc"))
+        return strstr(a, "(hl)") ? 15 : 8;
+    if (!strcmp(m, "in") || !strcmp(m, "out")) return 11;
+    return 4;                                               /* cpl, rla, scf, ccf, neg (8), ... */
+}
+
+/* T-states of one turn of the loop whose top label is WL__top: the lines from that label to
+ * the last jump back to it. */
+static long loop_cost(Lines *ls, const char *wl, int top)
+{
+    char lab[160], ref[170];
+    int i, from = -1, to = -1;
+    long t = 0;
+    snprintf(lab, sizeof lab, "%s__%d:", wl, top);
+    snprintf(ref, sizeof ref, "%s__%d", wl, top);
+    for (i = 0; i < ls->n; i++) {
+        const char *l = ls->a[i];
+        if (from < 0) { if (!strncmp(l, lab, strlen(lab))) from = i; continue; }
+        if (l[0] == ' ' || l[0] == '\t') {
+            const char *r = strstr(l, ref);
+            if (r && !isalnum((unsigned char)r[strlen(ref)]) && r[strlen(ref)] != '_') to = i;
+        }
+    }
+    if (from < 0 || to < 0) return 0;
+    for (i = from; i <= to; i++) t += tstates(ls->a[i]);
+    return t;
+}
+
+static void free_lines(Lines *ls)
+{
+    int i;
+    for (i = 0; i < ls->n; i++) free(ls->a[i]);
+    free(ls->a);
+    ls->a = NULL; ls->n = ls->cap = 0;
+}
+
+/* One turn of the loop whose index may go to BC, generated with the current choices. */
+static long trial_cost(G *g, Word *w, int top)
+{
+    Lines ls = { 0 };
+    Buf full = { 0 };
+    long c;
+    Buf *keep = g->out;
+    gen_code(g, w, &ls, &full);
+    g->out = keep;
+    c = loop_cost(&ls, g->wl, top);
+    free_lines(&ls);
+    buf_free(&full);
+    return c;
+}
+
+static void gen_word(G *g, Word *w)
+{
+    Def *d = w->def;
+    Buf full = { 0 };
+    Lines ls = { 0 };
+    int i, j;
+    g->w = w;
+    guard_ptr_loops(d, g->p->opt_size);
+    g->wl = word_label(g, w);
+    /* A loop index in BC saves the memory accesses of LOOP and I, but leaves only HL and DE for
+     * the stack: a body that needs a third register then pushes and pops on every turn. Each
+     * loop that could keep its index in BC is generated both ways, and keeps the cheaper. */
+    force_mem = xcalloc((size_t)d->nloops + 1, 1);
+    for (i = 0; i < d->code.n; i++) {
+        int id, top = -1;
+        long in_bc, in_mem;
+        if (d->code.a[i].op != I_DO || !bc_loop_ok(d, i)) continue;
+        id = d->code.a[i].a;
+        for (j = i + 1; j < d->code.n; j++)
+            if (d->code.a[j].op == I_LOOP && d->code.a[j].a == id) { top = d->code.a[j].b; break; }
+        if (top < 0) continue;
+        in_bc = trial_cost(g, w, top);
+        force_mem[id] = 1;
+        in_mem = trial_cost(g, w, top);
+        if (in_bc <= in_mem) force_mem[id] = 0;
+    }
+    gen_code(g, w, &ls, &full);
+    free(force_mem);
+    force_mem = NULL;
+    free(noptr);
+    noptr = NULL;
     for (i = 0; i < ls.n; i++) {
         if (ls.a[i][0]) { buf_puts(&g->o, ls.a[i]); buf_putc(&g->o, '\n'); }
         free(ls.a[i]);
@@ -3416,7 +3554,6 @@ static void gen_word(G *g, Word *w)
             if (names_cell(t, cell_name(g, CELL_LIM, i))) buf_printf(&g->vars, "%s: defw 0\n", cell_name(g, CELL_LIM, i));
         }
     }
-    buf_free(&body);
     buf_free(&full);
 }
 
