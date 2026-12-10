@@ -12,305 +12,305 @@ This chapter lists every word pkforth knows on every target: first a summary in 
 
 | Word | Stack | Description |
 |---|---|---|
-| [`DUP`](#dup) | `( x -- x x )` | Copy the top item. |
-| [`DROP`](#drop) | `( x -- )` | Remove the top item. |
-| [`SWAP`](#swap) | `( x1 x2 -- x2 x1 )` | Exchange the top two items. |
-| [`OVER`](#over) | `( x1 x2 -- x1 x2 x1 )` | Copy the second item to the top. |
-| [`ROT`](#rot) | `( x1 x2 x3 -- x2 x3 x1 )` | Bring the third item to the top. |
 | [`-ROT`](#minus-rot) | `( x1 x2 x3 -- x3 x1 x2 )` | Move the top item down to third place: the opposite of `ROT`. |
-| [`NIP`](#nip) | `( x1 x2 -- x2 )` | Remove the second item. |
-| [`TUCK`](#tuck) | `( x1 x2 -- x2 x1 x2 )` | Copy the top item below the second. |
-| [`?DUP`](#q-dup) | `( x -- 0 \| x x )` | Copy the top item if it is not zero. |
-| [`PICK`](#pick) | `( xu ... x0 u -- xu ... x0 xu )` | Copy the item u places down (`0 PICK` is `DUP`, `1 PICK` is `OVER`). |
-| [`ROLL`](#roll) | `( xu ... x0 u -- xu-1 ... x0 xu )` | Move the item u places down to the top (`1 ROLL` is `SWAP`, `2 ROLL` is `ROT`). |
-| [`DEPTH`](#depth) | `( -- n )` | The number of items on the stack, not counting n. |
-| [`CLEAR`](#clear) | `( ... -- )` | Empty the data stack. |
-| [`SP@`](#sp-fetch) (C) | `( -- addr )` | The address of the top of the data stack (in memory, before addr was pushed). |
-| [`SP!`](#sp-store) (C) | `( addr -- )` | Set the data-stack pointer to addr, as given by `SP@`. |
 | [`.S`](#dot-s) | `( -- )` | Print the whole stack, bottom first, without changing it. |
-| [`2DUP`](#2dup) | `( x1 x2 -- x1 x2 x1 x2 )` | Copy the top pair. |
+| [`2>R`](#2-gt-r) (C) | `( x1 x2 -- ) ( R: -- x1 x2 )` | Move the top pair to the return stack. |
 | [`2DROP`](#2drop) | `( x1 x2 -- )` | Remove the top pair. |
-| [`2SWAP`](#2swap) | `( x1 x2 x3 x4 -- x3 x4 x1 x2 )` | Exchange the top two pairs. |
+| [`2DUP`](#2dup) | `( x1 x2 -- x1 x2 x1 x2 )` | Copy the top pair. |
 | [`2OVER`](#2over) | `( x1 x2 x3 x4 -- x1 x2 x3 x4 x1 x2 )` | Copy the second pair to the top. |
+| [`2R>`](#2r-gt) (C) | `( -- x1 x2 ) ( R: x1 x2 -- )` | Move a pair back from the return stack. |
+| [`2R@`](#2r-fetch) (C) | `( -- x1 x2 ) ( R: x1 x2 -- x1 x2 )` | Copy the pair on the return stack. |
 | [`2ROT`](#2rot) | `( x1 x2 x3 x4 x5 x6 -- x3 x4 x5 x6 x1 x2 )` | Bring the third pair to the top. |
+| [`2SWAP`](#2swap) | `( x1 x2 x3 x4 -- x3 x4 x1 x2 )` | Exchange the top two pairs. |
 | [`>R`](#gt-r) (C) | `( x -- ) ( R: -- x )` | Move the top item to the return stack. |
+| [`?DUP`](#q-dup) | `( x -- 0 \| x x )` | Copy the top item if it is not zero. |
+| [`CLEAR`](#clear) | `( ... -- )` | Empty the data stack. |
+| [`DEPTH`](#depth) | `( -- n )` | The number of items on the stack, not counting n. |
+| [`DROP`](#drop) | `( x -- )` | Remove the top item. |
+| [`DUP`](#dup) | `( x -- x x )` | Copy the top item. |
+| [`DUP>R`](#dup-gt-r) (C) | `( x -- x ) ( R: -- x )` | Copy the top item to the return stack: `DUP >R` in one word. |
+| [`NIP`](#nip) | `( x1 x2 -- x2 )` | Remove the second item. |
+| [`OVER`](#over) | `( x1 x2 -- x1 x2 x1 )` | Copy the second item to the top. |
+| [`PICK`](#pick) | `( xu ... x0 u -- xu ... x0 xu )` | Copy the item u places down (`0 PICK` is `DUP`, `1 PICK` is `OVER`). |
 | [`R>`](#r-gt) (C) | `( -- x ) ( R: x -- )` | Move the top of the return stack to the data stack. |
 | [`R@`](#r-fetch) (C) | `( -- x ) ( R: x -- x )` | Copy the top of the return stack. |
 | [`RDROP`](#rdrop) (C) | `( R: x -- )` | Remove the top of the return stack. |
-| [`DUP>R`](#dup-gt-r) (C) | `( x -- x ) ( R: -- x )` | Copy the top item to the return stack: `DUP >R` in one word. |
-| [`2>R`](#2-gt-r) (C) | `( x1 x2 -- ) ( R: -- x1 x2 )` | Move the top pair to the return stack. |
-| [`2R>`](#2r-gt) (C) | `( -- x1 x2 ) ( R: x1 x2 -- )` | Move a pair back from the return stack. |
-| [`2R@`](#2r-fetch) (C) | `( -- x1 x2 ) ( R: x1 x2 -- x1 x2 )` | Copy the pair on the return stack. |
+| [`ROLL`](#roll) | `( xu ... x0 u -- xu-1 ... x0 xu )` | Move the item u places down to the top (`1 ROLL` is `SWAP`, `2 ROLL` is `ROT`). |
+| [`ROT`](#rot) | `( x1 x2 x3 -- x2 x3 x1 )` | Bring the third item to the top. |
+| [`SP!`](#sp-store) (C) | `( addr -- )` | Set the data-stack pointer to addr, as given by `SP@`. |
+| [`SP@`](#sp-fetch) (C) | `( -- addr )` | The address of the top of the data stack (in memory, before addr was pushed). |
+| [`SWAP`](#swap) | `( x1 x2 -- x2 x1 )` | Exchange the top two items. |
+| [`TUCK`](#tuck) | `( x1 x2 -- x2 x1 x2 )` | Copy the top item below the second. |
 
 **[5.3 Arithmetic](#53-arithmetic)**
 
 | Word | Stack | Description |
 |---|---|---|
-| [`+`](#plus) | `( n1 n2 -- n3 )` | Add. |
-| [`-`](#minus) | `( n1 n2 -- n3 )` | Subtract n2 from n1. |
 | [`*`](#star) | `( n1 n2 -- n3 )` | Multiply (the low 16 bits of the product). |
-| [`/`](#slash) | `( n1 n2 -- n3 )` | Divide, rounding toward zero (symmetric division, as Forth850). |
-| [`MOD`](#mod) | `( n1 n2 -- n3 )` | The remainder of `/`; it has the sign of n1. |
-| [`/MOD`](#slash-mod) | `( n1 n2 -- rem quot )` | Remainder and quotient, rounded toward zero. |
 | [`*/`](#star-slash) | `( n1 n2 n3 -- n4 )` | n1 × n2 / n3, with a 32-bit intermediate product, so no precision is lost. |
 | [`*/MOD`](#star-slash-mod) | `( n1 n2 n3 -- rem quot )` | Like `*/`, also giving the remainder. |
-| [`NEGATE`](#negate) | `( n -- -n )` | Change the sign. |
-| [`ABS`](#abs) | `( n -- u )` | The absolute value. |
-| [`MAX`](#max) | `( n1 n2 -- n3 )` | The greater, signed. |
-| [`MIN`](#min) | `( n1 n2 -- n3 )` | The smaller, signed. |
-| [`UMAX`](#umax) | `( u1 u2 -- u3 )` | The greater, unsigned. |
-| [`UMIN`](#umin) | `( u1 u2 -- u3 )` | The smaller, unsigned. |
+| [`+`](#plus) | `( n1 n2 -- n3 )` | Add. |
+| [`-`](#minus) | `( n1 n2 -- n3 )` | Subtract n2 from n1. |
+| [`/`](#slash) | `( n1 n2 -- n3 )` | Divide, rounding toward zero (symmetric division, as Forth850). |
+| [`/MOD`](#slash-mod) | `( n1 n2 -- rem quot )` | Remainder and quotient, rounded toward zero. |
 | [`1+`](#1-plus) | `( n -- n+1 )` | Add 1. |
 | [`1-`](#1-minus) | `( n -- n-1 )` | Subtract 1. |
+| [`2*`](#2-star) | `( x -- x*2 )` | Shift left by one bit. |
 | [`2+`](#2-plus) | `( n -- n+2 )` | Add 2. |
 | [`2-`](#2-minus) | `( n -- n-2 )` | Subtract 2. |
-| [`2*`](#2-star) | `( x -- x*2 )` | Shift left by one bit. |
 | [`2/`](#2-slash) | `( x -- x/2 )` | Shift right by one bit, keeping the sign: rounds toward minus infinity. |
-| [`LSHIFT`](#lshift) | `( x u -- x' )` | Shift left by u bits (0 when u is 16 or more). |
-| [`RSHIFT`](#rshift) | `( x u -- x' )` | Shift right by u bits, filling with zeros (unsigned). |
+| [`ABS`](#abs) | `( n -- u )` | The absolute value. |
+| [`ALIGNED`](#aligned) | `( addr -- addr )` | The Z80 needs no alignment: does nothing. |
 | [`CELL+`](#cell-plus) | `( addr -- addr+2 )` | Add the size of a cell. |
 | [`CELLS`](#cells) | `( n -- n*2 )` | The size of n cells. |
 | [`CHAR+`](#char-plus) | `( addr -- addr+1 )` | Add the size of a character. |
 | [`CHARS`](#chars) | `( n -- n )` | The size of n characters: does nothing. |
-| [`ALIGNED`](#aligned) | `( addr -- addr )` | The Z80 needs no alignment: does nothing. |
-| [`S>D`](#s-gt-d) | `( n -- d )` | Extend a single to a double, keeping the sign. |
-| [`D>S`](#d-gt-s) | `( d -- n )` | Convert a double to a single. |
 | [`D+`](#d-plus) | `( d1 d2 -- d3 )` | Add doubles. |
 | [`D-`](#d-minus) | `( d1 d2 -- d3 )` | Subtract d2 from d1. |
-| [`DNEGATE`](#dnegate) | `( d -- -d )` | Change the sign of a double. |
-| [`DABS`](#dabs) | `( d -- ud )` | The absolute value of a double. |
 | [`D2*`](#d2-star) | `( d -- d*2 )` | Shift a double left by one bit. |
 | [`D2/`](#d2-slash) | `( d -- d/2 )` | Shift a double right by one bit, keeping the sign. |
+| [`D>S`](#d-gt-s) | `( d -- n )` | Convert a double to a single. |
+| [`DABS`](#dabs) | `( d -- ud )` | The absolute value of a double. |
 | [`DMAX`](#dmax) | `( d1 d2 -- d3 )` | The greater double. |
 | [`DMIN`](#dmin) | `( d1 d2 -- d3 )` | The smaller double. |
-| [`M*`](#m-star) | `( n1 n2 -- d )` | Multiply two singles into a double, signed. |
-| [`UM*`](#um-star) | `( u1 u2 -- ud )` | Multiply two singles into a double, unsigned. |
-| [`UM/MOD`](#um-slash-mod) | `( ud u -- rem quot )` | Divide a double by a single, unsigned. |
-| [`SM/REM`](#sm-slash-rem) | `( d n -- rem quot )` | Divide a double by a single, rounding toward zero (symmetric). |
+| [`DNEGATE`](#dnegate) | `( d -- -d )` | Change the sign of a double. |
 | [`FM/MOD`](#fm-slash-mod) | `( d n -- rem quot )` | Divide a double by a single, rounding toward minus infinity (floored). |
-| [`M+`](#m-plus) | `( d n -- d' )` | Add a single to a double; n is sign-extended. |
+| [`LSHIFT`](#lshift) | `( x u -- x' )` | Shift left by u bits (0 when u is 16 or more). |
+| [`M*`](#m-star) | `( n1 n2 -- d )` | Multiply two singles into a double, signed. |
 | [`M*/`](#m-star-slash) | `( d n1 n2 -- d' )` | d × n1 / n2 with a 48-bit intermediate product, rounded toward zero. |
+| [`M+`](#m-plus) | `( d n -- d' )` | Add a single to a double; n is sign-extended. |
+| [`MAX`](#max) | `( n1 n2 -- n3 )` | The greater, signed. |
+| [`MIN`](#min) | `( n1 n2 -- n3 )` | The smaller, signed. |
+| [`MOD`](#mod) | `( n1 n2 -- n3 )` | The remainder of `/`; it has the sign of n1. |
+| [`NEGATE`](#negate) | `( n -- -n )` | Change the sign. |
+| [`RSHIFT`](#rshift) | `( x u -- x' )` | Shift right by u bits, filling with zeros (unsigned). |
+| [`S>D`](#s-gt-d) | `( n -- d )` | Extend a single to a double, keeping the sign. |
+| [`SM/REM`](#sm-slash-rem) | `( d n -- rem quot )` | Divide a double by a single, rounding toward zero (symmetric). |
+| [`UM*`](#um-star) | `( u1 u2 -- ud )` | Multiply two singles into a double, unsigned. |
 | [`UM*/MOD`](#um-star-slash-mod) | `( ud u1 u2 -- rem ud' )` | ud × u1 / u2, unsigned, with a 48-bit intermediate product, and the remainder. |
+| [`UM/MOD`](#um-slash-mod) | `( ud u -- rem quot )` | Divide a double by a single, unsigned. |
+| [`UMAX`](#umax) | `( u1 u2 -- u3 )` | The greater, unsigned. |
+| [`UMIN`](#umin) | `( u1 u2 -- u3 )` | The smaller, unsigned. |
 
 **[5.4 Logic and comparison](#54-logic-and-comparison)**
 
 | Word | Stack | Description |
 |---|---|---|
-| [`AND`](#and) | `( x1 x2 -- x3 )` | Bitwise and. |
-| [`OR`](#or) | `( x1 x2 -- x3 )` | Bitwise or. |
-| [`XOR`](#xor) | `( x1 x2 -- x3 )` | Bitwise exclusive or. |
-| [`INVERT`](#invert) | `( x -- x' )` | Invert every bit. |
-| [`=`](#eq) | `( x1 x2 -- flag )` | True if equal. |
-| [`<>`](#lt-gt) | `( x1 x2 -- flag )` | True if different. |
+| [`0<`](#0-lt) | `( n -- flag )` | True if negative. |
+| [`0<>`](#0-lt-gt) | `( x -- flag )` | True if not zero. |
+| [`0=`](#0-eq) | `( x -- flag )` | True if zero. Also inverts a flag. |
+| [`0>`](#0-gt) | `( n -- flag )` | True if positive. |
 | [`<`](#lt) | `( n1 n2 -- flag )` | True if n1 < n2, signed. |
+| [`<>`](#lt-gt) | `( x1 x2 -- flag )` | True if different. |
+| [`=`](#eq) | `( x1 x2 -- flag )` | True if equal. |
 | [`>`](#gt) | `( n1 n2 -- flag )` | True if n1 > n2, signed. |
+| [`AND`](#and) | `( x1 x2 -- x3 )` | Bitwise and. |
+| [`D0<`](#d0-lt) | `( d -- flag )` | True if the double is negative. |
+| [`D0=`](#d0-eq) | `( d -- flag )` | True if the double is zero. |
+| [`D<`](#d-lt) | `( d1 d2 -- flag )` | True if d1 < d2, signed. |
+| [`D=`](#d-eq) | `( d1 d2 -- flag )` | True if equal. |
+| [`DU<`](#du-lt) | `( ud1 ud2 -- flag )` | True if ud1 < ud2, unsigned. |
+| [`INVERT`](#invert) | `( x -- x' )` | Invert every bit. |
+| [`OR`](#or) | `( x1 x2 -- x3 )` | Bitwise or. |
 | [`U<`](#u-lt) | `( u1 u2 -- flag )` | True if u1 < u2, unsigned. |
 | [`U>`](#u-gt) | `( u1 u2 -- flag )` | True if u1 > u2, unsigned. |
-| [`0=`](#0-eq) | `( x -- flag )` | True if zero. Also inverts a flag. |
-| [`0<>`](#0-lt-gt) | `( x -- flag )` | True if not zero. |
-| [`0<`](#0-lt) | `( n -- flag )` | True if negative. |
-| [`0>`](#0-gt) | `( n -- flag )` | True if positive. |
 | [`WITHIN`](#within) | `( n lo hi -- flag )` | True if lo ≤ n < hi (works for signed and unsigned numbers alike). |
-| [`D0=`](#d0-eq) | `( d -- flag )` | True if the double is zero. |
-| [`D0<`](#d0-lt) | `( d -- flag )` | True if the double is negative. |
-| [`D=`](#d-eq) | `( d1 d2 -- flag )` | True if equal. |
-| [`D<`](#d-lt) | `( d1 d2 -- flag )` | True if d1 < d2, signed. |
-| [`DU<`](#du-lt) | `( ud1 ud2 -- flag )` | True if ud1 < ud2, unsigned. |
+| [`XOR`](#xor) | `( x1 x2 -- x3 )` | Bitwise exclusive or. |
 
 **[5.5 Memory](#55-memory)**
 
 | Word | Stack | Description |
 |---|---|---|
-| [`@`](#fetch) | `( addr -- x )` | Fetch the cell at addr. |
 | [`!`](#store) | `( x addr -- )` | Store x at addr. |
-| [`C@`](#c-fetch) | `( addr -- char )` | Fetch the byte at addr. |
-| [`C!`](#c-store) | `( char addr -- )` | Store the low byte of char at addr. |
-| [`2@`](#2-fetch) | `( addr -- x1 x2 )` | Fetch a pair: x2 from addr, x1 from addr+2. Fetches a double stored with `2!`. |
-| [`2!`](#2-store) | `( x1 x2 addr -- )` | Store a pair: x2 at addr, x1 at addr+2. |
 | [`+!`](#plus-store) | `( n addr -- )` | Add n to the cell at addr. |
-| [`ON`](#on) | `( addr -- )` | Store true (-1) at addr. |
-| [`OFF`](#off) | `( addr -- )` | Store false (0) at addr. |
+| [`2!`](#2-store) | `( x1 x2 addr -- )` | Store a pair: x2 at addr, x1 at addr+2. |
+| [`2@`](#2-fetch) | `( addr -- x1 x2 )` | Fetch a pair: x2 from addr, x1 from addr+2. Fetches a double stored with `2!`. |
+| [`@`](#fetch) | `( addr -- x )` | Fetch the cell at addr. |
+| [`BASE`](#base) | `( -- addr )` | The variable that holds the number base for input and output. |
+| [`BLANK`](#blank) | `( addr u -- )` | Store spaces in u bytes. |
+| [`C!`](#c-store) | `( char addr -- )` | Store the low byte of char at addr. |
+| [`C@`](#c-fetch) | `( addr -- char )` | Fetch the byte at addr. |
 | [`CMOVE`](#cmove) | `( from to u -- )` | Copy u bytes, from the first byte up. |
 | [`CMOVE>`](#cmove-gt) | `( from to u -- )` | Copy u bytes, from the last byte down: right for overlapping areas when `to` is above `from`. |
-| [`MOVE`](#move) | `( from to u -- )` | Copy u bytes, in whichever direction is right when the areas overlap. |
-| [`FILL`](#fill) | `( addr u char -- )` | Store char in u bytes from addr. |
 | [`ERASE`](#erase) | `( addr u -- )` | Store 0 in u bytes. |
-| [`BLANK`](#blank) | `( addr u -- )` | Store spaces in u bytes. |
+| [`FILL`](#fill) | `( addr u char -- )` | Store char in u bytes from addr. |
+| [`MOVE`](#move) | `( from to u -- )` | Copy u bytes, in whichever direction is right when the areas overlap. |
+| [`OFF`](#off) | `( addr -- )` | Store false (0) at addr. |
+| [`ON`](#on) | `( addr -- )` | Store true (-1) at addr. |
 | [`PAD`](#pad) (C) | `( -- addr )` | A 256-byte scratch buffer. |
 | [`TIB`](#tib) (C) | `( -- addr )` | The 256-byte terminal input buffer of Forth850, free for the program. |
-| [`BASE`](#base) | `( -- addr )` | The variable that holds the number base for input and output. |
 
 **[5.6 Strings and characters](#56-strings-and-characters)**
 
 | Word | Stack | Description |
 |---|---|---|
-| [`S"`](#s-quote) | `( "text<">" -- c-addr u )` | The string up to the next `"`, stored with the program. |
-| [`C"`](#c-quote) | `( "text<">" -- c-addr )` | The same as a counted string. |
-| [`."`](#dot-quote) (C) | `( "text<">" -- )` | Print the string up to the next `"`. |
-| [`SLITERAL`](#sliteral) (C) | `( c-addr u -- ) ( run time: -- c-addr u )` | Compile a string that was made at compile time. |
-| [`COUNT`](#count) | `( c-addr -- c-addr+1 u )` | The characters and length of a counted string. |
-| [`CHAR`](#char) (T) | `( "name" -- char )` | The first character of the next word, outside definitions. |
-| <a href="#lbracket-char-rbracket"><code>[CHAR]</code></a> (C) | `( "name" -- ) ( run time: -- char )` | Compile the first character of the next word as a number. |
-| [`BL`](#bl) | `( -- 32 )` | The space character. |
-| [`TYPE`](#type) | `( c-addr u -- )` | Print u characters. |
-| [`COMPARE`](#compare) | `( c-addr1 u1 c-addr2 u2 -- n )` | Compare two strings: -1 if the first sorts before the second, 0 if they are equal, 1 if after. |
-| [`S=`](#s-eq) | `( c-addr1 u1 c-addr2 u2 -- flag )` | True if the strings are equal. |
-| [`SEARCH`](#search) | `( c-addr1 u1 c-addr2 u2 -- c-addr3 u3 flag )` | Look for the second string in the first. If found: the rest of the first string from the match, and true; else the first string unchanged, and false. |
-| [`/STRING`](#slash-string) | `( c-addr u n -- c-addr+n u-n )` | Remove n characters from the start. |
 | [`-TRAILING`](#minus-trailing) | `( c-addr u -- c-addr u' )` | Remove trailing spaces (and control characters). |
-| [`TRIM`](#trim) | `( c-addr u char -- c-addr' u' )` | Remove leading characters equal to char. With `BL`, removes spaces and control characters. |
 | [`-TRIM`](#minus-trim) | `( c-addr u char -- c-addr u' )` | Remove trailing characters equal to char (with `BL`: spaces and control characters). |
-| [`CHOP`](#chop) | `( c-addr u char -- c-addr u' )` | Cut the string at the first char (with `BL`: the first space or control character). |
-| [`NEXT-CHAR`](#next-minus-char) | `( c-addr u -- c-addr+1 u-1 char )` | Take the first character off the string. |
+| [`."`](#dot-quote) (C) | `( "text<">" -- )` | Print the string up to the next `"`. |
+| [`/STRING`](#slash-string) | `( c-addr u n -- c-addr+n u-n )` | Remove n characters from the start. |
 | [`>DIGIT`](#gt-digit) | `( char -- n )` | The value of a digit in the current `BASE`, or -1 if char is not one. |
 | [`>NUMBER`](#gt-number) | `( ud c-addr u -- ud' c-addr' u' )` | Add the digits at the start of the string to ud (ud × `BASE` + digit for each), and return the rest of the string from the first non-digit. |
+| [`BL`](#bl) | `( -- 32 )` | The space character. |
+| [`C"`](#c-quote) | `( "text<">" -- c-addr )` | The same as a counted string. |
+| [`CHAR`](#char) (T) | `( "name" -- char )` | The first character of the next word, outside definitions. |
+| [`CHOP`](#chop) | `( c-addr u char -- c-addr u' )` | Cut the string at the first char (with `BL`: the first space or control character). |
+| [`COMPARE`](#compare) | `( c-addr1 u1 c-addr2 u2 -- n )` | Compare two strings: -1 if the first sorts before the second, 0 if they are equal, 1 if after. |
+| [`COUNT`](#count) | `( c-addr -- c-addr+1 u )` | The characters and length of a counted string. |
+| [`NEXT-CHAR`](#next-minus-char) | `( c-addr u -- c-addr+1 u-1 char )` | Take the first character off the string. |
+| [`S"`](#s-quote) | `( "text<">" -- c-addr u )` | The string up to the next `"`, stored with the program. |
+| [`S=`](#s-eq) | `( c-addr1 u1 c-addr2 u2 -- flag )` | True if the strings are equal. |
+| [`SEARCH`](#search) | `( c-addr1 u1 c-addr2 u2 -- c-addr3 u3 flag )` | Look for the second string in the first. If found: the rest of the first string from the match, and true; else the first string unchanged, and false. |
+| [`SLITERAL`](#sliteral) (C) | `( c-addr u -- ) ( run time: -- c-addr u )` | Compile a string that was made at compile time. |
+| [`TRIM`](#trim) | `( c-addr u char -- c-addr' u' )` | Remove leading characters equal to char. With `BL`, removes spaces and control characters. |
+| [`TYPE`](#type) | `( c-addr u -- )` | Print u characters. |
+| <a href="#lbracket-char-rbracket"><code>[CHAR]</code></a> (C) | `( "name" -- ) ( run time: -- char )` | Compile the first character of the next word as a number. |
 
 **[5.7 Output](#57-output)**
 
 | Word | Stack | Description |
 |---|---|---|
-| [`EMIT`](#emit) | `( char -- )` | Print a character. On the PC-G850VS, control codes 8–13 and 28–31 move the cursor, as in Forth850. |
-| [`CR`](#cr) | `( -- )` | Go to the start of the next line. |
-| [`SPACE`](#space) | `( -- )` | Print a space. |
-| [`SPACES`](#spaces) | `( n -- )` | Print n spaces (none if n ≤ 0). |
-| [`PAGE`](#page) | `( -- )` | Clear the screen and put the cursor at the top left. With `--target z80`, sends a form feed (0Ch). |
+| [`#`](#num) | `( ud -- ud' )` | Add the lowest digit of ud and divide it by `BASE`. |
+| [`#>`](#num-gt) | `( ud -- c-addr u )` | End the number: drop ud and give the text. |
+| [`#S`](#num-s) | `( ud -- 0 0 )` | Add all the remaining digits (at least one). |
 | [`.`](#dot) | `( n -- )` | Print a signed number and a space. |
-| [`U.`](#u-dot) | `( u -- )` | Print an unsigned number and a space. |
 | [`.R`](#dot-r) | `( n width -- )` | Print a signed number right-aligned in width characters. |
-| [`U.R`](#u-dot-r) | `( u width -- )` | Print an unsigned number right-aligned. |
+| [`<#`](#lt-num) | `( -- )` | Start building a number. |
+| [`?`](#q) | `( addr -- )` | Print the number at addr: `@ .`. |
+| [`CR`](#cr) | `( -- )` | Go to the start of the next line. |
 | [`D.`](#d-dot) | `( d -- )` | Print a double and a space. |
 | [`D.R`](#d-dot-r) | `( d width -- )` | Print a double right-aligned. |
-| [`?`](#q) | `( addr -- )` | Print the number at addr: `@ .`. |
 | [`DECIMAL`](#decimal) | `( -- )` | Use base 10 for numbers. |
+| [`EMIT`](#emit) | `( char -- )` | Print a character. On the PC-G850VS, control codes 8–13 and 28–31 move the cursor, as in Forth850. |
 | [`HEX`](#hex) | `( -- )` | Use base 16 for numbers. |
-| [`<#`](#lt-num) | `( -- )` | Start building a number. |
-| [`#`](#num) | `( ud -- ud' )` | Add the lowest digit of ud and divide it by `BASE`. |
-| [`#S`](#num-s) | `( ud -- 0 0 )` | Add all the remaining digits (at least one). |
 | [`HOLD`](#hold) | `( char -- )` | Add a character. |
 | [`HOLDS`](#holds) | `( c-addr u -- )` | Add a string. |
+| [`PAGE`](#page) | `( -- )` | Clear the screen and put the cursor at the top left. With `--target z80`, sends a form feed (0Ch). |
 | [`SIGN`](#sign) | `( n -- )` | Add a `-` if n is negative. |
-| [`#>`](#num-gt) | `( ud -- c-addr u )` | End the number: drop ud and give the text. |
+| [`SPACE`](#space) | `( -- )` | Print a space. |
+| [`SPACES`](#spaces) | `( n -- )` | Print n spaces (none if n ≤ 0). |
+| [`U.`](#u-dot) | `( u -- )` | Print an unsigned number and a space. |
+| [`U.R`](#u-dot-r) | `( u width -- )` | Print an unsigned number right-aligned. |
 
 **[5.8 Control structures](#58-control-structures)**
 
 | Word | Stack | Description |
 |---|---|---|
-| [`IF`](#if) (C) | `( flag -- )` | Run the code up to `ELSE` or `THEN` if flag is true (not zero). |
-| [`ELSE`](#else) (C) | `( -- )` | Start the code that runs when the `IF` flag is false. |
-| [`THEN`](#then) (C) | `( -- )` | End an `IF`. |
-| [`AHEAD`](#ahead) (C) | `( -- )` | Jump forward to the matching `THEN`, unconditionally (mostly for defining new control words). |
-| [`CASE`](#case) (C) | `( x -- )` | Start a `CASE … ENDCASE` that compares x with each `OF` value. |
-| [`OF`](#of) (C) | `( x1 x2 -- \| x1 )` | If x1 = x2, drop both and run the code up to `ENDOF`; else keep x1 and go to the next `OF`. |
-| [`ENDOF`](#endof) (C) | `( -- )` | End an `OF` branch: continue after `ENDCASE`. |
-| [`ENDCASE`](#endcase) (C) | `( x -- )` | End a `CASE`, dropping x. The code just before it runs when no `OF` matched, with x on the stack. |
-| [`BEGIN`](#begin) (C) | `( -- )` | Start a loop that ends with `UNTIL`, `AGAIN` or `WHILE … REPEAT`. |
-| [`UNTIL`](#until) (C) | `( flag -- )` | Go back to `BEGIN` while flag is false. |
-| [`AGAIN`](#again) (C) | `( -- )` | Go back to `BEGIN` always: leave with `EXIT` or an exception. |
-| [`WHILE`](#while) (C) | `( flag -- )` | If flag is false, leave the loop (after `REPEAT`). |
-| [`REPEAT`](#repeat) (C) | `( -- )` | Go back to `BEGIN`; ends a `BEGIN … WHILE … REPEAT` loop. |
-| [`DO`](#do) (C) | `( limit start -- )` | Start a loop with the index going from start up to limit - 1. It always runs at least once. |
-| [`?DO`](#q-do) (C) | `( limit start -- )` | Like `DO`, but skips the loop when start = limit. |
-| [`LOOP`](#loop) (C) | `( -- )` | Add 1 to the index; repeat until it reaches the limit. |
 | [`+LOOP`](#plus-loop) (C) | `( n -- )` | Add n to the index; repeat until it crosses the boundary between limit - 1 and limit (going down too). |
+| [`?DO`](#q-do) (C) | `( limit start -- )` | Like `DO`, but skips the loop when start = limit. |
+| [`AGAIN`](#again) (C) | `( -- )` | Go back to `BEGIN` always: leave with `EXIT` or an exception. |
+| [`AHEAD`](#ahead) (C) | `( -- )` | Jump forward to the matching `THEN`, unconditionally (mostly for defining new control words). |
+| [`BEGIN`](#begin) (C) | `( -- )` | Start a loop that ends with `UNTIL`, `AGAIN` or `WHILE … REPEAT`. |
+| [`CASE`](#case) (C) | `( x -- )` | Start a `CASE … ENDCASE` that compares x with each `OF` value. |
+| [`DO`](#do) (C) | `( limit start -- )` | Start a loop with the index going from start up to limit - 1. It always runs at least once. |
+| [`ELSE`](#else) (C) | `( -- )` | Start the code that runs when the `IF` flag is false. |
+| [`ENDCASE`](#endcase) (C) | `( x -- )` | End a `CASE`, dropping x. The code just before it runs when no `OF` matched, with x on the stack. |
+| [`ENDOF`](#endof) (C) | `( -- )` | End an `OF` branch: continue after `ENDCASE`. |
+| [`EXIT`](#exit) (C) | `( -- )` | Return from the word now. |
 | [`I`](#i) (C) | `( -- n )` | The index of the innermost loop. |
+| [`IF`](#if) (C) | `( flag -- )` | Run the code up to `ELSE` or `THEN` if flag is true (not zero). |
 | [`J`](#j) (C) | `( -- n )` | The index of the next outer loop. |
 | [`K`](#k) (C) | `( -- n )` | The index of the third loop out. |
 | [`LEAVE`](#leave) (C) | `( -- )` | Leave the loop now: continue after `LOOP` or `+LOOP`. |
-| [`UNLOOP`](#unloop) (C) | `( -- )` | Forget the loop parameters, before an `EXIT` from inside the loop. |
-| [`EXIT`](#exit) (C) | `( -- )` | Return from the word now. |
+| [`LOOP`](#loop) (C) | `( -- )` | Add 1 to the index; repeat until it reaches the limit. |
+| [`OF`](#of) (C) | `( x1 x2 -- \| x1 )` | If x1 = x2, drop both and run the code up to `ENDOF`; else keep x1 and go to the next `OF`. |
 | [`RECURSE`](#recurse) (C) | `( -- )` | Call the word being defined. |
+| [`REPEAT`](#repeat) (C) | `( -- )` | Go back to `BEGIN`; ends a `BEGIN … WHILE … REPEAT` loop. |
+| [`THEN`](#then) (C) | `( -- )` | End an `IF`. |
+| [`UNLOOP`](#unloop) (C) | `( -- )` | Forget the loop parameters, before an `EXIT` from inside the loop. |
+| [`UNTIL`](#until) (C) | `( flag -- )` | Go back to `BEGIN` while flag is false. |
+| [`WHILE`](#while) (C) | `( flag -- )` | If flag is false, leave the loop (after `REPEAT`). |
 
 **[5.9 Defining words and data](#59-defining-words-and-data)**
 
 | Word | Stack | Description |
 |---|---|---|
+| [`+TO`](#plus-to) | `( n "name" -- )` | Add n to a `VALUE`. |
+| [`,`](#comma) (T) | `( x -- )` | Store a cell in the data space. |
+| [`2CONSTANT`](#2constant) (T) | `( x1 x2 "name" -- )` | Define a word that gives a pair or double. |
+| [`2VALUE`](#2value) (T) | `( x1 x2 "name" -- )` | A value of two cells. |
+| [`2VARIABLE`](#2variable) (T) | `( "name" -- )` | Define a word that gives the address of two cells. |
 | [`:`](#colon) (T) | `( "name" -- )` | Start a new word. |
 | [`;`](#semi) (T) | `( -- )` | End the definition. |
-| [`CONSTANT`](#constant) (T) | `( x "name" -- )` | Define a word that gives x. |
-| [`2CONSTANT`](#2constant) (T) | `( x1 x2 "name" -- )` | Define a word that gives a pair or double. |
-| [`TRUE`](#true) | `( -- -1 )` | The true flag. |
-| [`FALSE`](#false) | `( -- 0 )` | The false flag. |
-| [`VARIABLE`](#variable) (T) | `( "name" -- )` | Define a word that gives the address of a cell. |
-| [`2VARIABLE`](#2variable) (T) | `( "name" -- )` | Define a word that gives the address of two cells. |
-| [`CREATE`](#create) (T) | `( "name" -- )` | Define a word that gives the address of the data space that follows (filled with `,` `C,` `ALLOT`). |
-| [`DOES>`](#does-gt) (T) | `( -- )` | In a defining word: the code that words made by it run, with their data address on the stack. |
-| [`BUFFER:`](#buffer-colon) (T) | `( u "name" -- )` | Define a word that gives the address of u bytes. |
-| [`HERE`](#here) (T) | `( -- addr )` | The next free address of the data space. |
-| [`ALLOT`](#allot) (T) | `( n -- )` | Reserve n bytes of data space. |
-| [`,`](#comma) (T) | `( x -- )` | Store a cell in the data space. |
-| [`C,`](#c-comma) (T) | `( char -- )` | Store a byte in the data space. |
-| [`ALIGN`](#align) (T) | `( -- )` | Align the data space: does nothing on the Z80. |
 | [`>BODY`](#gt-body) (T) | `( xt -- addr )` | The data address of a word made with `CREATE`. |
-| [`VALUE`](#value) (T) | `( x "name" -- )` | Define a word that gives x, which `TO` can change. |
-| [`2VALUE`](#2value) (T) | `( x1 x2 "name" -- )` | A value of two cells. |
-| [`TO`](#to) | `( x "name" -- )` | Change a `VALUE` or `2VALUE`. |
-| [`+TO`](#plus-to) | `( n "name" -- )` | Add n to a `VALUE`. |
-| [`DEFER`](#defer) (T) | `( "name" -- )` | Define a deferred word. |
-| [`IS`](#is) | `( xt "name" -- )` | Set what a deferred word calls. |
 | [`ACTION-OF`](#action-minus-of) | `( "name" -- xt )` | The xt that a deferred word calls. |
+| [`ALIGN`](#align) (T) | `( -- )` | Align the data space: does nothing on the Z80. |
+| [`ALLOT`](#allot) (T) | `( n -- )` | Reserve n bytes of data space. |
+| [`BUFFER:`](#buffer-colon) (T) | `( u "name" -- )` | Define a word that gives the address of u bytes. |
+| [`C,`](#c-comma) (T) | `( char -- )` | Store a byte in the data space. |
+| [`CONSTANT`](#constant) (T) | `( x "name" -- )` | Define a word that gives x. |
+| [`CREATE`](#create) (T) | `( "name" -- )` | Define a word that gives the address of the data space that follows (filled with `,` `C,` `ALLOT`). |
+| [`DEFER`](#defer) (T) | `( "name" -- )` | Define a deferred word. |
 | [`DEFER!`](#defer-store) | `( xt2 xt1 -- )` | Set the deferred word whose xt is xt1 to call xt2. |
 | [`DEFER@`](#defer-fetch) | `( xt1 -- xt2 )` | The xt that the deferred word xt1 calls. |
+| [`DOES>`](#does-gt) (T) | `( -- )` | In a defining word: the code that words made by it run, with their data address on the stack. |
+| [`FALSE`](#false) | `( -- 0 )` | The false flag. |
+| [`HERE`](#here) (T) | `( -- addr )` | The next free address of the data space. |
+| [`IS`](#is) | `( xt "name" -- )` | Set what a deferred word calls. |
+| [`TO`](#to) | `( x "name" -- )` | Change a `VALUE` or `2VALUE`. |
+| [`TRUE`](#true) | `( -- -1 )` | The true flag. |
+| [`VALUE`](#value) (T) | `( x "name" -- )` | Define a word that gives x, which `TO` can change. |
+| [`VARIABLE`](#variable) (T) | `( "name" -- )` | Define a word that gives the address of a cell. |
 
 **[5.10 Compiler words](#510-compiler-words)**
 
 | Word | Stack | Description |
 |---|---|---|
-| [`(`](#paren) | `( "text<)>" -- )` | A comment up to `)`; used for stack comments. |
-| [`\`](#backslash) | `( "text" -- )` | A comment up to the end of the line. |
-| [`.(`](#dot-paren) (T) | `( "text<)>" -- )` | Print text up to `)` while compiling, to pkforth's standard error (not in the program). |
-| <a href="#lbracket"><code>[</code></a> (C) | `( -- )` | Stop compiling: what follows runs at compile time, up to `]`. |
-| <a href="#rbracket"><code>]</code></a> (T) | `( -- )` | Start compiling again. |
-| [`LITERAL`](#literal) (C) | `( x -- ) ( run time: -- x )` | Compile x, computed at compile time, as a number. |
-| [`2LITERAL`](#2literal) (C) | `( x1 x2 -- ) ( run time: -- x1 x2 )` | Compile a pair or double. |
 | [`'`](#tick) (T) | `( "name" -- xt )` | The xt of the next word, outside definitions. |
-| <a href="#lbracket-tick-rbracket"><code>[']</code></a> (C) | `( "name" -- ) ( run time: -- xt )` | Compile the xt of the next word. |
-| [`EXECUTE`](#execute) | `( ... xt -- ... )` | Run the word whose xt is given. |
+| [`(`](#paren) | `( "text<)>" -- )` | A comment up to `)`; used for stack comments. |
+| [`.(`](#dot-paren) (T) | `( "text<)>" -- )` | Print text up to `)` while compiling, to pkforth's standard error (not in the program). |
+| [`2LITERAL`](#2literal) (C) | `( x1 x2 -- ) ( run time: -- x1 x2 )` | Compile a pair or double. |
 | [`COMPILE,`](#compile-comma) (T) | `( xt -- )` | Compile a call to xt into the definition being compiled (in an `IMMEDIATE` word). |
+| [`EXECUTE`](#execute) | `( ... xt -- ... )` | Run the word whose xt is given. |
 | [`IMMEDIATE`](#immediate) (T) | `( -- )` | Make the last word immediate. |
-| [`POSTPONE`](#postpone) (T) | `( "name" -- )` | In an immediate word: compile the next word into the definition that uses it, even if it is immediate. |
-| <a href="#lbracket-compile-rbracket"><code>[COMPILE]</code></a> (T) | `( "name" -- )` | Compile the next word, even if it is immediate (older form of `POSTPONE`). |
 | [`INCLUDE`](#include) (T) | `( "file" -- )` | Compile another source file here. It is looked for in the including file's folder, then in the `-I` folders. |
+| [`LITERAL`](#literal) (C) | `( x -- ) ( run time: -- x )` | Compile x, computed at compile time, as a number. |
+| [`POSTPONE`](#postpone) (T) | `( "name" -- )` | In an immediate word: compile the next word into the definition that uses it, even if it is immediate. |
+| <a href="#lbracket"><code>[</code></a> (C) | `( -- )` | Stop compiling: what follows runs at compile time, up to `]`. |
+| <a href="#lbracket-tick-rbracket"><code>[']</code></a> (C) | `( "name" -- ) ( run time: -- xt )` | Compile the xt of the next word. |
+| <a href="#lbracket-compile-rbracket"><code>[COMPILE]</code></a> (T) | `( "name" -- )` | Compile the next word, even if it is immediate (older form of `POSTPONE`). |
+| [`\`](#backslash) | `( "text" -- )` | A comment up to the end of the line. |
+| <a href="#rbracket"><code>]</code></a> (T) | `( -- )` | Start compiling again. |
 
 **[5.11 Exceptions and system](#511-exceptions-and-system)**
 
 | Word | Stack | Description |
 |---|---|---|
-| [`CATCH`](#catch) (C) | `( ... xt -- ... 0 \| ... n )` | Run xt. If it raises an exception, restore the data stack depth and give the code n; else 0. |
-| [`THROW`](#throw) | `( n -- )` | Raise exception n, if n is not 0. |
 | [`ABORT`](#abort) (C) | `( -- )` | Raise -1: ends the program without a message, unless it is caught. |
 | [`ABORT"`](#abort-quote) (C) | `( flag "text<">" -- )` | If flag is true, raise -2 with the message: shows it and ends the program, unless it is caught. |
-| [`UNDEF`](#undef) (C) | `( -- )` | Raise -256: what a deferred word does before `IS`. |
 | [`BYE`](#bye) (C) | `( -- )` | End the program now, back to BASIC or the monitor. |
+| [`CATCH`](#catch) (C) | `( ... xt -- ... 0 \| ... n )` | Run xt. If it raises an exception, restore the data stack depth and give the code n; else 0. |
 | [`INP`](#inp) (C) | `( port -- char )` | Read a byte from an I/O port. |
 | [`OUT`](#out) (C) | `( char port -- )` | Write a byte to an I/O port. (With `--target z80`, port 1 is the console.) |
+| [`THROW`](#throw) | `( n -- )` | Raise exception n, if n is not 0. |
+| [`UNDEF`](#undef) (C) | `( -- )` | Raise -256: what a deferred word does before `IS`. |
 
 **[5.12 Floating point](#512-floating-point)**
 
 | Word | Stack | Description |
 |---|---|---|
+| [`>FLOAT`](#gt-float) | `( c-addr u -- r true \| false )` | Convert a string to a float. |
+| [`D>F`](#d-gt-f) | `( d -- r )` | Convert a double to a float. |
+| [`F*`](#f-star) | `( r1 r2 -- r3 )` | Multiply. |
 | [`F+`](#f-plus) | `( r1 r2 -- r3 )` | Add. |
 | [`F-`](#f-minus) | `( r1 r2 -- r3 )` | Subtract r2 from r1. |
-| [`F*`](#f-star) | `( r1 r2 -- r3 )` | Multiply. |
+| [`F.`](#f-dot) | `( r -- )` | Print a float and a space. |
 | [`F/`](#f-slash) | `( r1 r2 -- r3 )` | Divide r1 by r2. |
-| [`FNEGATE`](#fnegate) | `( r1 -- r2 )` | Change the sign. |
+| [`F0<`](#f0-lt) | `( r -- flag )` | True if r is negative. |
+| [`F0=`](#f0-eq) | `( r -- flag )` | True if r is zero. |
+| [`F<`](#f-lt) | `( r1 r2 -- flag )` | True if r1 < r2. |
+| [`F=`](#f-eq) | `( r1 r2 -- flag )` | True if equal. |
+| [`F>D`](#f-gt-d) | `( r -- d )` | Convert a float to a double, rounding toward zero. |
+| [`F>S`](#f-gt-s) | `( r -- n )` | Convert a float to a single, rounding toward zero. |
 | [`FABS`](#fabs) | `( r1 -- r2 )` | The absolute value. |
-| [`FTRUNC`](#ftrunc) | `( r1 -- r2 )` | Round toward zero, to an integer value. |
 | [`FLOOR`](#floor) | `( r1 -- r2 )` | Round down, to an integer value. |
-| [`FROUND`](#fround) | `( r1 -- r2 )` | Round to the nearest integer value; halves go up. |
 | [`FMAX`](#fmax) | `( r1 r2 -- r3 )` | The greater of the two. |
 | [`FMIN`](#fmin) | `( r1 r2 -- r3 )` | The smaller of the two. |
-| [`F=`](#f-eq) | `( r1 r2 -- flag )` | True if equal. |
-| [`F<`](#f-lt) | `( r1 r2 -- flag )` | True if r1 < r2. |
-| [`F0=`](#f0-eq) | `( r -- flag )` | True if r is zero. |
-| [`F0<`](#f0-lt) | `( r -- flag )` | True if r is negative. |
-| [`S>F`](#s-gt-f) | `( n -- r )` | Convert a single to a float. |
-| [`D>F`](#d-gt-f) | `( d -- r )` | Convert a double to a float. |
-| [`F>S`](#f-gt-s) | `( r -- n )` | Convert a float to a single, rounding toward zero. |
-| [`F>D`](#f-gt-d) | `( r -- d )` | Convert a float to a double, rounding toward zero. |
-| [`>FLOAT`](#gt-float) | `( c-addr u -- r true \| false )` | Convert a string to a float. |
-| [`REPRESENT`](#represent) | `( r c-addr u -- n flag true )` | The first u digits of r, its decimal exponent and its sign. |
+| [`FNEGATE`](#fnegate) | `( r1 -- r2 )` | Change the sign. |
+| [`FROUND`](#fround) | `( r1 -- r2 )` | Round to the nearest integer value; halves go up. |
+| [`FTRUNC`](#ftrunc) | `( r1 -- r2 )` | Round toward zero, to an integer value. |
 | [`PRECISION`](#precision) | `( -- u )` | The number of digits `F.` prints: 7 unless changed with `TO`. |
-| [`F.`](#f-dot) | `( r -- )` | Print a float and a space. |
+| [`REPRESENT`](#represent) | `( r c-addr u -- n flag true )` | The first u digits of r, its decimal exponent and its sign. |
+| [`S>F`](#s-gt-f) | `( n -- r )` | Convert a single to a float. |
 
 ## 5.2 Stack
 
