@@ -15,7 +15,7 @@ test("a Forth project from new to build", { skip: !haveTools && "the native tool
     for (const f of ["pocket.json", "src/main.fs", "inc/g850.inc", "AGENTS.md", "CLAUDE.md", ".claude/skills/g850-pkforth/SKILL.md",
                      ".pocket/docs/g850/00-introduction.md", ".pocket/docs/pkforth/05-words.md", ".gitignore"])
         assert.ok(fs.existsSync(path.join(root, f)), f);
-    r = pocket(["setup"], root);
+    r = pocket(["setup", "--own-machine"], root);
     assert.equal(r.status, 0, r.out);
     r = pocket(["test", "-v"], root);
     assert.equal(r.status, 0, r.out);

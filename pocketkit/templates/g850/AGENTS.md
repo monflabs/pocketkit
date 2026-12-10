@@ -16,6 +16,7 @@ This project makes programs for the Sharp PC-G850V / PC-G850VS pocket computer (
   - addresses: `pocket ref NAME`, `inc/g850.inc`, and the guide in `.pocket/docs/g850/` (the macros of `inc/g850mac.inc`: `.pocket/docs/g850/macros.md`);
   - key codes: `pocket keys "TEXT"`;
   - pkforth's words: `.pocket/docs/pkforth/05-words.md`, and the machine's own in `.pocket/docs/pkforth/platforms/g850-words.md`.
+- **The ROM image.** `pocket setup` asks the user whether they own a PC-G850V or PC-G850VS before it downloads the ROM image: that answer is the user's. Ask them; never answer the question or pass `--own-machine` for them.
 - **Missing `.pocket/`?** It is git-ignored: `pocket refresh` restores the guide and the docs. `pocket doctor` checks the tools, the ROM image and the snapshots.
 
 ## Commands

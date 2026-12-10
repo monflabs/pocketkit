@@ -10,139 +10,186 @@ The examples compile with `--target g850`; those that say what they print are ru
 
 ## 9.2.1 Summary
 
+**[9.2.2 Cursor](#922-cursor)**
+
 | Word | Stack | Description |
 |---|---|---|
 | [`AT-XY`](#at-minus-xy) (G) | `( x y -- )` | Move the cursor to column x, row y. |
 | [`X!`](#x-store) (G) | `( x -- )` | Set the cursor column. |
-| [`Y!`](#y-store) (G) | `( y -- )` | Set the cursor row. |
 | [`X@`](#x-fetch) (G) | `( -- x )` | The cursor column. |
+| [`Y!`](#y-store) (G) | `( y -- )` | Set the cursor row. |
 | [`Y@`](#y-fetch) (G) | `( -- y )` | The cursor row. |
-| [`KEY`](#key) (G) | `( -- char )` | Show the cursor at the cursor position, wait for a key and give its character, or a special key code as `GETKEY`. |
-| [`GETKEY`](#getkey) (G) | `( -- char )` | Wait for a key and give its character, through the ROM's GETCHR, without showing the cursor. |
-| [`INKEY`](#inkey) (G) | `( -- x )` | The code of the key that is down now, without waiting. |
-| [`KEY?`](#key-q) (G) | `( -- flag )` | True if a key is down now. |
-| [`KEY-CLEAR`](#key-minus-clear) (G) | `( -- )` | Wait until no key is down. |
+
+**[9.2.3 Keyboard](#923-keyboard)**
+
+| Word | Stack | Description |
+|---|---|---|
 | [`ACCEPT`](#accept) (G) | `( c-addr +n1 -- +n2 )` | Let the user type a line of at most +n1 characters into c-addr, with Forth850's line editor (see `EDIT`), and give its length. |
 | [`EDIT`](#edit) (G) | `( c-addr +n1 n2 n3 n4 -- c-addr +n5 )` | Forth850's line editor. |
+| [`GETKEY`](#getkey) (G) | `( -- char )` | Wait for a key and give its character, through the ROM's GETCHR, without showing the cursor. |
+| [`INKEY`](#inkey) (G) | `( -- x )` | The code of the key that is down now, without waiting. |
+| [`KEY`](#key) (G) | `( -- char )` | Show the cursor at the cursor position, wait for a key and give its character, or a special key code as `GETKEY`. |
+| [`KEY-CLEAR`](#key-minus-clear) (G) | `( -- )` | Wait until no key is down. |
+| [`KEY?`](#key-q) (G) | `( -- flag )` | True if a key is down now. |
+
+**[9.2.4 Screen](#924-screen)**
+
+| Word | Stack | Description |
+|---|---|---|
 | [`DRAW`](#draw) (G) | `( c-addr u -- )` | Draw u columns of 8 dots at the cursor position. |
-| [`VIEW`](#view) (G) | `( c-addr u -- )` | Copy u columns of the screen at the cursor position into c-addr, one byte per column, as `DRAW` takes them. |
 | [`REVERSE`](#reverse) (G) | `( +n -- )` | Invert the +n characters at the cursor position (as `KEY` does to show the cursor). |
+| [`VIEW`](#view) (G) | `( c-addr u -- )` | Copy u columns of the screen at the cursor position into c-addr, one byte per column, as `DRAW` takes them. |
+
+**[9.2.5 Sound](#925-sound)**
+
+| Word | Stack | Description |
+|---|---|---|
 | [`BEEP`](#beep) (G) | `( -- )` | A short beep, as Forth850's. |
 | [`SOUND`](#sound) (G) | `( n tone length -- )` | n beeps, as BASIC's `BEEP n,tone,length`. |
-| [`GMODE`](#gmode) (G) | `( n -- )` | How the next `PSET`, `LINE`, `BOX`, `BOXF` and `CIRCLE` draw. |
-| [`GPATTERN`](#gpattern) (G) | `( u -- )` | The dash pattern of `LINE`, `BOX`, `BOXF` and `CIRCLE`. |
-| [`PSET`](#pset) (G) | `( x y -- )` | Draw the point (x, y), with `GMODE`. |
-| [`PRESET`](#preset) (G) | `( x y -- )` | Clear the point (x, y). |
-| [`POINT`](#point) (G) | `( x y -- n )` | The point (x, y). |
-| [`LINE`](#line) (G) | `( x1 y1 x2 y2 -- )` | A line from (x1, y1) to (x2, y2). |
+
+**[9.2.6 Graphics](#926-graphics)**
+
+| Word | Stack | Description |
+|---|---|---|
 | [`BOX`](#box) (G) | `( x1 y1 x2 y2 -- )` | A rectangle with corners (x1, y1) and (x2, y2). |
 | [`BOXF`](#boxf) (G) | `( x1 y1 x2 y2 -- )` | A filled rectangle. |
 | [`CIRCLE`](#circle) (G) | `( x y r -- )` | A circle of centre (x, y) and radius r. |
-| [`PAINT`](#paint) (G) | `( x y n -- )` | Fill the area around (x, y), up to the set dots, with the pattern n. |
 | [`GCURSOR`](#gcursor) (G) | `( x y -- )` | Where `GPRINT` draws. |
+| [`GMODE`](#gmode) (G) | `( n -- )` | How the next `PSET`, `LINE`, `BOX`, `BOXF` and `CIRCLE` draw. |
+| [`GPATTERN`](#gpattern) (G) | `( u -- )` | The dash pattern of `LINE`, `BOX`, `BOXF` and `CIRCLE`. |
 | [`GPRINT`](#gprint) (G) | `( c-addr u -- )` | Draw u columns of 8 dots at `GCURSOR`, as `DRAW` but at any dot position, and move `GCURSOR` right. |
-| [`WAITSEC`](#waitsec) (G) | `( u -- flag )` | Wait u seconds (0–255), or until a key is pressed. |
+| [`LINE`](#line) (G) | `( x1 y1 x2 y2 -- )` | A line from (x1, y1) to (x2, y2). |
+| [`PAINT`](#paint) (G) | `( x y n -- )` | Fill the area around (x, y), up to the set dots, with the pattern n. |
+| [`POINT`](#point) (G) | `( x y -- n )` | The point (x, y). |
+| [`PRESET`](#preset) (G) | `( x y -- )` | Clear the point (x, y). |
+| [`PSET`](#pset) (G) | `( x y -- )` | Draw the point (x, y), with `GMODE`. |
+
+**[9.2.7 Time and system](#927-time-and-system)**
+
+| Word | Stack | Description |
+|---|---|---|
 | [`BATTERY?`](#battery-q) (G) | `( -- flag )` | True if the battery is low. |
-| [`POWER-OFF`](#power-minus-off) (G) | `( -- )` | Switch the machine off, as the OFF key. |
 | [`PIN!`](#pin-store) (G) | `( u -- )` | Set the 3 output lines of the 11-pin port to bits 0–2 of u. |
 | [`PIN@`](#pin-fetch) (G) | `( -- u )` | The 3 input lines of the 11-pin port, in bits 0–2. |
-| [`R/O`](#r-slash-o) (G) | `( -- fam )` | Open for reading. |
-| [`W/O`](#w-slash-o) (G) | `( -- fam )` | Open for writing, from the start. |
+| [`POWER-OFF`](#power-minus-off) (G) | `( -- )` | Switch the machine off, as the OFF key. |
+| [`WAITSEC`](#waitsec) (G) | `( u -- flag )` | Wait u seconds (0–255), or until a key is pressed. |
+
+**[9.2.8 Files](#928-files)**
+
+| Word | Stack | Description |
+|---|---|---|
 | [`A/O`](#a-slash-o) (G) | `( -- fam )` | Open for writing at the end (append). |
 | [`BIN`](#bin) (G) | `( fam1 -- fam2 )` | No effect. |
-| [`FILE-SIZE-NEW`](#file-minus-size-minus-new) (G) | `( -- u )` | A `VALUE`. |
-| [`CREATE-FILE`](#create-minus-file) (G) | `( c-addr u fam -- fileid ior )` | Make the file named c-addr u with room for `FILE-SIZE-NEW` bytes, replacing a file of that name, and open it with fam. |
-| [`OPEN-FILE`](#open-minus-file) (G) | `( c-addr u fam -- fileid ior )` | Open the file named c-addr u. |
 | [`CLOSE-FILE`](#close-minus-file) (G) | `( fileid -- ior )` | Close the file. |
+| [`CREATE-FILE`](#create-minus-file) (G) | `( c-addr u fam -- fileid ior )` | Make the file named c-addr u with room for `FILE-SIZE-NEW` bytes, replacing a file of that name, and open it with fam. |
 | [`DELETE-FILE`](#delete-minus-file) (G) | `( c-addr u -- ior )` | Delete the file named c-addr u. |
+| [`FILE-SIZE-NEW`](#file-minus-size-minus-new) (G) | `( -- u )` | A `VALUE`. |
+| [`OPEN-FILE`](#open-minus-file) (G) | `( c-addr u fam -- fileid ior )` | Open the file named c-addr u. |
+| [`R/O`](#r-slash-o) (G) | `( -- fam )` | Open for reading. |
 | [`READ-FILE`](#read-minus-file) (G) | `( c-addr u1 fileid -- u2 ior )` | Read at most u1 bytes into c-addr; u2 is the number read, less than u1 at the end of the file. |
 | [`READ-LINE`](#read-minus-line) (G) | `( c-addr u1 fileid -- u2 flag ior )` | Read a line, without its end, into c-addr. |
+| [`W/O`](#w-slash-o) (G) | `( -- fam )` | Open for writing, from the start. |
 | [`WRITE-FILE`](#write-minus-file) (G) | `( c-addr u fileid -- ior )` | Write u bytes. |
 | [`WRITE-LINE`](#write-minus-line) (G) | `( c-addr u fileid -- ior )` | Write the line and CR LF. |
+
+**[9.2.9 Serial port and printer](#929-serial-port-and-printer)**
+
+| Word | Stack | Description |
+|---|---|---|
+| [`PRT-CR`](#prt-minus-cr) (G) | `( -- ior )` | End the line. |
+| [`PRT-EMIT`](#prt-minus-emit) (G) | `( char -- ior )` | Print a character. |
+| [`PRT-OPEN`](#prt-minus-open) (G) | `( -- ior )` | Get the printer of the 11-pin port ready (the CE-126P, for example). |
+| [`PRT-TYPE`](#prt-minus-type) (G) | `( c-addr u -- ior )` | Print a string. |
 | [`SIO-BAUD`](#sio-minus-baud) (G) | `( n -- )` | The speed for `SIO-OPEN`. |
-| [`SIO-OPEN`](#sio-minus-open) (G) | `( -- ior )` | Start the port. |
 | [`SIO-CLOSE`](#sio-minus-close) (G) | `( -- ior )` | Send the end-of-file character, then stop the port. |
 | [`SIO-EMIT`](#sio-minus-emit) (G) | `( char -- ior )` | Send a byte. |
-| [`SIO-TYPE`](#sio-minus-type) (G) | `( c-addr u -- ior )` | Send a string. |
 | [`SIO-KEY`](#sio-minus-key) (G) | `( -- char ior )` | Wait for a byte, at most the timeout. |
 | [`SIO-KEY?`](#sio-minus-key-q) (G) | `( -- flag )` | True if a byte was received. |
-| [`PRT-OPEN`](#prt-minus-open) (G) | `( -- ior )` | Get the printer of the 11-pin port ready (the CE-126P, for example). |
-| [`PRT-EMIT`](#prt-minus-emit) (G) | `( char -- ior )` | Print a character. |
-| [`PRT-TYPE`](#prt-minus-type) (G) | `( c-addr u -- ior )` | Print a string. |
-| [`PRT-CR`](#prt-minus-cr) (G) | `( -- ior )` | End the line. |
-| [`B#`](#b-num) (G) | `( "number" -- ) ( B: -- r )` | Push the number that follows, as BASIC reads it. |
-| [`B@`](#b-fetch) (G) | `( "name" -- ) ( B: -- r )  or  ( "name$" -- c-addr u )`, with indexes for an array element | Read the BASIC variable or array element that follows. |
+| [`SIO-OPEN`](#sio-minus-open) (G) | `( -- ior )` | Start the port. |
+| [`SIO-TYPE`](#sio-minus-type) (G) | `( c-addr u -- ior )` | Send a string. |
+
+**[9.2.10 BASIC's numbers](#9210-basics-numbers)**
+
+| Word | Stack | Description |
+|---|---|---|
 | [`B!`](#b-store) (G) | `( "name" -- ) ( B: r -- )  or  ( c-addr u "name$" -- )`, with indexes for an array element | Write the BASIC variable or array element that follows. |
-| [`DIM`](#dim) (G) | `( n "name()" -- )  or  ( n m "name(,)" -- )` | Create a BASIC array (BASIC's `DIM`). |
-| [`BERASE`](#berase) (G) | `( "name()" -- )` | Delete a BASIC array (BASIC's `ERASE`). |
-| [`BCLEAR`](#bclear) (G) | `( -- )` | Clear BASIC's variables and delete its arrays (BASIC's `CLEAR`). |
-| [`BDUP`](#bdup) (G) | `( B: r -- r r )` | Duplicate the top number. |
-| [`BDROP`](#bdrop) (G) | `( B: r -- )` | Drop the top number. |
-| [`BSWAP`](#bswap) (G) | `( B: r1 r2 -- r2 r1 )` | Exchange the top two numbers. |
-| [`BOVER`](#bover) (G) | `( B: r1 r2 -- r1 r2 r1 )` | Copy the second number on top. |
+| [`B#`](#b-num) (G) | `( "number" -- ) ( B: -- r )` | Push the number that follows, as BASIC reads it. |
+| [`B*`](#b-star) (G) | `( B: r1 r2 -- r3 )` | r1 × r2. |
 | [`B+`](#b-plus) (G) | `( B: r1 r2 -- r3 )` | r1 + r2. |
 | [`B-`](#b-minus) (G) | `( B: r1 r2 -- r3 )` | r1 − r2. |
-| [`B*`](#b-star) (G) | `( B: r1 r2 -- r3 )` | r1 × r2. |
+| [`B.`](#b-dot) (G) | `( B: r -- )` | Print r as BASIC prints it, then a space. |
 | [`B/`](#b-slash) (G) | `( B: r1 r2 -- r3 )` | r1 / r2. |
-| [`B^`](#b-caret) (G) | `( B: r1 r2 -- r3 )` | r1 to the power r2 (BASIC's `^`). |
-| [`BMOD`](#bmod) (G) | `( B: r1 r2 -- r3 )` | The remainder of r1 / r2, with the sign of r1 (BASIC's `MOD`). |
-| [`BNEGATE`](#bnegate) (G) | `( B: r -- −r )` | Change the sign. |
+| [`B0<`](#b0-lt) (G) | `( -- flag ) ( B: r -- )` | True if r is negative. |
+| [`B0=`](#b0-eq) (G) | `( -- flag ) ( B: r -- )` | True if r is 0. |
+| [`B<`](#b-lt) (G) | `( -- flag ) ( B: r1 r2 -- )` | True if r1 < r2. |
+| [`B<=`](#b-lt-eq) (G) | `( -- flag ) ( B: r1 r2 -- )` | True if r1 ≤ r2. |
+| [`B<>`](#b-lt-gt) (G) | `( -- flag ) ( B: r1 r2 -- )` | True if r1 ≠ r2. |
+| [`B=`](#b-eq) (G) | `( -- flag ) ( B: r1 r2 -- )` | True if r1 = r2. |
+| [`B>`](#b-gt) (G) | `( -- flag ) ( B: r1 r2 -- )` | True if r1 > r2. |
+| [`B>=`](#b-gt-eq) (G) | `( -- flag ) ( B: r1 r2 -- )` | True if r1 ≥ r2. |
+| [`B>S`](#b-gt-s) (G) | `( -- n ) ( B: r -- )` | r as an integer, truncated toward zero. |
+| [`B>STR`](#b-gt-str) (G) | `( -- c-addr u ) ( B: r -- )` | The text that `B.` prints, without the space (BASIC's `STR$`). |
+| [`B@`](#b-fetch) (G) | `( "name" -- ) ( B: -- r )  or  ( "name$" -- c-addr u )`, with indexes for an array element | Read the BASIC variable or array element that follows. |
 | [`BABS`](#babs) (G) | `( B: r -- \|r\| )` | The absolute value (BASIC's `ABS`). |
-| [`BINT`](#bint) (G) | `( B: r1 -- r2 )` | The largest integer not above r1 (BASIC's `INT`). |
-| [`BSGN`](#bsgn) (G) | `( B: r -- -1\|0\|1 )` | The sign: −1, 0 or 1 (BASIC's `SGN`). |
-| [`BPI`](#bpi) (G) | `( B: -- π )` | π, with BASIC's 12 digits (BASIC's `PI`). |
-| [`BSQR`](#bsqr) (G) | `( B: r1 -- r2 )` | √r (`SQR`). |
-| [`BCUR`](#bcur) (G) | `( B: r1 -- r2 )` | ∛r (`CUR`). |
-| [`BSQU`](#bsqu) (G) | `( B: r1 -- r2 )` | r² (`SQU`). |
-| [`BCUB`](#bcub) (G) | `( B: r1 -- r2 )` | r³ (`CUB`). |
-| [`BRCP`](#brcp) (G) | `( B: r1 -- r2 )` | 1 / r (`RCP`). |
-| [`BEXP`](#bexp) (G) | `( B: r1 -- r2 )` | eʳ (`EXP`). |
-| [`BTEN`](#bten) (G) | `( B: r1 -- r2 )` | 10ʳ (`TEN`). |
-| [`BLN`](#bln) (G) | `( B: r1 -- r2 )` | The natural logarithm (`LN`). |
-| [`BLOG`](#blog) (G) | `( B: r1 -- r2 )` | The base-10 logarithm (`LOG`). |
-| [`BFACT`](#bfact) (G) | `( B: r1 -- r2 )` | r! (`FACT`). |
-| [`BSIN`](#bsin) (G) | `( B: r1 -- r2 )` | The sine, in the angle unit (`SIN`). |
-| [`BCOS`](#bcos) (G) | `( B: r1 -- r2 )` | The cosine (`COS`). |
-| [`BTAN`](#btan) (G) | `( B: r1 -- r2 )` | The tangent (`TAN`). |
-| [`BASN`](#basn) (G) | `( B: r1 -- r2 )` | The arc sine, in the angle unit (`ASN`). |
 | [`BACS`](#bacs) (G) | `( B: r1 -- r2 )` | The arc cosine (`ACS`). |
-| [`BATN`](#batn) (G) | `( B: r1 -- r2 )` | The arc tangent (`ATN`). |
-| [`BHSN`](#bhsn) (G) | `( B: r1 -- r2 )` | The hyperbolic sine (`HSN`). |
-| [`BHCS`](#bhcs) (G) | `( B: r1 -- r2 )` | The hyperbolic cosine (`HCS`). |
-| [`BHTN`](#bhtn) (G) | `( B: r1 -- r2 )` | The hyperbolic tangent (`HTN`). |
-| [`BAHS`](#bahs) (G) | `( B: r1 -- r2 )` | The inverse hyperbolic sine (`AHS`). |
 | [`BAHC`](#bahc) (G) | `( B: r1 -- r2 )` | The inverse hyperbolic cosine (`AHC`). |
+| [`BAHS`](#bahs) (G) | `( B: r1 -- r2 )` | The inverse hyperbolic sine (`AHS`). |
 | [`BAHT`](#baht) (G) | `( B: r1 -- r2 )` | The inverse hyperbolic tangent (`AHT`). |
+| [`BASN`](#basn) (G) | `( B: r1 -- r2 )` | The arc sine, in the angle unit (`ASN`). |
+| [`BATN`](#batn) (G) | `( B: r1 -- r2 )` | The arc tangent (`ATN`). |
+| [`BCLEAR`](#bclear) (G) | `( -- )` | Clear BASIC's variables and delete its arrays (BASIC's `CLEAR`). |
+| [`BCOS`](#bcos) (G) | `( B: r1 -- r2 )` | The cosine (`COS`). |
+| [`BCUB`](#bcub) (G) | `( B: r1 -- r2 )` | r³ (`CUB`). |
+| [`BCUR`](#bcur) (G) | `( B: r1 -- r2 )` | ∛r (`CUR`). |
 | [`BDEG`](#bdeg) (G) | `( B: r1 -- r2 )` | Degrees, minutes and seconds written dd.mmss, as decimal degrees (`DEG`). |
 | [`BDMS`](#bdms) (G) | `( B: r1 -- r2 )` | Decimal degrees as degrees, minutes and seconds (`DMS`). |
+| [`BDROP`](#bdrop) (G) | `( B: r -- )` | Drop the top number. |
+| [`BDUP`](#bdup) (G) | `( B: r -- r r )` | Duplicate the top number. |
+| [`BERASE`](#berase) (G) | `( "name()" -- )` | Delete a BASIC array (BASIC's `ERASE`). |
+| [`BEXP`](#bexp) (G) | `( B: r1 -- r2 )` | eʳ (`EXP`). |
+| [`BFACT`](#bfact) (G) | `( B: r1 -- r2 )` | r! (`FACT`). |
+| [`BHCS`](#bhcs) (G) | `( B: r1 -- r2 )` | The hyperbolic cosine (`HCS`). |
+| [`BHSN`](#bhsn) (G) | `( B: r1 -- r2 )` | The hyperbolic sine (`HSN`). |
+| [`BHTN`](#bhtn) (G) | `( B: r1 -- r2 )` | The hyperbolic tangent (`HTN`). |
+| [`BINT`](#bint) (G) | `( B: r1 -- r2 )` | The largest integer not above r1 (BASIC's `INT`). |
+| [`BLN`](#bln) (G) | `( B: r1 -- r2 )` | The natural logarithm (`LN`). |
+| [`BLOG`](#blog) (G) | `( B: r1 -- r2 )` | The base-10 logarithm (`LOG`). |
+| [`BMOD`](#bmod) (G) | `( B: r1 r2 -- r3 )` | The remainder of r1 / r2, with the sign of r1 (BASIC's `MOD`). |
+| [`BNEGATE`](#bnegate) (G) | `( B: r -- −r )` | Change the sign. |
+| [`BOVER`](#bover) (G) | `( B: r1 r2 -- r1 r2 r1 )` | Copy the second number on top. |
+| [`BPI`](#bpi) (G) | `( B: -- π )` | π, with BASIC's 12 digits (BASIC's `PI`). |
+| [`BRCP`](#brcp) (G) | `( B: r1 -- r2 )` | 1 / r (`RCP`). |
 | [`BRND`](#brnd) (G) | `( B: r1 -- r2 )` | A random number (`RND`): between 0 and 1 for r < 1, an integer from 1 to r otherwise. |
+| [`BSGN`](#bsgn) (G) | `( B: r -- -1\|0\|1 )` | The sign: −1, 0 or 1 (BASIC's `SGN`). |
+| [`BSIN`](#bsin) (G) | `( B: r1 -- r2 )` | The sine, in the angle unit (`SIN`). |
+| [`BSQR`](#bsqr) (G) | `( B: r1 -- r2 )` | √r (`SQR`). |
+| [`BSQU`](#bsqu) (G) | `( B: r1 -- r2 )` | r² (`SQU`). |
+| [`BSWAP`](#bswap) (G) | `( B: r1 r2 -- r2 r1 )` | Exchange the top two numbers. |
+| [`BTAN`](#btan) (G) | `( B: r1 -- r2 )` | The tangent (`TAN`). |
+| [`BTEN`](#bten) (G) | `( B: r1 -- r2 )` | 10ʳ (`TEN`). |
+| [`B^`](#b-caret) (G) | `( B: r1 r2 -- r3 )` | r1 to the power r2 (BASIC's `^`). |
 | [`DEGREE`](#degree) (G) | `( -- )` | Angles in degrees, for the trigonometric functions (BASIC's `DEGREE`). |
-| [`RADIAN`](#radian) (G) | `( -- )` | Angles in radians (BASIC's `RADIAN`). |
+| [`DIM`](#dim) (G) | `( n "name()" -- )  or  ( n m "name(,)" -- )` | Create a BASIC array (BASIC's `DIM`). |
 | [`GRAD`](#grad) (G) | `( -- )` | Angles in grads (BASIC's `GRAD`). |
-| [`B=`](#b-eq) (G) | `( -- flag ) ( B: r1 r2 -- )` | True if r1 = r2. |
-| [`B<>`](#b-lt-gt) (G) | `( -- flag ) ( B: r1 r2 -- )` | True if r1 ≠ r2. |
-| [`B<`](#b-lt) (G) | `( -- flag ) ( B: r1 r2 -- )` | True if r1 < r2. |
-| [`B>`](#b-gt) (G) | `( -- flag ) ( B: r1 r2 -- )` | True if r1 > r2. |
-| [`B<=`](#b-lt-eq) (G) | `( -- flag ) ( B: r1 r2 -- )` | True if r1 ≤ r2. |
-| [`B>=`](#b-gt-eq) (G) | `( -- flag ) ( B: r1 r2 -- )` | True if r1 ≥ r2. |
-| [`B0=`](#b0-eq) (G) | `( -- flag ) ( B: r -- )` | True if r is 0. |
-| [`B0<`](#b0-lt) (G) | `( -- flag ) ( B: r -- )` | True if r is negative. |
+| [`RADIAN`](#radian) (G) | `( -- )` | Angles in radians (BASIC's `RADIAN`). |
 | [`S>B`](#s-gt-b) (G) | `( n -- ) ( B: -- r )` | The integer n as a BASIC number. |
-| [`B>S`](#b-gt-s) (G) | `( -- n ) ( B: r -- )` | r as an integer, truncated toward zero. |
-| [`B.`](#b-dot) (G) | `( B: r -- )` | Print r as BASIC prints it, then a space. |
-| [`B>STR`](#b-gt-str) (G) | `( -- c-addr u ) ( B: r -- )` | The text that `B.` prints, without the space (BASIC's `STR$`). |
 | [`STR>B`](#str-gt-b) (G) | `( c-addr u -- ) ( B: -- r )` | The number in the string c-addr u (BASIC's `VAL`). |
-| [`LEN`](#len) (G) | `( c-addr u -- u )` | The length of a string. |
-| [`LEFT$`](#left-dollar) (G) | `( c-addr u n -- c-addr u' )` | Its first n characters. |
-| [`RIGHT$`](#right-dollar) (G) | `( c-addr u n -- c-addr' u' )` | Its last n characters. |
-| [`MID$`](#mid-dollar) (G) | `( c-addr u n m -- c-addr' u' )` | m characters from the n-th. |
+
+**[9.2.11 BASIC's strings](#9211-basics-strings)**
+
+| Word | Stack | Description |
+|---|---|---|
 | [`ASC`](#asc) (G) | `( c-addr u -- char )` | Its first character, 0 for the empty string. |
 | [`CHR$`](#chr-dollar) (G) | `( char -- c-addr u )` | A string of one character. |
+| [`DMS$`](#dms-dollar) (G) | `( -- c-addr u ) ( B: r -- )` | Decimal degrees as degrees, minutes and seconds. |
+| [`HEX$`](#hex-dollar) (G) | `( -- c-addr u ) ( B: r -- )` | The integer part of r in hexadecimal. |
+| [`INKEY$`](#inkey-dollar) (G) | `( -- c-addr u )` | The character of the key held down, or the empty string. |
+| [`LEFT$`](#left-dollar) (G) | `( c-addr u n -- c-addr u' )` | Its first n characters. |
+| [`LEN`](#len) (G) | `( c-addr u -- u )` | The length of a string. |
+| [`MID$`](#mid-dollar) (G) | `( c-addr u n m -- c-addr' u' )` | m characters from the n-th. |
+| [`RIGHT$`](#right-dollar) (G) | `( c-addr u n -- c-addr' u' )` | Its last n characters. |
 | [`S+`](#s-plus) (G) | `( c-addr1 u1 c-addr2 u2 -- c-addr3 u3 )` | The two strings joined (BASIC's `+`). |
 | [`STR$`](#str-dollar) (G) | `( -- c-addr u ) ( B: r -- )` | r as text, as BASIC prints it. |
-| [`HEX$`](#hex-dollar) (G) | `( -- c-addr u ) ( B: r -- )` | The integer part of r in hexadecimal. |
-| [`DMS$`](#dms-dollar) (G) | `( -- c-addr u ) ( B: r -- )` | Decimal degrees as degrees, minutes and seconds. |
-| [`INKEY$`](#inkey-dollar) (G) | `( -- c-addr u )` | The character of the key held down, or the empty string. |
 | [`VAL`](#val) (G) | `( c-addr u -- ) ( B: -- r )` | `STR>B` under its BASIC name. |
 
 ## 9.2.2 Cursor

@@ -144,8 +144,8 @@ On the PC-G850V(S):
 }
 
 /** pocket setup: the ROM image and rt850's snapshots. */
-export async function setup() {
-    console.log(`ROM image: ${await ensureRom()} (${romDir()})`);
+export async function setup(opts = {}) {
+    console.log(`ROM image: ${await ensureRom(console.log, { own: opts.ownMachine })} (${romDir()})`);
     console.log(`snapshots: ${ensureSnapshots()}`);
     console.log("ready: pocket test runs programs on the real ROM.");
 }

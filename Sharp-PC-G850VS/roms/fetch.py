@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """Download the PC-G850VS ROM image from the PockEmul project into this folder.
 
-    python3 roms/fetch.py
+    python3 roms/fetch.py                  # asks whether you own a PC-G850V or PC-G850VS
+    python3 roms/fetch.py --own-machine    # you do: no question (for scripts)
 
 The files come from a pinned PockEmul commit and are checked against SHA1SUMS; they are
 installed only if all of them match. Nothing is done if the image is already here and
-correct. The files are Sharp's firmware: they are not part of the repository (README.md).
+correct. The files are Sharp's firmware: they are not part of the repository (README.md),
+and are downloaded only for owners of the machine. A dump of your own machine, put here,
+is used instead.
 """
 import hashlib, os, sys, urllib.request
 
@@ -27,11 +30,39 @@ def ok(name, h):
     return os.path.exists(p) and hashlib.sha1(open(p, "rb").read()).hexdigest() == h
 
 
-def main():
+OWN_DUMP = ("To use a dump of your own machine instead, put base.bin and rom00.bin to rom15.bin in\n"
+            "  %s\nthen run this again." % HERE)
+
+
+def confirm_ownership(own):
+    """The user's word that they own a PC-G850V(S), before downloading Sharp's firmware."""
+    if own:
+        return True
+    why = ("roms: the ROM image is Sharp's firmware, protected by copyright: it is not in the repository.\n"
+           "This can download a copy from the PockEmul project, for owners of a PC-G850V or PC-G850VS only.\n"
+           + OWN_DUMP)
+    if not sys.stdin.isatty():
+        print(why + "\nIf you own one, add --own-machine to confirm it and download the image.", file=sys.stderr)
+        return False
+    print(why)
+    try:
+        answer = input("Do you own a PC-G850V or PC-G850VS? [y/N] ").strip().lower()
+    except (EOFError, KeyboardInterrupt):
+        print()
+        answer = ""
+    if answer not in ("y", "yes"):
+        print("roms: nothing was downloaded.", file=sys.stderr)
+        return False
+    return True
+
+
+def main(own=False):
     want = sums()
     if all(ok(n, h) for n, h in want.items()):
         print("roms: the ROM image is here and correct")
         return True
+    if not confirm_ownership(own):
+        return False
     print("roms: downloading the ROM image from PockEmul")
     data = {}
     for name, h in want.items():
@@ -49,4 +80,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(0 if main() else 1)
+    sys.exit(0 if main("--own-machine" in sys.argv[1:]) else 1)

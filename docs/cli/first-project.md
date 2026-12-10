@@ -84,9 +84,15 @@ cd square
 pocket setup
 ```
 
-The first time, it downloads the ROM image, checks its SHA-1, and prepares the emulator's memory snapshots:
+The first time, it needs the ROM image: Sharp's firmware, which `pocket` does not include. It can download a copy, but only for owners of the machine, so it asks first. Answer `y` if you own a PC-G850V or PC-G850VS:
 
 ```text
+The ROM image is Sharp's firmware, protected by copyright: pocketkit does not include it.
+pocket setup can download a copy from the PockEmul project, for owners of a PC-G850V or
+PC-G850VS only. To use a dump of your own machine instead, put base.bin and rom00.bin to rom15.bin in
+  /Users/you/.pocketkit/g850/roms
+(or set POCKET_ROMS to their folder), then run pocket setup again.
+Do you own a PC-G850V or PC-G850VS? [y/N] y
 Downloading the PC-G850VS ROM image (Sharp's firmware) from the PockEmul project:
   https://raw.githubusercontent.com/matsumo/PockEmul/f151af4e93a3b49fb49500e69f0c60914efa6ae1/resources/G850V/
 ROM image: downloaded (/Users/you/.pocketkit/g850/roms)
@@ -94,7 +100,7 @@ snapshots: /Users/you/.pocketkit/g850/snapshots/510dec9ff729
 ready: pocket test runs programs on the real ROM.
 ```
 
-The ROM is Sharp's firmware, so it is never distributed with `pocket`. It goes in `~/.pocketkit`, which all your projects share: other projects don't need `pocket setup` again.
+It checks the image's SHA-1 sums, and prepares the emulator's memory snapshots. The image goes in `~/.pocketkit`, which all your projects share: other projects don't need `pocket setup` again, and it doesn't ask again. Any other answer than `y` downloads nothing; [the ROM image](README.md#the-rom-image) says how to use a dump of your own machine instead.
 
 ## 4. Read the program
 

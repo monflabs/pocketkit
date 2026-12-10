@@ -41,7 +41,7 @@ What you need:
 - **Python 3.**
 - **A C compiler.** `check.py` uses `$CC` if set, else `cc`, `gcc`, `clang` or `cl` on the PATH. On Windows, if none is on the PATH, it finds Visual Studio's C compiler (the free Build Tools are enough), so an ordinary command prompt works.
 - **z88dk**, at least its assembler `z88dk-z80asm`, in `~/tools/z88dk` (on Windows `%USERPROFILE%\tools\z88dk`), in `$Z88DK`, or on the PATH. The [releases](https://github.com/z88dk/z88dk/releases) include a Windows zip and a macOS zip. On Linux, build it from source; the assembler alone (`make -C src/z80asm`) needs only gcc and g++.
-- **The network, once:** the kit downloads the PC-G850VS ROM image from the PockEmul project and checks it (`Sharp-PC-G850VS/roms/fetch.py`). The image is Sharp's firmware, so it is never part of the repository.
+- **The network, once:** the kit downloads the PC-G850VS ROM image from the PockEmul project and checks it (`Sharp-PC-G850VS/roms/fetch.py`), after asking whether you own the machine (`python3 check.py --own-machine` answers yes, for scripts). The image is Sharp's firmware, so it is never part of the repository.
 
 Everything else is in the repository: the Forth 2012 test suite files, Forth850, and the Z80 core of the g800 emulator that rt850 is built on.
 
@@ -70,6 +70,8 @@ Pages serves `docs/` only, so a page links to the repository's other files (an e
 
 ## Licence
 
-MIT, see [LICENSE](LICENSE). Third-party files keep their own licences (Forth850, g800's Z80 core, the Forth 2012 test suite); LICENSE lists them. The Sharp ROM images are not in the repository: `Sharp-PC-G850VS/roms/fetch.py` downloads them.
+MIT, see [LICENSE](LICENSE). Third-party files keep their own licences (Forth850, g800's Z80 core, the Forth 2012 test suite); LICENSE lists them. The Sharp ROM images are not in the repository: `Sharp-PC-G850VS/roms/fetch.py` downloads them, for owners of the machine.
+
+**Not affiliated with Sharp.** pocketkit is an independent project. It is not affiliated with, endorsed by or sponsored by Sharp Corporation. Sharp is a trademark of Sharp Corporation; the PC-G850, PC-G850V and PC-G850VS are its products, named here only to say which machine pocketkit is for.
 
 AI agents: see [AGENTS.md](AGENTS.md), which points to the kit's [Sharp-PC-G850VS/AGENTS.md](Sharp-PC-G850VS/AGENTS.md) and its skills (Claude Code reads both through [CLAUDE.md](CLAUDE.md)).

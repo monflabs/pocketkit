@@ -18,6 +18,7 @@ This repository has everything needed to write a program, check it on the real R
 
 ```sh
 python3 roms/fetch.py              # download and check the ROM image (Sharp's firmware, never committed)
+                                   # it asks whether the user owns the machine: ask the user, never answer it
 python3 tools/rt850/rtbuild.py     # build rt850 and the RAM snapshots in build/
 ```
 

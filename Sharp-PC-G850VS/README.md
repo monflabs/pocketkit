@@ -21,7 +21,7 @@ For a project of your own, the [`pocket` command](../docs/cli/README.md) does al
 Run the commands of this kit, here and in the guide, from the `Sharp-PC-G850VS/` folder:
 
 ```sh
-python3 roms/fetch.py                               # download and check the ROM image (once)
+python3 roms/fetch.py                               # download and check the ROM image (once; asks whether you own the machine)
 python3 tools/rt850/rtbuild.py                      # build the emulator and the RAM snapshots
 python3 tools/runex.py ex_hello -v                  # assemble, run and check one example
 python3 tools/runex.py                              # all of them
@@ -34,3 +34,5 @@ python3 tools/play.py mandel                        # run an example in the g800
 The same commands work on macOS, Linux and Windows (type `py` for `python3` on Windows). `python3 check.py` here does the first two steps and runs every test of the kit; `--quick` runs only the assembly examples, pkforth's test files and the Forth applications, on rt850. On macOS and Linux, `make` and `./mkboot.sh` in `tools/rt850` still work.
 
 **For AI agents:** [`AGENTS.md`](AGENTS.md) points to two skills, [`skills/g850-assembly`](skills/g850-assembly/SKILL.md) and [`skills/g850-pkforth`](skills/g850-pkforth/SKILL.md), which take an agent through writing, testing (`tools/g850test.py`), emulating and deploying a program.
+
+**Not affiliated with Sharp.** pocketkit is an independent project. It is not affiliated with, endorsed by or sponsored by Sharp Corporation. Sharp is a trademark of Sharp Corporation; the PC-G850, PC-G850V and PC-G850VS are its products, named here only to say which machine pocketkit is for.

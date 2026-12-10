@@ -11,7 +11,7 @@ description: Write, compile, test, emulate and deploy Forth programs for the Sha
 
 ## 1. One-time setup
 
-- **Once:** `python3 roms/fetch.py` (the ROM image), then `python3 tools/rt850/rtbuild.py` (the emulator and snapshots).
+- **Once:** `python3 roms/fetch.py` (the ROM image; it asks whether the user owns the machine: ask the user, never answer it for them), then `python3 tools/rt850/rtbuild.py` (the emulator and snapshots).
 - **Also needed:** Python 3, a C compiler, and z88dk's `z88dk-z80asm` in `$Z88DK`, else `~/tools/z88dk`, else the PATH.
 - **Check:** `python3 forth/examples.py loan` must print `1/1 passed`.
 

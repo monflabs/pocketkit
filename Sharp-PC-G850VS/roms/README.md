@@ -1,6 +1,6 @@
 # roms/
 
-The emulator `tools/rt850` runs the real PC-G850VS firmware, and `tools/runex.py` and the research scripts read it. The image is **not included** in this repository: it is Sharp's copyrighted firmware. The files used here come from the PockEmul emulator project (<https://github.com/matsumo/PockEmul>, folder `resources/G850V`). They can also be dumped from your own machine. (The `pocket` command does not use this folder: `pocket setup` downloads the same image, checked against the same sums, into `~/.pocketkit/g850/roms`.)
+The emulator `tools/rt850` runs the real PC-G850VS firmware, and `tools/runex.py` and the research scripts read it. The image is **not included** in this repository: it is Sharp's copyrighted firmware. The files used here come from the PockEmul emulator project (<https://github.com/matsumo/PockEmul>, folder `resources/G850V`). They can also be dumped from your own machine. (The `pocket` command does not use this folder: `pocket setup` downloads the same image, checked against the same sums and after the same question, into `~/.pocketkit/g850/roms`.)
 
 ## Files
 
@@ -15,7 +15,7 @@ The `.png` files (`g850v.png`, `g850vLeft.png`, `g850vlcd.png`, `g850vsymb.png`)
 
 ## Getting the image
 
-**From PockEmul, automatically.** `python3 roms/fetch.py` (from the kit's folder, on any system) downloads the 23 files from the pinned commit below, checks them against [`SHA1SUMS`](SHA1SUMS) and installs them here only if all of them match. It does nothing if the image is already here and correct. `check.py` (and `make check`) runs it.
+**From PockEmul, automatically.** `python3 roms/fetch.py` (from the kit's folder, on any system) first asks whether you own a PC-G850V or PC-G850VS, and downloads only if you do. It then downloads the 23 files from the pinned commit below, checks them against [`SHA1SUMS`](SHA1SUMS) and installs them here only if all of them match. It does nothing if the image is already here and correct. `check.py` (and `make check`) runs it. Without a terminal (a script), `--own-machine` gives the answer: `python3 roms/fetch.py --own-machine`, or `python3 check.py --own-machine`.
 
 **From PockEmul, by hand.** Run this in the `roms/` folder. The URL is pinned to the PockEmul commit the files were checked against (the folder is named `G850V` there, and it holds the image the guide was tested with):
 

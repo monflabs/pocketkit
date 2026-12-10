@@ -15,7 +15,7 @@ const KIT = REPO && path.join(REPO, "Sharp-PC-G850VS");
 test("all assembly examples pass, with runex's bytes", { skip, timeout: 600000 }, () => {
     const root = path.join(TMP, "conf");
     assert.equal(pocket(["new", "conf", "--no-git", "--no-agents"]).status, 0);
-    pocket(["setup"], root);
+    pocket(["setup", "--own-machine"], root);
     const asm = fs.readdirSync(path.join(KIT, "examples", "asm")).filter((f) => f.endsWith(".asm"));
     const r = pocket(["test", ...asm.map((f) => path.join(KIT, "examples", "asm", f))], root);
     assert.equal(r.status, 0, r.out.split("\n").filter((l) => /FAIL|^ {6}/.test(l)).join("\n"));

@@ -33,7 +33,9 @@ Programs (FILE: a .fs or .asm path, or a NAME in src/ or examples/; default: mai
   pocket watch [FILE…]            test again whenever a source changes
 
 Tools
-  pocket setup                    once per computer: the ROM image and the emulator's snapshots
+  pocket setup [--own-machine]    once per computer: the ROM image and the emulator's snapshots
+                                  (downloading the ROM asks whether you own the machine;
+                                  --own-machine says yes, without a question)
   pocket doctor                   check the tools, the ROM, the snapshots and the project
   pocket keys "TEXT"              key codes that type TEXT (for test lines; add 28 for RETURN)
   pocket ref NAME|ADDR [--all]    a ROM routine, variable or macro: its definition and its place in the guide
@@ -52,7 +54,7 @@ const OPTIONS = {
     asm: { type: "boolean" }, forth: { type: "boolean" }, all: { type: "boolean" },
     org: { type: "string" }, user: { type: "string" }, verbose: { type: "boolean", short: "v" },
     art: { type: "boolean", short: "a" }, "no-run": { type: "boolean" },
-    port: { type: "string" }, baud: { type: "string" }, noflow: { type: "boolean" },
+    port: { type: "string" }, "own-machine": { type: "boolean" }, baud: { type: "string" }, noflow: { type: "boolean" },
     help: { type: "boolean", short: "h" }, version: { type: "boolean" },
 };
 
@@ -72,7 +74,7 @@ async function main(argv) {
     if (!cmd || values.help || cmd === "help") return console.log(HELP);
     const fn = COMMANDS[cmd];
     if (!fn) throw new UserError(`unknown command ${cmd} (pocket help)`);
-    const opts = { ...values, agents: !values["no-agents"], git: !values["no-git"], noRun: values["no-run"] };
+    const opts = { ...values, agents: !values["no-agents"], git: !values["no-git"], noRun: values["no-run"], ownMachine: values["own-machine"] };
     return fn(args, opts, extra);
 }
 

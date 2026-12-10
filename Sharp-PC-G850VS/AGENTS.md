@@ -18,7 +18,7 @@ Each skill covers the whole path: set up, write, test on the real ROM, run in th
   - addresses: `inc/g850.inc` and `../docs/g850/` (the macros of `inc/g850mac.inc`: `../docs/g850/macros.md`);
   - key codes: `python3 research/tools/keys.py "TEXT"`;
   - pkforth's words: `../docs/pkforth/05-words.md`, and the machine's own in `../docs/pkforth/platforms/g850-words.md`.
-- **The ROM image** is Sharp's firmware. `roms/fetch.py` downloads it; never commit it.
+- **The ROM image** is Sharp's firmware; never commit it. `roms/fetch.py` (and `check.py`) downloads it after asking whether the user owns a PC-G850V or PC-G850VS: that answer is the user's. Ask them; never answer it or pass `--own-machine` for them.
 - **What not to edit.** Generated files say so in their first line (`../docs/g850/00-introduction.md`, `../docs/g850/B-iocs-reference.md`, `examples/asm/README.md`): change `research/tools/mkguide.py` or its sources instead.
 - **The checks:**
   - `python3 check.py --quick` (the assembly examples, pkforth's test files and the Forth applications, on rt850);

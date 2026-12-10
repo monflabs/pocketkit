@@ -12,7 +12,7 @@ import { listPorts } from "../core/serial.mjs";
 import { targetFor } from "../targets/index.mjs";
 
 export async function cmdSetup(args, opts = {}) {
-    await targetFor(project.maybeLoad(), opts).setup();
+    await targetFor(project.maybeLoad(), opts).setup(opts);
 }
 
 export async function cmdDoctor(args, opts = {}) {

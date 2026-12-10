@@ -10,7 +10,7 @@ New to pocket? [My first Sharp PC-G850VS project](first-project.md) goes step by
 npm install -g @pocketkit/cli
 pocket new hello              # a Forth project; --lang asm for assembly
 cd hello
-pocket setup                  # once per computer: downloads the ROM image, prepares the emulator
+pocket setup                  # once per computer: the ROM image (if you own the machine), the emulator
 pocket test                   # builds src/main.fs and checks its test lines on the real ROM
 pocket run                    # opens it in the g800 emulator (then MON, G100)
 pocket deploy --port /dev/cu.usbserial-XXXX   # sends it to a real machine over serial
@@ -114,7 +114,7 @@ The target is the pocket computer a project is for. `pocket new` writes it in `p
 
 | Command | Does |
 |---|---|
-| `pocket setup` | once per computer: the ROM image and the emulator's snapshots ([below](#the-rom-image)) |
+| `pocket setup [--own-machine]` | once per computer: the ROM image and the emulator's snapshots ([below](#the-rom-image)) |
 | `pocket doctor` | checks the tools, the ROM, the snapshots and the project |
 | `pocket keys "TEXT"` | the key codes that type TEXT, for test lines (add 28 for RETURN) |
 | `pocket ref NAME\|ADDR [--all]` | a ROM routine, variable or macro: its definition in `inc/` and its place in the guide |
@@ -158,7 +158,11 @@ Any comment of the form `; @word …` is read as a test line.
 
 ## The ROM image
 
-The PC-G850VS firmware belongs to Sharp, so it is not in this package. `pocket setup` downloads it from the PockEmul project at a fixed commit, checks it against known SHA-1 sums, and keeps it in `~/.pocketkit/g850/roms`. `POCKETKIT_HOME` moves that folder; `POCKET_ROMS` points to a folder of ROM images you already have.
+The PC-G850VS firmware belongs to Sharp, so it is not in this package. `pocket setup` can download it from the PockEmul project at a fixed commit, for owners of the machine: it first asks whether you own a PC-G850V or PC-G850VS, and downloads nothing unless you answer `y`. It then checks the files against known SHA-1 sums and keeps them in `~/.pocketkit/g850/roms`.
+
+- **In a script** (no terminal to ask in), `pocket setup --own-machine` gives the answer; without it, `pocket setup` stops and says so.
+- **A dump of your own machine** works too: put `base.bin` and `rom00.bin` to `rom15.bin` in `~/.pocketkit/g850/roms`, or in a folder that `POCKET_ROMS` names, and `pocket setup` uses them without asking. They must match the same sums, those of the image the guide was tested with; the kit's [roms/README.md](https://github.com/monflabs/pocketkit/blob/main/Sharp-PC-G850VS/roms/README.md) says how to dump a machine.
+- `POCKETKIT_HOME` moves the whole `~/.pocketkit` folder.
 
 ## The native tools
 

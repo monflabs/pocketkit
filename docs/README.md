@@ -50,4 +50,6 @@ npx @pocketkit/cli run           # opens it in the g800 emulator (then MON, G100
 
 ## Licence
 
-MIT. Third-party files keep their own licences (Forth850, g800's Z80 core, the Forth 2012 test suite). The Sharp ROM image is Sharp's firmware: it is never distributed, and `pocket setup` downloads it from the PockEmul project.
+MIT. Third-party files keep their own licences (Forth850, g800's Z80 core, the Forth 2012 test suite). The Sharp ROM image is Sharp's firmware: it is never distributed, and `pocket setup` downloads it from the PockEmul project, for owners of the machine.
+
+**Not affiliated with Sharp.** pocketkit is an independent project. It is not affiliated with, endorsed by or sponsored by Sharp Corporation. Sharp is a trademark of Sharp Corporation; the PC-G850, PC-G850V and PC-G850VS are its products, named here only to say which machine pocketkit is for.

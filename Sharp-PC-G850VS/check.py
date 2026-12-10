@@ -5,7 +5,7 @@
     python3 check.py --quick    # the examples and pkforth's test files on rt850
 
 First it sets up what the tests need: the ROM image (downloaded from PockEmul and checked,
-roms/fetch.py), rt850 and its RAM snapshots (tools/rt850/rtbuild.py). Works the same on
+roms/fetch.py, which asks whether you own the machine; --own-machine answers yes), rt850 and its RAM snapshots (tools/rt850/rtbuild.py). Works the same on
 macOS, Linux and Windows. Needs Python 3, a C compiler, z88dk and, once, the network.
 """
 import importlib.util, os, sys
@@ -25,20 +25,20 @@ FULL = QUICK + [["forth/fuzz.py", "200", "1"], ["forth/fuzz.py", "100", "2", "--
                 ["forth/bench.py"], ["forth/simcheck.py"], ["forth/machinecheck.py"], ["forth/doc_examples.py"]]
 
 
-def setup():
-    if not fetch.main():
-        sys.exit("the ROM image could not be downloaded")
+def setup(own=False):
+    if not fetch.main(own):
+        sys.exit("the ROM image is missing: see above")
     rtbuild.ensure_rt850()
     rtbuild.ensure_snapshots()
     pkcheck.build.ensure_pkforth()
 
 
-def main(quick=False):
-    setup()
+def main(quick=False, own=False):
+    setup(own)
     return pkcheck.run_steps(HERE, QUICK if quick else FULL)
 
 
 if __name__ == "__main__":
-    failed = main("--quick" in sys.argv)
+    failed = main("--quick" in sys.argv, "--own-machine" in sys.argv)
     print("\nSharp-PC-G850VS: " + ("all passed" if not failed else "FAILED: " + "; ".join(failed)))
     sys.exit(1 if failed else 0)

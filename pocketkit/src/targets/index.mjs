@@ -19,7 +19,7 @@
 //   run(src, { project, user, noRun, buildDir })     opens the program in an emulator; exit code
 //   deploy(r, { arg, baud, flow })                   → { file, steps, sending, sent }: the steps for a
 //                        real machine, and the file pocket deploy sends over serial
-//   setup(), checks()    pocket setup, and pocket doctor's checks of the target's own files
+//   setup(opts), checks() pocket setup (opts.ownMachine: --own-machine), and pocket doctor's checks of the target's own files
 //   keys(text)           key codes for test lines
 //   pkforthTarget        (optional) pkforth's --target for this machine; pocket pkforth passes it
 //

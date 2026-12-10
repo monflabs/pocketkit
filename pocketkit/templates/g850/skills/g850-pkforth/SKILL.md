@@ -11,7 +11,7 @@ Paths below are relative to the project folder (the one with `pocket.json`); pkf
 
 ## 1. Setup
 
-- **Once per computer:** `pocket setup` downloads the ROM image (Sharp's firmware, never committed) and makes the emulator's RAM snapshots.
+- **Once per computer:** `pocket setup` downloads the ROM image (Sharp's firmware, never committed) and makes the emulator's RAM snapshots. It first asks whether the user owns a PC-G850V or PC-G850VS: ask the user, and never answer it or pass `--own-machine` for them.
 - **Check:** `pocket doctor` lists every tool, the ROM and the snapshots. `pocket test` on the starter program must print `ok`.
 
 ## 2. The workflow

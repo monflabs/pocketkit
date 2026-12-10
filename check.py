@@ -10,7 +10,8 @@
 
 On Windows use "py" for "python3". Needs Python 3, a C compiler ($CC, cc, gcc, clang, or
 MSVC's cl in a Developer Command Prompt) and z88dk (~/tools/z88dk, $Z88DK or the PATH).
-The kit downloads the ROM image once. "make check" and "make test" run this script.
+The kit downloads the ROM image once, after asking whether you own a PC-G850V or PC-G850VS
+(--own-machine answers yes, for scripts). "make check" and "make test" run this script.
 """
 import os, shutil, subprocess, sys
 
@@ -19,8 +20,9 @@ KIT = os.path.join(HERE, "Sharp-PC-G850VS")
 PKFORTH = os.path.join(HERE, "pkforth")
 
 
-def run(script, quick):
-    return subprocess.run([sys.executable, script] + (["--quick"] if quick else [])).returncode == 0
+def run(script, quick, own=False):
+    args = (["--quick"] if quick else []) + (["--own-machine"] if own else [])
+    return subprocess.run([sys.executable, script] + args).returncode == 0
 
 
 def clean():
@@ -46,7 +48,7 @@ def main():
     if "pkforth" in parts:
         results["pkforth"] = run(os.path.join(PKFORTH, "check.py"), quick)
     if "kit" in parts:
-        results["Sharp-PC-G850VS"] = run(os.path.join(KIT, "check.py"), quick)
+        results["Sharp-PC-G850VS"] = run(os.path.join(KIT, "check.py"), quick, "--own-machine" in args)
     print("\n" + ", ".join("%s: %s" % (k, "passed" if v else "FAILED") for k, v in results.items()))
     return all(results.values())
 
