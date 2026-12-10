@@ -52,7 +52,7 @@ There are three ways to get the bytes into the machine: type them in with the mo
 
 The monitor's `E100` command opens a full-screen hex editor that is quicker for long programs (manual, chapter 10.2).
 
-**B. Through the serial port, with a cable.** Not tested on hardware: the steps come from the manual and the ROM code. The machine side (`R` receiving a `.hex` file) was tested on g800's emulated serial port, and the sending side only against a virtual serial port.
+**B. Through the serial port, with a cable.** Tested on a PC-G850VS with an FTDI FT232R cable (signals inverted, as below) at 1200 baud: `pocket deploy` loaded the 2,518-byte mandel example, and `R` reported `INFO:0100-0AD5`. The machine side was also run in g800 and rt850.
 
 What you need:
 - A level-converting cable. The 11-pin port carries **inverted TTL-level** RS-232 signals (0 V = mark, 5 V = space), so a PC's serial port or a plain USB-serial adapter cannot be connected directly. Either:
@@ -65,7 +65,11 @@ Steps, after 1 and 2 above:
 3. Connect the cable.
 4. On the machine, at the `*` prompt, type `R` and RETURN. It waits for data (`R` alone uses the addresses in the records; `R0100` would load at 0100h whatever the records say).
 5. On the computer, send `ex_hello.hex`: with `pocket deploy --port PORT`, or with the kit's `tools/sendhex.py` ([The kit's tools](tools.md#sending-over-serial-sendhexpy)). Both send 8 data bits, no parity, 1 stop bit with RTS/CTS flow control, at 1200 baud unless told otherwise.
-6. When the end record arrives the machine shows the address range it loaded (`INFO:0100-0121` for this program, seen on g800) and the `*` prompt. A checksum error gives I/O DEVICE ERROR (CLS clears it). To give up, hold BREAK until the prompt comes back.
+6. When the end-of-file byte 1Ah arrives after the end record, the machine shows the address range it loaded (`INFO:0100-0121` for this program, seen on g800) and the `*` prompt. A checksum error gives I/O DEVICE ERROR (CLS clears it). To give up, hold BREAK until the prompt comes back.
+
+Two things the sender must do, both found on the PC-G850VS (and then measured in rt850):
+- **Send 1Ah at the end.** `R` keeps reading after the end record until the end-of-file character (78EFh, 1Ah by default).
+- **Pause after each record.** `R` reads the line bit by bit, with no buffer, and it holds the line ready all along: it never asks the sender to wait. After each record's line end it stores the record, which takes 45,600 T-states (5.7 ms) before it reads the line again. The next byte, sent straight after, arrives during that time; its start bit is missed, the record is misread, and `R` stops with I/O DEVICE ERROR. `pocket deploy` and `sendhex.py` wait 20 ms after each line. TEXT > Sio > Load has no such pause between lines ([1.4](#14-basic-programs-over-the-cable)).
 
 The monitor's `W0100,0121` sends memory back as Intel HEX the same way.
 
@@ -83,7 +87,7 @@ The program stays in the USER area until the area is removed or memory is cleare
 
 ## 1.4 BASIC programs over the cable
 
-The machine sends and receives BASIC programs as text, in TEXT mode, over the same cable and the same 11-pin port as `R` (B above). The text editor's lines (the TEXT area, [6.3](06-memory-files-io.md#the-text-area)) sit between the serial line and the BASIC program; its BASIC CONVERTER turns them into a program and back. Tested in rt850, whose emulated 11-pin port runs the ROM's own code ([6.6](06-memory-files-io.md#66-legacy-11-pin-serial-port)); not yet on a real machine.
+The machine sends and receives BASIC programs as text, in TEXT mode, over the same cable and the same 11-pin port as `R` (B above). The text editor's lines (the TEXT area, [6.3](06-memory-files-io.md#the-text-area)) sit between the serial line and the BASIC program; its BASIC CONVERTER turns them into a program and back. Tested in rt850, whose emulated 11-pin port runs the ROM's own code ([6.6](06-memory-files-io.md#66-legacy-11-pin-serial-port)), and both ways on a PC-G850VS with an FTDI FT232R cable at 1200 baud (`pocket deploy` and `pocket receive`).
 
 | Keys | Screen | Does |
 |---|---|---|

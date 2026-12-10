@@ -106,9 +106,9 @@ The target is the pocket computer a project is for. `pocket new` writes it in `p
 | `pocket build [FILE] [--org ADDR] [-- PKFORTH-OPTIONS]` | `build/NAME.bin`, `.hex` and `.txt` (and `.asm` for Forth); prints the size and the `USER` command the machine needs. For BASIC, [below](#basic-programs) |
 | `pocket test [FILE…] [-v] [-a] [--user END]` | runs each program on rt850, an emulator that runs the real ROM, and checks its [test lines](#test-lines); without FILE, `main` and every source with test lines. `-v` shows the screen and the registers, `-a` the screen pixel by pixel |
 | `pocket run [FILE] [--user END] [--no-run]` | opens the program in g800, already loaded at 0100h (a BASIC program: in BASIC's memory, and read back when the window closes); `--no-run` only prepares it, in `build/run/` |
-| `pocket deploy [FILE] [--port P] [--baud N] [--noflow]` | prints the steps for a real machine; with a port, sends the Intel HEX over serial (a BASIC program: its text) |
+| `pocket deploy [FILE] [--port P] [--baud N] [--noflow]` | prints the steps for a real machine; with a port, sends the Intel HEX over serial, then the end-of-file byte, with a 20 ms pause after each record for the monitor's `R` ([guide 1.2](../g850/01-running-programs.md#12-loading-a-program)); a BASIC program: its text |
 | `pocket receive FILE.bas [--port P] [--baud N] [--noflow] [--force]` | prints the steps for sending the machine's BASIC program; with a port, receives it into FILE.bas |
-| `pocket ports` | lists the serial ports |
+| `pocket ports` | lists the serial ports (on macOS, the `/dev/cu.*` names to use) |
 | `pocket watch [FILE…]` | tests again each time a source changes |
 
 **Tools**
@@ -195,7 +195,64 @@ The machine's own ROM does the work, in rt850, as on the machine:
 
 Without `--port`, both commands only print these steps. The lines go as the machine's own Save sends them: the number, then the text, with nothing between (`10INPUT "N? ";N`), CR LF, and 1Ah at the end. A space after the number would stay in the program: Load keeps it, and the conversion keeps it as a byte of the line. What `receive` writes has a space after each number again.
 
-How this was checked: rt850 emulates the machine's 11-pin serial port at the bit level, so pocket's tests run the ROM's own Load and Save. The text `deploy` sends becomes the same program as `build/NAME.bin`, and what Save sends gives the source back (`pocketkit/test/basic.test.mjs`). The bytes `deploy` writes to a serial port, and `receive` reads, were checked through a pseudo-terminal. The cable itself, its timing and its flow control, has not yet been tried with these commands on a real machine.
+How this was checked: rt850 emulates the machine's 11-pin serial port at the bit level, so pocket's tests run the ROM's own Load and Save. The text `deploy` sends becomes the same program as `build/NAME.bin`, and what Save sends gives the source back (`pocketkit/test/basic.test.mjs`). The bytes `deploy` writes to a serial port, and `receive` reads, were checked through a pseudo-terminal. On a PC-G850VS with an FTDI FT232R cable ([the cable that was tested](#the-cable-that-was-tested)) at 1200 baud, RS/CS flow: `deploy` sent `primes.bas`, which TEXT, B, B converted and `RUN` ran; Text←basic and Save then sent it back, and `receive` wrote its 9 lines. Text←basic lists the lines as the machine does, with a space before some keywords (`N- INT (N/D)`), which does not change the program.
+
+## Talking to the machine over a cable
+
+`pocket deploy` sends a program to a real PC-G850V(S), and `pocket receive` gets a BASIC program back from it. Both go through the machine's 11-pin serial port and a USB cable.
+
+### The cable that was tested
+
+Tested **on macOS only**, with a USB cable made for the PC-G850's 11-pin port. It plugged in and worked as it came. No driver was installed, and nothing was set on the cable.
+
+| | |
+|---|---|
+| Cable | USB on one end, the PC-G850 series' 11-pin plug on the other |
+| Chip | FTDI FT232R, with its signals already set for the machine's inverted TTL levels |
+| USB device | `FT232R USB UART`, USB ID 0403:6001 (FTDI) |
+| Driver | `AppleUSBFTDI`, the FTDI driver built into macOS (a DriverKit extension) |
+| Port name | `/dev/cu.usbserial-A1BSDZOQ` (the suffix is the cable's serial number) |
+
+**Where to get one.** Such cables are sold by hobbyists on eBay and similar marketplaces: search for "PC-G850 USB cable" or "Sharp pocket computer 11-pin USB". Check that the listing names the PC-G850 series and an FTDI FT232R chip. A cable for another chip, or a plain USB to TTL cable, needs a driver or wiring and setting up ([developer guide, 1.2](../g850/01-running-programs.md#12-loading-a-program)).
+
+`pocket ports` lists the cable. On a Mac, use the `/dev/cu.…` name; `pocket ports` gives that one.
+
+What was done with it, on a PC-G850VS, at the machine's default settings (1200 baud, 8 data bits, no parity, 1 stop bit, flow RS/CS):
+
+- `pocket deploy primes.bas`: the program arrived in TEXT mode, TEXT B B made it a BASIC program, and `RUN` printed the primes;
+- `pocket receive`: the machine's Save sent the program back, and pocket wrote it as `primes.bas` (9 lines);
+- `pocket deploy` of the mandel Forth example: the monitor's `R` loaded its Intel HEX file (7,104 bytes, `INFO:0100-0AD5`).
+
+Linux and Windows use the same code, through the `serialport` package, but they have not been tried with a real machine. The FT232R has a built-in driver on Linux (`ftdi_sio`, port `/dev/ttyUSB0`). On Windows the FTDI driver usually installs itself through Windows Update (port `COM3` or similar).
+
+Other cables are possible: the [developer guide, 1.2](../g850/01-running-programs.md#12-loading-a-program) covers Sharp's CE-T800/CE-T801, and wiring an FTDI cable yourself.
+
+### How it works
+
+**The machine has no serial chip for this port.** Its ROM reads the line bit by bit, in software, while it waits in TEXT > Sio > Load or the monitor's `R`. Nothing buffers the bytes. The machine raises its RS/CS line once, when it is ready, and never lowers it to ask the computer to wait. So the computer must send at the right pace and in the right format, or bytes are lost without a word. The machine finds out only later, from a checksum or an unknown line, and stops with `I/O DEVICE ERROR`.
+
+**What pocket sends.**
+- **A program in Forth or assembly** goes as an Intel HEX file, for the monitor's `R`. pocket sends one record (one line) at a time. After each line it waits until the line has left the cable, then 20 ms more. The reason: after each record, `R` spends 5.7 ms storing it before it reads the line again, and a byte sent during that time is lost. After the last record pocket sends the end-of-file byte 1Ah, because `R` does not end without it.
+- **A BASIC program** goes as text, for TEXT > Sio > Load: each line as its number and its text with nothing in between (`10PRINT A`), CR LF, then 1Ah. Load stores each line as it comes and needs no pause.
+
+**What pocket receives.** `pocket receive` opens the port and waits for TEXT > Sio > Save. It stops at the 1Ah that ends the text, or once the line has been quiet for a while. It writes the lines back as a `.bas` file, in the form `pocket build` reads.
+
+All of these limits were found on the PC-G850VS, then measured in the emulator, which runs the machine's own ROM routines on the same bytes.
+
+### Why use pocket rather than a terminal program
+
+A general serial terminal (CoolTerm, `screen`, minicom, Tera Term) can send a file too. With it you must get all of this right by hand, every time:
+- the port settings: 1200 baud, 8N1, RTS/CTS;
+- for HEX, a delay after each line (most terminals have a "line delay" setting), and the 1Ah at the end;
+- for BASIC, the text form the machine expects: no space after the line number, CR LF line ends, 1Ah at the end;
+- the right USER range on the machine, worked out from the program's size.
+
+`pocket` does it in one command, from the project:
+- **It builds first,** and `pocket test` has already run the program on the real ROM, in the emulator. What goes over the cable is the program that passed its tests.
+- **It knows the formats** above, the pauses and the end byte, for each kind of program.
+- **It prints the steps for the machine,** with the USER range this program needs (`USER0CFF` for mandel), then sends.
+- **It finds the port:** `pocket ports` lists the serial ports with their `/dev/cu.` names. The `serial` entry of `pocket.json` keeps the port, baud rate and flow, so the next time it is just `pocket deploy`.
+- **It brings programs back:** `pocket receive` turns what the machine sends into a source file that `pocket test` can check and `pocket deploy` can send again.
 
 ## The ROM image
 

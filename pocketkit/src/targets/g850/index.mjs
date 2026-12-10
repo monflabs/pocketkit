@@ -173,6 +173,11 @@ export function deploy(r, { arg = "", baud, flow }) {
     const g = r.org.toString(16).toUpperCase();
     return {
         file: r.base + ".hex",
+        after: Buffer.from([0x1a]),     // the end-of-file byte (78EFh): the monitor's R ends only there (tested in rt850)
+        // R stores each record before it reads the line again: 45600 T-states (5.7 ms) after the LF,
+        // longer than the gap before the next byte (measured in rt850). A record sent too soon loses
+        // its first byte, and R stops with I/O DEVICE ERROR (seen on a PC-G850VS).
+        linePause: 20,
         steps: `
 On the PC-G850V(S):
   1. Type MON (RETURN), then USER${hex4(r.userEnd)} (RETURN): this reserves the memory.
@@ -203,7 +208,7 @@ On the PC-G850V(S), with the serial cable (${sioSettings(baud, flow)}):
      If it asks BASIC DELETE OK? (Y), Y replaces the program in memory.${r.asked ? "\n     If it asks TEXT DELETE OK? (Y), Y lets it convert: the text and the program do not both fit." : ""}
   4. Press BASIC, then type RUN (RETURN).`,
         sending: "start Load on the machine first.",
-        sent: "The machine is back in the SIO menu: now TEXT, B, B.",
+        sent: "When the machine is back in the SIO menu, press TEXT, B, B (still --- RECEIVING ---: nothing usable arrived; hold BREAK).",
     };
 }
 

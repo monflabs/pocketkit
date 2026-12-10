@@ -92,10 +92,10 @@ export async function cmdDeploy(args, opts) {
     const d = ctx.t.deploy(r, { arg: args[0] || "", baud, flow });
     console.log(d.steps);
     if (!port) { console.log("\n(No port given: nothing was sent. pocket ports lists the serial ports.)"); return; }
-    const data = fs.readFileSync(d.file);
+    const data = Buffer.concat([fs.readFileSync(d.file), d.after || Buffer.alloc(0)]);
     console.log(`\nSending ${rel(d.file)} (${data.length} bytes) to ${port} at ${baud} baud... ${d.sending}`);
     const tty = process.stdout.isTTY;
-    await serial.send(port, data, { baud, flow, progress: (s, n) => { if (tty) process.stdout.write(`\r${s}/${n} bytes`); } });
+    await serial.send(port, data, { baud, flow, linePause: d.linePause || 0, progress: (s, n) => { if (tty) process.stdout.write(`\r${s}/${n} bytes`); } });
     console.log(`${tty ? "\n" : ""}Sent ${data.length} bytes. ${d.sent}`);
 }
 
@@ -131,7 +131,9 @@ export async function cmdPorts() {
     const ports = await serial.listPorts();
     if (ports === null) fail("the serialport module is not installed (reinstall @pocketkit/cli, or npm install -g serialport)");
     if (!ports.length) { console.log("no serial ports found"); return; }
-    for (const p of ports) console.log(`${p.path}${p.manufacturer ? "  " + p.manufacturer : ""}${p.serialNumber ? "  " + p.serialNumber : ""}`);
+    // macOS: open the call-out device (/dev/cu.*); /dev/tty.* waits for a carrier the machine never gives
+    const name = (x) => (process.platform === "darwin" ? x.replace(/^\/dev\/tty\./, "/dev/cu.") : x);
+    for (const p of ports) console.log(`${name(p.path)}${p.manufacturer ? "  " + p.manufacturer : ""}${p.serialNumber ? "  " + p.serialNumber : ""}`);
 }
 
 export async function cmdWatch(args, opts, extra) {

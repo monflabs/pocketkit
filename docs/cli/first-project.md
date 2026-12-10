@@ -287,6 +287,7 @@ The program goes at 0100h in the machine's RAM, in the **USER area**, which the 
 
 The PC-G850V(S) has an 11-pin serial port on its left side. Its signals are **inverted TTL levels**, so a PC's serial port or an ordinary USB-serial adapter can't be connected to it directly. Use one of:
 
+- a **USB cable made for the PC-G850's port**, with an FTDI FT232R chip. One was tested on a Mac, with no driver to install; [the cable that was tested](README.md#the-cable-that-was-tested) gives its characteristics and where to find one;
 - Sharp's **CE-T800** or **CE-T801** cable, with a USB to RS-232 adapter on the computer side;
 - or an **FTDI FT232R USB to TTL cable (5 V)**, with its signals inverted once with FTDI's FT_PROG tool and wired to the port. Section [1.2 of the developer guide](../g850/01-running-programs.md#12-loading-a-program) gives the wiring.
 
@@ -321,7 +322,7 @@ Press CLS, then type `G100` and RETURN. The program asks `N?`: type a number and
 
 From BASIC, `CALL &H100` runs it too. The program stays in the machine until the USER area is removed or the memory is cleared, so you can run it again at any time.
 
-The cable transfer has been tested against g800's emulated serial port and a virtual serial port, but not yet with a real cable and a real machine. If something goes wrong there, the developer guide's [section 1.2](../g850/01-running-programs.md#12-loading-a-program) has the details.
+The cable transfer was tested on a Mac with a PC-G850VS and the cable above: see [Talking to the machine over a cable](README.md#talking-to-the-machine-over-a-cable), which also explains how the transfer works. If something goes wrong, the developer guide's [section 1.2](../g850/01-running-programs.md#12-loading-a-program) has the details.
 
 ## 9. Run the examples that come with pocket
 

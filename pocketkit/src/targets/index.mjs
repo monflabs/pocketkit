@@ -18,8 +18,8 @@
 //   test(src, { project, user, extra, outDir })      → { fails, screen, lcd, regsLine, size, states }
 //   art(lcd)             the screen as text art (pocket test -a)
 //   run(src, { project, user, noRun, buildDir })     opens the program in an emulator; exit code
-//   deploy(r, { arg, baud, flow })                   → { file, steps, sending, sent }: the steps for a
-//                        real machine, and the file pocket deploy sends over serial
+//   deploy(r, { arg, baud, flow })                   → { file, after, steps, sending, sent }: the steps for a
+//                        real machine, and the file pocket deploy sends over serial (then the bytes of after, if any)
 //   receive({ baud, flow }) (optional)               → { steps, source(buf) }: pocket receive's steps,
 //                        and the source file made of what the machine sent
 //   setup(opts), checks() pocket setup (opts.ownMachine: --own-machine), and pocket doctor's checks of the target's own files

@@ -16,7 +16,11 @@ export async function listPorts() {
     return SP.list();
 }
 
-export async function send(port, data, { baud = 1200, flow = true, progress = () => {} } = {}) {
+/**
+ * Send data. linePause (ms): after each line (LF), wait until the line has left at this baud rate,
+ * then this long more, for a receiver that is busy at the end of a line (the monitor's R).
+ */
+export async function send(port, data, { baud = 1200, flow = true, linePause = 0, progress = () => {} } = {}) {
     if (!BAUDS.includes(baud)) fail(`baud must be one of ${BAUDS.join(", ")}`);
     const SP = await serialport();
     if (!SP) fail("the serialport module is not installed (npm install -g serialport, or reinstall @pocketkit/cli): use the manual steps above");
@@ -24,10 +28,21 @@ export async function send(port, data, { baud = 1200, flow = true, progress = ()
     await new Promise((res, rej) => sp.open((e) => (e ? rej(new Error(`cannot open ${port}: ${e.message}`)) : res())));
     try {
         let sent = 0;
-        for (let i = 0; i < data.length; i += 64) {
-            const chunk = data.subarray(i, i + 64);
+        const chunks = [];
+        if (linePause) for (let i = 0; i < data.length;) {
+            const j = data.indexOf(0x0a, i);
+            const end = j < 0 ? data.length : j + 1;
+            chunks.push([data.subarray(i, end), j >= 0]);
+            i = end;
+        } else for (let i = 0; i < data.length; i += 64) chunks.push([data.subarray(i, i + 64), false]);
+        for (const [chunk, eol] of chunks) {
+            const t0 = Date.now();
             await new Promise((res, rej) => sp.write(chunk, (e) => (e ? rej(e) : res())));
             await new Promise((res, rej) => sp.drain((e) => (e ? rej(e) : res())));   // waits while the machine holds CTS off
+            if (eol) {   // drain can return while the adapter still holds the bytes: count the time on the wire
+                const wire = (chunk.length * 10 * 1000) / baud;
+                await new Promise((r) => setTimeout(r, Math.max(0, t0 + wire - Date.now()) + linePause));
+            }
             sent += chunk.length;
             progress(sent, data.length);
         }

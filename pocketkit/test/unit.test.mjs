@@ -55,3 +55,10 @@ test("pkforth has the CLI's version (scripts/platforms.mjs writes it)", () => {
     if (t) assert.equal(spawnSync(t.path, ["--version"], { encoding: "utf8" }).stdout.trim(), `pkforth ${VERSION}`,
                         `${t.path} is another version: rebuild it (python3 scripts/build_native.py pkforth)`);
 });
+
+test("deploy of a HEX file: the end-of-file byte and a pause after each record, for the monitor's R", async () => {
+    const g850 = await import("../src/targets/g850/index.mjs");
+    const d = g850.deploy({ base: "build/x", org: 0x100, userEnd: 0x1ff }, { baud: 1200, flow: true });
+    assert.deepEqual([...d.after], [0x1a]);
+    assert.ok(d.linePause >= 10, "R needs 5.7 ms after each record");
+});
