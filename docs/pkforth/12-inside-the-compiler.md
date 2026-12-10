@@ -395,7 +395,7 @@ There are no sections: the data and the cells are `defb`/`defw` after the code.
 
 1. It chooses the word's class ([4.3](04-runtime-model.md#43-how-calls-are-compiled)): **rstack** if it is recursive; **keep** if its stack effect allows it (known, balanced, no peeking, cannot throw); otherwise **static** for now.
 2. It sets up the label layouts and the register choices for loops and `>R` (below), then generates each IR op (`gen_ir()`). Exits and tail calls are written as markers, because their code depends on the final class.
-   Steps 1 to 4 are `gen_code()`, which can run several times: a loop whose index could go to BC is first generated both ways, and keeps the version whose turn is estimated to cost fewer T-states (`trial_cost()`, `loop_cost()`, `tstates()`, [11.6](11-z80-optimisations.md#116-loops-and-the-return-stack)). Only the final run's code is kept.
+   Steps 1 to 4 are `gen_code()`, which can run several times: a loop whose index could go to BC is first generated both ways, and keeps its index in memory only when that turn is estimated to cost at least 2 % fewer T-states (`trial_cost()`, `loop_cost()`, `tstates()`, [11.6](11-z80-optimisations.md#116-loops-and-the-return-stack)). Only the final run's code is kept.
 3. It looks at the code it made (`scan_body()`). A static word that makes no call becomes **ix**, or **leaf** if it does not touch the stack either. `expand_body()` then replaces the markers with that class's prologue, epilogue and tail calls (`prologue()`, `epilogue()`).
 4. It runs the assembly peephole, then `use_djnz()`, then, with `--size`, `use_jr()`.
 5. It adds the word's fixed cells that the final code still names (`names_cell()`).

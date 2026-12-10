@@ -1062,6 +1062,91 @@ static int v_logic(G *g, const char *op, Prim p)
  *   OR  of a register and a flag:    A = flag ? FFh : 0, then or xh / or xl
  *   AND of a register and a flag:    A = flag ? FFh : 0; false if 0, else test x
  * (AND of two plain values is not the truth of both: 1 2 AND is 0.) */
+/* Is the second item at IR op i (an OR or AND) certainly a flag, -1 or 0? Follows the stack
+ * from the start of the straight code that ends at i: comparisons, 0 and -1, and AND OR XOR
+ * INVERT of flags give flags; stack shuffles move them; anything else gives an unknown value. */
+static int below_is_flag(Def *d, int i)
+{
+    signed char st[64];
+    int n = 0, j, b;
+    for (b = i - 1; b >= 0; b--) {
+        IrOp op = d->code.a[b].op;
+        if (op != I_LIT && op != I_PRIM && op != I_LOOPI && op != I_RFETCH) break;
+    }
+    for (j = b + 1; j < i; j++) {
+        Ir *x = &d->code.a[j];
+#define POP() (n > 0 ? st[--n] : 0)
+#define PUSH(f) do { if (n >= 64) return 0; st[n++] = (signed char)(f); } while (0)
+        if (x->op == I_LIT) { PUSH(!x->v.sym && (cell_of(x->v.n) == 0 || cell_of(x->v.n) == -1)); continue; }
+        if (x->op != I_PRIM) { PUSH(0); continue; }                /* I, R@ */
+        switch (x->a) {
+        case P_EQ: case P_NE: case P_LT: case P_GT: case P_ULT: case P_UGT:
+        case P_DZEQ: case P_DZLT: case P_WITHIN: {
+            int k, m = prim_info[x->a].in;
+            for (k = 0; k < m; k++) (void)POP();
+            PUSH(1); break;
+        }
+        case P_ZEQ: case P_ZNE: case P_ZLT: case P_ZGT: (void)POP(); PUSH(1); break;
+        case P_AND: case P_OR: case P_XOR: { int u = POP(), v = POP(); PUSH(u && v); break; }
+        case P_INVERT: { int u = POP(); PUSH(u); break; }
+        case P_DUP: { int u = POP(); PUSH(u); PUSH(u); break; }
+        case P_DROP: (void)POP(); break;
+        case P_SWAP: { int u = POP(), v = POP(); PUSH(u); PUSH(v); break; }
+        case P_OVER: { int u = POP(), v = POP(); PUSH(v); PUSH(u); PUSH(v); break; }
+        case P_NIP: { int u = POP(); (void)POP(); PUSH(u); break; }
+        case P_TUCK: { int u = POP(), v = POP(); PUSH(u); PUSH(v); PUSH(u); break; }
+        case P_ROT: { int u = POP(), v = POP(), w = POP(); PUSH(v); PUSH(u); PUSH(w); break; }
+        case P_MROT: { int u = POP(), v = POP(), w = POP(); PUSH(u); PUSH(w); PUSH(v); break; }
+        case P_TWODUP: { int u = POP(), v = POP(); PUSH(v); PUSH(u); PUSH(v); PUSH(u); break; }
+        case P_TWODROP: (void)POP(); (void)POP(); break;
+        default: {
+            int k, m = prim_info[x->a].in, o = prim_info[x->a].out;
+            if (m < 0 || o < 0) return 0;
+            for (k = 0; k < m; k++) (void)POP();
+            for (k = 0; k < o; k++) PUSH(0);
+        }
+        }
+#undef POP
+#undef PUSH
+    }
+    return n >= 2 && st[n - 2];
+}
+
+static void to_label(G *g, int L);
+static int skip_ops;                        /* defined with the IR walk below */
+
+/* c1 c2 OR IF / c1 c2 AND IF with c2 a condition in the flags and c1 a flag (-1 or 0) in a
+ * register: no byte is built from c2. A takes c1's low byte (ld leaves the flags), the stack
+ * goes to the branch target's layout (push, pop, ld and ex leave A and the flags too), then
+ * OR: c2 true jumps over the test of A; AND: c2 false jumps to the target. Consumes the
+ * 0BRANCH (skip_ops). */
+static int v_flag_branch(G *g, Def *d, int i, Prim p)
+{
+    Item *a, *b;
+    int L = d->code.a[i + 1].a;
+    const char *cc;
+    if (!fill(g, 2)) return 0;
+    a = top(1); b = top(0);
+    if (b->kind != IT_COND || a->kind != IT_REG || !below_is_flag(d, i)) return 0;
+    cc = b->cc;
+    ins(g, "ld      a, %s", rl[a->r]);
+    vdrop(); vdrop();
+    to_label(g, L);
+    if (p == P_OR) {
+        int k = newlab(g);
+        ins(g, "jp      %s, %s__k%d", cc, g->wl, k);
+        ins(g, "or      a");
+        ins(g, "jp      z, %s__%d", g->wl, L);
+        klabel(g, k);
+    } else {
+        ins(g, "jp      %s, %s__%d", inv_cc(cc), g->wl, L);
+        ins(g, "or      a");
+        ins(g, "jp      z, %s__%d", g->wl, L);
+    }
+    skip_ops = 1;
+    return 1;
+}
+
 static int v_logic_test(G *g, Prim p)
 {
     Item *a, *b;
@@ -2101,7 +2186,7 @@ static void gen_ir(G *g, Def *d, int i)
     case I_PRIM:
         if (x->a == P_CFETCH && v_cfetch_test(g, d, i)) break;
         if ((x->a == P_OR || x->a == P_AND) && i + 1 < d->code.n && d->code.a[i + 1].op == I_0BRANCH
-            && v_logic_test(g, (Prim)x->a)) break;
+            && (v_flag_branch(g, d, i, (Prim)x->a) || v_logic_test(g, (Prim)x->a))) break;
         if (x->a == P_ZEQ && i + 1 < d->code.n && d->code.a[i + 1].op == I_0BRANCH && nvs && top(0)->kind == IT_COND) {
             top(0)->cc = inv_cc(top(0)->cc);
             break;
@@ -3530,7 +3615,9 @@ static void gen_word(G *g, Word *w)
         in_bc = trial_cost(g, w, top);
         force_mem[id] = 1;
         in_mem = trial_cost(g, w, top);
-        if (in_bc <= in_mem) force_mem[id] = 0;
+        /* the estimate counts both sides of an IF and ignores how often each runs: memory only
+           when it is clearly cheaper (2 %), otherwise BC, which saves the cells */
+        if (in_mem * 100 > in_bc * 98) force_mem[id] = 0;
     }
     gen_code(g, w, &ls, &full);
     free(force_mem);

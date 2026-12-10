@@ -58,14 +58,14 @@ Setting this up found a bug in the emulator: g800's Z80 core got the flags of `c
 
 ## Benchmarks
 
-`python3 Sharp-PC-G850VS/forth/bench.py`, pkforth with `--target g850` (measured 2026-12-08; "pkforth bytes" is the size of the program file):
+`python3 Sharp-PC-G850VS/forth/bench.py`, pkforth with `--target g850` (measured 2026-12-10; "pkforth bytes" is the size of the program file):
 
 | Benchmark | What it does | Forth850 (T-states) | pkforth (T-states) | pkforth (s at 8 MHz) | Speed-up | pkforth bytes |
 |---|---|---|---|---|---|---|
-| `nqueens` | all 8-queens solutions with backtracking (`examples/NQUEENS.FTH` from Forth850) | 6923319 | 1308591 | 0.164 | 5.3× | 694 |
+| `nqueens` | all 8-queens solutions with backtracking (`examples/NQUEENS.FTH` from Forth850) | 6923319 | 1282814 | 0.160 | 5.4× | 690 |
 | `sieve` | primes below 16384, byte flags | 23308193 | 3948612 | 0.494 | 5.9× | 8766 |
 | `fib` | recursive `20 FIB` | 16461008 | 2265743 | 0.283 | 7.3× | 89 |
-| `bubble` | bubble sort of 300 cells | 70855275 | 14153333 | 1.769 | 5.0× | 1444 |
+| `bubble` | bubble sort of 300 cells | 70855275 | 14122128 | 1.765 | 5.0× | 1413 |
 
 `python3 Sharp-PC-G850VS/forth/perf.py` also measures `--size` and `--no-opt`, and the memory each program takes in both systems: the results are in pkforth's [9.3 PC-G850VS performance](../../docs/pkforth/platforms/g850-performance.md).
 

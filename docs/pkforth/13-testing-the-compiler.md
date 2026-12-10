@@ -64,10 +64,10 @@ pkforth tests itself on a plain Z80. Its tests need only a C compiler, Python 3 
 
   | Benchmark | What it does | T-states | s at 8 MHz | Bytes |
   |---|---|---|---|---|
-  | `nqueens` | all 8-queens solutions with backtracking (`examples/NQUEENS.FTH` from Forth850) | 1220204 | 0.153 | 249 |
+  | `nqueens` | all 8-queens solutions with backtracking (`examples/NQUEENS.FTH` from Forth850) | 1194427 | 0.149 | 245 |
   | `sieve` | primes below 16384, byte flags | 3368950 | 0.421 | 8339 |
   | `fib` | recursive `20 FIB` | 2265743 | 0.283 | 75 |
-  | `bubble` | bubble sort of 300 cells | 13009596 | 1.626 | 999 |
+  | `bubble` | bubble sort of 300 cells | 12978391 | 1.622 | 968 |
 
   `python3 pkforth/tests/bench.py nqueens fib` runs some of them. The z80 target has no BREAK test in its loops, and its `EMIT` is one `out`, so it is a little faster than `--target g850`. The comparison with Forth850 on the PC-G850VS is in [9.3](platforms/g850-performance.md) and in [`Sharp-PC-G850VS/forth/README.md`](https://github.com/monflabs/pocketkit/blob/main/Sharp-PC-G850VS/forth/README.md#benchmarks): pkforth is 5.0 to 7.3 times faster.
 

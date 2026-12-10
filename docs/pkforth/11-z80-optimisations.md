@@ -182,7 +182,11 @@ w_isx__0:
         ret
 ```
 
-**`OR` and `AND` of flags** before `IF` do not build a 16-bit result either: only its truth is needed. `x y OR IF` is `ld a,xh` / `or xl` / `or yh` / `or yl`. With a condition as one operand, A gets FFh or 0 from it, then is combined with the other value:
+**`OR` and `AND` of flags** before `IF` do not build a 16-bit result either: only its truth is needed. `x y OR IF` is `ld a,xh` / `or xl` / `or yh` / `or yl`. With a condition in the flags as the second operand, the code depends on the first:
+- when the first is certainly a flag, -1 or 0 (a comparison, `0`, `-1`, or `AND` `OR` `XOR` `INVERT` of flags, followed through the stack shuffles since the last label: `below_is_flag()`), its low byte goes to A, which leaves the flags alone, and the condition's flags jump directly (`v_flag_branch()`). `OR`: a true condition jumps over the test of A; `AND`: a false one jumps to the end. In nqueens, this makes the inner loop's `0= SWAP ABS XX YY - = OR IF` about 11 T-states shorter, and the benchmark 2.1 % faster;
+- otherwise A gets FFh or 0 from the condition, then is combined with the other value.
+
+In this example the first operand is a flag:
 
 ```forth
 VARIABLE X  VARIABLE Y  VARIABLE FLAGS
@@ -198,14 +202,12 @@ w_both:                         ; [keep]
         dec     de              ; DE = X @ 0=
 w_both__k0:
         ld      bc, (v_y)
-        bit     7, b
-        ld      a, 0
-        jr      z, w_both__k1
-        dec     a               ; A = Y @ 0<
+        bit     7, b            ; Y @ 0< in the flags
+        ld      a, e            ; X @ 0= in A
+        jp      nz, w_both__k1  ; Y @ 0< true: the IF is taken
+        or      a
+        jp      z, w_both__0    ; X @ 0= false too: skip it
 w_both__k1:
-        or      d
-        or      e
-        jp      z, w_both__0
         ld      de, (v_flags)
         inc     de
         ld      (v_flags), de
@@ -287,7 +289,7 @@ BC is never part of a layout, because it may hold a loop counter or a `>R` value
 
 - **Constant limit.** With `10 0 DO`, the limit is not stored: `LOOP` compares with the immediate value (`ld a,c` / `cp 10` / `jp nz` / `ld a,b` / `or a` / `jp nz`: a zero byte is tested with `or a`, 1 byte and 3 T-states less than `cp 0`, here and in every equality test with a constant).
 - **Index in BC.** In an innermost loop whose body has no call, no other loop and no `+LOOP`, and uses only primitives that leave BC alone, the index lives in BC: `LOOP` is `inc bc` plus the end test, and `I` is a copy of BC into a free register (`ld d,b` / `ld e,c`). The primitives that leave BC alone are the stack shuffles (`ROT` has a second version for these loops that does not use BC: 67 T-states instead of 61), arithmetic and logic (multiplication and division only by a literal their fast path takes, [11.3](#113-virtual-stack), which does not use BC), comparisons, `@` `C@` `!` `C!` `+!` `2@` `2!`, `?DUP` `2OVER` `WITHIN` `LSHIFT` `RSHIFT`, `EMIT` `CR` `SPACE` `PAGE`, `MAX` `MIN`, `ON` `OFF` `COUNT` `S>D` `D0=` `D0<`, the cursor words, `PICK` `DEPTH` `PAD` `TIB` `BASE`, `FABS` `FNEGATE`, and `*` by a variable (its `rt_mul` call is put between `push bc` and `pop bc`).
-  - **Only when it is cheaper.** With the index in BC, only HL and DE are left for the stack, so a body that needs three registers pushes and pops on every turn, and that can cost more than the memory accesses saved. Each loop that could keep its index in BC is therefore compiled both ways, and keeps the version whose turn costs fewer T-states, estimated from its instructions (`gen_word()`, `loop_cost()`). In the Game of Life example, the loop of `NEXT-ROW` keeps its index in memory for this reason.
+  - **Only when it is cheaper.** With the index in BC, only HL and DE are left for the stack, so a body that needs three registers pushes and pops on every turn, and that can cost more than the memory accesses saved. Each loop that could keep its index in BC is therefore compiled both ways, and keeps the index in memory only when that turn is estimated at least 2 % cheaper, from its instructions (`gen_word()`, `loop_cost()`). The estimate is rough (it counts both sides of an `IF`), so a near tie keeps BC, which also saves the memory cells. In the Game of Life example, the loop of `NEXT-ROW` keeps its index in memory for this reason.
 - **Counting down.** When such a loop never reads `I`, BC holds the number of turns left instead: `DO` computes `limit - index` once (byte by byte in A), and `LOOP` is `dec bc` / `ld a,b` / `or c` / `jp nz`. With a constant count of 1 to 256, only B is used, and `LOOP` is `djnz` (2 bytes, 13 T-states, 8 on the last turn), or `dec b` / `jp nz` when the body may be too long for `djnz` ([11.10](#1110-assembly-peephole)).
 - **`?DO`** compares the index and the limit byte by byte, or tests the count for 0 in a counting-down loop. With two equal constants, the loop is skipped at compile time and not emitted.
 - **`+LOOP`** works on the index with a bias of 8000h, so that the crossing of the boundary between limit-1 and limit, in either direction, is the overflow flag of one `adc hl,de` (`jp po` loops again). Its index stays in memory.
