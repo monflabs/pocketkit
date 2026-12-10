@@ -21,45 +21,87 @@ Related entries documented in other chapters:
 
 ## Summary
 
+**[4.2 Reading keys](#42-reading-keys)**
+
 | Address | Name | Purpose | Status |
 |---|---|---|---|
-| BE53 | INKEY | Scan the keyboard once, no wait | tested |
-| BFFA | KEYSCAN | Raw matrix scan, no debounce | tested |
-| BCFD | GETKEY | Wait for a key press, key code; auto power-off timeout | tested |
-| BFCD | WAITK | GETKEY plus handling of power-off and pseudo codes | tested |
+| BFB5 | BRKCHK | Is ON/BREAK down? | tested |
 | BCC4 | GETCHR | Wait for a key, return a character; lock and mode keys handled | tested |
 | BCCA | GETCHRC | Same, through the line-editor key input | tested |
-| BFB5 | BRKCHK | Is ON/BREAK down? | tested |
-| BE56 | KEY2ASC | Key code to character (CAPS, SHIFT, 2ndF aware) | tested |
+| BCFD | GETKEY | Wait for a key press, key code; auto power-off timeout | tested |
+| BE53 | INKEY | Scan the keyboard once, no wait | tested |
+| BFFA | KEYSCAN | Raw matrix scan, no debounce | tested |
+| BFCD | WAITK | GETKEY plus handling of power-off and pseudo codes | tested |
+
+**[4.3 Key code conversion and lock keys](#43-key-code-conversion-and-lock-keys)**
+
+| Address | Name | Purpose | Status |
+|---|---|---|---|
 | BD57 | KEY2AS2 | Key code to character, letters ignore CAPS | tested |
+| BE56 | KEY2ASC | Key code to character (CAPS, SHIFT, 2ndF aware) | tested |
 | BE92 | KEYTBL | Key code to character, fixed table | tested |
 | BE5C | LOCKKEY | Toggle 2ndF / CAPS / kana / DRG | tested |
 | 78F7/78FA/78FD | RAM hooks | Hook points in INKEY, KEY2ASC, GETKEY | 78FA tested |
-| BE38 | INPROMPT | Start a line input with '>' prompt | tested |
-| BB92 | EDGETKEY | Line editor: get a key | tested |
-| BFDF | EDKEY | Line editor: apply a key to the input line | tested |
-| BB71 | INPSTART | Like INPROMPT with '<' prompt | tested (chapter 7.4) |
+
+**[4.4 Reading a text line](#44-reading-a-text-line)**
+
+| Address | Name | Purpose | Status |
+|---|---|---|---|
 | BFE2 | CLSPROMPT | Clear screen and start input at row 0 | tested |
 | BB80 | EDENTER | ROM RETURN handler (executes BASIC) — not for custom code | read from code |
+| BB92 | EDGETKEY | Line editor: get a key | tested |
+| BFDF | EDKEY | Line editor: apply a key to the input line | tested |
+| BE38 | INPROMPT | Start a line input with '>' prompt | tested |
+| BB71 | INPSTART | Like INPROMPT with '<' prompt | tested (chapter 7.4) |
+
+**[4.5 Hex input and register display](#45-hex-input-and-register-display)**
+
+| Address | Name | Purpose | Status |
+|---|---|---|---|
 | BD09 | AOUT | Edit A as 2 hex digits | tested |
 | BD0F | HLOUT | Edit HL as 4 hex digits | tested |
 | BD03 | REGOUT | Show all registers, wait for a key (RST 30h) | tested |
-| BC8B | WAITSEC | Wait B timer ticks, stop on a key | tested (no key) |
+
+**[4.6 Time and auto power-off](#46-time-and-auto-power-off)**
+
+| Address | Name | Purpose | Status |
+|---|---|---|---|
 | BCDC | KEYREPEAT (was APOSTART) | Arm key auto-repeat for GETKEY (call while the key is held) | tested (chapter 7) |
+| BC8B | WAITSEC | Wait B timer ticks, stop on a key | tested (no key) |
+
+**[4.7 Sound](#47-sound)**
+
+| Address | Name | Purpose | Status |
+|---|---|---|---|
 | 0E:FF9A | BEEP core | Sound: tone, length, count | tested |
+
+**[4.8 Battery and power](#48-battery-and-power)**
+
+| Address | Name | Purpose | Status |
+|---|---|---|---|
+| BE32 | APOFF (was SYSREINIT) | Auto power-off path | tested (directly and through WAITK) |
 | BC6D | BATTCHK | Battery test once, set low-battery flag | tested |
 | BC70 | BATTEST | Battery test, Cy = low | tested |
 | BC79 | POWEROFF | Power off now | tested (ends in HALT) |
-| BD2D | PWROFF2 | OFF key: power off with resume marker | tested (ends in HALT) |
-| BE32 | APOFF (was SYSREINIT) | Auto power-off path | tested (directly and through WAITK) |
 | BCD6 | PWRHALT | Last part of POWEROFF | tested (ends in HALT) |
-| BC91 | PINSET | Set 11-pin outputs | tested |
+| BD2D | PWROFF2 | OFF key: power off with resume marker | tested (ends in HALT) |
+
+**[4.9 11-pin input/output lines](#49-11-pin-inputoutput-lines)**
+
+| Address | Name | Purpose | Status |
+|---|---|---|---|
 | BC97 | PINGET | Read 11-pin inputs | tested |
 | BD87 | PINRESET | All 11-pin outputs low | tested |
-| BD48 | BASMODE | Leave machine code, go to BASIC | tested (patched rt850) |
-| BFF4 | RESTART (was RUN) | Restart entry; may ask MEMORY CLEAR | tested (patched rt850) |
+| BC91 | PINSET | Set 11-pin outputs | tested |
+
+**[4.10 Starting and leaving machine code](#410-starting-and-leaving-machine-code)**
+
+| Address | Name | Purpose | Status |
+|---|---|---|---|
 | 00:9555 | BASIC `CALL` | How machine code is called from BASIC | tested (typed in RUN mode) |
+| BD48 | BASMODE | Leave machine code, go to BASIC | tested (patched rt850) |
 | 03:F305 | MON `G` | How the monitor starts machine code | tested (typed in MON) |
+| BFF4 | RESTART (was RUN) | Restart entry; may ask MEMORY CLEAR | tested (patched rt850) |
 
 ## 4.1 Key codes
 
