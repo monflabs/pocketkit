@@ -52,7 +52,7 @@ There are three ways to get the bytes into the machine: type them in with the mo
 
 The monitor's `E100` command opens a full-screen hex editor that is quicker for long programs (manual, chapter 10.2).
 
-**B. Through the serial port, with a cable.** Tested on a PC-G850VS with an FTDI FT232R cable (signals inverted, as below) at 1200 baud: `pocket deploy` loaded the 2,518-byte mandel example, and `R` reported `INFO:0100-0AD5`. The machine side was also run in g800 and rt850.
+**B. Through the serial port, with a cable.** Tested on a PC-G850VS with an FTDI FT232R cable (signals inverted, as below) at 1200 baud: `pocket deploy` loaded the 2,518-byte mandel example (`R` reported `INFO:0100-0AD5`) and the 6,363-byte life example (`INFO:0100-19DA`, 17,914 bytes of HEX in 3 min 9 s), and both ran. The machine side was also run in g800 and rt850.
 
 What you need:
 - A level-converting cable. The 11-pin port carries **inverted TTL-level** RS-232 signals (0 V = mark, 5 V = space), so a PC's serial port or a plain USB-serial adapter cannot be connected directly. Either:

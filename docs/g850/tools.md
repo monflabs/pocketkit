@@ -68,7 +68,7 @@ python3 tools/sendhex.py /dev/cu.usbserial-A10KXYZ build/ex_hello.hex
 
 It sets the port to the machine's default format: 8 data bits, no parity, 1 stop bit, RTS/CTS flow control. Add `--baud 9600` if you changed the machine's baud rate, `--noflow` if you set flow to none. On a Mac, `ls /dev/cu.*` lists the adapters. It uses the standard library's `termios`, so it runs on macOS and Linux, not Windows (`pocket deploy` runs on all three).
 
-It sends the file, then the end-of-file byte 1Ah if the file does not end with it: `R` ends only there. A `.hex` file goes a record at a time, with a 20 ms pause after each line: `R` stores each record before it reads the line again, and a record sent too soon loses its first byte ([1.2](01-running-programs.md#12-loading-a-program)). `pocket deploy` sends the same bytes the same way; with it, a 7,104-byte HEX file (the mandel example) loaded on a PC-G850VS through an FTDI cable at 1200 baud. `sendhex.py` itself was checked through a pseudo-terminal: the same bytes as `pocket deploy`.
+It sends the file, then the end-of-file byte 1Ah if the file does not end with it: `R` ends only there. A `.hex` file goes a record at a time, with a 20 ms pause after each line: `R` stores each record before it reads the line again, and a record sent too soon loses its first byte ([1.2](01-running-programs.md#12-loading-a-program)). `pocket deploy` sends the same bytes the same way; with it, the HEX files of the mandel example (7,104 bytes) and the life example (17,914 bytes) loaded on a PC-G850VS through an FTDI cable at 1200 baud. `sendhex.py` itself was checked through a pseudo-terminal: the same bytes as `pocket deploy`.
 
 ## g800, the emulator with a window
 

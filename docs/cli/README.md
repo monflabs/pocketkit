@@ -221,7 +221,7 @@ What was done with it, on a PC-G850VS, at the machine's default settings (1200 b
 
 - `pocket deploy primes.bas`: the program arrived in TEXT mode, TEXT B B made it a BASIC program, and `RUN` printed the primes;
 - `pocket receive`: the machine's Save sent the program back, and pocket wrote it as `primes.bas` (9 lines);
-- `pocket deploy` of the mandel Forth example: the monitor's `R` loaded its Intel HEX file (7,104 bytes, `INFO:0100-0AD5`).
+- `pocket deploy` of two Forth examples, each loaded by the monitor's `R` from its Intel HEX file, then run with `G100`: mandel (7,104 bytes of HEX, `INFO:0100-0AD5`) and life (17,914 bytes, `INFO:0100-19DA`, sent in 3 min 9 s).
 
 Linux and Windows use the same code, through the `serialport` package, but they have not been tried with a real machine. The FT232R has a built-in driver on Linux (`ftdi_sio`, port `/dev/ttyUSB0`). On Windows the FTDI driver usually installs itself through Windows Update (port `COM3` or similar).
 
