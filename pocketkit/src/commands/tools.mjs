@@ -34,8 +34,9 @@ export async function cmdDoctor(args, opts = {}) {
         line(!!t, `${name}${t ? " (" + t.source + ")" : ""}`, t ? `${t.path}${ver ? "  [" + ver + "]" : ""}` : `not found: ${TOOLS[name].what}`);
     }
     for (const c of tg.checks()) line(c.ok, c.what, c.detail);
-    const ports = await listPorts();
-    line(ports !== null, "serial module (deploy --port)", ports === null ? "serialport is not installed: deploy prints the manual steps only" : `${ports.length} port(s)`);
+    let ports, why = "";
+    try { ports = await listPorts(); } catch (e) { ports = undefined; why = e.message; }
+    line(!!ports, "serial module (deploy --port)", ports === null ? "serialport is not installed: deploy prints the manual steps only" : ports ? `${ports.length} port(s)` : why);
     if (p) {
         const m = manifest.read(p.root);
         const changed = Object.entries(m.files).filter(([f, h]) => !f.startsWith(".pocket/") && exists(p.file(f)) && sha1(fs.readFileSync(p.file(f))) !== h).map(([f]) => f);

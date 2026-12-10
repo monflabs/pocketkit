@@ -81,7 +81,18 @@ def untar(archive, dest):
     shutil.rmtree(dest, ignore_errors=True)
     os.makedirs(dest)
     with tarfile.open(archive) as t:
-        t.extractall(dest, filter="data") if hasattr(tarfile, "data_filter") else t.extractall(dest)
+        if hasattr(tarfile, "data_filter"):
+            def safe(member, path):
+                # Some Python versions (3.10's backport) refuse a relative link that stays inside the archive,
+                # such as SDL2's android-project-ant/src: skip links the filter refuses (none is used here).
+                try:
+                    return tarfile.data_filter(member, path)
+                except tarfile.LinkOutsideDestinationError:
+                    print("  skipped link " + member.name)
+                    return None
+            t.extractall(dest, filter=safe)
+        else:
+            t.extractall(dest)
     return dest
 
 

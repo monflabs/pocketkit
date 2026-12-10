@@ -10,10 +10,19 @@ async function serialport() {
     catch { return null; }
 }
 
+/** The serial ports, as serialport lists them; null if the serialport module is missing. */
 export async function listPorts() {
     const SP = await serialport();
     if (!SP) return null;
-    return SP.list();
+    try { return await SP.list(); }
+    catch (e) {
+        // On Linux serialport runs udevadm, which minimal systems (containers) lack: list the USB serial devices
+        if (process.platform === "linux") {
+            const fs = await import("node:fs");
+            return fs.readdirSync("/dev").filter((f) => /^tty(USB|ACM)\d+$/.test(f)).sort().map((f) => ({ path: "/dev/" + f }));
+        }
+        fail(`could not list the serial ports: ${e.message}`);
+    }
 }
 
 /**
