@@ -1,6 +1,6 @@
 {
   "name": "@pocketkit/darwin-universal",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "The native tools of @pocketkit/cli for macOS 11 or later, Apple Silicon and Intel: pkforth, z88dk-z80asm, rt850, g800",
   "os": [
     "darwin"

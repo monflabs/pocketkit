@@ -1,6 +1,6 @@
 {
   "name": "@pocketkit/linux-arm64",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "The native tools of @pocketkit/cli for Linux on ARM64 (glibc): pkforth, z88dk-z80asm, rt850, g800",
   "os": [
     "linux"

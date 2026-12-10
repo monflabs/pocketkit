@@ -1,6 +1,6 @@
 {
   "name": "@pocketkit/cli",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "Create, build, test, emulate and deploy programs for pocket computers (Sharp PC-G850V/VS): Z80 assembly and pkforth",
   "type": "module",
   "bin": {
@@ -23,10 +23,10 @@
     "prepack": "node scripts/sync.mjs"
   },
   "optionalDependencies": {
-    "@pocketkit/darwin-universal": "0.8.0",
-    "@pocketkit/linux-x64": "0.8.0",
-    "@pocketkit/linux-arm64": "0.8.0",
-    "@pocketkit/win32-x64": "0.8.0",
+    "@pocketkit/darwin-universal": "0.9.0",
+    "@pocketkit/linux-x64": "0.9.0",
+    "@pocketkit/linux-arm64": "0.9.0",
+    "@pocketkit/win32-x64": "0.9.0",
     "serialport": "^12.0.0"
   },
   "keywords": [
