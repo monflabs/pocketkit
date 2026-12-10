@@ -99,6 +99,7 @@ The guide has three parts: using pkforth (chapters 1 to 8), the platforms (chapt
     - [9.3.2 Time](platforms/g850-performance.md#932-time)
     - [9.3.3 Memory](platforms/g850-performance.md#933-memory)
     - [9.3.4 On z80sim](platforms/g850-performance.md#934-on-z80sim)
+    - [9.3.5 The sieve: integers, floats, BASIC's numbers, and BASIC](platforms/g850-performance.md#935-the-sieve-integers-floats-basics-numbers-and-basic)
   - [9.4 Plain Z80 (`--target z80`)](platforms/z80.md)
     - [The machine](platforms/z80.md#the-machine)
     - [Start and end](platforms/z80.md#start-and-end)

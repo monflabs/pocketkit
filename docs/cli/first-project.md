@@ -326,7 +326,7 @@ The cable transfer was tested on a Mac with a PC-G850VS and the cable above: see
 
 ## 9. Run the examples that come with pocket
 
-`pocket` comes with the kit's examples: 11 Forth applications that each do a real job, and 214 small assembly programs, one or more for each topic of the developer guide. Each one carries its own test and passes it on the real ROM, so they work out of the box. They show what the machine can do, and they are code to learn from and to start your own programs.
+`pocket` comes with the kit's examples: 14 Forth applications that each do a real job, 17 BASIC programs, and 214 small assembly programs, one or more for each topic of the developer guide. Each one carries its own test and passes it on the real ROM, so they work out of the box. They show what the machine can do, and they are code to learn from and to start your own programs.
 
 ### List them
 
@@ -345,15 +345,21 @@ Forth applications:
   morse          send text in Morse code with the buzzer, and practise reading…
   pie            where the money goes, as a pie chart.
   resistor       choose standard resistors (the E24 series, 1 ohm to 9.1 Mohm)…
+  sieve          the primes below 1000, by the sieve of Eratosthenes: a table …
   stats          two-variable statistics and the least-squares line, as the ST…
   sun            sunrise, sunset and day length at a place, and a graph of the…
+
+BASIC programs:
+  alcatraz       Escape from Alcatraz, a board game against a prisoner who lea…
+  base           a whole number in hexadecimal (with HEX$) and in binary (by d…
+  …
 
 Assembly examples (214), by prefix: exd_ display, exg_ graphics/editor, exk_ keys, exn_ numbers, exs_ system, exf_ files, exm_ macros, exi_ interpreter:
   ex1_autostart  RUN-mode autostart hook: 01:FF23 (C39Fh), called by RUNLOOP (…
   …
 ```
 
-`--forth` or `--asm` lists only one kind. The [Forth applications' page](https://github.com/monflabs/pocketkit/blob/main/Sharp-PC-G850VS/examples/forth/README.md) says what each one shows of the language, and the [assembly examples' page](https://github.com/monflabs/pocketkit/blob/main/Sharp-PC-G850VS/examples/asm/README.md) lists the others by topic.
+`--forth`, `--basic` or `--asm` lists only one kind. The [Forth applications' page](https://github.com/monflabs/pocketkit/blob/main/Sharp-PC-G850VS/examples/forth/README.md) says what each one shows of the language, the [BASIC programs' page](https://github.com/monflabs/pocketkit/blob/main/Sharp-PC-G850VS/examples/basic/README.md) does the same and credits the programs by other authors, and the [assembly examples' page](https://github.com/monflabs/pocketkit/blob/main/Sharp-PC-G850VS/examples/asm/README.md) lists the others by topic.
 
 ### Copy one into the project
 
@@ -487,7 +493,7 @@ msglen  equ     $ - msg
 
 ### All of them
 
-`pocket examples add --all --forth` copies the 11 Forth applications, and `--all` alone all 225 examples. `pocket test` with no file runs `src/main.fs` and every source of the project that has test lines, examples included:
+`pocket examples add --all --forth` copies the 14 Forth applications, and `--all` alone all 245 examples. `pocket test` with no file runs `src/main.fs` and every source of the project that has test lines, examples included:
 
 ```sh
 pocket test
@@ -503,6 +509,7 @@ ok    examples/mandel.fs
 ## Next steps
 
 - Try another example: `loan` and `stats` work with numbers you type, `life` and `pie` draw, and `morse` plays sounds.
+- Compare Forth with the machine's BASIC: `pocket examples add sieve sieve-f sieve-b` copies the same program four times: `sieve.bas` in BASIC, and in Forth `sieve.fs` with integers, `sieve-f.fs` with floats and `sieve-b.fs` with BASIC's decimal numbers. On the machine, `pocket run sieve.bas` takes about 30 seconds, `sieve-b` 17, `sieve-f` one, and `sieve` (the Forth one with integers) a fifth of a second ([the measurements](../pkforth/platforms/g850-performance.md#935-the-sieve-integers-floats-basics-numbers-and-basic)).
 - `pocket add NAME` adds another source file to `src/`, with its test lines. `pocket new NAME --lang asm` starts a project in Z80 assembly instead, and `--lang basic` one in the machine's BASIC ([BASIC programs](README.md#basic-programs): test them on the ROM, send them over the same cable, and get them back).
 - The [pocket command's page](README.md) lists every command and option.
 - pkforth's [guide](../pkforth/00-introduction.md) covers the language, and its [PC-G850VS words](../pkforth/platforms/g850-words.md) cover graphics, sound, the keyboard and files.

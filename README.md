@@ -16,7 +16,7 @@ pocket new hello && cd hello && pocket setup && pocket test
 |---|---|
 | [`pocketkit/`](pocketkit/README.md) | `pocket` (npm package `@pocketkit/cli`), a Node.js command for your own PC-G850VS projects in assembly or Forth: `pocket new`, `build`, `test` (on the real ROM), `run` (in g800), `deploy` (over serial). It ships pkforth, z88dk's assembler, rt850 and g800 prebuilt for macOS, Linux and Windows, and copies the kit's include files, guide, examples and agent skills into each project. |
 | [`docs/`](docs/README.md) | The documentation, published as it is on GitHub Pages with docsify: the introduction, the `pocket` command ([`docs/cli/`](docs/cli/README.md)), the PC-G850VS ROM developer guide ([`docs/g850/`](docs/g850/00-introduction.md)) and pkforth's guide ([`docs/pkforth/`](docs/pkforth/00-introduction.md)). |
-| [`Sharp-PC-G850VS/`](Sharp-PC-G850VS/README.md) | The PC-G850VS ROM developer kit: how to call the routines of the ROM from your own Z80 machine code. Its developer guide is in [`docs/g850/`](docs/g850/00-introduction.md). The kit has include files for z88dk, 214 tested example programs, 11 Forth applications, and tools: `rt850`, a command-line emulator that runs the real ROM, a test runner, build and transfer scripts, and `play.py`, which opens any example in the g800 emulator. |
+| [`Sharp-PC-G850VS/`](Sharp-PC-G850VS/README.md) | The PC-G850VS ROM developer kit: how to call the routines of the ROM from your own Z80 machine code. Its developer guide is in [`docs/g850/`](docs/g850/00-introduction.md). The kit has include files for z88dk, 214 tested example programs, 14 Forth applications, 17 BASIC programs, and tools: `rt850`, a command-line emulator that runs the real ROM, a test runner, build and transfer scripts, and `play.py`, which opens any example in the g800 emulator. |
 | [`pkforth/`](pkforth/README.md) | pkforth (Pocket Forth): an optimising ahead-of-time compiler for Forth850 programs, whose goal is Z80 code as close as possible to hand-written assembly. It turns a Forth program into native Z80 code, for the PC-G850V(S) (`--target g850`) or a plain Z80 (`--target z80`). Its guide is in [`docs/pkforth/`](docs/pkforth/00-introduction.md). It stands alone: it tests itself on its own Z80 emulator and needs nothing from `Sharp-PC-G850VS/`. |
 
 The dependency goes one way: [`Sharp-PC-G850VS/forth/`](Sharp-PC-G850VS/forth/README.md) uses pkforth, and tests its PC-G850VS target on the kit's emulator against the real Forth850.
@@ -47,7 +47,7 @@ Everything else is in the repository: the Forth 2012 test suite files, Forth850,
 
 ## Running the examples
 
-The kit has 214 assembly examples and 11 Forth applications ([`Sharp-PC-G850VS/examples/`](Sharp-PC-G850VS/examples/README.md)). Once the [g800 emulator](docs/g850/tools.md#g800-the-emulator-with-a-window) is installed, one command builds any of them and opens it in g800:
+The kit has 214 assembly examples, 14 Forth applications and 17 BASIC programs ([`Sharp-PC-G850VS/examples/`](Sharp-PC-G850VS/examples/README.md)). Once the [g800 emulator](docs/g850/tools.md#g800-the-emulator-with-a-window) is installed, one command builds any of them and opens it in g800:
 
 ```sh
 cd Sharp-PC-G850VS

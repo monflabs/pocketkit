@@ -7,7 +7,7 @@
 set -euo pipefail
 ARCH=${1:?usage: check-install.sh x64|arm64 ROMS DIR|npm}; ROMS=$(cd "${2:?ROMS}" && pwd); FROM=${3:?DIR or npm}
 case $ARCH in x64) PLATFORM=linux/amd64 ;; arm64) PLATFORM=linux/arm64 ;; *) echo "x64 or arm64" >&2; exit 2 ;; esac
-VERSION=$(node -p "require('$(cd "$(dirname "$0")/../.." && pwd)/package.json').version")
+VERSION=$(sed -n 's/^  "version": "\(.*\)",$/\1/p' "$(dirname "$0")/../../package.json")   # no Node needed on the host
 if [ "$FROM" = npm ]; then MOUNT=$ROMS; INSTALL="true"; P="npx -y @pocketkit/cli@$VERSION"
 else MOUNT=$(cd "$FROM" && pwd); INSTALL="cd /tmp/app && npm init -y >/dev/null && npm install --no-audit --no-fund /pkgs/pocketkit-cli-$VERSION.tgz /pkgs/pocketkit-linux-$ARCH-$VERSION.tgz"; P=/tmp/app/node_modules/.bin/pocket; fi
 docker run --rm --platform "$PLATFORM" -v "$ROMS":/roms:ro -v "$MOUNT":/pkgs:ro -e POCKET_ROMS=/roms node:22-bookworm-slim bash -c "

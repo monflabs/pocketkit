@@ -28,7 +28,7 @@ In the repository, `pocket` finds the tools in `npm/<platform>/bin/` first, then
 
 The conformance test checks `pocket` against the kit's Python tools:
 - the 214 assembly examples must give the same bytes as `runex.py`, and pass;
-- the 11 Forth applications must give the same `.bin`, `.hex` and `.txt` as `g850build.py`;
+- the 14 Forth applications must give the same `.bin`, `.hex` and `.txt` as `g850build.py`;
 - the kit's and pkforth's Forth tests for the g850 must pass (42 of them; the 3 that compile for `--target z80` are left out).
 
 `test/basic.test.mjs` runs the kit's BASIC examples, and sends a program both ways through the ROM's own TEXT > Sio code, which rt850 emulates at the bit level of the 11-pin port.

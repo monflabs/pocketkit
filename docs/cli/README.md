@@ -88,15 +88,15 @@ The target is the pocket computer a project is for. `pocket new` writes it in `p
 
 ## Commands
 
-`pocket --help` lists them. FILE is a `.fs`, `.asm` or `.bas` path, or a name in `src/` or `examples/`; without it, a command uses the `main` of `pocket.json`.
+`pocket --help` lists them. FILE is a `.fs`, `.asm` or `.bas` path, with or without its extension (`examples/mandel`), or a name in `src/` or `examples/` (`mandel`); without it, a command uses the `main` of `pocket.json`. [How pocket finds the file](#how-pocket-finds-the-file) gives the rules.
 
 **Project**
 
 | Command | Does |
 |---|---|
-| `pocket new DIR [--lang forth\|asm\|basic] [--example NAME] [--target g850] [--no-agents] [--no-git]` | a new project (`--example` starts from one of the kit's examples) |
-| `pocket add NAME [--asm\|--forth\|--basic]` | a new source file in `src/`, with its test lines (by default in the language of `main`) |
-| `pocket examples [list \| add NAME… \| add --all] [--asm\|--forth\|--basic]` | copies the kit's tested examples (214 in assembly, 11 Forth applications, 3 BASIC programs) into `examples/` |
+| `pocket new DIR [--lang forth\|asm\|basic] [--example NAME] [--target g850] [--no-agents] [--no-git]` | a new project (`--example` starts from one of the kit's examples; for a name that is an example in two languages, such as `sieve`, `--lang` picks one) |
+| `pocket add NAME [--asm\|--forth\|--basic]` | a new source file in `src/` from the template, with its test lines (by default in the language of `main`); to copy an example, use `pocket examples add NAME` |
+| `pocket examples [list \| add NAME… \| add --all] [--asm\|--forth\|--basic]` | copies the kit's tested examples (214 in assembly, 14 Forth applications, 17 BASIC programs) into `examples/`. A name that is an example in two languages, such as `sieve` (Forth and BASIC), copies both; `--forth`, `--basic` or an extension (`sieve.bas`) picks one |
 | `pocket refresh [--force]` | updates `inc/`, `.pocket/` and the agent files to this version of `pocket` ([above](#what-a-project-holds)) |
 
 **Programs**
@@ -122,6 +122,25 @@ The target is the pocket computer a project is for. `pocket new` writes it in `p
 | `pocket clean` | removes `build/` |
 | `pocket pkforth -- ARGS` | runs pkforth itself, with the target's `--target` and `pocket.json`'s `pkforth` options before ARGS |
 | `pocket home` | shows the cache folder (`~/.pocketkit`) |
+
+### How pocket finds the file
+
+`pocket build`, `test`, `run` and `deploy` take the same FILE argument. pocket tries, in this order, and takes the first match:
+
+1. **No FILE:** the `main` of `pocket.json`, normally `src/main.fs` (or `.asm`, `.bas`).
+2. **FILE is a file:** that file, from the current folder: `pocket run examples/mandel.fs`.
+3. **FILE with an extension added:** `FILE.fs`, then `FILE.asm`, then `FILE.bas`, from the current folder, then from the project's folder: `pocket run examples/mandel` finds `examples/mandel.fs`.
+4. **A name in the project:** the name in `src/`, then in `examples/`, as given and then with `.fs`, `.asm` or `.bas` added: `pocket run mandel` finds `examples/mandel.fs` after `pocket examples add mandel`.
+   - If the name is in both folders, pocket stops and asks for the folder: `mandel is in both src/ and examples/: give src/mandel or examples/mandel`.
+5. **Nothing found:** `no file FILE`.
+
+Two consequences:
+- **The current folder comes first.** Inside `examples/`, `pocket run mandel` takes `examples/mandel.fs` (step 3), even if `src/mandel.fs` exists too.
+- **The extensions are tried in a fixed order.** If `mandel.fs` and `mandel.asm` are both there, a name without an extension takes `mandel.fs`: give the extension to take the other one. This is the case after `pocket examples add sieve`, which copies `sieve.fs` and `sieve.bas`: `pocket run sieve` takes the Forth one, `pocket run sieve.bas` the BASIC one.
+
+A name can be in both folders after `pocket add` with an example's name: `pocket add mandel` makes `src/mandel.fs` from the template (the same starter program as `main`), not a copy of the example, and says so. `pocket examples add mandel` copies the example into `examples/`. To be sure which file a command uses, give its folder: `src/mandel` or `examples/mandel`.
+
+pocket 0.8.0 had only steps 1, 2 and 4, and took `src/` without a word when a name was in both folders.
 
 ## Test lines
 
@@ -187,6 +206,8 @@ The machine's own ROM does the work, in rt850, as on the machine:
 - `pocket build` turns the text into the program as BASIC stores it, by the ROM's TEXT > Basic conversion. It writes `build/NAME.bin` (the tokenised program) and `build/NAME.txt` (the text that `deploy` sends), and prints the size and the free memory.
 - `pocket test` puts that program in the memory of a machine just reset, types `RUN`, then checks the test lines.
 - `pocket run` opens g800 with the program in BASIC's memory, in RUN mode: type `RUN`. When you close the window, g800 saves its memory. If you changed the program there (BASIC key, PRO mode), pocket lists it, again with the ROM, into `build/run/NAME.bas`; copy what you want to keep into your source.
+
+**Examples.** `pocket examples list --basic` lists the kit's 17 BASIC programs, each with its test: games, puzzles, graphics, sound and mathematics, 6 of them by other authors under open licences ([the list and the credits](https://github.com/monflabs/pocketkit/blob/main/Sharp-PC-G850VS/examples/basic/README.md)). `sieve.bas` and the Forth applications `sieve.fs`, `sieve-f.fs` and `sieve-b.fs` are the same program, line for line, to compare the languages and the kinds of numbers: 30.6 s in BASIC; compiled by pkforth, 17.3 s with BASIC's decimal numbers, 1.1 s with floats, 0.19 s with integers ([the measurements](../pkforth/platforms/g850-performance.md#935-the-sieve-integers-floats-basics-numbers-and-basic)).
 
 **To the machine and back.** The PC-G850V(S) reads and writes BASIC programs as text, in its TEXT mode, over the 11-pin serial cable that `deploy` already uses. Its settings are in TEXT, S (Sio), F (Format): pocket's defaults are the machine's, 1200 baud, 8 bits, 1 stop bit, no parity, end of line CR LF, end of file 1A, line number yes, flow RS/CS.
 

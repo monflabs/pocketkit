@@ -21,11 +21,18 @@ function source(ctx, arg) {
         return ctx.p.file(ctx.p.cfg.main);
     }
     if (isFile(arg)) return path.resolve(arg);
-    for (const dir of ["src", "examples"])
-        for (const ext of ["", ".fs", ".asm", ".bas"]) {
-            const f = path.join(ctx.root, dir, arg + ext);
-            if (isFile(f)) return f;
-        }
+    // a path without its extension (examples/mandel), from here or from the project's folder
+    for (const base of [path.resolve(arg), path.join(ctx.root, arg)])
+        for (const ext of [".fs", ".asm", ".bas"]) if (isFile(base + ext)) return base + ext;
+    const found = [];
+    for (const dir of ["src", "examples"]) {
+        const f = ["", ".fs", ".asm", ".bas"].map((ext) => path.join(ctx.root, dir, arg + ext)).find(isFile);
+        if (f) found.push(f);
+    }
+    // the same name in src/ and examples/ (pocket add NAME of an example's name): say which one
+    if (found.length > 1)
+        fail(`${arg} is in both src/ and examples/: give ${found.map((f) => rel(f).split(path.sep).join("/").replace(/\.(fs|asm|bas)$/, "")).join(" or ")}`);
+    if (found.length) return found[0];
     fail(`no file ${arg}`);
 }
 

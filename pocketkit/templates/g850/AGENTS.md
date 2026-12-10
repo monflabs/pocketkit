@@ -32,8 +32,8 @@ For BASIC (`.bas`, numbered lines; lines starting with `'` are comments and test
 | `pocket deploy [FILE] [--port P]` | the steps for a real machine; with `--port`, send the program over a serial cable (the user's hardware) |
 | `pocket receive FILE.bas [--port P]` | the steps for sending the machine's BASIC program; with `--port`, receive it (the user's hardware) |
 | `pocket ports` | list the serial ports |
-| `pocket add NAME [--asm\|--forth\|--basic]` | a new source file in `src/`, with test lines |
-| `pocket examples list` / `add NAME…` / `add --all` | the kit's tested examples, copied into `examples/` |
+| `pocket add NAME [--asm\|--forth\|--basic]` | a new source file in `src/` from the template, with test lines (not an example: `pocket examples add NAME` copies those) |
+| `pocket examples list` / `add NAME…` / `add --all` | the kit's tested examples, copied into `examples/`; a name in two languages (`sieve`: `.fs` and `.bas`) copies both, unless `--forth`, `--basic` or an extension picks one |
 | `pocket keys "TEXT"` | key codes for test lines |
 | `pocket ref NAME\|ADDR` | a ROM routine, RAM variable or macro: its definition and its entry in the guide |
 | `pocket pkforth -- ARGS` | run the pkforth compiler itself (`--run FILE` runs a program's logic on the PC) |

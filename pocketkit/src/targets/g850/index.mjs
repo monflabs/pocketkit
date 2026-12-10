@@ -87,7 +87,7 @@ export function examples() {
 function summary(p) {
     for (const line of fs.readFileSync(p, "utf8").split("\n")) {
         const m = /^\s*(\\|;|')\s*(.*\S)/.exec(line);
-        if (m && !m[2].startsWith("@")) return /\.(fs|bas)$/.test(p) ? m[2].replace(/^[A-Z0-9_]+:\s*/, "") : m[2];
+        if (m && !m[2].startsWith("@")) return /\.(fs|bas)$/.test(p) ? m[2].replace(/^[A-Z0-9_!-]+:\s*/, "") : m[2];
     }
     return "";
 }

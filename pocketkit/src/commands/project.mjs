@@ -19,7 +19,7 @@ export function cmdNew(args, opts) {
     const dir = args[0];
     if (!dir) fail("usage: pocket new DIR [--target g850] [--lang forth|asm|basic] [--example NAME] [--no-agents] [--no-git]");
     const t = target(opts.target || DEFAULT);
-    const lang = opts.lang || t.defaults.lang;
+    let lang = opts.lang || t.defaults.lang;
     if (!(lang in t.langs)) fail(`--lang is ${Object.keys(t.langs).join(", ")}`);
     const root = path.resolve(dir);
     if (exists(path.join(root, project.CONFIG))) fail(`${rel(root)} is already a project`);
@@ -28,7 +28,11 @@ export function cmdNew(args, opts) {
     const base = path.basename(root).toLowerCase().replace(/[^a-z0-9_-]/g, "_") || "main";
     let main = `src/main${t.langs[lang]}`;
     if (opts.example) {
-        const ex = findExample(t, opts.example);
+        const found = findExamples(t, opts.example, opts.lang ? [opts.lang] : []);
+        if (found.length > 1)
+            fail(`${found[0].name} is an example in ${found.map((e) => e.lang).join(" and ")}: give --lang ${found[0].lang} or --lang ${found[1].lang}`);
+        const ex = found[0];
+        lang = ex.lang;
         main = `src/${ex.name}${path.extname(ex.path)}`;
         fs.copyFileSync(ex.path, path.join(root, main));
     } else {
@@ -48,14 +52,18 @@ export function cmdNew(args, opts) {
     console.log(t.nextSteps(rel(root), main, invokedAs()));
 }
 
-export function findExample(t, nameArg) {
-    const all = t.examples();
+/** The examples a name gives, of the languages in kinds (all if empty): a name can be an example in
+ *  more than one language (sieve.fs and sieve.bas), and an extension picks one. */
+export function findExamples(t, nameArg, kinds = []) {
+    const ext = /\.(fs|asm|bas)$/i.exec(nameArg)?.[0].toLowerCase();
+    const all = t.examples().filter((e) => (!kinds.length || kinds.includes(e.lang)) && (!ext || path.extname(e.path) === ext));
     const n = nameArg.toLowerCase().replace(/\.(fs|asm|bas)$/, "");
     const exact = all.filter((e) => e.name.toLowerCase() === n);
-    if (exact.length) return exact[0];
+    if (exact.length) return exact;
     const start = all.filter((e) => e.name.toLowerCase().startsWith(n));
-    if (start.length === 1) return start[0];
-    if (start.length > 1) fail(`${JSON.stringify(nameArg)} could be: ${start.slice(0, 20).map((e) => e.name).join(" ")}`);
+    const names = [...new Set(start.map((e) => e.name))];
+    if (names.length === 1) return start;
+    if (names.length > 1) fail(`${JSON.stringify(nameArg)} could be: ${names.slice(0, 20).join(" ")}`);
     fail(`no example ${JSON.stringify(nameArg)} (pocket examples list)`);
 }
 
@@ -71,6 +79,11 @@ export function cmdAdd(args, opts) {
     mkdirp(p.file("src"));
     fs.writeFileSync(p.file(file), t.source(lang, nm, file));
     console.log(`Created ${file}: pocket test ${file}`);
+    // pocket add makes a new program from the template; an example of that name is not copied
+    const example = t.examples().find((e) => e.name.toLowerCase() === nm.toLowerCase());
+    if (example)
+        console.log(`\nNote: ${file} is a new program from the template, not the example ${example.name}.\n` +
+                    `To copy that example, use: ${invokedAs()} examples add ${example.name}  (into examples/)`);
 }
 
 export function cmdExamples(args, opts) {
@@ -92,7 +105,7 @@ export function cmdExamples(args, opts) {
     }
     if (sub !== "add") fail("usage: pocket examples [list | add NAME… | add --all] [--asm|--forth|--basic]");
     const p = project.load();
-    const pick = opts.all ? all : args.slice(1).map((n) => findExample(t, n));
+    const pick = opts.all ? all : args.slice(1).flatMap((n) => findExamples(t, n, only));
     if (!pick.length) fail("usage: pocket examples add NAME…  (or --all)");
     mkdirp(p.file("examples"));
     for (const e of pick) {

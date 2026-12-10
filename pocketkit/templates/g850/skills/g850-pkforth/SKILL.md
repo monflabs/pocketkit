@@ -141,7 +141,7 @@ This exact program passes `pocket test`: it types `12` and RETURN, and checks th
 
 ## 7. Models to copy
 
-`pocket examples list --forth` lists 11 tested applications, and `pocket examples add NAME` copies one into `examples/`:
+`pocket examples list --forth` lists 14 tested applications, and `pocket examples add NAME` copies one into `examples/`:
 - doubles and calendar maths (`dates`);
 - BASIC's decimal numbers (`loan`);
 - floats (`stats`, `resistor`);
@@ -151,7 +151,8 @@ This exact program passes `pocket test`: it types `12` and RETURN, and checks th
 - `DRAW` and bit tricks (`life`);
 - `SOUND` (`morse`);
 - files and `CATCH` (`fuel`);
-- HEX and memory (`monitor`).
+- HEX and memory (`monitor`);
+- a byte table and nested loops, the same program as the BASIC `sieve.bas`, to compare speeds (`sieve`: `pocket examples add sieve --forth`, since `sieve` is a BASIC example too), and the same with floats (`sieve-f`) and with BASIC's numbers, variables and array (`sieve-b`).
 
 ## 8. What rt850 cannot prove
 

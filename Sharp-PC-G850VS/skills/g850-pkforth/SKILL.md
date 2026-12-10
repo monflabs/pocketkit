@@ -139,7 +139,7 @@ This exact program passes `g850test.py`: it types `12` and RETURN, and checks th
 
 ## 7. Models to copy
 
-- **`examples/forth/`** has 11 tested applications; README.md says what each shows:
+- **`examples/forth/`** has 14 tested applications; README.md says what each shows:
   - doubles and calendar maths (`dates.fs`);
   - BASIC's decimal numbers (`loan.fs`);
   - floats (`stats.fs`, `resistor.fs`);
@@ -149,7 +149,8 @@ This exact program passes `g850test.py`: it types `12` and RETURN, and checks th
   - `DRAW` and bit tricks (`life.fs`);
   - `SOUND` (`morse.fs`);
   - files and `CATCH` (`fuel.fs`);
-  - HEX and memory (`monitor.fs`).
+  - HEX and memory (`monitor.fs`);
+  - a byte table and nested loops, line for line the same as `examples/basic/sieve.bas`, to compare speeds (`sieve.fs`), and the same with floats (`sieve-f.fs`) and with BASIC's numbers, variables and array (`sieve-b.fs`).
 
   Each passes `python3 forth/examples.py NAME`.
 - **`forth/tests/*.fs`** cover every machine word, in small cases.

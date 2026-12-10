@@ -1,6 +1,6 @@
 # Forth example applications
 
-Eleven small applications for the PC-G850V(S), written in Forth and compiled with [pkforth](../../../pkforth/README.md). Each is a complete program that does a useful job, and each shows a different part of what pkforth can do:
+Fourteen small applications for the PC-G850V(S), written in Forth and compiled with [pkforth](../../../pkforth/README.md). Each is a complete program that does a useful job, and each shows a different part of what pkforth can do:
 - plain Forth;
 - Forth's binary floating point;
 - BASIC's decimal numbers and scientific functions;
@@ -20,6 +20,9 @@ The comment at the top of each file says what the program does, how to use it, a
 | [`pie.fs`](pie.fs) | A pie chart of a budget, with its legend | `CIRCLE`, `LINE`, `BOX`, `PAINT` and its patterns, BASIC's arrays (`DIM`, `B!` with an index) |
 | [`mandel.fs`](mandel.fs) | A Mandelbrot set explorer: move and zoom with the keys | Fixed-point arithmetic with `M*` and shifts, `PSET`, `BOXF`, `VALUE`/`TO`, a key loop |
 | [`life.fs`](life.fs) | Conway's Game of Life on the whole screen: Gosper's glider gun, or a random soup | The screen as data (`DRAW`), 8 cells computed at once with `AND` `OR` `XOR` |
+| [`sieve.fs`](sieve.fs) | The primes below 1000, by the sieve of Eratosthenes: [`../basic/sieve.bas`](../basic/sieve.bas) line for line, with the same screens, to compare the two (0.19 s here, 30.6 s in BASIC) | A byte table (`CREATE ALLOT`, `C@` `C!`, `FILL`), nested `DO` loops with `?DO`, `+LOOP` and `J`, `AT-XY` |
+| [`sieve-f.fs`](sieve-f.fs) | The same sieve with every number a float (1.1 s) | Floats on the data stack (`2VARIABLE`, `F+` `F*` `F<` `F0=`, `F>S`), a table of floats, `BEGIN` `WHILE` `REPEAT` |
+| [`sieve-b.fs`](sieve-b.fs) | The same sieve with BASIC's numbers, variables and array: `sieve.bas` compiled (17.3 s) | BASIC's numbers (`B#` `B+` `B*` `B/` `BINT` `BSQR` `B<=`), its variables and arrays (`BCLEAR` `DIM` `B@` `B!`) |
 | [`morse.fs`](morse.fs) | Sends text in Morse code with the buzzer, and trains you to read it | `SOUND`, timing loops, a table built at compile time, bits |
 
 ## Build and run one
@@ -72,3 +75,7 @@ Time on the machine (8 MHz) for the test's run, as measured on rt850:
 | `morse.fs` | 3,074 | 3.2 s | most of it is the sound |
 
 The times include the keys typed, which the emulator presses at once.
+
+## The sieve four times
+
+`sieve.fs`, `sieve-f.fs`, `sieve-b.fs` and [`../basic/sieve.bas`](../basic/sieve.bas) are the same program, to compare on the machine what the language and the kind of number cost. The sieve alone (no screen output) takes 0.069 s with integers, 0.96 s with floats, 17.2 s with BASIC's numbers compiled, and 30.4 s in BASIC: the measurements, and where the time goes, are in [the pkforth guide, 9.3.5](../../../docs/pkforth/platforms/g850-performance.md#935-the-sieve-integers-floats-basics-numbers-and-basic).

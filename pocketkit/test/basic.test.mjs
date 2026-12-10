@@ -55,7 +55,9 @@ test("a BASIC project: new, test, add, examples", { skip, timeout: 600000 }, () 
     assert.equal(fs.readFileSync(path.join(root, "build", "main.txt"), "latin1"), '10INPUT "N? ";N\r\n20PRINT N*N\r\n30END\r\n\x1a');
     { const x = pocket(["add", "two"], root); assert.equal(x.status, 0, x.out); }           // the main file's language
     assert.ok(fs.existsSync(path.join(root, "src", "two.bas")));
-    assert.match(pocket(["examples", "list", "--basic"], root).out, /BASIC programs:\n {2}lines/);
+    const list = pocket(["examples", "list", "--basic"], root).out;
+    assert.match(list, /^BASIC programs:\n/);
+    for (const name of ["primes", "lines", "hanoi", "alcatraz"]) assert.match(list, new RegExp(`^  ${name} `, "m"));
     { const x = pocket(["examples", "add", "primes"], root); assert.equal(x.status, 0, x.out); }
     r = pocket(["test"], root);
     assert.equal(r.status, 0, r.out);

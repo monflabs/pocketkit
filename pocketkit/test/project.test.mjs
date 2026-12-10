@@ -62,3 +62,42 @@ test("a failing test is reported and sets the exit status", { skip: !haveTools &
     assert.equal(r.status, 1);
     assert.match(r.out, /line 0: got "YES", want "NO"/);
 });
+
+test("pocket add with an example's name says it is not the example; a name in src/ and examples/ must be told apart", () => {
+    const dir = fs.mkdtempSync(path.join(TMP, "same-"));
+    assert.equal(pocket(["new", "p"], dir).status, 0);
+    const p = path.join(dir, "p");
+    const add = pocket(["add", "mandel"], p);
+    assert.equal(add.status, 0);
+    assert.match(add.out, /Created src\/mandel\.fs/);
+    assert.match(add.out, /not the example mandel/);
+    assert.match(add.out, /examples add mandel/);
+    assert.equal(pocket(["examples", "add", "mandel"], p).status, 0);
+    const both = pocket(["build", "mandel"], p);
+    assert.notEqual(both.status, 0);
+    assert.match(both.out, /in both src\/ and examples\/: give src\/mandel or examples\/mandel/);
+    assert.match(pocket(["build", "examples/mandel"], p).out, /mandel: 2518 bytes/);
+    assert.equal(pocket(["build", "src/mandel"], p).status, 0);
+    fs.rmSync(path.join(p, "src", "mandel.fs"));
+    assert.match(pocket(["build", "mandel"], p).out, /mandel: 2518 bytes/);     // the example, once it is the only one
+    assert.doesNotMatch(pocket(["add", "mything"], p).out, /not the example/);
+});
+
+test("an example in two languages: examples add copies both, unless a kind or an extension picks one; new asks which", () => {
+    const dir = fs.mkdtempSync(path.join(TMP, "twolang-"));
+    assert.equal(pocket(["new", "p"], dir).status, 0);
+    const p = path.join(dir, "p"), ex = path.join(p, "examples");
+    const files = () => fs.readdirSync(ex).sort().join(" ");
+    assert.equal(pocket(["examples", "add", "sieve", "--basic"], p).status, 0);
+    assert.equal(files(), "sieve.bas");
+    assert.equal(pocket(["examples", "add", "sieve.fs"], p).status, 0);
+    assert.equal(files(), "sieve.bas sieve.fs");
+    fs.rmSync(ex, { recursive: true });
+    const both = pocket(["examples", "add", "sieve"], p);
+    assert.equal(both.status, 0);
+    assert.match(both.out, /examples\/sieve\.fs\n {2}examples\/sieve\.bas/);
+    const ask = pocket(["new", "q", "--example", "sieve"], dir);
+    assert.notEqual(ask.status, 0);
+    assert.match(ask.out, /sieve is an example in forth and basic: give --lang forth or --lang basic/);
+    assert.match(pocket(["new", "r", "--example", "sieve", "--lang", "basic"], dir).out, /\(basic\): src\/sieve\.bas/);
+});
