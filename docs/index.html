@@ -44,6 +44,20 @@
           hook.doneEach(function () {
             if (!vm.route.query.id) window.scrollTo(0, 0);
           });
+        },
+        // Links to numbered sections. The Markdown links use GitHub's anchors (#1111-what-is…),
+        // but docsify puts a "_" before an id that starts with a digit (_1111-what-is…), so
+        // those links opened the page at its top. Add the "_" to the links of each page, and
+        // follow an address that still has the old form.
+        function (hook, vm) {
+          hook.afterEach(function (html) {
+            return html.replace(/(href="[^"]*[?&]id=)(\d)/g, '$1_$2');
+          });
+          hook.beforeEach(function (md) {
+            if (/^\d/.test(vm.route.query.id || ''))
+              location.replace(location.href.replace(/([?&]id=)(\d)/, '$1_$2'));
+            return md;
+          });
         }
       ]
     }

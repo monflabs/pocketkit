@@ -118,8 +118,9 @@ Each primitive has a **fast path** on the model (`v_prim()`), which either does 
 | `n VAR +!` | a constant -3 ≤ n ≤ 3: `ld rr,(v_var)`, n × `inc`/`dec`, `ld (v_var),rr`; n in HL (`VAR +!` on the value the caller left): `ld de,(v_var)` / `add hl,de` / `ld (v_var),hl`; otherwise the generic code, which adds in memory byte by byte |
 | `x n AND`, `OR`, `XOR` with a constant n | per byte, skipping bytes that change nothing (`AND FFh`, `OR 0`), and `ld r,0` or `ld r,0FFh` for the bytes that are fixed |
 | `x y AND` | `ld a,l` / `and e` / `ld l,a` / `ld a,h` / `and d` / `ld h,a` |
-| `2*`, `n *` with n = 2, 4, 8, 16, 32 | 1 to 5 × `add hl,hl` |
-| `256 *` | `ld h,l` / `ld l,0` |
+| `2*`, `n *` with n a power of two | `add hl,hl` per doubling; 8 doublings are `ld h,l` / `ld l,0` |
+| `n *` with another constant n of at most 4 bits set | shifts and adds, without `rt_mul`: n = m × 2^t with m odd; HL holds x and a free register a copy, each bit of m below its top one is `add hl,hl`, followed by `add hl,de` when it is set, then t doublings. `10 *` is `ld d,h` / `ld e,l` / `add hl,hl` / `add hl,hl` / `add hl,de` / `add hl,hl`. A loop doing `I 10000 - 10 *` takes 144 T-states per turn instead of 1,150 (`24 *`: 155, `146 *`: 199). Up to 16 bytes; with `--size`, only when it is no longer than the 6 bytes of the call |
+| `n /`, `n MOD`, `n /MOD` with n = 2, 4, 8 … 256 | in place, in the item's register, without `rt_sdiv`. `/` rounds toward zero, so a negative dividend gets n−1 added before the shift: `bit 7,h` / `jr z` / `ld a,l` / `add a,n−1` / `ld l,a` / `jr nc` / `inc h`, then `sra h` / `rr l` per bit (for 256: the high byte moved down and its sign extended). `MOD` masks the low bits, then gives a negative dividend's non-zero remainder its sign (`sub n` / `ld h,0FFh`). `/MOD` copies the dividend to a free register and does both. A loop doing `I 10000 - 4 /` takes 155 T-states per turn instead of 1,697 (`MOD`: 175 instead of 1,689; `/MOD`: 257 instead of 1,729). Not with `--size`: 20 to 50 bytes instead of 7 |
 | `2/`, `NEGATE`, `INVERT`, `ABS` | in place, in the item's register (`sra`/`rr`, `xor a`/`sub`/`sbc`, `cpl`) |
 | `'*' EMIT` | `ld a,42` / `call rt_emit`; `rt_emit` keeps BC, DE and HL, so nothing is flushed |
 | `CR` `SPACE` `PAGE` | `ld a,0Ah` (`' '`, `0Ch`) / `call rt_emit`, nothing flushed |
@@ -284,8 +285,8 @@ BC is never part of a layout, because it may hold a loop counter or a `>R` value
 
 **`DO` loops.** In the general case, the index and the limit are stored in two cells: static cells next to the word (`w_x__i0`, `w_x__l0`), or the frame on `rt_rp` in an rstack word. `LOOP` then uses only A and BC: `ld bc,(index)` / `inc bc` / `ld (index),bc`, then a compare of C and B with the limit. The model keeps its registers across the loop ([11.5](#115-registers-across-branches-and-loops)). The faster forms:
 
-- **Constant limit.** With `10 0 DO`, the limit is not stored: `LOOP` compares with the immediate value (`ld a,c` / `cp 10` / `jp nz` / `ld a,b` / `cp 0` / `jp nz`).
-- **Index in BC.** In an innermost loop whose body has no call, no other loop and no `+LOOP`, and uses only primitives that leave BC alone, the index lives in BC: `LOOP` is `inc bc` plus the end test, and `I` is a copy of BC into a free register (`ld d,b` / `ld e,c`). The primitives that leave BC alone are the stack shuffles (`ROT` has a second version for these loops that does not use BC: 67 T-states instead of 61), arithmetic and logic without multiplication or division, comparisons, `@` `C@` `!` `C!` `+!`, `EMIT` `CR` `SPACE` `PAGE`, `MAX` `MIN`, `ON` `OFF` `COUNT` `S>D` `D0=` `D0<`, the cursor words, `PICK` `DEPTH` `PAD` `TIB` `BASE`, `FABS` `FNEGATE`.
+- **Constant limit.** With `10 0 DO`, the limit is not stored: `LOOP` compares with the immediate value (`ld a,c` / `cp 10` / `jp nz` / `ld a,b` / `or a` / `jp nz`: a zero byte is tested with `or a`, 1 byte and 3 T-states less than `cp 0`, here and in every equality test with a constant).
+- **Index in BC.** In an innermost loop whose body has no call, no other loop and no `+LOOP`, and uses only primitives that leave BC alone, the index lives in BC: `LOOP` is `inc bc` plus the end test, and `I` is a copy of BC into a free register (`ld d,b` / `ld e,c`). The primitives that leave BC alone are the stack shuffles (`ROT` has a second version for these loops that does not use BC: 67 T-states instead of 61), arithmetic and logic (multiplication and division only by a literal their fast path takes, [11.3](#113-virtual-stack), which does not use BC), comparisons, `@` `C@` `!` `C!` `+!`, `EMIT` `CR` `SPACE` `PAGE`, `MAX` `MIN`, `ON` `OFF` `COUNT` `S>D` `D0=` `D0<`, the cursor words, `PICK` `DEPTH` `PAD` `TIB` `BASE`, `FABS` `FNEGATE`.
 - **Counting down.** When such a loop never reads `I`, BC holds the number of turns left instead: `DO` computes `limit - index` once (byte by byte in A), and `LOOP` is `dec bc` / `ld a,b` / `or c` / `jp nz`. With a constant count of 1 to 256, only B is used, and `LOOP` is `djnz` (2 bytes, 13 T-states, 8 on the last turn), or `dec b` / `jp nz` when the body may be too long for `djnz` ([11.10](#1110-assembly-peephole)).
 - **`?DO`** compares the index and the limit byte by byte, or tests the count for 0 in a counting-down loop. With two equal constants, the loop is skipped at compile time and not emitted.
 - **`+LOOP`** works on the index with a bias of 8000h, so that the crossing of the boundary between limit-1 and limit, in either direction, is the overflow flag of one `adc hl,de` (`jp po` loops again). Its index stays in memory.
@@ -364,7 +365,7 @@ w_sumc__0:                           w_sumc__0:
         cp      200                          jp      nz, w_sumc__0
         jp      nz, w_sumc__0
         ld      a, b
-        cp      0
+        or      a
         jp      nz, w_sumc__0
 ```
 
@@ -476,14 +477,12 @@ By default branches use `jp`, because a taken `jr` costs 12 T-states against 10 
 
 ## 11.11 What is not optimised yet
 
-- Values are not kept in registers across a call; at labels, at most two (HL and DE).
+- Values are not kept in registers across a call: a variable read before a call and after it is loaded twice ([11.10](#1110-assembly-peephole)), even when the called word does not touch it or the register. At labels, at most two values stay in registers (HL and DE).
 - With HL and DE in the layout and BC holding `I`, a loop body that needs a third register pushes and pops on every turn.
-- `UM/MOD`, `/` and similar words go through the standard form, without a register fast path.
+- `UM/MOD`, `*/`, and `/` `MOD` `/MOD` by anything but a constant power of two from 2 to 256, go through the standard form, without a register fast path.
 - `n VAR +!` with a constant n outside -3 to 3, or with n in DE or BC, goes through the generic code: `10 V +!` is `push hl` / `ld hl,10` / `push hl` / `ld hl,v_v` / `pop de`, then an add in memory byte by byte, and `pop hl`.
 - Loops with `+LOOP`, nested loops, and loops containing calls keep their index in memory.
 - A table loop runs on the address only when the table's base is a constant and `I` is used for nothing else ([11.6](#116-loops-and-the-return-stack)): not `OVER I CELLS +`, nor a loop that also uses `I` as a number (the sieve benchmark).
 - A value read by `R@` or `I` is copied into a register pair even when only its low byte is needed (`I EMIT`).
-- The `LOOP` end test compares a zero high byte with `cp 0` instead of the shorter `or a`.
-- Registers are not kept across a call: a variable read before a call and after it is loaded twice ([11.10](#1110-assembly-peephole)), even when the called word does not touch it or the register.
 
 What the target-independent part does not do yet is in [10.10](10-optimisations.md#1010-what-is-not-optimised-yet).

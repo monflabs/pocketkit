@@ -71,6 +71,9 @@ static void lab(G *g, const char *fmt, ...)
 
 static int newlab(G *g) { return g->klab++; }
 static void klabel(G *g, int k) { lab(g, "%s__k%d", g->wl, k); }
+/* Compare A with a constant byte for an equality test (only Z, and C = 0, are used):
+   or a is 1 byte and 3 T-states shorter than cp 0. */
+static void cp_byte(G *g, int n) { n &= 255; if (n) ins(g, "cp      %d", n); else ins(g, "or      a"); }
 
 /* ---------------------------------------------------------------- labels */
 
@@ -1138,10 +1141,10 @@ static int v_compare(G *g, Prim p)
             else {
                 int k = newlab(g);
                 ins(g, "ld      a, %s", rl[r]);
-                ins(g, "cp      %d", n & 255);
+                cp_byte(g, n);
                 ins(g, "jr      nz, %s__k%d", g->wl, k);
                 ins(g, "ld      a, %s", rh[r]);
-                ins(g, "cp      %d", n >> 8);
+                cp_byte(g, n >> 8);
                 klabel(g, k);
                 vdrop(); vdrop();
             }
@@ -1526,22 +1529,122 @@ static int v_unary(G *g, Prim p)
     }
 }
 
-/* n * 2^k with a constant power of two */
+/* n * c with a constant c, without rt_mul. c = m * 2^t with m odd: HL = x, a free register
+   holds x, then for each bit of m below its top one: add hl,hl, plus add hl,rr when the bit is
+   set; then t more doublings (8 of them as ld h,l / ld l,0). Returns the size in bytes, or 0
+   when rt_mul is better: more than 3 additions, more than 16 bytes, or, with --size, more than
+   the 6 bytes of the call. A power of two needs no copy. */
+static int star_bytes(int c, int size)
+{
+    int t = 0, m, shifts = 0, adds = 0, bytes;
+    c &= 0xFFFF;
+    if (c < 2) return 0;
+    while (!(c & 1)) { c >>= 1; t++; }
+    for (m = c; m > 1; m >>= 1) { shifts++; if (m & 1) adds++; }
+    if (adds > 3) return 0;
+    bytes = (c > 1 ? 2 : 0) + shifts + adds + (t >= 8 ? 3 + t - 8 : t);
+    if (bytes > (size ? 6 : 16)) return 0;
+    return bytes;
+}
+
+/* n / 2^k, n MOD 2^k, n 2^k /MOD for k = 1..8 take the fast path below; not with --size */
+static int div_fast(int c, int size)
+{
+    int k;
+    c &= 0xFFFF;
+    for (k = 1; k <= 8; k++) if (c == 1 << k) return !size;
+    return 0;
+}
+
 static int v_star(G *g)
 {
-    int n, k;
+    int n, t = 0, m, b, r = -1;
     if (!fill(g, 2)) return 0;
-    if (is_numc(top(1)) && !is_numc(top(0))) { Item t = vs[nvs - 1]; vs[nvs - 1] = vs[nvs - 2]; vs[nvs - 2] = t; }
-    if (!is_numc(top(0))) return 0;
+    if (is_numc(top(1)) && !is_numc(top(0))) { Item it = vs[nvs - 1]; vs[nvs - 1] = vs[nvs - 2]; vs[nvs - 2] = it; }
+    if (!is_numc(top(0)) || top(1)->kind == IT_COND) return 0;
     n = cnum(top(0)) & 0xFFFF;
-    for (k = 0; k < 16 && (1 << k) != n; k++) ;
-    if (k == 16 || (k > 5 && k != 8)) return 0;
-    if (top(1)->kind == IT_COND) return 0;
+    if (!star_bytes(n, g->p->opt_size)) return 0;
+    while (!(n & 1)) { n >>= 1; t++; }
     if (!own(g, 1, R_HL)) return 0;
+    if (n > 1) {
+        r = get_free(g, 1 << R_HL, 2);
+        if (r < 0) return 0;
+        ins(g, "ld      %s, h", rh[r]); ins(g, "ld      %s, l", rl[r]);
+    }
     vdrop();
-    if (k == 8) { ins(g, "ld      h, l"); ins(g, "ld      l, 0"); }
-    else while (k--) ins(g, "add     hl, hl");
+    for (b = 15; b >= 0 && !(n >> b & 1); b--) ;
+    for (m = b - 1; m >= 0; m--) {
+        ins(g, "add     hl, hl");
+        if (n >> m & 1) ins(g, "add     hl, %s", rn[r]);
+    }
+    if (t >= 8) { ins(g, "ld      h, l"); ins(g, "ld      l, 0"); t -= 8; }
+    while (t--) ins(g, "add     hl, hl");
     return 1;
+}
+
+/* n / 2^k, n MOD 2^k and n 2^k /MOD for k = 1..8, without rt_sdiv. Division is symmetric
+   (rounds toward zero), so a negative n gets 2^k-1 added before the arithmetic shift, and its
+   remainder, when not zero, is the masked low bits minus 2^k. */
+static void div_pow2_quot(G *g, int r, int k)
+{
+    int m = (1 << k) - 1, j = newlab(g);
+    ins(g, "bit     7, %s", rh[r]); ins(g, "jr      z, %s__k%d", g->wl, j);
+    ins(g, "ld      a, %s", rl[r]); ins(g, "add     a, %d", m); ins(g, "ld      %s, a", rl[r]);
+    ins(g, "jr      nc, %s__k%d", g->wl, j); ins(g, "inc     %s", rh[r]);
+    klabel(g, j);
+    if (k == 8) {
+        ins(g, "ld      %s, %s", rl[r], rh[r]);
+        ins(g, "ld      a, %s", rh[r]); ins(g, "rla"); ins(g, "sbc     a, a"); ins(g, "ld      %s, a", rh[r]);
+    } else while (k--) { ins(g, "sra     %s", rh[r]); ins(g, "rr      %s", rl[r]); }
+}
+
+static void div_pow2_rem(G *g, int r, int k)
+{
+    int z = newlab(g), e = newlab(g);
+    ins(g, "ld      a, %s", rl[r]);
+    if (k == 8) ins(g, "or      a");
+    else { ins(g, "and     %d", (1 << k) - 1); ins(g, "ld      %s, a", rl[r]); }
+    ins(g, "jr      z, %s__k%d", g->wl, z);
+    ins(g, "bit     7, %s", rh[r]); ins(g, "jr      z, %s__k%d", g->wl, z);
+    if (k < 8) { ins(g, "sub     %d", 1 << k); ins(g, "ld      %s, a", rl[r]); }
+    ins(g, "ld      %s, 0FFh", rh[r]); ins(g, "jr      %s__k%d", g->wl, e);
+    klabel(g, z);
+    ins(g, "ld      %s, 0", rh[r]);
+    klabel(g, e);
+}
+
+static int v_div(G *g, Prim p)
+{
+    int n, k, r, q = -1;
+    if (!fill(g, 2) || !is_numc(top(0)) || top(1)->kind == IT_COND) return 0;
+    n = cnum(top(0)) & 0xFFFF;
+    if (!div_fast(n, g->p->opt_size)) return 0;     /* --size: 20 to 50 bytes instead of about 7 */
+    for (k = 1; (1 << k) != n; k++) ;
+    r = own_any(g, 1);
+    if (r < 0) return 0;
+    if (p == P_SLMOD) {
+        q = get_free(g, 1 << r, 2);
+        if (q < 0) return 0;
+        r = top(1)->r;                  /* spilling may have moved the stack */
+    }
+    vdrop();
+    if (p == P_SLASH) { div_pow2_quot(g, r, k); return 1; }
+    if (p == P_MOD) { div_pow2_rem(g, r, k); return 1; }
+    ins(g, "ld      %s, %s", rh[q], rh[r]); ins(g, "ld      %s, %s", rl[q], rl[r]);
+    div_pow2_quot(g, q, k);
+    div_pow2_rem(g, r, k);
+    vpush_reg(q);
+    return 1;
+}
+
+/* Generic code for these calls rt_mul or rt_sdiv, which change BC: with BC holding a loop index
+ * or a >R value, bc_safe_op() promised the fast path would take them. */
+static void bc_generic_check(G *g, Prim p)
+{
+    Loc l = { NULL, 0, 0 };
+    (void)g;
+    if (bc_reserved() && (p == P_STAR || p == P_SLASH || p == P_MOD || p == P_SLMOD))
+        diag_fatal(l, "internal: z80 generic multiply or divide with BC reserved");
 }
 
 static int v_prim(G *g, Prim p)
@@ -1566,6 +1669,7 @@ static int v_prim(G *g, Prim p)
     case P_OR: return v_logic(g, "or", p);
     case P_XOR: return v_logic(g, "xor", p);
     case P_STAR: return v_star(g);
+    case P_SLASH: case P_MOD: case P_SLMOD: return v_div(g, p);
     case P_EQ: case P_NE: case P_LT: case P_GT: case P_ULT: case P_UGT: case P_ZEQ: case P_ZNE: case P_ZLT:
         return v_compare(g, p);
     case P_DZEQ:
@@ -1915,7 +2019,7 @@ static int v_cfetch_test(G *g, Def *d, int i)
     if (t->kind == IT_CONST) ins(g, "ld      a, (%s)", val_expr(g, t->v));
     else ins(g, "ld      a, (%s)", rn[t->r]);
     vdrop();
-    if (!strcmp(ins_cmp, "or")) ins(g, "or      a"); else ins(g, "cp      %d", k);
+    if (!strcmp(ins_cmp, "or")) ins(g, "or      a"); else cp_byte(g, k);
     vpush_cond(cc);
     skip_ops = used;
     return 1;
@@ -1967,6 +2071,7 @@ static void ptr_loop(Def *d, int i, LoopInfo *li)
 static void v_or_gen(G *g, Prim p, Loc loc)
 {
     if (!v_prim(g, p)) {
+        bc_generic_check(g, p);
         flush(g);
         gen_prim(g, p, loc);
         nvs = 0;
@@ -1999,6 +2104,7 @@ static void gen_ir(G *g, Def *d, int i)
             break;
         }
         if (!v_prim(g, (Prim)x->a)) {
+            bc_generic_check(g, (Prim)x->a);
             flush(g);
             gen_prim(g, (Prim)x->a, x->loc);
             nvs = 0;
@@ -2094,12 +2200,12 @@ static void gen_ir(G *g, Def *d, int i)
                     ins(g, "ld      a, %s", rl[rg->r]);
                     if (o->kind == IT_REG) ins(g, "cp      %s", rl[o->r]);
                     else if (o->v.sym) ins(g, "cp      (%s) & 255", val_expr(g, o->v));
-                    else ins(g, "cp      %d", o->v.n & 255);
+                    else cp_byte(g, o->v.n);
                     ins(g, "jr      nz, %s__k%d", g->wl, k);
                     ins(g, "ld      a, %s", rh[rg->r]);
                     if (o->kind == IT_REG) ins(g, "cp      %s", rh[o->r]);
                     else if (o->v.sym) ins(g, "cp      (%s) >> 8", val_expr(g, o->v));
-                    else ins(g, "cp      %d", (o->v.n >> 8) & 255);
+                    else cp_byte(g, o->v.n >> 8);
                     klabel(g, k);
                 }
             }
@@ -2150,8 +2256,8 @@ memory_index:
                 ins(g, "ld      a, b"); ins(g, "cp      (%s) >> 8", e); ins(g, "jp      nz, %s__%d", g->wl, x->b);
             } else if (li->lim_const) {
                 int n = li->lim.n & 0xFFFF;
-                ins(g, "ld      a, c"); ins(g, "cp      %d", n & 255); ins(g, "jp      nz, %s__%d", g->wl, x->b);
-                ins(g, "ld      a, b"); ins(g, "cp      %d", n >> 8); ins(g, "jp      nz, %s__%d", g->wl, x->b);
+                ins(g, "ld      a, c"); cp_byte(g, n); ins(g, "jp      nz, %s__%d", g->wl, x->b);
+                ins(g, "ld      a, b"); cp_byte(g, n >> 8); ins(g, "jp      nz, %s__%d", g->wl, x->b);
             } else if (g->cls == C_RSTACK) {
                 int o = cell_off(g, CELL_LIM, x->a);
                 ins(g, "ld      ix, (rt_rp)");
@@ -2171,8 +2277,8 @@ memory_index:
         cell_st(g, "bc", CELL_IDX, x->a);
         if (li->lim_const) {
             int n = li->lim.n & 0xFFFF;
-            ins(g, "ld      a, c"); ins(g, "cp      %d", n & 255); ins(g, "jp      nz, %s__%d", g->wl, x->b);
-            ins(g, "ld      a, b"); ins(g, "cp      %d", n >> 8); ins(g, "jp      nz, %s__%d", g->wl, x->b);
+            ins(g, "ld      a, c"); cp_byte(g, n); ins(g, "jp      nz, %s__%d", g->wl, x->b);
+            ins(g, "ld      a, b"); cp_byte(g, n >> 8); ins(g, "jp      nz, %s__%d", g->wl, x->b);
         } else if (g->cls == C_RSTACK) {
             int o = cell_off(g, CELL_LIM, x->a);
             ins(g, "ld      ix, (rt_rp)");
@@ -2949,6 +3055,20 @@ static int bc_safe_prim(int p)
             }
 }
 
+static int opt_size_g;          /* --size, for the analyses that need to know the code chosen */
+
+/* The op at j leaves BC alone: a BC-safe primitive, or a multiplication or division by a
+ * literal that its fast path handles in HL and DE (v_star, v_div), without rt_mul or rt_sdiv. */
+static int bc_safe_op(Def *d, int j)
+{
+    Ir *x = &d->code.a[j], *l = j > 0 ? &d->code.a[j - 1] : NULL;
+    if (bc_safe_prim(x->a)) return 1;
+    if (!l || l->op != I_LIT || l->v.sym) return 0;
+    if (x->a == P_STAR) return star_bytes(cell_of(l->v.n), opt_size_g) > 0;
+    if (x->a == P_SLASH || x->a == P_MOD || x->a == P_SLMOD) return div_fast(cell_of(l->v.n), opt_size_g);
+    return 0;
+}
+
 static int bc_loop_ok(Def *d, int i)
 {
     int id = d->code.a[i].a, j;
@@ -2957,7 +3077,7 @@ static int bc_loop_ok(Def *d, int i)
         switch (x->op) {
         case I_LOOP: if (x->a == id) return 1; return 0;
         case I_PLOOP: case I_DO: case I_CALL: return 0;
-        case I_PRIM: if (!bc_safe_prim(x->a)) return 0; break;
+        case I_PRIM: if (!bc_safe_op(d, j)) return 0; break;
         default: break;
         }
     }
@@ -2998,7 +3118,7 @@ static void choose_rslots(Def *d)
             Ir *y = &d->code.a[j];
             switch (y->op) {
             case I_DO: case I_LOOP: case I_PLOOP: case I_CALL: ok = 0; break;
-            case I_PRIM: if (!bc_safe_prim(y->a)) ok = 0; break;
+            case I_PRIM: if (!bc_safe_op(d, j)) ok = 0; break;
             default: break;
             }
         }
@@ -3555,6 +3675,7 @@ static int z80_generate(Program *p, Analysis *an, FILE *out)
     Buf head = { 0 };
     memset(&g, 0, sizeof g);
     g.p = p;
+    opt_size_g = p->opt_size;
     g.an = an;
     g.out = &g.o;
 
