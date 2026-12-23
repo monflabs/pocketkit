@@ -1,5 +1,6 @@
 \ Floating point: >FLOAT, exceptions (-43 out of range, -42 divide by zero, -11 F>D),
 \ REPRESENT and PRECISION. The operands come from a variable, so the errors happen at run time.
+\ floats
 \ expect text 0 "-1 1.5 0 0 -43 -42"
 \ expect text 1 "-11 -43"
 \ expect text 2 "-1 0 1 1500000"

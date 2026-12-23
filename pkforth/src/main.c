@@ -193,7 +193,7 @@ int main(int argc, char **argv)
         eval_word(c, prog.entry);
         fputc('\n', stdout);
         if (dump_addr >= 0) {
-            for (i = 0; i < dump_len; i++) printf("%02X", c->hram[(dump_addr + i) & 0xFFFF]);
+            for (i = 0; i < dump_len; i++) printf("%02X", *hram_at(c, ((unsigned long)dump_addr + i) & cell_mask(), 1));
             fputc('\n', stdout);
         }
         return g_errors ? 1 : 0;

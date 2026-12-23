@@ -52,6 +52,8 @@ typedef struct {
 
 #define DSTACK_MAX 1024
 
+#define HRAM_BANKS 16                      /* the compile-time RAM of plain addresses: 1 MB at most */
+
 typedef struct Compiler {
     Program *p;
     Lexer lx;
@@ -76,13 +78,19 @@ typedef struct Compiler {
     Value ds[DSTACK_MAX];
     int dsp;
     int base;
-    unsigned char *hram;    /* simulated machine RAM for plain addresses at compile time (HRAM_SIZE) */
+    struct { unsigned long base; unsigned char *mem; } hram[HRAM_BANKS];   /* simulated machine
+                               RAM for plain addresses at compile time: banks of 64 KB, made
+                               when first used (hram_at) */
+    int nhram;
     int eval_depth;
 } Compiler;
 
+/* n bytes of the compile-time RAM at machine address a, or NULL when they cross a 64 KB
+ * boundary or more than HRAM_BANKS banks would be used */
+unsigned char *hram_at(Compiler *c, unsigned long a, int n);
+
 void compiler_init(Compiler *c, Program *p);
 void compiler_start(Compiler *c);          /* after cpu_select: the CPU's memory */
-#define HRAM_SIZE 65536                     /* the scratch RAM of plain addresses */
 void compile_source(Compiler *c);           /* run the outer interpreter until the end of input */
 Word *dict_find(Compiler *c, const char *name);
 void compile_ref(Compiler *c, Word *w);     /* append a reference to w to the current definition */

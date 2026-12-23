@@ -25,6 +25,7 @@ def exe(path):
 PKFORTH = exe(os.path.join(HERE, "pkforth"))
 EMBED = exe(os.path.join(HERE, "tools", "embed"))
 Z80SIM = exe(os.path.join(HERE, "tools", "z80sim"))
+EZ80SIM = exe(os.path.join(HERE, "tools", "ez80sim"))
 EMBEDDED = os.path.join(HERE, "src", "embedded.c")
 
 _cc = None
@@ -129,8 +130,14 @@ def ensure_z80sim():
     return Z80SIM
 
 
+def ensure_ez80sim():
+    if stale(EZ80SIM, files("tools/ez80sim.c")):
+        compile(os.path.join(HERE, "tools", "ez80sim"), files("tools/ez80sim.c"))
+    return EZ80SIM
+
+
 def clean():
-    for f in (PKFORTH, EMBED, Z80SIM, EMBEDDED, EMBEDDED + ".files"):
+    for f in (PKFORTH, EMBED, Z80SIM, EZ80SIM, EMBEDDED, EMBEDDED + ".files"):
         if os.path.exists(f):
             os.remove(f)
 

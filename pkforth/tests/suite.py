@@ -6,6 +6,7 @@
     python3 pkforth/tests/suite.py core --no-opt      # also compile without the IR optimiser
     python3 pkforth/tests/suite.py --suite DIR        # suite checkout (default pkforth/tests/ext/forth2012-test-suite)
     python3 pkforth/tests/suite.py --cpu eval32       # only in the evaluator, with 32-bit cells (eval24: 24)
+    python3 pkforth/tests/suite.py --target ez80      # on another of pkforth's machines (ez80sim)
 
 The suite runs its tests at the top level (T{ 1 2 + -> 3 }T). In pkforth that code would
 run at compile time in the evaluator, so each test file is converted:
@@ -338,7 +339,12 @@ def chunks(path, entries_src, rt_tests, opts):
         r = pkforth(opts + ["--entry", name, path, "-o", asm])
         if r.returncode:
             raise SystemExit("cannot compile %s:\n%s" % (name, r.stderr))
-        binf = machine.assemble(asm)
+        try:
+            binf = machine.assemble(asm, cpu="ez80" if MACHINE.cell_bits == 24 else None)
+        except RuntimeError as e:
+            if "segment overflow" not in str(e) or len(part) == 1:
+                raise
+            binf = None                 # more than the assembler takes: too large
         size = os.path.getsize(binf) if binf and os.path.exists(binf) else 1 << 20
         if size > MACHINE.max_bin and len(part) > 1:
             todo[:0] = [part[:len(part) // 2], part[len(part) // 2:]]
@@ -482,7 +488,7 @@ def run_file(key, opts, verbose):
     else:
         print("  run time, evaluator: no report\n" + ev_err)
     if not CPU:
-        show("run time, Z80 on " + MACHINE.name, z_tests, z_err, z_failed)
+        show("run time, on " + MACHINE.name, z_tests, z_err, z_failed)
     for name, scr in crashed:
         print("  %s: NO REPORT (crash or hang?) screen: %s" % (name, scr))
     if verbose and skipped:
@@ -499,6 +505,9 @@ def main(m=None, out=None):
     MACHINE = m or machine.Z80Sim()
     OUT = out or OUT
     args = sys.argv[1:]
+    if "--target" in args:             # on another of pkforth's machines
+        MACHINE = machine.for_target(args[args.index("--target") + 1])
+        OUT = os.path.join(OUT, MACHINE.target)
     if "--cpu" in args:
         CPU = args[args.index("--cpu") + 1]
         if CPU not in machine.Evaluator.CPUS:

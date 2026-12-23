@@ -92,7 +92,8 @@ On Windows, add the `pkforth` folder to the user's Path (Settings → System →
 | BASIC's numbers on the PC-G850VS: BASIC's 10-digit decimal arithmetic and functions through the ROM, on a B-stack (`B+` `BSQR` `B.`…), BASIC's variables and arrays (`B@ AB`, `DIM`), and its string functions (`MID$` `S+`…) | Done, compared with BASIC's own `EVAL` by a fuzzer on the PC-G850VS emulator. |
 | Floating point: Forth850's words, computed by its own library (`mathr.asm`, translated for z88dk by `tools/fmath.py`), also at compile time | Done. Compared to the bit with Forth850 by a fuzzer, on the PC-G850VS emulator |
 | Comparison with Forth850 itself, running on the PC-G850VS emulator | Done, in [`Sharp-PC-G850VS/forth/`](../Sharp-PC-G850VS/forth/README.md) |
-| Other processors | Planned: the targets so far are Z80 machines |
+| eZ80 in ADL mode, 24-bit cells: a plain machine (`--target ez80`) and the TI-84 Plus CE (`--target ti84ce`, packed as a `.8xp` by `tools/to8xp.py`) | Done without floating point, tested on pkforth's eZ80 emulator (`tools/ez80sim`) with the test files, the fuzzer and the Forth 2012 suite. The TI-84 Plus CE runs with stand-ins for TI-OS there: untested on a calculator |
+| Other processors (68000, LH5801) | Planned. Their cell widths are tested in the evaluator (`--cpu eval32`) |
 
 ## Layout
 
@@ -103,7 +104,7 @@ pkforth/
   README.md           this file
   CHANGES.md          what changed in each version
   RELEASING.md        how to make a release (release.py builds the packages)
-  build.py, check.py  build pkforth and z80sim with any C compiler; run the tests (any system)
+  build.py, check.py  build pkforth, z80sim and ez80sim with any C compiler; run the tests (any system)
   Makefile
   src/
     main.c            command line
@@ -117,6 +118,7 @@ pkforth/
     gen/              what every back end shares: output, labels, comments, data, runtime linking,
                       loop analyses, the items of the virtual stack
     z80/              Z80 back end: instruction selection on the virtual stack (z80_gen.c), asm peephole (z80_peep.c)
+    ez80/             eZ80 back end, ADL mode: a pattern for each IR op and a short peephole (ez80_gen.c)
     target.h          the interface between the analyser and a back end
     platform.c/.h     the machines (--target): processor, start and exit code, BREAK test, buffers, runtime folder
     fmath.c/.h        floats at compile time: Forth850's library run on the Z80 emulator (z80/z80cpu.h);
@@ -126,11 +128,14 @@ pkforth/
                       rt/z80/ext/forth850/mathr.asm
   rt/z80/targets/     each machine's own modules: g850/ (EMIT through the ROM, the BREAK handler),
                       z80/ (EMIT to I/O port 1)
+  rt/ez80/            the eZ80's runtime modules; targets/ez80/ (EMIT to port 1), targets/ti84ce/ (TI-OS)
   lib/prelude.fs      Forth850 words that are written in Forth (. U. .R <# # #S #> SPACES ...)
   lib/targets/g850.fs the PC-G850VS machine words written in Forth (KEY LINE OPEN-FILE MID$ ...)
   tools/embed.c       build-time tool that embeds rt/ and lib/ in the binary
   tools/z80sim.c      the Z80 emulator the tests run on (plain Z80, console on port 1, T-states);
                       its CPU is src/z80/z80cpu.h, which the compiler also uses
+  tools/ez80sim.c     the eZ80 emulator (ADL mode, console on port 1; --ti84ce: TI-OS stand-ins)
+  tools/to8xp.py      packs a --target ti84ce program as a .8xp for the calculator
   tools/fmath.py      makes rt/z80/fmath_*.asm and src/fmath_code.c from mathr.asm (needs z88dk)
   tests/              *.fs tests, run_tests.py, fuzz.py, ffuzz.py (floats), suite.py (Forth 2012 test suite),
                       bench.py and bench/ (benchmarks), portable.py (the same output with char

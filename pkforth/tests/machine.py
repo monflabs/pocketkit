@@ -32,6 +32,7 @@ sys.path.insert(0, FORTH)
 import build  # noqa: E402   pkforth/build.py: builds pkforth and z80sim with any C compiler
 PKFORTH = build.PKFORTH
 Z80SIM = build.Z80SIM
+EZ80SIM = build.EZ80SIM
 
 
 def z88dk_env():
@@ -53,10 +54,11 @@ def z80asm():
     return shutil.which("z88dk-z80asm", path=env["PATH"]) or "z88dk-z80asm"
 
 
-def assemble(asm, incdirs=()):
-    """Assemble asm into a .bin next to it; returns the path of the .bin."""
+def assemble(asm, incdirs=(), cpu=None):
+    """Assemble asm into a .bin next to it; returns the path of the .bin. cpu: z80asm's -m
+    option (ez80 for the eZ80 in ADL mode)."""
     binf = os.path.splitext(asm)[0] + ".bin"
-    r = subprocess.run([z80asm(), "-b", *["-I" + d for d in incdirs], "-o" + binf, asm],
+    r = subprocess.run([z80asm(), "-b", *(["-m" + cpu] if cpu else []), *["-I" + d for d in incdirs], "-o" + binf, asm],
                        capture_output=True, text=True, env=z88dk_env())
     if r.returncode:
         raise RuntimeError("assembly failed:\n" + r.stdout + r.stderr)
@@ -88,6 +90,7 @@ class Machine:
     cell_bits = 16
     big_endian = False
     evaluates = False           # True: run_source() instead of run() (Evaluator)
+    floats = True               # False: its back end has no floating point yet
     pad = 0
     max_bin = 0
 
@@ -126,6 +129,62 @@ class Z80Sim(Machine):
                 res.dumps[int(w[1], 16)] = bytes.fromhex(w[2]) if len(w) > 2 else b""
         res.lines = p.stdout.decode("latin-1").replace("\r", "").split("\n")
         return res
+
+
+class EZ80Sim(Z80Sim):
+    """pkforth's plain eZ80 machine in ADL mode: 16 MB of RAM, console on port 1
+    (tools/ez80sim.c). 24-bit cells; its time is in bus cycles, roughly."""
+    name = "ez80sim"
+    target = "ez80"
+    cell_bits = 24
+    floats = False
+    pad = 0xFB00
+    max_bin = 0xF000            # z80asm puts at most 64 KB in a section
+    sim_args = ()
+
+    def __init__(self):
+        build.ensure_ez80sim()
+
+    def run(self, asm, dumps=(), setup=(), max_states=None):
+        if setup:
+            raise ValueError("ez80sim has no setup commands: %s" % (setup,))
+        binf = assemble(asm, cpu="ez80")
+        args = [EZ80SIM, *self.sim_args, "--max", str(max_states or 4000000000)]
+        for a, n in dumps:
+            args += ["--dump", str(a), str(n)]
+        p = subprocess.run(args + [binf], capture_output=True)
+        res = Run()
+        res.size = os.path.getsize(binf)
+        err = p.stderr.decode("latin-1")
+        res.log = err
+        for line in err.splitlines():
+            w = line.split()
+            if line.startswith("ez80sim:"):
+                res.status = w[1]
+                res.states = int(line.rsplit("states=", 1)[1])
+            elif w and w[0] == "dump":
+                res.dumps[int(w[1], 16)] = bytes.fromhex(w[2]) if len(w) > 2 else b""
+        res.lines = p.stdout.decode("latin-1").replace("\r", "").split("\n")
+        return res
+
+
+class TI84CESim(EZ80Sim):
+    """A program for the TI-84 Plus CE (--target ti84ce) on ez80sim, with stand-ins for the
+    TI-OS routines it calls (ez80sim --ti84ce): pkforth's code, not TI-OS, is tested."""
+    name = "ez80sim --ti84ce"
+    target = "ti84ce"
+    pad = 0xD0EA1F
+    sim_args = ("--ti84ce",)
+
+
+MACHINES = {"z80": Z80Sim, "ez80": EZ80Sim, "ti84ce": TI84CESim}     # pkforth's own machines, by --target
+
+
+def for_target(target):
+    """pkforth's own machine for a target."""
+    if target not in MACHINES:
+        raise ValueError("no machine for --target %s here: %s" % (target, ", ".join(MACHINES)))
+    return MACHINES[target]()
 
 
 class Evaluator(Machine):

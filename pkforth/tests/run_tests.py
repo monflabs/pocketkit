@@ -5,6 +5,8 @@
     python3 pkforth/tests/run_tests.py arith -v   # tests whose name contains "arith", verbose
     python3 pkforth/tests/run_tests.py --cpu eval32   # in the evaluator, with 32-bit cells
                                                   # (eval24: 24 bits; z80: 16)
+    python3 pkforth/tests/run_tests.py --target ez80  # on another of pkforth's machines
+                                                  # (z80: z80sim, the default; ez80: ez80sim)
 
 Directives in the Forth source:
     \\ expect text 0 "HELLO"   output line 0 (on a machine with a screen: screen row 0) is HELLO
@@ -26,6 +28,7 @@ Directives in the Forth source:
                               replaces the plain expect text line of the same row: write the
                               output of 16-bit cells plainly, and a line for each width where
                               it differs (32767 1+ . is -32768 with 16-bit cells, 32768 wider)
+    \\ floats                 the test needs floating point: skipped on a back end without it
     \\ machine only: REASON    the test checks what only compiled code does (an uncaught THROW,
                               memory past the data space): not run in the evaluator
 
@@ -102,6 +105,8 @@ def run_one(path, m, out, verbose):
             if applies:
                 expects.append((qual, e))
         elif k == "machine" and v.startswith("only:") and m.evaluates:
+            return None
+        elif k == "floats" and not v and not m.floats:
             return None
         elif k == "setup":
             setup.append(v)
@@ -206,6 +211,10 @@ def main(m=None, dirs=None, out=None):
     if "--cpu" in argv:                 # in the evaluator, with that CPU's cells
         i = argv.index("--cpu")
         m = machine.Evaluator(argv[i + 1])
+        del argv[i:i + 2]
+    if "--target" in argv:              # on pkforth's own machine for that target
+        i = argv.index("--target")
+        m = machine.for_target(argv[i + 1])
         del argv[i:i + 2]
     m = m or machine.Z80Sim()
     dirs = dirs or [HERE]

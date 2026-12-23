@@ -6,12 +6,14 @@ pkforth compiles the same Forth for several machines, chosen with `--target`. Ev
 |---|---|---|
 | Sharp PC-G850V and PC-G850VS | `g850` (the default) | [9.1 PC-G850V and PC-G850VS](platforms/g850.md): running a program, memory map, screen, BREAK, the ROM, errors; its words are in [chapter 9.2](platforms/g850-words.md) |
 | Plain Z80 with a console on port 1 | `z80` | [9.4 Plain Z80](platforms/z80.md): pkforth's test machine and its emulator, z80sim |
+| Plain eZ80 (ADL mode) with a console on port 1 | `ez80` | [9.5 Plain eZ80](platforms/ez80.md): 24-bit cells, the eZ80 back end and its emulator, ez80sim |
+| TI-84 Plus CE | `ti84ce` | [9.6 TI-84 Plus CE](platforms/ti84ce.md): an eZ80 program for TI-OS, packed as a `.8xp`; untested on a calculator |
 
 `pkforth --target help` lists them. The words of [chapter 5](05-words.md) work on every platform; the words on a platform's page work only there.
 
 ## What differs between platforms
 
-The code generator emits the same Z80 code for every platform. A platform only adds:
+A platform's processor chooses the cell size and the back end ([12.15](12-inside-the-compiler.md#1215-extending-pkforth)): `g850` and `z80` have a Z80 and 16-bit cells, `ez80` and `ti84ce` an eZ80 in ADL mode and 24-bit cells; their pages describe them. Between the two Z80 platforms, the code generator emits the same code, and a platform only adds:
 
 | | `g850` | `z80` |
 |---|---|---|
@@ -42,9 +44,9 @@ The details are in [4.8](04-runtime-model.md#machine-words) and [12.5](12-inside
 
 ## Adding a platform
 
-A new Z80 machine takes:
-1. an entry in `src/platform.c` (the `Platform` structure of `src/platform.h`): its name and description, its processor (`&cpu_z80`), an assembly file to include (normally none), the load address, `PAD` and `TIB`, and the lines of assembly for the start (setting SP), the exit and the BREAK test (or none); then add it to the `platforms[]` list, which `--target help` prints;
-2. a folder `rt/z80/targets/<name>/` with at least `rt_emit` (the character in A, keeping BC, DE, HL and IX), `rt_break` if it has a BREAK test, and the routines of the machine words it has (`rt_xy` for the cursor words);
+A new Z80 or eZ80 machine takes:
+1. an entry in `src/platform.c` (the `Platform` structure of `src/platform.h`): its name and description, its processor (`&cpu_z80` or `&cpu_ez80`), an assembly file to include (normally none), the lines of a header the machine's loader wants right after the `org` (normally none; `ti84ce`: EFh 7Bh), the load address, `PAD` and `TIB`, and the lines of assembly for the start (setting SP; on the eZ80, IX too), the exit and the BREAK test (or none); then add it to the `platforms[]` list, which `--target help` prints;
+2. a folder `rt/<cpu>/targets/<name>/` with at least `rt_emit` (the character in A, keeping BC, DE, HL and IX), `rt_break` if it has a BREAK test, and the routines of the machine words it has (`rt_xy` for the cursor words);
 3. optionally a prelude of its own, `lib/targets/<name>.fs`. The build embeds these files by itself, and pkforth finds them by the platform's name;
 4. a page `docs/pkforth/platforms/<name>.md`, and a line in the table above.
 

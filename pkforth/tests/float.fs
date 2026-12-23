@@ -1,6 +1,7 @@
 \ Floating point (Forth850's library): literals, arithmetic, F., rounding, conversions,
 \ comparisons. FROUND is floor(r + 0.5), as in Forth850: -2.5E FROUND is -2.
 \ Each line fits the PC-G850's 24 columns. Errors and REPRESENT: float_err.fs.
+\ floats
 \ expect text 0 ".3333333 1.5 -2.5E-3"
 \ expect text 1 "1.E7 1.234568E7 0. .5"
 \ expect text 2 "100. 3. -2. 4. -3. -2."

@@ -3,7 +3,7 @@
 compiler's own evaluator (pkforth --run) and as compiled Z80 code on a machine (z80sim by
 default); the results, stored at PAD, must be identical.
 
-    python3 pkforth/tests/fuzz.py [count] [seed]
+    python3 pkforth/tests/fuzz.py [count] [seed] [--target ez80]
 
 As a module: main(machine, check) runs the same programs on another machine, and check
 (source, result hex) can compare them with a third engine; Sharp-PC-G850VS/forth/fuzz.py uses this
@@ -97,7 +97,7 @@ def gen_word(rnd, name, depth_target=3, callees=()):
             return
         if r < 0.97 and depth >= 1:
             t = rnd.choice(TEMPLATES1)
-            while STANDARD_ONLY and t in NONSTANDARD:
+            while STANDARD_ONLY and t in NONSTANDARD or WIDE and t in WRAPS:
                 t = rnd.choice(TEMPLATES1)
             out.append(t)
             return
@@ -139,11 +139,14 @@ def gen_word(rnd, name, depth_target=3, callees=()):
 # the index and limit on the return stack, so R@ gets loop data. Left out when standard_only is set (a comparison with Forth850).
 NONSTANDARD = {"DUP >R 3 0 DO R@ + LOOP R> -"}
 STANDARD_ONLY = False
+WIDE = False            # cells wider than 16 bits: no template in WRAPS
+# a loop that wraps around: 65534 turns with 16-bit cells, 2^24 - 2 with 24, too long to run
+WRAPS = {"DUP 5 AND 2 SWAP ?DO 7 XOR LOOP"}
 
 
 def gen_program(rnd, nwords=8):
     lines = ["VARIABLE VA  VARIABLE VB  VARIABLE VC  1234 VA !  -77 VB !  200 VC !", "42 CONSTANT K",
-             "VARIABLE RP", ": R, ( x -- ) RP @ ! 2 RP +! ;",
+             "VARIABLE RP", ": R, ( x -- ) RP @ ! 1 CELLS RP +! ;",
              ": RSUM ( n -- n ) DUP 0> IF DUP 1- RECURSE + THEN ;",
              ": PMIX ( a b -- c ) 2DUP > IF - ELSE + THEN 3 * >R R@ 7 / R> XOR 2DUP 2DROP DUP 2/ + 5 MOD ;",
              ": PSUM ( n -- s ) 0 SWAP 0 ?DO I + I 3 AND IF 1+ THEN LOOP 1000 MIN ;",
@@ -165,7 +168,7 @@ def run_case(src, idx, m, check=None, out=OUT):
     fs = os.path.join(out, "f%d.fs" % idx)
     open(fs, "w").write(src)
     r = subprocess.run([machine.PKFORTH, "--target", m.target, "--run",
-                        "--dump", "%Xh" % m.pad, str(NRES * 2), fs], capture_output=True, text=True)
+                        "--dump", "%Xh" % m.pad, str(NRES * m.cell_bits // 8), fs], capture_output=True, text=True)
     if r.returncode:
         return "host: " + r.stderr.strip()
     want = r.stdout.strip().splitlines()[-1]
@@ -179,7 +182,7 @@ def run_case(src, idx, m, check=None, out=OUT):
     if r.returncode:
         return "compile: " + r.stderr.strip()
     try:
-        res = m.run(asm, dumps=[(m.pad, NRES * 2)])
+        res = m.run(asm, dumps=[(m.pad, NRES * m.cell_bits // 8)])
     except (RuntimeError, ValueError) as e:
         return str(e)
     if res.status != "returned":
@@ -191,10 +194,17 @@ def run_case(src, idx, m, check=None, out=OUT):
 def main(m=None, check=None, standard_only=False, out=OUT):
     """count and seed from the command line; standard_only leaves out the templates that
     need pkforth's extensions (for a comparison with Forth850)."""
-    global STANDARD_ONLY
+    global STANDARD_ONLY, WIDE
     STANDARD_ONLY = standard_only
+    argv = sys.argv[1:]
+    if "--target" in argv:              # on another of pkforth's machines
+        i = argv.index("--target")
+        m = machine.for_target(argv[i + 1])
+        out = os.path.join(out, m.target)
+        del argv[i:i + 2]
     m = m or machine.Z80Sim()
-    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    WIDE = m.cell_bits > 16
+    args = [a for a in argv if not a.startswith("--")]
     n = int(args[0]) if len(args) > 0 else 50
     seed = int(args[1]) if len(args) > 1 else 1
     machine.build.ensure_pkforth()

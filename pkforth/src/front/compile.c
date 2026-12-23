@@ -79,11 +79,23 @@ void compiler_init(Compiler *c, Program *p)
     }
 }
 
+unsigned char *hram_at(Compiler *c, unsigned long a, int n)
+{
+    unsigned long base = a & ~0xFFFFUL;
+    int i;
+    if ((a & 0xFFFF) + (unsigned long)n > 0x10000) return NULL;
+    for (i = 0; i < c->nhram; i++)
+        if (c->hram[i].base == base) return &c->hram[i].mem[a - base];
+    if (c->nhram == HRAM_BANKS) return NULL;
+    c->hram[c->nhram].base = base;
+    c->hram[c->nhram].mem = xcalloc(0x10000, 1);
+    return &c->hram[c->nhram++].mem[a - base];
+}
+
 /* the memory that depends on the CPU, once it is selected (cpu_select) */
 void compiler_start(Compiler *c)
 {
     Program *p = c->p;
-    c->hram = xcalloc(HRAM_SIZE + 8, 1);
     p->dcap = 2 * cpu->data_max;            /* addresses past HERE can still be read */
     p->dmem = xcalloc((size_t)p->dcap + 8, 1);
     p->dreloc = xcalloc((size_t)p->dcap + 8, sizeof(Sym *));

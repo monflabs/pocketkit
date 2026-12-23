@@ -2457,7 +2457,12 @@ static int z80_generate(Program *p, Analysis *an, FILE *out)
     buf_printf(&head, "; Data stack: SP, top of stack in HL. Entry word: %s\n", p->entry->name);
     buf_printf(&head, "; Target: %s\n\n", p->plat->desc);
     if (p->plat->include) buf_printf(&head, "        include \"%s\"\n", p->plat->include);
-    buf_printf(&head, "        org     %04Xh\n\n", p->org);
+    buf_printf(&head, "        org     %04Xh\n", p->org);
+    if (p->plat->head) {
+        const char *const *hl;
+        for (hl = p->plat->head; *hl; hl++) buf_printf(&head, "%s\n", *hl);
+    }
+    buf_puts(&head, "\n");
     buf_puts(&head, "; ======== start: set up the stacks, run the entry word, return ========\n");
     buf_puts(&head, "forth_start:\n");
     buf_puts(&head, "        ld      (rt_bsp), sp            ; BASIC / monitor stack\n");

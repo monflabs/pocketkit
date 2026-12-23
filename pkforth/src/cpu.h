@@ -27,6 +27,7 @@ typedef struct Cpu {
 /* its runtime modules are the embedded files of rt/<name>/ (cpu_rt in platform.h) */
 
 extern const Cpu cpu_z80;
+extern const Cpu cpu_ez80;
 
 /* every CPU (NULL-terminated), and one by name (NULL if unknown, case-insensitive). Besides
  * the real ones are test CPUs with no back end, for --run --cpu NAME: they run a program in

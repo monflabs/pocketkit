@@ -31,6 +31,7 @@ A directive is a `\` comment at the start of a line: `\`, a space, a keyword, th
 | `\ pkforth OPTIONS` | extra compiler options: `\ pkforth --no-break` |
 | `\ error` | the file must NOT compile |
 | `\ error MESSAGE` | the same, and the compiler's errors must contain MESSAGE; may be repeated |
+| `\ floats` | the program needs floating point: skipped on a back end that has none yet (the eZ80's) |
 | `\ setup COMMAND` | a command for the machine, run before the program is loaded: on rt850, any of its commands (`\ setup brk 1` holds BREAK, `\ setup keys 2C 28` types keys); z80sim has none and fails the test |
 
 Without an `expect halt`, the program must also return.

@@ -1,6 +1,7 @@
 \ With --size, F+ F- F* F/ FTRUNC FLOOR FROUND D>F F>D are calls to shared routines that take
 \ their operands off the stack: a word made of one of them (its xt) is not a leaf.
 \ pkforth --size
+\ floats
 \ expect text 0 "3. 3.5 .25 -.5"
 \ expect text 1 "2. 2. 3. 7. 9"
 \ expect text 2 "-43 -42 -11 7"

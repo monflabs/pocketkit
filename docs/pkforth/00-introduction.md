@@ -1,6 +1,6 @@
 # pkforth (Pocket Forth): compiler guide
 
-`pkforth` (Pocket Forth) is an optimising ahead-of-time (AOT) compiler, whose goal is to generate code as close as possible to hand-written assembly. It reads a Forth program written for [Forth850](https://github.com/Robert-van-Engelen/Forth850) and writes one Z80 assembly file for z88dk. That file holds native code for the Sharp PC-G850V(S), or for a plain Z80 with `--target z80`: only the words the program uses, the data it needs, and the runtime routines they call. Nothing is interpreted at run time.
+`pkforth` (Pocket Forth) is an optimising ahead-of-time (AOT) compiler, whose goal is to generate code as close as possible to hand-written assembly. It reads a Forth program written for [Forth850](https://github.com/Robert-van-Engelen/Forth850) and writes one Z80 or eZ80 assembly file for z88dk. That file holds native code for the Sharp PC-G850V(S), for a plain Z80 with `--target z80`, or for an eZ80 in ADL mode with 24-bit cells (`--target ez80`, and the TI-84 Plus CE with `--target ti84ce`): only the words the program uses, the data it needs, and the runtime routines they call. Nothing is interpreted at run time.
 
 For the PC-G850V(S), pkforth adds the machine's own words ([chapter 9.2](platforms/g850-words.md)): keyboard, screen, sound, graphics, time, files, serial port and printer, and BASIC's own decimal numbers, variables, arrays and string functions. Where the machine's BASIC has the command, the word **keeps BASIC's name** (`PSET`, `LINE`, `CIRCLE`, `PAINT`, `GPRINT`…), with BASIC's arguments in Forth's order, so that they are easy to find and to use for anyone who knows the machine.
 
@@ -107,6 +107,20 @@ The guide has three parts: using pkforth (chapters 1 to 8), the platforms (chapt
     - [Console](platforms/z80.md#console)
     - [No BREAK checks](platforms/z80.md#no-break-checks)
     - [z80sim](platforms/z80.md#z80sim)
+  - [9.5 Plain eZ80 (`--target ez80`)](platforms/ez80.md)
+    - [Cells of 24 bits](platforms/ez80.md#cells-of-24-bits)
+    - [The runtime model](platforms/ez80.md#the-runtime-model)
+    - [Start and end](platforms/ez80.md#start-and-end)
+    - [Memory map](platforms/ez80.md#memory-map)
+    - [Console](platforms/ez80.md#console)
+    - [ez80sim](platforms/ez80.md#ez80sim)
+    - [Tests](platforms/ez80.md#tests)
+  - [9.6 TI-84 Plus CE (`--target ti84ce`)](platforms/ti84ce.md)
+    - [The program](platforms/ti84ce.md#the-program)
+    - [Start and end](platforms/ti84ce.md#start-and-end)
+    - [Memory map](platforms/ti84ce.md#memory-map)
+    - [Console](platforms/ti84ce.md#console)
+    - [Testing without a calculator](platforms/ti84ce.md#testing-without-a-calculator)
 
 **Inside pkforth**: how the compiler works, for those who want to know or to change it.
 

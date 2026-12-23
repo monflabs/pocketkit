@@ -21,6 +21,8 @@
     * [9.2 PC-G850VS words](/pkforth/platforms/g850-words)
     * [9.3 PC-G850VS performance](/pkforth/platforms/g850-performance)
     * [9.4 Plain Z80](/pkforth/platforms/z80)
+    * [9.5 Plain eZ80](/pkforth/platforms/ez80)
+    * [9.6 TI-84 Plus CE](/pkforth/platforms/ti84ce)
   * Inside pkforth
     * [10. Optimisations](/pkforth/10-optimisations)
     * [11. Z80 optimisations](/pkforth/11-z80-optimisations)

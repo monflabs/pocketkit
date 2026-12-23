@@ -84,9 +84,11 @@ static unsigned char *mem_ptr(Compiler *c, Value a, int n, int write)
 {
     Program *p = c->p;
     if (!a.sym) {
-        ucell u = ucell_of(a.n);
-        if (u >= HRAM_SIZE) diag_fatal(c->loc, "address %lXh is out of the compile-time RAM (0-FFFFh)", (unsigned long)u);
-        return &c->hram[u];
+        unsigned long u = (unsigned long)ucell_of(a.n);
+        unsigned char *m = hram_at(c, u, n);
+        if (!m) diag_fatal(c->loc, "address %lXh: the compile-time RAM has at most %d banks of 64 KB, and a cell cannot cross from one to the next",
+                           u, HRAM_BANKS);
+        return m;
     }
     switch (a.sym->kind) {
     case SYM_DATA:

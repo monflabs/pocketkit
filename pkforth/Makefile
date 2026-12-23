@@ -6,7 +6,7 @@
 
 CC      ?= cc
 CFLAGS  ?= -std=c99 -O2 -Wall -Wextra -pedantic
-SRCS    := $(wildcard src/*.c src/front/*.c src/ir/*.c src/analyze/*.c src/gen/*.c src/z80/*.c)
+SRCS    := $(wildcard src/*.c src/front/*.c src/ir/*.c src/analyze/*.c src/gen/*.c src/z80/*.c src/ez80/*.c)
 SRCS    := $(filter-out src/embedded.c,$(SRCS)) src/embedded.c
 HDRS    := $(wildcard src/*.h src/*/*.h)
 # every processor's and machine's runtime modules and preludes; embed groups them by folder
@@ -25,16 +25,20 @@ tools/embed: tools/embed.c
 tools/z80sim: tools/z80sim.c src/z80/z80cpu.h
 	$(CC) $(CFLAGS) -o $@ $<
 
+# the plain eZ80 machine in ADL mode (--target ez80)
+tools/ez80sim: tools/ez80sim.c
+	$(CC) $(CFLAGS) -o $@ $<
+
 # the tests (they need Python 3 and z88dk); check.py also runs them without make
 PY ?= python3
 
-test: pkforth tools/z80sim
+test: pkforth tools/z80sim tools/ez80sim
 	$(PY) check.py --quick
 
-check: pkforth tools/z80sim
+check: pkforth tools/z80sim tools/ez80sim
 	$(PY) check.py
 
 clean:
-	rm -f pkforth tools/embed tools/z80sim src/embedded.c src/embedded.c.files
+	rm -f pkforth tools/embed tools/z80sim tools/ez80sim src/embedded.c src/embedded.c.files
 
 .PHONY: check test clean

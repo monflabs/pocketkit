@@ -37,7 +37,7 @@ static const char *const g850_brk[] = {
 
 static const Platform g850 = {
     "g850", "Sharp PC-G850V / PC-G850VS: ROM output routines, 24x6 screen, BREAK key", &cpu_z80,
-    NULL, 0x0100, 0x7B00, 0x7C00,
+    NULL, NULL, 0x0100, 0x7B00, 0x7C00,
     g850_start, g850_exit, g850_brk
 };
 
@@ -54,11 +54,70 @@ static const char *const z80_exit[] = { NULL };
 
 static const Platform z80 = {
     "z80", "plain Z80: 64 KB RAM, console on I/O port 1 (pkforth's tools/z80sim)", &cpu_z80,
-    NULL, 0x0100, 0xFB00, 0xFC00,
+    NULL, NULL, 0x0100, 0xFB00, 0xFC00,
     z80_start, z80_exit, NULL
 };
 
-const Platform *const platforms[] = { &g850, &z80, NULL };
+/* ---- a plain eZ80 machine in ADL mode: 16 MB of RAM and a console on I/O port 1, nothing
+ * else. It is the machine of pkforth's own emulator, tools/ez80sim.c, which calls the
+ * program at 000100h with its return address on a small stack below it. The data stack
+ * (IX) grows down from E00000h, the return stack (SP) from F00000h; PAD and the TIB are below
+ * 64 KB, with the program (z80asm puts at most 64 KB in a section). */
+
+static const char *const ez80_start[] = {
+    "        ld      sp, 0F00000h            ; the return stack",
+    "        ld      ix, 0E00000h            ; the data stack",
+    NULL
+};
+
+static const char *const ez80_exit[] = { NULL };
+
+static const Platform ez80 = {
+    "ez80", "plain eZ80 (ADL mode, 24-bit cells): 16 MB RAM, console on I/O port 1 (pkforth's tools/ez80sim)",
+    &cpu_ez80, NULL, NULL, 0x000100, 0x00FB00, 0x00FC00,
+    ez80_start, ez80_exit, NULL
+};
+
+/* ---- the TI-84 Plus CE: an eZ80 assembly program (Asm(prgmNAME), or a shell), run by TI-OS
+ * in ADL mode. The addresses are those of CE-Programming's include file (src/include/
+ * ti84pce.inc in its toolchain, names given here as ti.NAME). The program is loaded at
+ * ti.userMem (D1A881h), after the two bytes that mark it (ti.tExtTok, ti.tAsm84CeCmp).
+ *
+ * TI-OS wants IY = ti.flags (D00080h) in its routines and its interrupt handler, and pkforth's
+ * code uses IY: interrupts are off while the program runs, and the console module sets IY
+ * for each call to TI-OS. The data stack (IX) is ti.pixelShadow, ti.pixelShadow2 and
+ * ti.cmdPixelShadow, 25200 bytes from D031F6h, scratch RAM of the OS; the return stack is the
+ * OS's own (ti.stackBot..ti.stackTop, 4 KB). PAD and the TIB are in ti.saveSScreen (D0EA1Fh,
+ * 21945 bytes). No BREAK test yet (the ON key). Untested on a calculator. */
+
+static const char *const ti84ce_head[] = {
+    "        defb    0EFh, 7Bh               ; ti.tExtTok, ti.tAsm84CeCmp: an eZ80 assembly program",
+    NULL
+};
+
+static const char *const ti84ce_start[] = {
+    "        di                              ; TI-OS's interrupt handler wants IY = ti.flags",
+    "        ld      ix, 0D09466h            ; the data stack: the top of ti.cmdPixelShadow",
+    "        ld      iy, 0D00080h            ; ti.flags",
+    "        call    020810h                 ; ti.ClrScrnFull",
+    "        call    020828h                 ; ti.HomeUp",
+    NULL
+};
+
+static const char *const ti84ce_exit[] = {
+    "        ld      iy, 0D00080h            ; ti.flags, for TI-OS",
+    "        res     4, (iy+9)               ; ti.onInterrupt, (iy+ti.onFlags): forget the ON key",
+    "        ei",
+    NULL
+};
+
+static const Platform ti84ce = {
+    "ti84ce", "TI-84 Plus CE (eZ80, ADL mode, 24-bit cells): TI-OS text output, a .8xp with tools/to8xp.py",
+    &cpu_ez80, NULL, ti84ce_head, 0xD1A87F, 0xD0EA1F, 0xD0EB1F,
+    ti84ce_start, ti84ce_exit, NULL
+};
+
+const Platform *const platforms[] = { &g850, &z80, &ez80, &ti84ce, NULL };
 
 const Platform *platform_find(const char *name)
 {
