@@ -1,4 +1,5 @@
-/* main.c - pkforth (Pocket Forth): compile a Forth850 program to Z80 assembly.
+/* main.c - pkforth (Pocket Forth): compile a Forth850 program to the assembly of the
+ * target machine's processor.
  *
  *   pkforth [options] prog.fs [-o prog.asm]
  */
@@ -118,6 +119,8 @@ int main(int argc, char **argv)
         else usage();
     }
     if (!in) usage();
+    cpu_select(prog.plat->cpu);
+    compiler_start(c);
     if (prog.org < 0) prog.org = prog.plat->org;
     if (!prog.plat->brk) prog.brk_mode = 0;
     if (!outname) outname = default_output(in);
@@ -184,7 +187,7 @@ int main(int argc, char **argv)
 
     out = fopen(outname, "w");
     if (!out) { perror(outname); return 1; }
-    if (target_z80.generate(&prog, &an, out)) { fclose(out); remove(outname); return 1; }
+    if (prog.plat->cpu->backend->generate(&prog, &an, out)) { fclose(out); remove(outname); return 1; }
     fclose(out);
     return 0;
 }

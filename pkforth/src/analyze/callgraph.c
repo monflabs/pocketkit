@@ -134,7 +134,7 @@ static void mark_area(Walk *k, DataArea *d)
         if (k->p->dreloc[i]) {
             Value v;
             v.sym = k->p->dreloc[i];
-            v.n = cell_of(k->p->dmem[i] | (k->p->dmem[i + 1] << 8));
+            v.n = cell_get(&k->p->dmem[i]);
             mark_sym(k, v);
         }
 }

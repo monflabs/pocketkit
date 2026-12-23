@@ -54,9 +54,6 @@ void compiler_init(Compiler *c, Program *p)
     memset(c, 0, sizeof *c);
     c->p = p;
     c->base = 10;
-    c->hram = xcalloc(65536, 1);
-    p->dmem = xcalloc(65536, 1);
-    p->dreloc = xcalloc(65536, sizeof(Sym *));
     p->dsym = sym_new(p, SYM_DATA);
     p->dsym->name = "forth_data";
     for (i = 0; i < P__COUNT; i++) {
@@ -82,20 +79,37 @@ void compiler_init(Compiler *c, Program *p)
     }
 }
 
+/* the memory that depends on the CPU, once it is selected (cpu_select) */
+void compiler_start(Compiler *c)
+{
+    Program *p = c->p;
+    c->hram = xcalloc(HRAM_SIZE + 8, 1);
+    p->dcap = 2 * cpu->data_max;            /* addresses past HERE can still be read */
+    p->dmem = xcalloc((size_t)p->dcap + 8, 1);
+    p->dreloc = xcalloc((size_t)p->dcap + 8, sizeof(Sym *));
+}
+
 /* ---------------------------------------------------------------- data space */
 
 int data_here(Compiler *c) { return c->p->dsize; }
 
 void data_allot(Compiler *c, int n)
 {
-    if (c->p->dsize + n < 0 || c->p->dsize + n > 0x8000) diag_fatal(c->loc, "data space overflow");
+    if (c->p->dsize + n < 0 || c->p->dsize + n > cpu->data_max) diag_fatal(c->loc, "data space overflow");
     c->p->dsize += n;
 }
 
 void data_comma(Compiler *c, Value v)
 {
     eval_store(c, val_addr(c->p->dsym, c->p->dsize), v);
-    data_allot(c, 2);
+    data_allot(c, cell_bytes());
+}
+
+/* ALIGN: HERE to the CPU's alignment of cells (nothing on the Z80) */
+void data_align(Compiler *c)
+{
+    int r = c->p->dsize % cpu->align;
+    if (r) data_allot(c, cpu->align - r);
 }
 
 /* ---------------------------------------------------------------- emitting IR */
@@ -411,7 +425,7 @@ void special_run(Compiler *c, Special s, int compiling)
     Program *p = c->p;
     Word *w;
     Value v;
-    int l, len;
+    int l, len, k;
     CfEntry e;
     Ir *x;
 
@@ -446,8 +460,12 @@ void special_run(Compiler *c, Special s, int compiling)
         c->latest = w;
         break;
     case S_VARIABLE: case S_TWOVARIABLE: case S_CREATE: case S_BUFFER:
-        len = s == S_VARIABLE ? 2 : s == S_TWOVARIABLE ? 4 : 0;
-        if (s == S_BUFFER) len = ds_pop(c).n & 0xFFFF;
+        len = s == S_VARIABLE ? cell_bytes() : s == S_TWOVARIABLE ? 2 * cell_bytes() : 0;
+        if (s == S_BUFFER) {
+            ucell u = ucell_of(ds_pop(c).n);
+            len = u > (ucell)cpu->data_max ? cpu->data_max + 1 : (int)u;      /* too large: overflow */
+        }
+        data_align(c);
         w = word_new(c, parse_new_name(c, special_info[s].name), W_CREATE);
         w->val = val_addr(p->dsym, data_here(c));
         data_allot(c, len);
@@ -455,6 +473,7 @@ void special_run(Compiler *c, Special s, int compiling)
         break;
     case S_VALUE: case S_TWOVALUE:
         w = word_new(c, parse_new_name(c, "VALUE"), s == S_VALUE ? W_VALUE : W_2VALUE);
+        data_align(c);
         w->val = val_addr(p->dsym, data_here(c));
         if (s == S_VALUE) data_comma(c, ds_pop(c));
         else { Value hi = ds_pop(c), lo = ds_pop(c); data_comma(c, hi); data_comma(c, lo); }
@@ -462,9 +481,12 @@ void special_run(Compiler *c, Special s, int compiling)
         break;
     case S_DEFER:
         w = word_new(c, parse_new_name(c, "DEFER"), W_DEFER);
+        data_align(c);
         w->val = val_addr(p->dsym, data_here(c));
-        eval_cstore(c, w->val, 0xC3);                    /* jp target */
-        data_allot(c, 1);
+        for (k = 0; k < cpu->defer_oplen; k++) {        /* the jump (Z80: jp), then its target */
+            eval_cstore(c, val_addr(p->dsym, data_here(c)), cpu->defer_op[k]);
+            data_allot(c, 1);
+        }
         data_comma(c, val_addr(sym_word(p, dict_find(c, "UNDEF")), 0));
         c->latest = w;
         break;
@@ -866,21 +888,31 @@ void special_run(Compiler *c, Special s, int compiling)
 static void do_number(Compiler *c, const char *tok)
 {
     int64_t v;
-    int dbl;
+    int dbl, isfloat = 0;
     if (!parse_number(tok, c->base, &v, &dbl)) {
         /* as Forth850's NUMBER: not a number in BASE, then maybe a float (>FLOAT, in decimal
          * whatever BASE is), which is two cells like a double */
         uint32_t f;
         if (fmath_atof(tok, (int)strlen(tok), &f)) { undefined(c->loc, NULL, tok); return; }
         v = (int64_t)f;
-        dbl = 1;
+        dbl = isfloat = 1;
     }
-    if (c->state) {
-        compile_lit(c, val_num((int)(v & 0xFFFF)));
-        if (dbl) compile_lit(c, val_num((int)((v >> 16) & 0xFFFF)));
-    } else {
-        ds_push(c, val_num((int)(v & 0xFFFF)));
-        if (dbl) ds_push(c, val_num((int)((v >> 16) & 0xFFFF)));
+    {
+        Value lo, hi;
+        if (isfloat) {                  /* Forth850's float: two cells of 16 bits */
+            lo = val_num((int)(v & 0xFFFF));
+            hi = val_num((int)((v >> 16) & 0xFFFF));
+        } else {
+            lo = val_num(dcell_lo((uint64_t)v));
+            hi = val_num(dcell_hi((uint64_t)v));
+        }
+        if (c->state) {
+            compile_lit(c, lo);
+            if (dbl) compile_lit(c, hi);
+        } else {
+            ds_push(c, lo);
+            if (dbl) ds_push(c, hi);
+        }
     }
 }
 

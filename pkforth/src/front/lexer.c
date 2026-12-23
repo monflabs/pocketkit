@@ -115,12 +115,11 @@ int parse_number(const char *s, int base, int64_t *value, int *is_double)
         if (*s == '.') { dbl = 1; continue; }
         d = digit_value((unsigned char)*s);
         if (d >= base) return 0;
-        v = v * (uint64_t)base + (uint64_t)d;
-        v &= UINT64_C(0xFFFFFFFF);
+        v = udcell_of(v * (uint64_t)base + (uint64_t)d);     /* wraps to a double cell */
         any = 1;
     }
     if (!any) return 0;
-    *value = neg ? -(int64_t)v : (int64_t)v;
+    *value = dcell_of(neg ? 0 - v : v);
     *is_double = dbl;
     return 1;
 }

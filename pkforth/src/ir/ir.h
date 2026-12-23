@@ -127,7 +127,8 @@ typedef struct {
     VEC(Word *) words;      /* every word ever defined, in definition order */
     Word *entry;
     /* compile-time data space (emitted as the data section) */
-    unsigned char *dmem;
+    unsigned char *dmem;    /* dcap bytes: twice the CPU's largest data space */
+    int dcap;
     Sym **dreloc;           /* dreloc[off] = symbol of the cell stored at off, or NULL */
     int dsize;
     Sym *dsym;              /* SYM_DATA */

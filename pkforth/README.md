@@ -110,14 +110,15 @@ pkforth/
   src/
     main.c            command line
     version.h         the version (--version)
-    cell.h            the target's cell types (16/32 bits, from stdint.h), the same on every host
+    cpu.c/.h          the processors: cell width, byte order, alignment, back end
+    cell.h            the target's cell types (as wide as the processor's, from stdint.h), the same on every host
     util.c/.h         buffers, vectors, diagnostics
     ir/               IR definition, the primitive table (prims.h)
     front/            lexer, compiler (dictionary, control flow, defining words), compile-time evaluator
     analyze/          call graph, reachability, recursion; target-independent optimiser
     z80/z80_gen.c     Z80 back end: virtual stack, instruction selection, asm peephole, runtime linking
     target.h          the interface between the analyser and a back end
-    platform.c/.h     the machines (--target): start and exit code, BREAK test, buffers, runtime folder
+    platform.c/.h     the machines (--target): processor, start and exit code, BREAK test, buffers, runtime folder
     fmath.c/.h        floats at compile time: Forth850's library run on the Z80 emulator (z80/z80cpu.h);
                       fmath_code.c is that library, assembled (made by tools/fmath.py)
   rt/z80/*.asm        generic Z80 runtime modules; only the routines a program uses are included

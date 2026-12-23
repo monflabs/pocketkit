@@ -1,17 +1,20 @@
 /* platform.h - the machines a program can be compiled for.
  *
- * The code generator emits plain Z80 code. What depends on the machine is collected in
- * one Platform entry: the start and exit code, the BREAK-key test, fixed buffer addresses,
- * and the runtime modules that use the ROM or the hardware (EMIT and its cursor). The
- * shared Z80 modules are in rt/z80/, the machine's own in rt/z80/targets/<name>/. */
+ * A machine runs on one processor (cpu.h), which sets the cell size and picks the back end.
+ * What depends on the machine itself is collected in one Platform entry: the start and exit
+ * code, the BREAK-key test, fixed buffer addresses, and the runtime modules that use the ROM
+ * or the hardware (EMIT and its cursor). The processor's shared modules are in rt/<cpu>/,
+ * the machine's own in rt/<cpu>/targets/<name>/. */
 #ifndef PLATFORM_H
 #define PLATFORM_H
 
 #include "target.h"
+#include "cpu.h"
 
 typedef struct Platform {
     const char *name;               /* --target NAME */
     const char *desc;               /* one line for --target help */
+    const Cpu *cpu;                 /* its processor: the cell size and the back end */
     const char *include;            /* an asm file to include, or NULL (the modules define what they use) */
     int org;                        /* default load address */
     int pad, tib;                   /* addresses of PAD and TIB */

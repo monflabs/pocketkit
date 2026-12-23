@@ -43,7 +43,7 @@ The details are in [4.8](04-runtime-model.md#machine-words) and [12.5](12-inside
 ## Adding a platform
 
 A new Z80 machine takes:
-1. an entry in `src/platform.c` (the `Platform` structure of `src/platform.h`): its name and description, an assembly file to include (normally none), the load address, `PAD` and `TIB`, the lines of assembly for the start (setting SP), the exit and the BREAK test (or none), its modules, and its prelude (or none); then add it to the `platforms[]` list, which `--target help` prints;
+1. an entry in `src/platform.c` (the `Platform` structure of `src/platform.h`): its name and description, its processor (`&cpu_z80`), an assembly file to include (normally none), the load address, `PAD` and `TIB`, the lines of assembly for the start (setting SP), the exit and the BREAK test (or none), its modules, and its prelude (or none); then add it to the `platforms[]` list, which `--target help` prints;
 2. a folder `rt/z80/targets/<name>/` with at least `rt_emit` (the character in A, keeping BC, DE, HL and IX), `rt_break` if it has a BREAK test, and the routines of the machine words it has (`rt_xy` for the cursor words); optionally a prelude of its own, `lib/targets/<name>.fs`;
 3. an `-a target_<name>_modules rt/z80/targets/<name>/*.asm` group in the `Makefile` and `build.py` (and `-a target_<name>_lib` for the prelude), and their declarations in `src/target.h`;
 4. a page `docs/pkforth/platforms/<name>.md`, and a line in the table above.

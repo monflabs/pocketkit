@@ -14,6 +14,7 @@
  */
 #include "analyze.h"
 #include "../fmath.h"
+#include "../cpu.h"
 #include <string.h>
 #include <stdlib.h>
 
@@ -174,8 +175,8 @@ static int num(Ir *x) { return cell_of(x->v.n); }
 
 int fold2(Prim p, Value a, Value b, Value *r)
 {
-    int x = cell_of(a.n), y = cell_of(b.n);
-    unsigned ux = (unsigned)x & 0xFFFFu, uy = (unsigned)y & 0xFFFFu;
+    int64_t x = cell_of(a.n), y = cell_of(b.n);
+    uint64_t ux = ucell_of(x), uy = ucell_of(y);
     if (p == P_PLUS) {
         if (a.sym && b.sym) return 0;
         *r = a.sym ? a : b;
@@ -195,18 +196,18 @@ int fold2(Prim p, Value a, Value b, Value *r)
     case P_AND: r->n = cell_of(x & y); return 1;
     case P_OR: r->n = cell_of(x | y); return 1;
     case P_XOR: r->n = cell_of(x ^ y); return 1;
-    case P_LSHIFT: r->n = y >= 16 || y < 0 ? 0 : cell_of(ux << y); return 1;
-    case P_RSHIFT: r->n = y >= 16 || y < 0 ? 0 : cell_of(ux >> y); return 1;
+    case P_LSHIFT: r->n = y >= cell_bits || y < 0 ? 0 : cell_of((int64_t)(ux << y)); return 1;
+    case P_RSHIFT: r->n = y >= cell_bits || y < 0 ? 0 : cell_of((int64_t)(ux >> y)); return 1;
     case P_EQ: r->n = x == y ? -1 : 0; return 1;
     case P_NE: r->n = x != y ? -1 : 0; return 1;
     case P_LT: r->n = x < y ? -1 : 0; return 1;
     case P_GT: r->n = x > y ? -1 : 0; return 1;
     case P_ULT: r->n = ux < uy ? -1 : 0; return 1;
     case P_UGT: r->n = ux > uy ? -1 : 0; return 1;
-    case P_MAX: r->n = x > y ? x : y; return 1;
-    case P_MIN: r->n = x < y ? x : y; return 1;
-    case P_UMAX: r->n = cell_of(ux > uy ? ux : uy); return 1;
-    case P_UMIN: r->n = cell_of(ux < uy ? ux : uy); return 1;
+    case P_MAX: r->n = cell_of(x > y ? x : y); return 1;
+    case P_MIN: r->n = cell_of(x < y ? x : y); return 1;
+    case P_UMAX: r->n = cell_of((int64_t)(ux > uy ? ux : uy)); return 1;
+    case P_UMIN: r->n = cell_of((int64_t)(ux < uy ? ux : uy)); return 1;
     case P_SLASH: if (!y) return 0; r->n = cell_of(x / y); return 1;
     case P_MOD: if (!y) return 0; r->n = cell_of(x % y); return 1;
     default: return 0;
@@ -215,14 +216,20 @@ int fold2(Prim p, Value a, Value b, Value *r)
 
 int fold1(Prim p, Value a, Value *r)
 {
-    int x = cell_of(a.n);
+    int64_t x = cell_of(a.n);
     *r = a;
     switch (p) {
     case P_INC: case P_CHARPLUS: r->n = cell_of(x + 1); return 1;
     case P_DEC: r->n = cell_of(x - 1); return 1;
-    case P_INC2: case P_CELLPLUS: r->n = cell_of(x + 2); return 1;
+    case P_INC2: r->n = cell_of(x + 2); return 1;
+    case P_CELLPLUS: r->n = cell_of(x + cell_bytes()); return 1;
     case P_DEC2: r->n = cell_of(x - 2); return 1;
-    case P_CHARS: case P_ALIGNED: return 1;
+    case P_CHARS: return 1;
+    case P_ALIGNED:                 /* the data space starts aligned; other areas may not */
+        if (cpu->align == 1) return 1;
+        if (a.sym && a.sym->kind != SYM_DATA) return 0;
+        r->n = cell_of(x + (cpu->align - (int64_t)(ucell_of(x) % (ucell)cpu->align)) % cpu->align);
+        return 1;
     default: break;
     }
     if (a.sym) return 0;
@@ -230,7 +237,8 @@ int fold1(Prim p, Value a, Value *r)
     case P_NEGATE: r->n = cell_of(-x); return 1;
     case P_INVERT: r->n = cell_of(~x); return 1;
     case P_ABS: r->n = cell_of(x < 0 ? -x : x); return 1;
-    case P_TWOSTAR: case P_CELLS: r->n = cell_of(x * 2); return 1;
+    case P_TWOSTAR: r->n = cell_of(x * 2); return 1;
+    case P_CELLS: r->n = cell_of(x * cell_bytes()); return 1;
     case P_TWOSLASH: r->n = cell_of(x < 0 ? ~(~x >> 1) : x >> 1); return 1;
     case P_ZEQ: r->n = x == 0 ? -1 : 0; return 1;
     case P_ZNE: r->n = x != 0 ? -1 : 0; return 1;
@@ -274,7 +282,8 @@ static int add_const(Ir *a, Ir *b, int *n)
         switch (a->a) {
         case P_INC: case P_CHARPLUS: *n = 1; return 1;
         case P_DEC: *n = -1; return 1;
-        case P_INC2: case P_CELLPLUS: *n = 2; return 1;
+        case P_INC2: *n = 2; return 1;
+        case P_CELLPLUS: *n = cell_bytes(); return 1;
         case P_DEC2: *n = -2; return 1;
         default: return 0;
         }
@@ -283,8 +292,9 @@ static int add_const(Ir *a, Ir *b, int *n)
     return 0;
 }
 
-/* A floating-point word on float operands (in[]: the cells, the top last); 0 if it is not
- * one, or if it would throw (then it stays, to throw at run time). */
+/* A floating-point word on float operands (in[]: the cells, the top last; a float is two
+ * cells of 16 bits, fmath.h); 0 if it is not one, or if it would throw (then it stays, to
+ * throw at run time). */
 static int foldf(Prim p, const cell *in, cell *out)
 {
     static const struct { Prim p; const char *routine; } ops[] = {
@@ -292,12 +302,12 @@ static int foldf(Prim p, const cell *in, cell *out)
         { P_FTRUNC, "ftrunc" }, { P_FLOOR, "ffloor" }, { P_FROUND, "fround" }, { P_FNEGATE, "fneg" },
         { P_FABS, "fabs" }, { P_DTOF, "itof" }, { P_FTOD, "ftoi" }
     };
-    uint32_t x = (uint32_t)(ucell)in[1] << 16 | (ucell)in[0], r;
+    uint32_t x = ((uint32_t)in[1] & 0xFFFF) << 16 | ((uint32_t)in[0] & 0xFFFF), r;
     unsigned i;
     for (i = 0; i < sizeof ops / sizeof ops[0] && ops[i].p != p; i++) ;
     if (i == sizeof ops / sizeof ops[0]) return 0;
     if (prim_info[p].in == 4) {
-        uint32_t y = (uint32_t)(ucell)in[3] << 16 | (ucell)in[2];
+        uint32_t y = ((uint32_t)in[3] & 0xFFFF) << 16 | ((uint32_t)in[2] & 0xFFFF);
         if ((p == P_FSLASH && !(y >> 16)) || fmath_op2(ops[i].routine, x, y, &r)) return 0;
     } else if (fmath_op1(ops[i].routine, x, &r) && p != P_DTOF) {
         return 0;
@@ -353,7 +363,7 @@ static int peephole(Def *d)
                 l2 = add_const(e, f, &n2);
                 if (l2) {
                     Ir *last = l2 == 2 ? f : e;
-                    cell sum = cell_of(n1 + n2);
+                    cell sum = cell_of((int64_t)n1 + n2);
                     int k;
                     for (k = 0; k < l1 + l2; k++) nop(a + k);
                     if (sum) {                      /* reuse the first two slots */
@@ -482,7 +492,7 @@ static int p_pop(Pure *m, cell *x)
     return 1;
 }
 
-static int p_push(Pure *m, int x)
+static int p_push(Pure *m, int64_t x)
 {
     if (m->sp >= PURE_STACK) return 0;
     m->st[m->sp++] = cell_of(x);
@@ -512,9 +522,9 @@ static int pure_prim(Pure *m, Prim p)
         return p_pop(m, &e) && p_pop(m, &c) && p_pop(m, &b) && p_pop(m, &a) && p_push(m, a) && p_push(m, b)
             && p_push(m, c) && p_push(m, e) && p_push(m, a) && p_push(m, b);
     case P_WITHIN: {            /* (x - lo) u< (hi - lo) */
-        unsigned d1, d2;
+        ucell d1, d2;
         if (!(p_pop(m, &c) && p_pop(m, &b) && p_pop(m, &a))) return 0;
-        d1 = (unsigned)(a - b) & 0xFFFFu; d2 = (unsigned)(c - b) & 0xFFFFu;
+        d1 = ucell_of((int64_t)a - b); d2 = ucell_of((int64_t)c - b);
         return p_push(m, d1 < d2 ? -1 : 0);
     }
     default: break;
@@ -569,7 +579,7 @@ static int pure_run(Pure *m, Word *w, int depth)
             lp[x->a].idx = a; lp[x->a].lim = b;
             break;
         case I_LOOP:
-            lp[x->a].idx = cell_of(lp[x->a].idx + 1);
+            lp[x->a].idx = cell_of((int64_t)lp[x->a].idx + 1);
             if (lp[x->a].idx != lp[x->a].lim) pc = lab[x->b];
             break;
         case I_PLOOP: {
@@ -577,10 +587,10 @@ static int pure_run(Pure *m, Word *w, int depth)
             int64_t r;
             ok = p_pop(m, &a);
             if (!ok) break;
-            dd = cell_of(lp[x->a].idx - lp[x->a].lim);
+            dd = cell_of((int64_t)lp[x->a].idx - lp[x->a].lim);
             r = (int64_t)dd + a;
             crossed = a >= 0 ? (dd < 0 && r >= 0) : (dd >= 0 && r < 0);
-            lp[x->a].idx = cell_of(lp[x->a].idx + a);
+            lp[x->a].idx = cell_of((int64_t)lp[x->a].idx + a);
             if (!crossed) pc = lab[x->b];
             break;
         }

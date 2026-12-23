@@ -1,5 +1,5 @@
 /* platform.c - the machines a program can be compiled for (see platform.h).
- * To add one: a Platform entry here, its modules in rt/z80/targets/<name>/ (at least rt_emit,
+ * To add one: a Platform entry here (on a Cpu of cpu.c), its modules in rt/z80/targets/<name>/ (at least rt_emit,
  * plus rt_break if it has a BREAK test, and the routines of the machine words it has, see
  * MACHINE_LIST in ir/prims.h), an -a target_<name>_modules group in the Makefile and its
  * declaration in target.h. */
@@ -36,7 +36,7 @@ static const char *const g850_brk[] = {
 };
 
 static const Platform g850 = {
-    "g850", "Sharp PC-G850V / PC-G850VS: ROM output routines, 24x6 screen, BREAK key",
+    "g850", "Sharp PC-G850V / PC-G850VS: ROM output routines, 24x6 screen, BREAK key", &cpu_z80,
     NULL, 0x0100, 0x7B00, 0x7C00,
     g850_start, g850_exit, g850_brk,
     target_g850_modules, &target_g850_nmodules,
@@ -55,7 +55,7 @@ static const char *const z80_start[] = {
 static const char *const z80_exit[] = { NULL };
 
 static const Platform z80 = {
-    "z80", "plain Z80: 64 KB RAM, console on I/O port 1 (pkforth's tools/z80sim)",
+    "z80", "plain Z80: 64 KB RAM, console on I/O port 1 (pkforth's tools/z80sim)", &cpu_z80,
     NULL, 0x0100, 0xFB00, 0xFC00,
     z80_start, z80_exit, NULL,
     target_z80_modules, &target_z80_nmodules,

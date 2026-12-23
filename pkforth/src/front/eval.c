@@ -4,6 +4,8 @@
  * IMMEDIATE words, defining words with CREATE ... DOES>. Cells are Values, so an address
  * of the data space, of a string or of a word stays symbolic and is emitted as a label
  * expression. Plain numeric addresses go to a scratch 64 KB RAM that is not emitted.
+ * Cells are as wide as the CPU says (cell.h); arithmetic that can overflow is done in 64
+ * bits, or unsigned for doubles.
  */
 #include "compile.h"
 #include "../platform.h"
@@ -34,26 +36,30 @@ static int num(Compiler *c, Value v)
 }
 
 static int pop_n(Compiler *c) { return num(c, ds_pop(c)); }
-static unsigned pop_u(Compiler *c) { return (unsigned)pop_n(c) & 0xFFFFu; }
-static void push_n(Compiler *c, int64_t n) { ds_push(c, val_num((int)(n & 0xFFFF))); }
+static ucell pop_u(Compiler *c) { return ucell_of(pop_n(c)); }
+static void push_n(Compiler *c, int64_t n) { ds_push(c, val_num(cell_of(n))); }
 static void push_flag(Compiler *c, int f) { push_n(c, f ? -1 : 0); }
 
-static int64_t pop_d(Compiler *c)       /* double: high cell on top */
+static dcell pop_d(Compiler *c)         /* double: high cell on top */
 {
-    unsigned hi = pop_u(c), lo = pop_u(c);
-    return dcell_of(((int64_t)hi << 16) | lo);
+    int hi = pop_n(c), lo = pop_n(c);
+    return dcell_make(hi, lo);
 }
 
-/* a float: two cells, the high one on top (as a double) */
-static uint32_t pop_f(Compiler *c) { unsigned hi = pop_u(c), lo = pop_u(c); return (uint32_t)hi << 16 | lo; }
+/* any value wrapped to a double (unsigned arithmetic wraps without overflow) */
+static void push_d(Compiler *c, uint64_t d)
+{
+    push_n(c, dcell_lo(d));
+    push_n(c, dcell_hi(d));
+}
+
+/* a float: Forth850's 32 bits, two cells of 16 bits each, the high one on top */
+static uint32_t pop_f(Compiler *c)
+{
+    uint32_t hi = (uint32_t)pop_n(c) & 0xFFFF, lo = (uint32_t)pop_n(c) & 0xFFFF;
+    return hi << 16 | lo;
+}
 static void push_f(Compiler *c, uint32_t f) { push_n(c, (int64_t)(f & 0xFFFF)); push_n(c, (int64_t)(f >> 16)); }
-
-static void push_d(Compiler *c, int64_t d)
-{
-    uint64_t u = (uint64_t)d & UINT64_C(0xFFFFFFFF);
-    push_n(c, (int64_t)(u & 0xFFFF));
-    push_n(c, (int64_t)(u >> 16));
-}
 
 /* ---------------------------------------------------------------- memory */
 
@@ -66,10 +72,14 @@ static int rt_base_cell(Compiler *c, Value a)
 static unsigned char *mem_ptr(Compiler *c, Value a, int n, int write)
 {
     Program *p = c->p;
-    if (!a.sym) return &c->hram[(unsigned)a.n & 0xFFFFu];
+    if (!a.sym) {
+        ucell u = ucell_of(a.n);
+        if (u >= HRAM_SIZE) diag_fatal(c->loc, "address %lXh is out of the compile-time RAM (0-FFFFh)", (unsigned long)u);
+        return &c->hram[u];
+    }
     switch (a.sym->kind) {
     case SYM_DATA:
-        if (a.n < 0 || a.n + n > 65536) diag_fatal(c->loc, "data space address out of range");
+        if (a.n < 0 || a.n + n > p->dcap) diag_fatal(c->loc, "data space address out of range");
         return &p->dmem[a.n];
     case SYM_STR:
         if (write) diag_fatal(c->loc, "cannot write into a string literal at compile time");
@@ -86,12 +96,9 @@ Value eval_fetch(Compiler *c, Value a)
     unsigned char *m;
     Value v;
     if (rt_base_cell(c, a)) return val_num(c->base);
-    m = mem_ptr(c, a, 2, 0);
-    v = val_num(m[0] | (m[1] << 8));
-    if (a.sym && a.sym->kind == SYM_DATA && c->p->dreloc[a.n]) {
-        v.sym = c->p->dreloc[a.n];
-        v.n = cell_of(m[0] | (m[1] << 8));
-    }
+    m = mem_ptr(c, a, cell_bytes(), 0);
+    v = val_num(cell_get(m));
+    if (a.sym && a.sym->kind == SYM_DATA && c->p->dreloc[a.n]) v.sym = c->p->dreloc[a.n];
     return v;
 }
 
@@ -103,14 +110,16 @@ void eval_store(Compiler *c, Value a, Value x)
         if (c->base < 2 || c->base > 36) diag_fatal(c->loc, "BASE out of range");
         return;
     }
-    m = mem_ptr(c, a, 2, 1);
-    m[0] = (unsigned char)(x.n & 0xFF);
-    m[1] = (unsigned char)((x.n >> 8) & 0xFF);
-    if (a.sym && a.sym->kind == SYM_DATA) {
+    m = mem_ptr(c, a, cell_bytes(), 1);
+    cell_put(m, x.n);
+    if (a.sym && a.sym->kind == SYM_DATA) {         /* no cell that overlaps this one is an address now */
         Sym **r = c->p->dreloc;
-        if (a.n > 0) r[a.n - 1] = NULL;
+        int k;
+        for (k = 1; k < cell_bytes(); k++) {
+            if (a.n - k >= 0) r[a.n - k] = NULL;
+            r[a.n + k] = NULL;
+        }
         r[a.n] = x.sym;
-        r[a.n + 1] = NULL;
         if (x.sym) x.sym->used = 1;
     } else if (x.sym) diag_fatal(c->loc, "an address can only be stored in the data space at compile time");
 }
@@ -120,9 +129,9 @@ int eval_cfetch(Compiler *c, Value a) { return *mem_ptr(c, a, 1, 0); }
 void eval_cstore(Compiler *c, Value a, int x)
 {
     *mem_ptr(c, a, 1, 1) = (unsigned char)x;
-    if (a.sym && a.sym->kind == SYM_DATA) {
-        c->p->dreloc[a.n] = NULL;
-        if (a.n > 0) c->p->dreloc[a.n - 1] = NULL;
+    if (a.sym && a.sym->kind == SYM_DATA) {         /* the cells that hold this byte */
+        int k;
+        for (k = 0; k < cell_bytes() && a.n - k >= 0; k++) c->p->dreloc[a.n - k] = NULL;
     }
 }
 
@@ -177,8 +186,8 @@ void eval_prim(Compiler *c, Prim p)
 {
     Value a, b, x;
     int n, m;
-    unsigned u, v;
-    int64_t d, e;
+    ucell u, v;
+    dcell d, e;
     switch (p) {
     case P_DUP: a = ds_pop(c); ds_push(c, a); ds_push(c, a); break;
     case P_DROP: ds_pop(c); break;
@@ -227,8 +236,8 @@ void eval_prim(Compiler *c, Prim p)
     case P_SLASH: case P_MOD: case P_SLMOD:
         m = pop_n(c); n = pop_n(c);
         if (!m) diag_fatal(c->loc, "division by zero at compile time");
-        if (p != P_SLASH) push_n(c, n % m);
-        if (p != P_MOD) push_n(c, n / m);
+        if (p != P_SLASH) push_n(c, (int64_t)n % m);
+        if (p != P_MOD) push_n(c, (int64_t)n / m);
         break;
     case P_STARSLASH: case P_STARSLMOD:
         m = pop_n(c); n = pop_n(c); d = (int64_t)pop_n(c) * n;
@@ -236,28 +245,36 @@ void eval_prim(Compiler *c, Prim p)
         if (p == P_STARSLMOD) push_n(c, d % m);
         push_n(c, d / m);
         break;
-    case P_NEGATE: push_n(c, -pop_n(c)); break;
-    case P_ABS: n = pop_n(c); push_n(c, n < 0 ? -n : n); break;
+    case P_NEGATE: push_n(c, -(int64_t)pop_n(c)); break;
+    case P_ABS: n = pop_n(c); push_n(c, n < 0 ? -(int64_t)n : n); break;
     case P_MAX: m = pop_n(c); n = pop_n(c); push_n(c, n > m ? n : m); break;
     case P_MIN: m = pop_n(c); n = pop_n(c); push_n(c, n < m ? n : m); break;
     case P_UMAX: v = pop_u(c); u = pop_u(c); push_n(c, u > v ? u : v); break;
     case P_UMIN: v = pop_u(c); u = pop_u(c); push_n(c, u < v ? u : v); break;
     case P_INC: ds_push(c, addr_add(c, ds_pop(c), 1)); break;
     case P_DEC: ds_push(c, addr_add(c, ds_pop(c), -1)); break;
-    case P_INC2: case P_CELLPLUS: ds_push(c, addr_add(c, ds_pop(c), 2)); break;
+    case P_INC2: ds_push(c, addr_add(c, ds_pop(c), 2)); break;
+    case P_CELLPLUS: ds_push(c, addr_add(c, ds_pop(c), cell_bytes())); break;
     case P_DEC2: ds_push(c, addr_add(c, ds_pop(c), -2)); break;
     case P_CHARPLUS: ds_push(c, addr_add(c, ds_pop(c), 1)); break;
-    case P_CHARS: case P_ALIGNED: break;
-    case P_TWOSTAR: case P_CELLS: push_n(c, (int64_t)pop_n(c) * 2); break;
-    case P_TWOSLASH: n = pop_n(c); push_n(c, n >> 1 | (n < 0 ? -32768 : 0)); break;
-    case P_LSHIFT: m = pop_n(c); u = pop_u(c); push_n(c, m >= 16 ? 0 : (int64_t)(u << m)); break;
-    case P_RSHIFT: m = pop_n(c); u = pop_u(c); push_n(c, m >= 16 ? 0 : (int64_t)(u >> m)); break;
-    case P_MSTAR: m = pop_n(c); n = pop_n(c); push_d(c, (int64_t)n * m); break;
-    case P_UMSTAR: v = pop_u(c); u = pop_u(c); push_d(c, (int64_t)((uint64_t)u * v)); break;
+    case P_CHARS: break;
+    case P_ALIGNED:
+        a = ds_pop(c);
+        if (cpu->align > 1 && a.sym && a.sym->kind != SYM_DATA)
+            diag_fatal(c->loc, "ALIGNED: only an address of the data space can be aligned at compile time");
+        ds_push(c, addr_add(c, a, (cpu->align - (int)(ucell_of(a.n) % (ucell)cpu->align)) % cpu->align));
+        break;
+    case P_TWOSTAR: push_n(c, (int64_t)pop_n(c) * 2); break;
+    case P_CELLS: push_n(c, (int64_t)pop_n(c) * cell_bytes()); break;
+    case P_TWOSLASH: n = pop_n(c); push_n(c, n < 0 ? ~(~n >> 1) : n >> 1); break;
+    case P_LSHIFT: m = pop_n(c); u = pop_u(c); push_n(c, m >= cell_bits || m < 0 ? 0 : (int64_t)((uint64_t)u << m)); break;
+    case P_RSHIFT: m = pop_n(c); u = pop_u(c); push_n(c, m >= cell_bits || m < 0 ? 0 : (int64_t)(u >> m)); break;
+    case P_MSTAR: m = pop_n(c); n = pop_n(c); push_d(c, (uint64_t)((int64_t)n * m)); break;
+    case P_UMSTAR: v = pop_u(c); u = pop_u(c); push_d(c, (uint64_t)u * v); break;
     case P_UMSLMOD: {
         uint64_t ud;
         v = pop_u(c);
-        ud = (uint64_t)pop_d(c) & UINT64_C(0xFFFFFFFF);
+        ud = udcell_of((uint64_t)pop_d(c));
         if (!v) diag_fatal(c->loc, "division by zero at compile time");
         push_n(c, (int64_t)(ud % v));
         push_n(c, (int64_t)(ud / v));
@@ -266,17 +283,17 @@ void eval_prim(Compiler *c, Prim p)
     case P_SMREM: case P_FMMOD:
         m = pop_n(c); d = pop_d(c);
         if (!m) diag_fatal(c->loc, "division by zero at compile time");
-        e = d / m;
-        if (p == P_FMMOD && (d % m) != 0 && ((d < 0) != (m < 0))) e--;
-        push_n(c, d - e * m);
+        e = m == -1 ? dcell_of(0 - (uint64_t)d) : d / m;        /* the smallest double / -1 wraps */
+        if (p == P_FMMOD && m != -1 && (d % m) != 0 && ((d < 0) != (m < 0))) e--;
+        push_n(c, (int64_t)dcell_of((uint64_t)d - (uint64_t)e * (uint64_t)(int64_t)m));
         push_n(c, e);
         break;
-    case P_MPLUS: n = pop_n(c); push_d(c, pop_d(c) + n); break;
-    case P_STOD: push_d(c, pop_n(c)); break;
-    case P_DPLUS: e = pop_d(c); d = pop_d(c); push_d(c, d + e); break;
-    case P_DMINUS: e = pop_d(c); d = pop_d(c); push_d(c, d - e); break;
-    case P_DNEGATE: push_d(c, -pop_d(c)); break;
-    case P_DABS: d = pop_d(c); push_d(c, d < 0 ? -d : d); break;
+    case P_MPLUS: n = pop_n(c); push_d(c, (uint64_t)pop_d(c) + (uint64_t)(int64_t)n); break;
+    case P_STOD: push_d(c, (uint64_t)(int64_t)pop_n(c)); break;
+    case P_DPLUS: e = pop_d(c); d = pop_d(c); push_d(c, (uint64_t)d + (uint64_t)e); break;
+    case P_DMINUS: e = pop_d(c); d = pop_d(c); push_d(c, (uint64_t)d - (uint64_t)e); break;
+    case P_DNEGATE: push_d(c, 0 - (uint64_t)pop_d(c)); break;
+    case P_DABS: d = pop_d(c); push_d(c, d < 0 ? 0 - (uint64_t)d : (uint64_t)d); break;
     case P_FPLUS: case P_FMINUS: case P_FSTAR: case P_FSLASH: {
         uint32_t r2 = pop_f(c), r1 = pop_f(c), r;
         if (p == P_FSLASH && !(r2 >> 16)) do_throw(c, -42);         /* as Forth850: the high cell is 0 */
@@ -320,13 +337,13 @@ void eval_prim(Compiler *c, Prim p)
     }
     case P_DTOS:
         d = pop_d(c);
-        if (d < -32768 || d > 65535) do_throw(c, -11);
+        if (d < cell_min() || d > ucell_max()) do_throw(c, -11);
         push_n(c, d);
         break;
-    case P_UMDSTAR: v = pop_u(c); d = pop_d(c); push_d(c, (int64_t)(((uint64_t)d & UINT64_C(0xFFFFFFFF)) * v)); break;
-    case P_MDSTAR: n = pop_n(c); d = pop_d(c); push_d(c, d * n); break;
-    case P_D2STAR: push_d(c, pop_d(c) * 2); break;
-    case P_D2SLASH: d = pop_d(c); push_d(c, d >= 0 ? d / 2 : -((-d + 1) / 2)); break;
+    case P_UMDSTAR: v = pop_u(c); d = pop_d(c); push_d(c, udcell_of((uint64_t)d) * v); break;
+    case P_MDSTAR: n = pop_n(c); d = pop_d(c); push_d(c, (uint64_t)d * (uint64_t)(int64_t)n); break;
+    case P_D2STAR: push_d(c, (uint64_t)pop_d(c) * 2); break;
+    case P_D2SLASH: d = pop_d(c); push_d(c, (uint64_t)(d < 0 ? ~(~d >> 1) : d >> 1)); break;
 
     case P_AND: m = pop_n(c); n = pop_n(c); push_n(c, n & m); break;
     case P_OR: m = pop_n(c); n = pop_n(c); push_n(c, n | m); break;
@@ -337,20 +354,22 @@ void eval_prim(Compiler *c, Prim p)
         n = a.sym == b.sym && cell_of(a.n) == cell_of(b.n);
         push_flag(c, p == P_EQ ? n : !n);
         break;
-    case P_LT: case P_GT: case P_ULT: case P_UGT:
+    case P_LT: case P_GT: case P_ULT: case P_UGT: {
+        int64_t i, j;
         b = ds_pop(c); a = ds_pop(c);
         if (a.sym || b.sym) {
             /* two addresses of the same area keep their order (the program and its data
-               are below 8000h, so signed and unsigned agree) */
+               are in the lower half of memory, so signed and unsigned agree) */
             if (a.sym != b.sym) diag_fatal(c->loc, "cannot compare addresses of different areas");
-            n = a.n; m = b.n;
+            i = a.n; j = b.n;
         } else if (p == P_ULT || p == P_UGT) {
-            n = a.n & 0xFFFF; m = b.n & 0xFFFF;
+            i = ucell_of(a.n); j = ucell_of(b.n);
         } else {
-            n = cell_of(a.n); m = cell_of(b.n);
+            i = cell_of(a.n); j = cell_of(b.n);
         }
-        push_flag(c, p == P_LT || p == P_ULT ? n < m : n > m);
+        push_flag(c, p == P_LT || p == P_ULT ? i < j : i > j);
         break;
+    }
     case P_ZEQ: case P_ZNE:
         a = ds_pop(c);              /* an address is never 0 */
         n = a.sym ? 1 : cell_of(a.n) != 0;
@@ -359,8 +378,8 @@ void eval_prim(Compiler *c, Prim p)
     case P_ZLT: push_flag(c, pop_n(c) < 0); break;
     case P_ZGT: push_flag(c, pop_n(c) > 0); break;
     case P_WITHIN: {
-        unsigned hi = pop_u(c), lo = pop_u(c), x2 = pop_u(c);
-        push_flag(c, ((x2 - lo) & 0xFFFFu) < ((hi - lo) & 0xFFFFu));
+        ucell hi = pop_u(c), lo = pop_u(c), x2 = pop_u(c);
+        push_flag(c, ucell_of((int64_t)x2 - lo) < ucell_of((int64_t)hi - lo));
         break;
     }
     case P_DZEQ: push_flag(c, pop_d(c) == 0); break;
@@ -368,7 +387,7 @@ void eval_prim(Compiler *c, Prim p)
     case P_DEQ: e = pop_d(c); d = pop_d(c); push_flag(c, d == e); break;
     case P_DLT: e = pop_d(c); d = pop_d(c); push_flag(c, d < e); break;
     case P_DULT: {
-        uint64_t ue = (uint64_t)pop_d(c) & UINT64_C(0xFFFFFFFF), ud = (uint64_t)pop_d(c) & UINT64_C(0xFFFFFFFF);
+        uint64_t ue = udcell_of((uint64_t)pop_d(c)), ud = udcell_of((uint64_t)pop_d(c));
         push_flag(c, ud < ue);
         break;
     }
@@ -377,8 +396,8 @@ void eval_prim(Compiler *c, Prim p)
     case P_STORE: a = ds_pop(c); x = ds_pop(c); eval_store(c, a, x); break;
     case P_CFETCH: push_n(c, eval_cfetch(c, ds_pop(c))); break;
     case P_CSTORE: a = ds_pop(c); n = pop_n(c); eval_cstore(c, a, n & 0xFF); break;
-    case P_TWOFETCH: a = ds_pop(c); ds_push(c, eval_fetch(c, addr_add(c, a, 2))); ds_push(c, eval_fetch(c, a)); break;
-    case P_TWOSTORE: a = ds_pop(c); x = ds_pop(c); eval_store(c, a, x); eval_store(c, addr_add(c, a, 2), ds_pop(c)); break;
+    case P_TWOFETCH: a = ds_pop(c); ds_push(c, eval_fetch(c, addr_add(c, a, cell_bytes()))); ds_push(c, eval_fetch(c, a)); break;
+    case P_TWOSTORE: a = ds_pop(c); x = ds_pop(c); eval_store(c, a, x); eval_store(c, addr_add(c, a, cell_bytes()), ds_pop(c)); break;
     case P_PSTORE: a = ds_pop(c); x = ds_pop(c); eval_store(c, a, addr_add(c, eval_fetch(c, a), num(c, x))); break;
     case P_ON: eval_store(c, ds_pop(c), val_num(-1)); break;
     case P_OFF: eval_store(c, ds_pop(c), val_num(0)); break;
@@ -448,7 +467,7 @@ void eval_prim(Compiler *c, Prim p)
         eval_cstore(c, val_addr(c->p->dsym, data_here(c)), pop_n(c) & 0xFF);
         data_allot(c, 1);
         break;
-    case P_ALIGN: break;
+    case P_ALIGN: data_align(c); break;
 
     case P_TOR: case P_RFROM: case P_RFETCH: case P_RDROP: case P_DUPTOR:
     case P_TWOTOR: case P_TWORFROM: case P_TWORFETCH:
@@ -500,17 +519,17 @@ static void run_def(Compiler *c, Word *w)
         }
         case I_LOOP: {
             LoopState *l = &loops[x->a];
-            l->idx = cell_of(l->idx + 1);
+            l->idx = cell_of((int64_t)l->idx + 1);
             if (l->idx != l->lim) pc = d->labpos[x->b];
             break;
         }
         case I_PLOOP: {
             LoopState *l = &loops[x->a];
             int step = pop_n(c);
-            int dd = cell_of(l->idx - l->lim);
+            int dd = cell_of((int64_t)l->idx - l->lim);
             int64_t r = (int64_t)dd + step;
             int crossed = step >= 0 ? (dd < 0 && r >= 0) : (dd >= 0 && r < 0);
-            l->idx = cell_of(l->idx + step);
+            l->idx = cell_of((int64_t)l->idx + step);
             if (!crossed) pc = d->labpos[x->b];
             break;
         }
@@ -558,11 +577,11 @@ void eval_word(Compiler *c, Word *w)
         break;
     case W_VALUE: ds_push(c, eval_fetch(c, w->val)); break;
     case W_2VALUE:
-        ds_push(c, eval_fetch(c, addr_add(c, w->val, 2)));
+        ds_push(c, eval_fetch(c, addr_add(c, w->val, cell_bytes())));
         ds_push(c, eval_fetch(c, w->val));
         break;
     case W_DEFER:
-        v = eval_fetch(c, addr_add(c, w->val, 1));
+        v = eval_fetch(c, addr_add(c, w->val, cpu->defer_oplen));
         if (!v.sym || v.sym->kind != SYM_WORD) diag_fatal(c->loc, "%s: deferred word not set", w->name);
         eval_word(c, v.sym->word);
         break;
