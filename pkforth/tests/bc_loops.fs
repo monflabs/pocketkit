@@ -2,6 +2,8 @@
 \ multiplication by a variable (rt_mul between push bc and pop bc), WITHIN, 2@, 2!
 \ and 2OVER. The sums are computed in Python.
 \ expect text 0 "-20532 16664 -6487"
+\ expect cells=24 text 0 "-6246452 82200 59049"
+\ expect cells=32 text 0 "10530764 82200 59049"
 
 VARIABLE V  2VARIABLE D2  VARIABLE M
 : L1 ( -- n )  0  300 0 DO

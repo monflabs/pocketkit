@@ -22,16 +22,18 @@ typedef struct Platform {
     const char *const *exit;        /* asm lines before returning to the caller (its SP is back) */
     const char *const *brk;         /* asm lines: the BREAK test, calling rt_break when pressed;
                                        NULL: no BREAK key (as --no-break) */
-    const EmbeddedFile *rt;         /* the machine's runtime modules (rt/z80/targets/<name>/) */
-    const int *nrt;
-    const EmbeddedFile *lib;        /* the machine's own prelude (lib/targets/<name>.fs), compiled
-                                       after lib/prelude.fs; NULL if none */
-    const int *nlib;
 } Platform;
+/* Found by name among the embedded files, so a new machine needs no registration:
+ *   its runtime modules     rt/<cpu>/targets/<name>/, .asm    platform_rt()
+ *   its own prelude         lib/targets/<name>.fs, compiled after lib/ (none if missing)
+ *                                                               platform_lib() */
 
 extern const Platform *const platforms[];      /* NULL-terminated; the first one is the default */
 
 const Platform *platform_find(const char *name);   /* NULL if unknown (case-insensitive) */
+const EmbeddedDir *cpu_rt(const Cpu *c);            /* rt/<cpu>/: the processor's shared modules */
+const EmbeddedDir *platform_rt(const Platform *pl); /* rt/<cpu>/targets/<name>/ */
+const EmbeddedFile *platform_lib(const Platform *pl);   /* lib/targets/<name>.fs, or NULL */
 
 int module_provides(const EmbeddedFile *m, const char *name);  /* name is on its ";! provides:" line */
 int platform_provides(const Platform *pl, const char *name);   /* one of the machine's own modules provides name */

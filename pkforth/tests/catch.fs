@@ -3,6 +3,7 @@
 \ expect text 1 "-2"
 \ (a caught ABORT" does not show its message, as in Forth850 and Forth 2012)
 \ expect text 2 "ERROR -9"
+\ machine only: it ends with an uncaught THROW, which the compile-time evaluator reports as an error
 : OK 5 ;
 : BAD -3 THROW 1 ;
 : NESTED ['] BAD CATCH 10 + ;

@@ -3,6 +3,8 @@
 
     python3 pkforth/tests/run_tests.py            # all tests, on z80sim (--target z80)
     python3 pkforth/tests/run_tests.py arith -v   # tests whose name contains "arith", verbose
+    python3 pkforth/tests/run_tests.py --cpu eval32   # in the evaluator, with 32-bit cells
+                                                  # (eval24: 24 bits; z80: 16)
 
 Directives in the Forth source:
     \\ expect text 0 "HELLO"   output line 0 (on a machine with a screen: screen row 0) is HELLO
@@ -17,6 +19,20 @@ Directives in the Forth source:
     \\ error [MESSAGE]         the program must NOT compile (compile-error test); each MESSAGE
                               given must appear in the compiler's errors
     \\ setup ...               a machine-specific setup command (only machines that have it)
+    \\ cells 16                the test is only for processors with these cell widths (16, 24,
+                              32; several separated by commas): skipped on the others
+    \\ expect cells=24,32 ...  an expectation only for these cell widths, endian=big (or little)
+                              only for that byte order; both may be given. For text, it
+                              replaces the plain expect text line of the same row: write the
+                              output of 16-bit cells plainly, and a line for each width where
+                              it differs (32767 1+ . is -32768 with 16-bit cells, 32768 wider)
+    \\ machine only: REASON    the test checks what only compiled code does (an uncaught THROW,
+                              memory past the data space): not run in the evaluator
+
+With --cpu, the tests run in pkforth's compile-time evaluator (pkforth --run --cpu NAME)
+instead of z80sim, to check the front end at cell widths that have no back end yet. Only the
+expect text lines are checked there; compile-error tests and the expectations on compiled
+code (mem, size-max, pixel...) are left out.
 
 The tests here are for any target. Other folders run them on their own machine and add
 their own tests: main(machine, dirs) (see Sharp-PC-G850VS/forth/run_tests.py).
@@ -34,7 +50,39 @@ def build_pkforth():
     machine.build.ensure_pkforth()
 
 
+def widths(v):
+    """The cell widths of "16,24" ([] if not that form)."""
+    return [int(w) for w in v.split(",")] if re.fullmatch(r"\d+(,\d+)*", v) else []
+
+
+def qualified(v, m):
+    """An expectation with its qualifiers (cells=..., endian=...): (applies to m, qualified,
+    the expectation without them); a bad qualifier raises ValueError."""
+    applies, qual = True, False
+    while True:
+        mq = re.match(r"(cells|endian)=(\S+)\s+(.*)$", v)
+        if not mq:
+            return applies, qual, v
+        k, val, v = mq.groups()
+        qual = True
+        if k == "cells":
+            if not widths(val):
+                raise ValueError("bad qualifier cells=" + val)
+            applies &= m.cell_bits in widths(val)
+        else:
+            if val not in ("big", "little"):
+                raise ValueError("bad qualifier endian=" + val)
+            applies &= m.big_endian == (val == "big")
+
+
+def select(expects):
+    """The expectations that apply: a qualified text line replaces the plain one of its row."""
+    rows = {e.split()[1] for q, e in expects if q and e.split()[0] == "text"}
+    return [e for q, e in expects if q or e.split()[0] != "text" or e.split()[1] not in rows]
+
+
 def run_one(path, m, out, verbose):
+    """The failures of one test file on machine m: [] if it passes, None if it is skipped."""
     name = os.path.splitext(os.path.basename(path))[0]
     src = open(path, encoding="utf-8").read()
     expects, setup, opts, want_error, messages = [], [], [], False, []
@@ -43,8 +91,18 @@ def run_one(path, m, out, verbose):
         if not mt:
             continue
         k, v = mt.groups()
-        if k == "expect":
-            expects.append(v)
+        if k == "cells" and widths(v):      # only "cells 16,24": a comment may start with "cells"
+            if m.cell_bits not in widths(v):
+                return None
+        elif k == "expect":
+            try:
+                applies, qual, e = qualified(v, m)
+            except ValueError as err:
+                return ["%s: %s" % (err, v)]
+            if applies:
+                expects.append((qual, e))
+        elif k == "machine" and v.startswith("only:") and m.evaluates:
+            return None
         elif k == "setup":
             setup.append(v)
         elif k == "pkforth":
@@ -53,6 +111,9 @@ def run_one(path, m, out, verbose):
             want_error = True
             if v:
                 messages.append(v)
+    expects = select(expects)
+    if m.evaluates:
+        return run_eval(path, m, expects, opts, want_error, verbose)
     os.makedirs(out, exist_ok=True)
     asm = os.path.join(out, name + ".asm")
     opts = ["--target", m.target] + opts + os.environ.get("PKFORTH_OPTS", "").split()   # e.g. PKFORTH_OPTS=--size
@@ -80,11 +141,9 @@ def run_one(path, m, out, verbose):
     for e in expects:
         w = e.split()
         if w[0] == "text":
-            row, txt = int(w[1]), re.search(r'"(.*)"', e).group(1)
-            col = int(w[2]) if w[2].isdigit() else 0
-            got = res.lines[row][col:].rstrip() if row < len(res.lines) else ""
-            if got != txt.rstrip():
-                fails.append("line %d: got %r, want %r" % (row, got, txt))
+            f = check_text(e, res.lines)
+            if f:
+                fails.append(f)
         elif w[0] == "mem":
             got = res.dumps.get(int(w[1], 16), b"").hex().upper()
             want = "".join(w[2:]).upper()
@@ -118,25 +177,55 @@ def run_one(path, m, out, verbose):
     return fails
 
 
+def check_text(e, lines):
+    """The failure of an expect text line on the output lines, or None."""
+    w = e.split()
+    row, txt = int(w[1]), re.search(r'"(.*)"', e).group(1)
+    col = int(w[2]) if w[2].isdigit() else 0
+    got = lines[row][col:].rstrip() if row < len(lines) else ""
+    return None if got == txt.rstrip() else "line %d: got %r, want %r" % (row, got, txt)
+
+
+def run_eval(path, m, expects, opts, want_error, verbose):
+    """A test in the evaluator: only its output lines are checked; None if nothing to check."""
+    texts = [e for e in expects if e.split()[0] == "text"]
+    if want_error or not texts:
+        return None
+    res = m.run_source(path, opts)
+    if res.status != "returned":
+        return ["the evaluator " + res.status]
+    fails = [f for f in (check_text(e, res.lines) for e in texts) if f]
+    if verbose:
+        print("  " + "\n  ".join("|%s|" % l for l in res.lines))
+    return fails
+
+
 def main(m=None, dirs=None, out=None):
     """Run the tests of dirs (default: this folder) on machine m (default: z80sim)."""
+    argv = sys.argv[1:]
+    if "--cpu" in argv:                 # in the evaluator, with that CPU's cells
+        i = argv.index("--cpu")
+        m = machine.Evaluator(argv[i + 1])
+        del argv[i:i + 2]
     m = m or machine.Z80Sim()
     dirs = dirs or [HERE]
     out = out or os.path.join(BUILD, "tests")
-    args = [a for a in sys.argv[1:] if not a.startswith("-")]
-    verbose = "-v" in sys.argv
+    args = [a for a in argv if not a.startswith("-")]
+    verbose = "-v" in argv
     build_pkforth()
     tests = sorted(os.path.join(d, f) for d in dirs for f in os.listdir(d) if f.endswith(".fs"))
     if args:
         tests = [t for t in tests if any(a in os.path.basename(t) for a in args)]
-    bad = 0
+    bad = skipped = 0
     for t in tests:
         fails = run_one(t, m, out, verbose)
-        print(("ok    " if not fails else "FAIL  ") + os.path.relpath(t, os.path.dirname(FORTH)))
-        for f in fails:
+        print(("skip  " if fails is None else "ok    " if not fails else "FAIL  ") + os.path.relpath(t, os.path.dirname(FORTH)))
+        for f in fails or []:
             print("      " + f)
         bad += bool(fails)
-    print("%d/%d passed on %s (--target %s)" % (len(tests) - bad, len(tests), m.name, m.target))
+        skipped += fails is None
+    print("%d/%d passed on %s (--target %s)%s" % (len(tests) - bad - skipped, len(tests) - skipped, m.name, m.target,
+                                                  ", %d skipped" % skipped if skipped else ""))
     return bad == 0
 
 

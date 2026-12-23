@@ -2,6 +2,7 @@
 \ and / MOD /MOD by a power of two keep a loop's index in BC. Each result is checked against
 \ the generic word, whose constant is in a variable, inside DO loops whose index is in BC.
 \ expect text 0 "OK 30968"
+\ expect cells=24,32 text 0 "OK 7371000"
 
 VARIABLE BAD  VARIABLE CV  VARIABLE SUM
 : BAD! ( flag -- ) 0= IF 1 BAD +! THEN ;

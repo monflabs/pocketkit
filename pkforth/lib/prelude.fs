@@ -9,16 +9,16 @@
 : DECIMAL 10 BASE ! ;
 : HEX 16 BASE ! ;
 
-\ pictured numeric output; the hold area is a 40-byte buffer of its own
+\ pictured numeric output in a buffer of its own: 40 bytes, more over 16-bit cells (2 x bits + 2)
 0 VALUE HP
-CREATE HOLD-AREA 40 ALLOT
-: <# [ HOLD-AREA 40 + ] LITERAL TO HP ;
+1 CELLS 16 * 2 + 40 MAX CONSTANT (HOLD-SIZE)  CREATE HOLD-AREA (HOLD-SIZE) ALLOT
+: <# [ HOLD-AREA (HOLD-SIZE) + ] LITERAL TO HP ;
 : HOLD HP 1- DUP TO HP C! ;
 : HOLDS BEGIN DUP WHILE 1- 2DUP + C@ HOLD REPEAT 2DROP ;
 : # 0 BASE @ UM/MOD >R BASE @ UM/MOD SWAP DUP 9 > IF 7 + THEN '0' + HOLD R> ;
 : #S BEGIN # 2DUP D0= UNTIL ;
 : SIGN 0< IF '-' HOLD THEN ;
-: #> 2DROP HP [ HOLD-AREA 40 + ] LITERAL OVER - ;
+: #> 2DROP HP [ HOLD-AREA (HOLD-SIZE) + ] LITERAL OVER - ;
 
 : SPACES DUP 0< IF DROP EXIT THEN 0 ?DO SPACE LOOP ;
 : D.R -ROT TUCK DABS <# #S ROT SIGN #> ROT OVER - SPACES TYPE ;

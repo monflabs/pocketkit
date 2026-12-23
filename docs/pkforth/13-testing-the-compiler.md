@@ -20,6 +20,18 @@ pkforth tests itself on a plain Z80. Its tests need only a C compiler, Python 3 
 
   It prints `ok` or `FAIL` and the reasons for each file, then `N/M passed on z80sim (--target z80)`. The expectations are the directives of [chapter 8](08-testing-programs.md#82-directives), the same that `pocket test` and the kit's runners read. The tests here use only what every target has: they print with `EMIT`, `TYPE` and `.`, or store results in memory.
 
+<a id="other-cell-widths"></a>**Other cell widths.** pkforth's processors may have cells of 16, 24 or 32 bits ([12.3](12-inside-the-compiler.md#123-foundations)). Before a processor has a back end, its cell width can be tested in the evaluator: `pkforth --run --cpu eval24` runs a program with 24-bit cells (low byte first, as an eZ80), `--cpu eval32` with 32-bit cells (high byte first, aligned on 2, as a 68000).
+
+  ```sh
+  python3 pkforth/tests/run_tests.py --cpu eval32   # the test files in the evaluator, 32-bit cells
+  python3 pkforth/tests/suite.py --cpu eval24       # the Forth 2012 suite in the evaluator, 24-bit cells
+  ```
+
+  - `run_tests.py --cpu NAME` checks only the `expect text` lines there. Compile-error tests, the expectations on compiled code (`mem`, `size-max`…) and the tests marked `\ machine only: REASON` (an uncaught `THROW`, memory past the data space) are skipped.
+  - Output that depends on the cell width has an expectation for each width where it differs. `\ expect cells=24,32 text 2 "…"` applies only to those widths, `endian=big` or `endian=little` only to that byte order, and either replaces the plain `expect text` line of the same row, which is written for 16-bit cells. `\ cells 16` limits a whole test to those widths.
+  - The values of the hash tests at other widths (`bc_loops.fs`, `compare_const.fs`, `flag_branch.fs`, `mul_const.fs`) were checked against a Python model of each test, which also gives their 16-bit values.
+  - `suite.py --cpu NAME` compiles the suite for the machine as usual (which decides the tests that run at compile time), then runs both the compile-time and the run-time tests in the evaluator with that CPU's cells, and not on z80sim.
+
 - **`tests/fuzz.py N SEED`** is a differential fuzzer.
   - It generates random words from literals, variables, stack shuffles, arithmetic, comparisons, `IF`/`ELSE`, loops, `>R`, calls, `EXECUTE`, `CATCH` and a recursive word.
   - It runs each program twice: once with `pkforth --run`, which uses the evaluator and no Z80 code, and once as compiled code on z80sim.
@@ -84,6 +96,6 @@ pkforth tests itself on a plain Z80. Its tests need only a C compiler, Python 3 
 
 - **Other options:** `run_tests.py`, `fuzz.py`, `suite.py` and `bench.py` add the options in the `PKFORTH_OPTS` environment variable to every compilation, for example `PKFORTH_OPTS=--size python3 pkforth/tests/fuzz.py 250 1`. `suite.py` also takes `--no-opt`.
 
-- **Everything at once:** `python3 pkforth/check.py` (or `make -C pkforth check`) runs the test files, `doc_examples.py`, `tools/fmath.py --check`, the fuzzer (300 programs), the float fuzzer (100), the suite with and without the optimiser, the benchmarks and `portable.py`, then prints `pkforth: all passed` or the steps that failed. `--quick` (or `make -C pkforth test`) runs only the first three. `python3 check.py` at the repository root does this and then runs the PC-G850VS kit's tests too. The scripts run the same on macOS, Linux and Windows; `pkforth/build.py` builds the compiler and z80sim with whatever C compiler there is.
+- **Everything at once:** `python3 pkforth/check.py` (or `make -C pkforth check`) runs the test files (on z80sim, then in the evaluator with `--cpu eval24` and `--cpu eval32`), `linking.py`, `doc_examples.py`, `tools/fmath.py --check`, the fuzzer (300 programs), the float fuzzer (100), the suite with and without the optimiser and with `--cpu eval24` and `eval32`, the benchmarks and `portable.py`, then prints `pkforth: all passed` or the steps that failed. `--quick` (or `make -C pkforth test`) runs everything up to `tools/fmath.py --check`. `python3 check.py` at the repository root does this and then runs the PC-G850VS kit's tests too. The scripts run the same on macOS, Linux and Windows; `pkforth/build.py` builds the compiler and z80sim with whatever C compiler there is.
 
 - **On the PC-G850VS.** The kit runs the same scripts on rt850, its emulator of the real machine, with `--target g850` ([9.1](platforms/g850.md#testing)).

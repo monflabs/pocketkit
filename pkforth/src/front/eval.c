@@ -56,10 +56,21 @@ static void push_d(Compiler *c, uint64_t d)
 /* a float: Forth850's 32 bits, two cells of 16 bits each, the high one on top */
 static uint32_t pop_f(Compiler *c)
 {
-    uint32_t hi = (uint32_t)pop_n(c) & 0xFFFF, lo = (uint32_t)pop_n(c) & 0xFFFF;
-    return hi << 16 | lo;
+    int hi = pop_n(c), lo = pop_n(c);
+    return float_make(hi, lo);
 }
-static void push_f(Compiler *c, uint32_t f) { push_n(c, (int64_t)(f & 0xFFFF)); push_n(c, (int64_t)(f >> 16)); }
+static void push_f(Compiler *c, uint32_t f) { push_n(c, float_lo(f)); push_n(c, float_hi(f)); }
+
+/* the 32-bit integers of Forth850's D>F and F>D, as doubles of any width (with 16-bit cells
+ * they are the same bits) */
+static void do_throw(Compiler *c, int n);
+static uint32_t pop_d32(Compiler *c)
+{
+    dcell d = pop_d(c);
+    if (d < INT32_MIN || d > INT32_MAX) do_throw(c, -11);
+    return (uint32_t)((uint64_t)d & 0xFFFFFFFFu);
+}
+static void push_d32(Compiler *c, uint32_t r) { push_d(c, (uint64_t)((int64_t)r - (r >> 31 ? INT64_C(0x100000000) : 0))); }
 
 /* ---------------------------------------------------------------- memory */
 
@@ -305,7 +316,8 @@ void eval_prim(Compiler *c, Prim p)
     case P_FTRUNC: case P_FLOOR: case P_FROUND: case P_FNEGATE: case P_FABS: case P_DTOF: {
         uint32_t r;
         if (fmath_op1(p == P_FTRUNC ? "ftrunc" : p == P_FLOOR ? "ffloor" : p == P_FROUND ? "fround" :
-                      p == P_FNEGATE ? "fneg" : p == P_FABS ? "fabs" : "itof", pop_f(c), &r) && p != P_DTOF)
+                      p == P_FNEGATE ? "fneg" : p == P_FABS ? "fabs" : "itof", p == P_DTOF ? pop_d32(c) : pop_f(c), &r)
+            && p != P_DTOF)
             do_throw(c, -43);
         push_f(c, r);
         break;
@@ -313,7 +325,7 @@ void eval_prim(Compiler *c, Prim p)
     case P_FTOD: {
         uint32_t r;
         if (fmath_op1("ftoi", pop_f(c), &r)) do_throw(c, -11);
-        push_f(c, r);
+        push_d32(c, r);
         break;
     }
     case P_TOFLOAT: {                   /* ( c-addr u -- r true | false ) */

@@ -8,6 +8,7 @@
 \ expect text 3 "82 2330"
 \ expect text 4 "1 0 2 1 1 2 2 1 0 2 1 1"
 \ expect text 5 "6 0 0 -25536 -32768 0"
+\ machine only: L12 reads up to 65536 cells past T, far beyond the data space
 CREATE T 20 CELLS ALLOT
 CREATE B 20 ALLOT
 CREATE UNUSED 4 ALLOT       \ never used: T's end pointer, B's start, must still assemble

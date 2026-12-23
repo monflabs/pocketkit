@@ -14,8 +14,14 @@ machine: Sharp-PC-G850VS/forth/ adds the PC-G850VS emulator rt850 (--target g850
     r.dumps     {address: bytes}
     r.size      size of the binary in bytes
 
-A machine also gives: name (for reports), target (pkforth --target), pad (the address of
-PAD on that target), max_bin (the largest program that fits with its stacks).
+A machine also gives: name (for reports), target (pkforth --target), cell_bits (the width
+of a cell on its processor), pad (the address of PAD on that target), max_bin (the largest
+program that fits with its stacks).
+
+Evaluator(cpu) is not a machine that runs code: it runs the program in pkforth's own
+compile-time evaluator (pkforth --run), with the cells of a processor that may have no back
+end yet (--cpu eval24, eval32), so the tests also check the front end at other widths.
+    r = Evaluator("eval32").run_source("prog.fs")
 """
 import os, shutil, subprocess, sys
 
@@ -79,6 +85,9 @@ class Run:
 class Machine:
     name = "?"
     target = "?"
+    cell_bits = 16
+    big_endian = False
+    evaluates = False           # True: run_source() instead of run() (Evaluator)
     pad = 0
     max_bin = 0
 
@@ -115,5 +124,31 @@ class Z80Sim(Machine):
                 res.states = int(line.rsplit("states=", 1)[1])
             elif w and w[0] == "dump":
                 res.dumps[int(w[1], 16)] = bytes.fromhex(w[2]) if len(w) > 2 else b""
+        res.lines = p.stdout.decode("latin-1").replace("\r", "").split("\n")
+        return res
+
+
+class Evaluator(Machine):
+    """pkforth's compile-time evaluator (pkforth --run) with the cells of a CPU: z80 (16 bits),
+    eval24 (24 bits) or eval32 (32 bits, high byte first). It runs the source, not compiled
+    code: no memory dumps, sizes, screen or ports."""
+    target = "z80"              # the platform whose prelude is compiled
+    evaluates = True
+    CPUS = {"z80": (16, False), "eval24": (24, False), "eval32": (32, True)}   # src/cpu.c
+
+    def __init__(self, cpu="eval32"):
+        if cpu not in self.CPUS:
+            raise ValueError("unknown CPU %s: %s" % (cpu, ", ".join(self.CPUS)))
+        self.cpu = cpu
+        self.cell_bits, self.big_endian = self.CPUS[cpu]
+        self.name = "the evaluator (--cpu %s, %d-bit cells%s)" % (cpu, self.cell_bits,
+                                                                 ", high byte first" if self.big_endian else "")
+
+    def run_source(self, path, opts=()):
+        p = subprocess.run([PKFORTH, "--target", self.target, *opts, "--run", "--cpu", self.cpu, path],
+                           capture_output=True)
+        res = Run()
+        res.log = p.stderr.decode("latin-1")
+        res.status = "returned" if p.returncode == 0 else "failed:\n" + res.log
         res.lines = p.stdout.decode("latin-1").replace("\r", "").split("\n")
         return res

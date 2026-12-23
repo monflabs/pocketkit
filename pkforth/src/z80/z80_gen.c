@@ -3846,8 +3846,11 @@ static void gen_runtime(G *g)
     const char **body;
     char *in;
     int i, j, k;
-    for (j = 0; j < z80_rt_nmodules; j++) VEC_PUSH(mods, &z80_rt_modules[j]);
-    for (j = 0; j < *pl->nrt; j++) VEC_PUSH(mods, &pl->rt[j]);
+    {
+        const EmbeddedDir *shared = cpu_rt(pl->cpu), *own = platform_rt(pl);
+        for (j = 0; j < shared->n; j++) VEC_PUSH(mods, &shared->files[j]);
+        for (j = 0; j < own->n; j++) VEC_PUSH(mods, &own->files[j]);
+    }
     body = xcalloc((size_t)mods.n + 1, sizeof *body);
     for (j = 0; j < mods.n; j++) cut_module(mods.a[j], j, &pieces, &body[j]);
     for (k = 0; k < pieces.n; k++) pieces.a[k].falls = falls_through(pieces.a[k].start, pieces.a[k].end);

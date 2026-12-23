@@ -43,11 +43,11 @@ The details are in [4.8](04-runtime-model.md#machine-words) and [12.5](12-inside
 ## Adding a platform
 
 A new Z80 machine takes:
-1. an entry in `src/platform.c` (the `Platform` structure of `src/platform.h`): its name and description, its processor (`&cpu_z80`), an assembly file to include (normally none), the load address, `PAD` and `TIB`, the lines of assembly for the start (setting SP), the exit and the BREAK test (or none), its modules, and its prelude (or none); then add it to the `platforms[]` list, which `--target help` prints;
-2. a folder `rt/z80/targets/<name>/` with at least `rt_emit` (the character in A, keeping BC, DE, HL and IX), `rt_break` if it has a BREAK test, and the routines of the machine words it has (`rt_xy` for the cursor words); optionally a prelude of its own, `lib/targets/<name>.fs`;
-3. an `-a target_<name>_modules rt/z80/targets/<name>/*.asm` group in the `Makefile` and `build.py` (and `-a target_<name>_lib` for the prelude), and their declarations in `src/target.h`;
+1. an entry in `src/platform.c` (the `Platform` structure of `src/platform.h`): its name and description, its processor (`&cpu_z80`), an assembly file to include (normally none), the load address, `PAD` and `TIB`, and the lines of assembly for the start (setting SP), the exit and the BREAK test (or none); then add it to the `platforms[]` list, which `--target help` prints;
+2. a folder `rt/z80/targets/<name>/` with at least `rt_emit` (the character in A, keeping BC, DE, HL and IX), `rt_break` if it has a BREAK test, and the routines of the machine words it has (`rt_xy` for the cursor words);
+3. optionally a prelude of its own, `lib/targets/<name>.fs`. The build embeds these files by itself, and pkforth finds them by the platform's name;
 4. a page `docs/pkforth/platforms/<name>.md`, and a line in the table above.
 
 Adding a machine word takes its `PRIM` in `prims.h` with the flag `PF_MACHINE`, an `MCALL(word, "routine")` line in `MACHINE_LIST`, and the routine in the modules of the platforms that have it, following the `MCALL` calling convention ([12.5](12-inside-the-compiler.md#machine-words-internals)).
 
-The front end, the analyser, the optimiser and the code generator need no change. Another processor would add a back end next to `src/z80/` and its own `rt/<cpu>/`; the target-independent optimisations of [chapter 10](10-optimisations.md) would apply to it unchanged, and [chapter 11](11-z80-optimisations.md) shows what such a back end does.
+The front end, the analyser, the optimiser and the code generator need no change. Another processor would add a `Cpu` (`src/cpu.c`: its cell size, byte order and alignment), a back end next to `src/z80/` and its own `rt/<cpu>/` ([12.15](12-inside-the-compiler.md#1215-extending-pkforth)); the target-independent optimisations of [chapter 10](10-optimisations.md) would apply to it unchanged, and [chapter 11](11-z80-optimisations.md) shows what such a back end does.

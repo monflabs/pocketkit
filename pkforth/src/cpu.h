@@ -22,10 +22,19 @@ typedef struct Cpu {
     int data_max;                   /* the largest data space, in bytes */
     unsigned char defer_op[4];      /* a DEFER's code: these bytes, then the address of its action */
     int defer_oplen;
-    const Target *backend;          /* writes the assembly */
+    const Target *backend;          /* writes the assembly; NULL: only the evaluator (--run) */
 } Cpu;
+/* its runtime modules are the embedded files of rt/<name>/ (cpu_rt in platform.h) */
 
 extern const Cpu cpu_z80;
+
+/* every CPU (NULL-terminated), and one by name (NULL if unknown, case-insensitive). Besides
+ * the real ones are test CPUs with no back end, for --run --cpu NAME: they run a program in
+ * the compile-time evaluator with another cell width and byte order, to test the front end
+ * for processors that have no back end yet (eval24: 24 bits, low byte first, as an eZ80 in
+ * ADL mode; eval32: 32 bits, high byte first, cells aligned on 2, as a 68000). */
+extern const Cpu *const cpus[];
+const Cpu *cpu_find(const char *name);
 
 /* the selected CPU (by default the Z80); cell.h's functions read its cell width and byte
  * order. Call before compiling anything. */

@@ -302,18 +302,29 @@ static int foldf(Prim p, const cell *in, cell *out)
         { P_FTRUNC, "ftrunc" }, { P_FLOOR, "ffloor" }, { P_FROUND, "fround" }, { P_FNEGATE, "fneg" },
         { P_FABS, "fabs" }, { P_DTOF, "itof" }, { P_FTOD, "ftoi" }
     };
-    uint32_t x = ((uint32_t)in[1] & 0xFFFF) << 16 | ((uint32_t)in[0] & 0xFFFF), r;
+    uint32_t x = float_make(in[1], in[0]), r;
     unsigned i;
     for (i = 0; i < sizeof ops / sizeof ops[0] && ops[i].p != p; i++) ;
     if (i == sizeof ops / sizeof ops[0]) return 0;
+    if (p == P_DTOF) {              /* a double: a 32-bit integer for Forth850's library */
+        dcell d = dcell_make(in[1], in[0]);
+        if (d < INT32_MIN || d > INT32_MAX) return 0;
+        x = (uint32_t)((uint64_t)d & 0xFFFFFFFFu);
+    }
     if (prim_info[p].in == 4) {
-        uint32_t y = ((uint32_t)in[3] & 0xFFFF) << 16 | ((uint32_t)in[2] & 0xFFFF);
+        uint32_t y = float_make(in[3], in[2]);
         if ((p == P_FSLASH && !(y >> 16)) || fmath_op2(ops[i].routine, x, y, &r)) return 0;
     } else if (fmath_op1(ops[i].routine, x, &r) && p != P_DTOF) {
         return 0;
     }
-    out[0] = cell_of(r & 0xFFFF);
-    out[1] = cell_of(r >> 16);
+    if (p == P_FTOD) {              /* a 32-bit integer, as a double of the cell width */
+        uint64_t d = (uint64_t)((int64_t)r - (r >> 31 ? INT64_C(0x100000000) : 0));
+        out[0] = dcell_lo(d);
+        out[1] = dcell_hi(d);
+        return 1;
+    }
+    out[0] = cell_of(float_lo(r));
+    out[1] = cell_of(float_hi(r));
     return 1;
 }
 

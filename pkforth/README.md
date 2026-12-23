@@ -63,13 +63,11 @@ python3 pkforth/build.py    # the same on any system, without make, and also too
 ```
 
 Any C99 compiler works. `build.py` uses `$CC`, else `cc`, `gcc`, `clang` or `cl`; on Windows it also finds Visual Studio's compiler by itself. pkforth has been built and tested with clang on macOS, gcc on Linux and MSVC on Windows.
-- The Makefile first builds `tools/embed`, which turns `rt/z80/*.asm`, `rt/z80/targets/*/*.asm`, `lib/prelude.fs` and `lib/targets/g850.fs` into `src/embedded.c`. That way `pkforth` is a single file with nothing to install.
+- The Makefile first builds `tools/embed`, which turns the runtime modules and preludes (`rt/*/*.asm`, `rt/*/targets/*/*.asm`, `lib/*.fs`, `lib/targets/*.fs`) into `src/embedded.c`, grouped by folder. That way `pkforth` is a single file with nothing to install.
 - Without make, run these three commands in `pkforth/`:
   ```sh
   cc -std=c99 -O2 -o tools/embed tools/embed.c
-  tools/embed src/embedded.c -a z80_rt_modules rt/z80/*.asm -a target_g850_modules rt/z80/targets/g850/*.asm \
-              -a target_z80_modules rt/z80/targets/z80/*.asm -a forth_lib_files lib/prelude.fs \
-              -a target_g850_lib lib/targets/g850.fs
+  tools/embed src/embedded.c rt/*/*.asm rt/*/targets/*/*.asm lib/*.fs lib/targets/*.fs
   cc -std=c99 -O2 -Isrc -o pkforth src/*.c src/*/*.c
   ```
 

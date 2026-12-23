@@ -107,13 +107,16 @@ def files(pattern):
 
 
 def ensure_pkforth():
-    rt, g850, z80 = files("rt/z80/*.asm"), files("rt/z80/targets/g850/*.asm"), files("rt/z80/targets/z80/*.asm")
-    lib, glib = files("lib/prelude.fs"), files("lib/targets/g850.fs")
+    # every processor's and machine's runtime modules and preludes; embed groups them by folder
+    embeds = files("rt/*/*.asm") + files("rt/*/targets/*/*.asm") + files("lib/*.fs") + files("lib/targets/*.fs")
     if stale(EMBED, files("tools/embed.c")):
         compile(os.path.join(HERE, "tools", "embed"), files("tools/embed.c"))
-    if stale(EMBEDDED, [EMBED] + rt + g850 + z80 + lib + glib):
-        subprocess.run([EMBED, EMBEDDED, "-a", "z80_rt_modules", *rt, "-a", "target_g850_modules", *g850,
-                        "-a", "target_z80_modules", *z80, "-a", "forth_lib_files", *lib, "-a", "target_g850_lib", *glib], check=True)
+    # a new or removed file changes the list: kept next to embedded.c to notice it
+    listing = "\n".join(os.path.relpath(f, HERE).replace(os.sep, "/") for f in embeds)
+    listed = EMBEDDED + ".files"
+    if stale(EMBEDDED, [EMBED] + embeds) or not os.path.exists(listed) or open(listed).read() != listing:
+        subprocess.run([EMBED, EMBEDDED] + [os.path.relpath(f, HERE) for f in embeds], check=True, cwd=HERE)
+        open(listed, "w", newline="\n").write(listing)
     srcs = [s for s in files("src/*.c") + files("src/*/*.c") if not s.endswith("embedded.c")] + [EMBEDDED]
     if stale(PKFORTH, srcs + files("src/*.h") + files("src/*/*.h")):
         compile(os.path.join(HERE, "pkforth"), srcs, includes=[os.path.join(HERE, "src")])
@@ -127,7 +130,7 @@ def ensure_z80sim():
 
 
 def clean():
-    for f in (PKFORTH, EMBED, Z80SIM, EMBEDDED):
+    for f in (PKFORTH, EMBED, Z80SIM, EMBEDDED, EMBEDDED + ".files"):
         if os.path.exists(f):
             os.remove(f)
 

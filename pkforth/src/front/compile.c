@@ -191,7 +191,7 @@ void compile_ref(Compiler *c, Word *w)
         if (w->special == S_UNSUPPORTED) diag_error(c->loc, "%s is an interpreter word: not available in compiled code", w->name);
         else if (w->special == S_ABORT) { compile_lit(c, val_num(-1)); emit_prim(c, P_THROW); }
         else if (w->special == S_DEFERSTORE || w->special == S_DEFERFETCH) {    /* the DEFER's stub is "jp xt" */
-            compile_lit(c, val_num(1)); emit_prim(c, P_PLUS);
+            compile_lit(c, val_num(cpu->defer_oplen)); emit_prim(c, P_PLUS);
             emit_prim(c, w->special == S_DEFERSTORE ? P_STORE : P_FETCH);
         }
         else emit(c, I_SPECIAL)->a = w->special;     /* runs when the definition is executed (at compile time) */
@@ -519,18 +519,18 @@ void special_run(Compiler *c, Special s, int compiling)
     case S_IS: case S_ACTIONOF:
         w = parse_name_word(c, special_info[s].name);
         if (w->kind != W_DEFER) diag_fatal(c->loc, "%s: %s is not a DEFER", special_info[s].name, w->name);
-        v = w->val; v.n += 1;
+        v = w->val; v.n += cpu->defer_oplen;     /* the action cell, after the jump */
         if (c->state) { compile_lit(c, v); emit_prim(c, s == S_IS ? P_STORE : P_FETCH); }
         else { ds_push(c, v); eval_prim(c, s == S_IS ? P_STORE : P_FETCH); }
         break;
     case S_DEFERSTORE: case S_DEFERFETCH:     /* ( xt2 xt1 -- ) / ( xt1 -- xt2 ): the stub is "jp xt" */
         if (compiling) {
-            compile_lit(c, val_num(1)); emit_prim(c, P_PLUS); emit_prim(c, s == S_DEFERSTORE ? P_STORE : P_FETCH);
+            compile_lit(c, val_num(cpu->defer_oplen)); emit_prim(c, P_PLUS); emit_prim(c, s == S_DEFERSTORE ? P_STORE : P_FETCH);
         } else {
             v = ds_pop(c);                        /* the xt of a DEFER: use its action cell */
             if (!v.sym || v.sym->kind != SYM_WORD || v.sym->word->kind != W_DEFER)
                 diag_fatal(c->loc, "%s: not the execution token of a DEFER", special_info[s].name);
-            v = v.sym->word->val; v.n += 1;
+            v = v.sym->word->val; v.n += cpu->defer_oplen;     /* the action cell, after the jump */
             ds_push(c, v); eval_prim(c, s == S_DEFERSTORE ? P_STORE : P_FETCH);
         }
         break;
@@ -900,8 +900,8 @@ static void do_number(Compiler *c, const char *tok)
     {
         Value lo, hi;
         if (isfloat) {                  /* Forth850's float: two cells of 16 bits */
-            lo = val_num((int)(v & 0xFFFF));
-            hi = val_num((int)((v >> 16) & 0xFFFF));
+            lo = val_num(float_lo((uint32_t)v));
+            hi = val_num(float_hi((uint32_t)v));
         } else {
             lo = val_num(dcell_lo((uint64_t)v));
             hi = val_num(dcell_hi((uint64_t)v));

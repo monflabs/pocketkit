@@ -2,6 +2,7 @@
 \ expect text 0 "7 -1 12 3 1 -3 -1 3"
 \ expect text 1 "-7 7 5 -5 2 -2 100 33"
 \ expect text 2 "4 5 -32768 -1 4 0 18"
+\ expect cells=24,32 text 2 "4 5 32768 -1 4 0 18"
 \ expect text 3 "16 -4 2 5 10 6 -3 1"
 \ expect text 4 "0 -3 -14 0 7 1"
 : L1 3 4 + . 3 4 - . 3 4 * . 7 2 / . 7 2 MOD . -7 2 / . -7 2 MOD . 7 -2 / NEGATE . ;

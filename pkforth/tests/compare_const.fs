@@ -2,6 +2,8 @@
 \ results) and between two variables (676 results), folded into hashes. The values
 \ come from pkforth --run.
 \ expect text 0 "17742 27225"
+\ expect cells=24 text 0 "11158862 6974041"
+\ expect cells=32 text 0 "2863285582 2859100761"
 VARIABLE V  VARIABLE W  VARIABLE H
 : R, 1 AND H @ 2* XOR 7 + H ! ;
 : A1 V @ 0 < R, 0 V @ < R, ;

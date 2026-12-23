@@ -32,6 +32,9 @@ static void usage(void)
           "  --dump-ir        print the IR of every compiled word to stderr\n"
           "  --run            run the entry word in the compiler's evaluator (output to stdout)\n"
           "  --dump ADDR LEN  with --run: print LEN bytes of memory from ADDR in hex afterwards\n"
+          "  --cpu NAME       with --run: evaluate with that processor's cells instead of the target's:\n"
+          "                   eval24 (24 bits) or eval32 (32 bits, high byte first), to test the front\n"
+          "                   end for processors that have no back end yet\n"
           "  --version        print the version of pkforth\n", stderr);
     exit(2);
 }
@@ -63,6 +66,7 @@ int main(int argc, char **argv)
     Compiler *c;
     Analysis an;
     const char *in = NULL, *outname = NULL, *entry = NULL;
+    const Cpu *run_cpu = NULL;
     int i, dump = 0, run = 0, dump_addr = -1, dump_len = 0;
     FILE *out;
     Loc nowhere = { NULL, 0, 0 };
@@ -112,6 +116,17 @@ int main(int argc, char **argv)
         }
         else if (!strcmp(a, "--dump-ir")) dump = 1;
         else if (!strcmp(a, "--run")) run = 1;
+        else if (!strcmp(a, "--cpu") && i + 1 < argc) {
+            const char *t = argv[++i];
+            run_cpu = cpu_find(t);
+            if (!run_cpu) {
+                int k;
+                fprintf(stderr, "pkforth: unknown CPU %s; CPUs:", t);
+                for (k = 0; cpus[k]; k++) fprintf(stderr, " %s", cpus[k]->name);
+                fputc('\n', stderr);
+                return 2;
+            }
+        }
         else if (!strcmp(a, "--dump") && i + 2 < argc) { dump_addr = parse_int(argv[++i]); dump_len = parse_int(argv[++i]); }
         else if (!strcmp(a, "-I") && i + 1 < argc) VEC_PUSH(c->incdirs, argv[++i]);
         else if (a[0] == '-' && a[1]) usage();
@@ -119,7 +134,12 @@ int main(int argc, char **argv)
         else usage();
     }
     if (!in) usage();
-    cpu_select(prog.plat->cpu);
+    if (run_cpu && !run && run_cpu != prog.plat->cpu) {
+        fprintf(stderr, "pkforth: --cpu %s works only with --run: --target %s compiles for %s\n",
+                run_cpu->name, prog.plat->name, prog.plat->cpu->name);
+        return 2;
+    }
+    cpu_select(run_cpu ? run_cpu : prog.plat->cpu);
     compiler_start(c);
     if (prog.org < 0) prog.org = prog.plat->org;
     if (!prog.plat->brk) prog.brk_mode = 0;
@@ -132,13 +152,17 @@ int main(int argc, char **argv)
 
     /* the prelude, then the program */
     c->in_prelude = 1;
-    for (i = 0; i < forth_lib_nfiles; i++) {
-        lex_push_text(&c->lx, forth_lib_files[i].name, forth_lib_files[i].text);
-        compile_source(c);
-    }
-    for (i = 0; prog.plat->lib && i < *prog.plat->nlib; i++) {     /* the machine's own prelude */
-        lex_push_text(&c->lx, prog.plat->lib[i].name, prog.plat->lib[i].text);
-        compile_source(c);
+    {
+        const EmbeddedDir *lib = embedded_dir("lib");
+        const EmbeddedFile *own = platform_lib(prog.plat);
+        for (i = 0; i < lib->n; i++) {
+            lex_push_text(&c->lx, lib->files[i].name, lib->files[i].text);
+            compile_source(c);
+        }
+        if (own) {                                          /* the machine's own prelude */
+            lex_push_text(&c->lx, own->name, own->text);
+            compile_source(c);
+        }
     }
     c->in_prelude = 0;
     c->latest = NULL;

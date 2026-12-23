@@ -5,6 +5,7 @@
     python3 pkforth/tests/suite.py core -v            # one file, list every failing test
     python3 pkforth/tests/suite.py core --no-opt      # also compile without the IR optimiser
     python3 pkforth/tests/suite.py --suite DIR        # suite checkout (default pkforth/tests/ext/forth2012-test-suite)
+    python3 pkforth/tests/suite.py --cpu eval32       # only in the evaluator, with 32-bit cells (eval24: 24)
 
 The suite runs its tests at the top level (T{ 1 2 + -> 3 }T). In pkforth that code would
 run at compile time in the evaluator, so each test file is converted:
@@ -18,6 +19,10 @@ run at compile time in the evaluator, so each test file is converted:
     [ ], HEX ...) stays at the top level and runs at compile time, in the evaluator.
   * lines that pkforth cannot compile at all are commented out, one by one, and listed
     as skipped with the compiler's message.
+
+With --cpu NAME, the program is still compiled for the machine (that decides which tests run
+at compile time), but the tests only run in the evaluator, with that CPU's cells (pkforth
+--run --cpu NAME): the front end is checked at cell widths that have no back end yet.
 
 The harness is tests/suite/tester.fs (same T{ -> }T semantics as Hayes' tester.fr).
 The suite files are in tests/ext/forth2012-test-suite/ (see the README there).
@@ -33,6 +38,7 @@ sys.path.insert(0, HERE)
 import machine  # noqa: E402
 PKFORTH = machine.PKFORTH
 MACHINE = None          # set by main(): the machine the runtime tests run on
+CPU = None              # --cpu NAME: the tests run only in the evaluator, with that CPU's cells
 
 FILES = {"core": "core.fr", "coreplus": "coreplustest.fth",
          "coreext": "coreexttest.fth", "double": "doubletest.fth", "exception": "exceptiontest.fth",
@@ -422,7 +428,9 @@ def run_file(key, opts, verbose):
         skipped += more
     full = tester + body + ct_report
 
-    # compile-time tests: output of the compilation
+    # compile-time tests: output of the compilation (with --cpu, of a run with its cells)
+    if CPU:
+        r = pkforth(["--run", "--cpu", CPU, "--entry", "SUITE-NOP", path])
     ct = parse_report(r.stdout + r.stderr)
     skipped_tests = {n for n, t in tests.items() if any(t[1] - 1 == i for i, _, _ in skipped)}
     ct_tests = [n for n, t in tests.items() if t[0] == "ct" and n not in skipped_tests]
@@ -435,7 +443,7 @@ def run_file(key, opts, verbose):
     z_tests = z_err = 0
     z_failed, crashed = [], []
     for name, asm, part, size in chunks(path, full, rt_tests, opts):
-        ev = pkforth(["--run", "--entry", name, path])
+        ev = pkforth(["--run", "--entry", name, path] + (["--cpu", CPU] if CPU else []))
         out = ev.stdout
         rep = parse_report(out)
         if rep and ev.returncode == 0:
@@ -444,6 +452,8 @@ def run_file(key, opts, verbose):
             ev_rep[2] += rep[2]
         else:
             ev_err += "%s: %s\n" % (name, (ev.stderr or out)[-300:])
+        if CPU:
+            continue
         res = MACHINE.run(asm)
         rep = parse_report(" ".join(res.lines))
         if not rep or res.status != "returned":
@@ -462,15 +472,17 @@ def run_file(key, opts, verbose):
                 k, ln, text = tests[n]
                 print("      #%d %s:%d  %s" % (n, fname, ln, text))
 
-    print("%s%s: %d tests (%d at run time, %d at compile time), %d lines skipped"
-          % (fname, " --no-opt" if "--no-opt" in opts else "", len(tests), len(rt_tests), len(ct_tests), len(skipped)))
+    print("%s%s%s: %d tests (%d at run time, %d at compile time), %d lines skipped"
+          % (fname, " --no-opt" if "--no-opt" in opts else "", " --cpu " + CPU if CPU else "", len(tests),
+             len(rt_tests), len(ct_tests), len(skipped)))
     if ct:
         show("compile time (evaluator)", ct[0], ct[1], ct[2])
     if ev_rep:
         show("run time, evaluator", ev_rep[0], ev_rep[1], ev_rep[2])
     else:
         print("  run time, evaluator: no report\n" + ev_err)
-    show("run time, Z80 on " + MACHINE.name, z_tests, z_err, z_failed)
+    if not CPU:
+        show("run time, Z80 on " + MACHINE.name, z_tests, z_err, z_failed)
     for name, scr in crashed:
         print("  %s: NO REPORT (crash or hang?) screen: %s" % (name, scr))
     if verbose and skipped:
@@ -483,10 +495,15 @@ def run_file(key, opts, verbose):
 
 def main(m=None, out=None):
     """Run the suite files named on the command line (default: all) on machine m."""
-    global SUITE, MACHINE, OUT
+    global SUITE, MACHINE, OUT, CPU
     MACHINE = m or machine.Z80Sim()
     OUT = out or OUT
     args = sys.argv[1:]
+    if "--cpu" in args:
+        CPU = args[args.index("--cpu") + 1]
+        if CPU not in machine.Evaluator.CPUS:
+            sys.exit("unknown CPU %s: %s" % (CPU, ", ".join(machine.Evaluator.CPUS)))
+        OUT = os.path.join(OUT, CPU)
     verbose = "-v" in args
     opts = (["--no-opt"] if "--no-opt" in args else []) + os.environ.get("PKFORTH_OPTS", "").split()
     if "--suite" in args:

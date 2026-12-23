@@ -6,13 +6,21 @@
  * the machine, the compiler runs that same machine code (src/fmath_code.c, made by
  * tools/fmath.py) on its Z80 emulator (src/z80/z80cpu.h).
  *
- * A float is 32 bits: the high cell (sign, exponent, top of the mantissa) is the one on
- * top of the data stack, as for a double.
+ * A float is 32 bits in two cells of 16 bits each, whatever the cell width: the high cell
+ * (sign, exponent, top of the mantissa) is the one on top of the data stack, as for a
+ * double. The low cell holds its 16 bits as they are, the high cell sign-extended, so that
+ * the comparisons of doubles (D< D0< D=, which the prelude's F< F0< F= use) order floats as
+ * they do on 16-bit cells.
  */
 #ifndef FMATH_H
 #define FMATH_H
 
 #include <stdint.h>
+
+/* the two cells of a float (cell_of() wraps them to 16-bit cells), and a float from them */
+static inline int float_lo(uint32_t f) { return (int)(f & 0xFFFF); }
+static inline int float_hi(uint32_t f) { return (int)(f >> 16) - (f >> 31 ? 0x10000 : 0); }
+static inline uint32_t float_make(int64_t hi, int64_t lo) { return ((uint32_t)hi & 0xFFFF) << 16 | ((uint32_t)lo & 0xFFFF); }
 
 typedef struct { const char *name; unsigned addr; } FmathEntry;
 

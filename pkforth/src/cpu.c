@@ -1,11 +1,34 @@
 /* cpu.c - the processors a program can be compiled for (see cpu.h). */
 #include "cpu.h"
 #include "cell.h"
+#include <ctype.h>
+#include <stddef.h>
 
 /* Z80: 16-bit cells stored low byte first; a DEFER is "jp action" (C3h, then the address). */
 const Cpu cpu_z80 = {
     "z80", 16, 0, 1, 0x8000, { 0xC3 }, 1, &target_z80
 };
+
+/* test CPUs: the evaluator only (cpu.h) */
+static const Cpu cpu_eval24 = {
+    "eval24", 24, 0, 1, 0x8000, { 0xC3 }, 1, NULL
+};
+static const Cpu cpu_eval32 = {
+    "eval32", 32, 1, 2, 0x8000, { 0x4E, 0xF9 }, 2, NULL       /* 68000: jmp abs.l */
+};
+
+const Cpu *const cpus[] = { &cpu_z80, &cpu_eval24, &cpu_eval32, NULL };
+
+const Cpu *cpu_find(const char *name)
+{
+    int i;
+    for (i = 0; cpus[i]; i++) {
+        const char *a = cpus[i]->name, *b = name;
+        while (*a && tolower((unsigned char)*a) == tolower((unsigned char)*b)) a++, b++;
+        if (!*a && !*b) return cpus[i];
+    }
+    return NULL;
+}
 
 const Cpu *cpu = &cpu_z80;
 

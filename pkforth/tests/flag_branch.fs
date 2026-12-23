@@ -3,6 +3,8 @@
 \ in Z, carry and sign, and signed compares; every combination and value is folded into a
 \ hash, computed in Python.
 \ expect text 0 "-21822"
+\ expect cells=24 text 0 "699074"
+\ expect cells=32 text 0 "-2146784574"
 VARIABLE H  VARIABLE X  VARIABLE Y
 CREATE VALS -300 , -2 , -1 , 0 , 1 , 2 , 255 , 256 , 300 ,
 : R, ( flag -- ) 1 AND H @ 2* XOR 7 + H ! ;
