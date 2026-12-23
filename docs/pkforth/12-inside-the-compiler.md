@@ -45,7 +45,13 @@ A stage that finds an error reports it and keeps going, so that one run shows as
 | `src/analyze/stackfx.c` | the data-stack effect of each word |
 | `src/analyze/opt.c` | the IR optimiser |
 | `src/target.h` | the back-end interface, and the embedded files |
-| `src/z80/z80_gen.c` | the Z80 back end |
+| `src/gen/gen.h` | what every back end shares ([12.11](#1211-the-z80-back-end)) |
+| `src/gen/output.c` | the assembly text: instruction and label lines, labels from Forth names, source comments, lines for the peephole passes, data and strings |
+| `src/gen/runtime.c` | the runtime library, linked routine by routine |
+| `src/gen/loops.c` | analyses of the IR for a back end: flags, loops that can run on an address, what a loop body does with the stack |
+| `src/gen/vstack.c` | the items of the virtual stack |
+| `src/z80/z80_gen.c` | the Z80 back end: the instructions for each IR op, word classes, the program's start code |
+| `src/z80/z80_peep.c` | the passes over a word's Z80 assembly: peephole, redundant loads, `djnz`, `jr`, T-states |
 | `src/z80/z80cpu.h` | a Z80 core, shared by `tools/z80sim.c` and `src/fmath.c` |
 | `src/platform.c`, `platform.h` | the machines (`--target`), their processor, and which runtime routines each one provides |
 | `src/fmath.c`, `fmath.h` | floating point at compile time ([12.8](#128-floating-point-at-compile-time)) |
@@ -381,7 +387,14 @@ The back end has its own, target-specific optimisations ([12.11](#1211-the-z80-b
 
 ## 12.11 The Z80 back end
 
-`src/z80/z80_gen.c` writes the program as one assembly file. Its only export is `target_z80` (`src/target.h`), whose `generate()` is `z80_generate()`.
+`src/z80/z80_gen.c` writes the program as one assembly file. Its only export is `target_z80` (`src/target.h`), whose `generate()` is `z80_generate()`. The passes over the assembly of each word are in `z80_peep.c`.
+
+What does not depend on the processor is in `src/gen/` (`gen.h`), for every back end:
+- `Gen`, the state of the output, which a back end's own state starts with, and `AsmSyntax`, the back end's directives (`defb`, `defw`, `defm`), the runtime names its start code defines, and its `falls_through()`;
+- the output (`output.c`): instruction and label lines, labels, source comments, lines, data and strings;
+- the runtime linker (`runtime.c`);
+- analyses of the IR (`loops.c`): `below_is_flag()`, the strength reduction of loops (`ptr_use()`, `ptr_loop()`, `guard_ptr_loops()`), and what a loop body does with the stack (`body_reach()`, `loop_labels()`);
+- the items of the virtual stack (`vstack.c`): `vs[]`, `refs()`, `vpush_reg()` and the like. Moving them between registers and memory is the back end's.
 
 **Order of the output.** `z80_generate()` works in this order:
 1. it computes the stack effects;
@@ -402,16 +415,16 @@ There are no sections: the data and the cells are `defb`/`defw` after the code.
 - `unique_label()` adds the prefix (`w_` for words, `v_` for data areas, `s_` for strings) and a `_2` suffix on a clash.
 - Labels inside a word are `w_name__N` (from the IR) and `w_name__kN` (made by the back end).
 - A word's fixed cells are `w_name__ret`, `__rN` (`>R`), and `__iN` and `__lN` (loop index and limit).
-- `val_expr()` writes a `Value` as `label+offset`.
+- `gen_val_expr()` writes a `Value` as `label+offset`.
 
 **A word** (`gen_word()`):
 
 1. It chooses the word's class ([4.3](04-runtime-model.md#43-how-calls-are-compiled)): **rstack** if it is recursive; **keep** if its stack effect allows it (known, balanced, no peeking, cannot throw); otherwise **static** for now.
 2. It sets up the label layouts and the register choices for loops and `>R` (below), then generates each IR op (`gen_ir()`). Exits and tail calls are written as markers, because their code depends on the final class.
-   Steps 1 to 4 are `gen_code()`, which can run several times: a loop whose index could go to BC is first generated both ways, and keeps its index in memory only when that turn is estimated to cost at least 2 % fewer T-states (`trial_cost()`, `loop_cost()`, `tstates()`, [11.6](11-z80-optimisations.md#116-loops-and-the-return-stack)). Only the final run's code is kept.
+   Steps 1 to 4 are `gen_code()`, which can run several times: a loop whose index could go to BC is first generated both ways, and keeps its index in memory only when that turn is estimated to cost at least 2 % fewer T-states (`trial_cost()`, `lines_loop_cost()`, `tstates()`, [11.6](11-z80-optimisations.md#116-loops-and-the-return-stack)). Only the final run's code is kept.
 3. It looks at the code it made (`scan_body()`). A static word that makes no call becomes **ix**, or **leaf** if it does not touch the stack either. `expand_body()` then replaces the markers with that class's prologue, epilogue and tail calls (`prologue()`, `epilogue()`).
 4. It runs the assembly peephole, then `use_djnz()`, then, with `--size`, `use_jr()`.
-5. It adds the word's fixed cells that the final code still names (`names_cell()`).
+5. It adds the word's fixed cells that the final code still names (`gen_names_label()`).
 
 **The virtual stack** ([11.3](11-z80-optimisations.md#113-virtual-stack)). While a word is generated, `vs[]` describes the top cells of the data stack. It holds up to 12 items, each a register (HL, DE, BC), a constant `Value`, or a condition held in the CPU flags (only on top). The normal state is one item, TOS in HL, with the rest in memory.
 
@@ -455,7 +468,7 @@ There are no sections: the data and the cells are `defb`/`defw` after the code.
 
 **Runtime linking** (`gen_runtime()`) is done routine by routine.
 - `cut_module()` cuts each module, the processor's (`cpu_rt()`, `rt/z80/`) then the platform's (`platform_rt()`), into pieces: one per label at the start of a line, with the comment lines just above it. What comes before the first piece is the module's header: its comments and `equ` lines.
-- `falls_through()` marks a piece whose last instruction is not an unconditional `ret`, `reti`, `retn`, `jp` or `jr`: execution may run into the next piece. A piece that ends with data is marked too, to be safe.
+- `falls_through()` (the back end's, in `AsmSyntax`) marks a piece whose last instruction is not an unconditional `ret`, `reti`, `retn`, `jp` or `jr`: execution may run into the next piece. A piece that ends with data is marked too, to be safe.
 - `scan_rt()` collects every `rt_` name the generated code uses, outside comments.
 - Each name is looked up among the pieces' labels. Its piece is included and scanned in turn, together with the pieces it runs into, until nothing new is needed.
 - A name that no piece defines is an error ("no runtime module of target z80 provides …").
@@ -475,8 +488,8 @@ Then `use_djnz()` turns `dec b / jp nz,L` into `djnz L` when L is in reach. With
 
 **Comments** ([7.1](07-reading-the-output.md#71-source-comments)).
 - Each word starts with `; ---- name (file:line) [class]`.
-- `source_comment()` copies each source line once.
-- With `--comments code`, `code_note()` puts the exact Forth words above the code they became.
+- `gen_source_comment()` copies each source line once.
+- With `--comments code`, `gen_code_note()` puts the exact Forth words above the code they became.
 - A comment never starts with `; @` followed by a letter, because the kit's test runner reads that as a directive.
 
 ## 12.12 Platforms and runtime modules
@@ -567,7 +580,7 @@ When a stage reports errors, `main()` stops before the next one. So the analyser
 
 The build embeds the new files by itself. The front end, the analyser and the back end need no change.
 
-**Another processor.** It takes a new back end next to `src/z80/`, with:
+**Another processor.** It takes a new back end next to `src/z80/`, on top of `src/gen/` (its output, labels, comments, data, runtime linker, loop analyses and virtual-stack items), with:
 - a `Cpu` in `src/cpu.c` (and in `cpus[]`): its cell width, byte order, alignment, data-space size and `DEFER` code ([12.3](#123-foundations));
 - its own `Target` (`src/target.h`), named by that `Cpu`;
 - its own `rt/<cpu>/` modules, found by the `Cpu`'s name;

@@ -2,7 +2,7 @@
 
 pkforth's optimisations come in two layers, each with its own chapter:
 - **This chapter** is the target-independent layer (`src/analyze/`). It works on the program itself, before any machine code exists: which words and data are kept, inlining, constant folding, rewriting the intermediate code, running pure words at compile time, and computing stack effects. It is the same for every target, and a back end for another processor would get it for free.
-- **[Chapter 11](11-z80-optimisations.md)** is the Z80 code generator (`src/z80/z80_gen.c`): how calls are compiled, which values stay in registers, how comparisons and loops become Z80 instructions, and a final pass on the assembly text.
+- **[Chapter 11](11-z80-optimisations.md)** is the Z80 code generator (`src/z80/`): how calls are compiled, which values stay in registers, how comparisons and loops become Z80 instructions, and a final pass on the assembly text.
 
 **Where the techniques come from.** Forth is a stack machine, like the Java virtual machine's bytecode or .NET's, and compiling it to registers is the problem the compilers of these virtual machines solve. pkforth uses their techniques:
 
@@ -28,8 +28,8 @@ All the examples below are real output of pkforth 0.8.0. They were compiled with
 | IR optimiser | `src/analyze/opt.c` | Inlining, folding, rewriting, pure calls ([10.4](#104-inlining) to [10.8](#108-pure-calls-run-at-compile-time)) |
 | Reachability again | `src/analyze/callgraph.c` | Drops the words that are no longer called after inlining |
 | Stack effects | `src/analyze/stackfx.c` | What each word does to the data stack, whether it can throw ([10.9](#109-stack-effects)) |
-| Z80 back end | `src/z80/z80_gen.c` | Code generation with a virtual stack, word classes, loops in registers, assembly peephole ([11](11-z80-optimisations.md)) |
-| Linking | `src/z80/z80_gen.c` | Includes only the runtime routines the code uses, routine by routine ([11.9](11-z80-optimisations.md#119-runtime-routines-and-linking)) |
+| Z80 back end | `src/z80/` | Code generation with a virtual stack, word classes, loops in registers, assembly peephole ([11](11-z80-optimisations.md)) |
+| Linking | `src/gen/runtime.c` | Includes only the runtime routines the code uses, routine by routine ([11.9](11-z80-optimisations.md#119-runtime-routines-and-linking)) |
 
 How to see what happened:
 - `--dump-ir` prints the optimised IR of every word that is kept. `--no-opt --dump-ir` prints it before optimisation.

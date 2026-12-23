@@ -1,0 +1,415 @@
+/* output.c - the assembly text of every back end: instruction and label lines, labels made
+ * from Forth names, values as assembler expressions, source comments, lines for the
+ * peephole passes, and the program's data and strings. */
+#include "gen.h"
+#include <string.h>
+#include <stdlib.h>
+#include <ctype.h>
+#include <stdarg.h>
+
+/* ---------------------------------------------------------------- output helpers */
+
+void gen_ins(Gen *g, const char *fmt, ...)
+{
+    va_list ap;
+    buf_puts(g->out, "        ");
+    va_start(ap, fmt);
+    buf_vprintf(g->out, fmt, ap);
+    va_end(ap);
+    buf_putc(g->out, '\n');
+}
+
+void gen_lab(Gen *g, const char *fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    buf_vprintf(g->out, fmt, ap);
+    va_end(ap);
+    buf_puts(g->out, ":\n");
+}
+
+int gen_newlab(Gen *g) { return g->klab++; }
+void gen_klabel(Gen *g, int k) { gen_lab(g, "%s__k%d", g->wl, k); }
+
+/* ---------------------------------------------------------------- labels */
+
+static const struct { char c; const char *s; } punct[] = {
+    { '!', "store" }, { '@', "fetch" }, { '+', "plus" }, { '-', "minus" }, { '*', "star" },
+    { '/', "slash" }, { '<', "lt" }, { '>', "gt" }, { '=', "eq" }, { '.', "dot" }, { ',', "comma" },
+    { '\'', "tick" }, { '"', "quote" }, { '#', "num" }, { '$', "dollar" }, { '%', "pct" },
+    { '&', "amp" }, { '?', "q" }, { '(', "lp" }, { ')', "rp" }, { '[', "lb" }, { ']', "rb" },
+    { ':', "colon" }, { ';', "semi" }, { '\\', "bs" }, { '^', "caret" }, { '~', "tilde" },
+    { '|', "bar" }, { '{', "lc" }, { '}', "rc" }, { '`', "bq" }, { 0, NULL }
+};
+
+static void mangle(const char *name, Buf *b)
+{
+    size_t i, n = strlen(name);
+    int sep = 1;            /* last output was a separator */
+    for (i = 0; i < n; i++) {
+        unsigned char c = (unsigned char)name[i];
+        const char *word = NULL;
+        int k;
+        if (isalnum(c)) {
+            buf_putc(b, (char)tolower(c));
+            sep = 0;
+            continue;
+        }
+        if (c == '_') { if (!sep) buf_putc(b, '_'); sep = 1; continue; }
+        if (c == '>') {
+            int before = i > 0 && isalnum((unsigned char)name[i - 1]);
+            int after = i + 1 < n && isalnum((unsigned char)name[i + 1]);
+            word = after ? "to" : before ? "from" : "gt";
+        } else {
+            for (k = 0; punct[k].c; k++) if (punct[k].c == c) { word = punct[k].s; break; }
+        }
+        if (!word) { char hx[8]; sprintf(hx, "x%02x", c); word = hx; if (!sep) buf_putc(b, '_'); buf_puts(b, word); sep = 0; continue; }
+        if (!sep) buf_putc(b, '_');
+        buf_puts(b, word);
+        buf_putc(b, '_');
+        sep = 1;
+    }
+    while (b->n && b->s[b->n - 1] == '_') b->s[--b->n] = 0;
+}
+
+static char *unique_label(Gen *g, const char *prefix, const char *name)
+{
+    Buf b = { 0 };
+    int i, k = 1;
+    const char *suffix = "";
+    char *base;
+    size_t nl = strlen(name);
+    if (nl > 5 && strcmp(name + nl - 5, "~does") == 0) {
+        char *t = xstrndup(name, nl - 5);
+        buf_puts(&b, prefix);
+        mangle(t, &b);
+        free(t);
+        suffix = "_does";
+    } else {
+        buf_puts(&b, prefix);
+        mangle(name, &b);
+    }
+    buf_puts(&b, suffix);
+    if (b.n == strlen(prefix)) buf_puts(&b, "anon");
+    base = b.s;
+    for (;;) {
+        Buf t = { 0 };
+        int clash = 0;
+        if (k == 1) buf_puts(&t, base); else buf_printf(&t, "%s_%d", base, k);
+        for (i = 0; i < g->labels.n; i++) if (strcmp(g->labels.a[i], t.s) == 0) { clash = 1; break; }
+        if (!clash) { VEC_PUSH(g->labels, t.s); free(base); return t.s; }
+        buf_free(&t);
+        k++;
+    }
+}
+
+const char *gen_word_label(Gen *g, Word *w)
+{
+    if (!w->label) w->label = unique_label(g, "w_", w->name);
+    return w->label;
+}
+
+const char *gen_area_label(Gen *g, DataArea *d)
+{
+    if (!d->owner) return "forth_data";
+    if (d->owner->kind == W_DEFER) return gen_word_label(g, d->owner);
+    if (!d->owner->label) d->owner->label = unique_label(g, "v_", d->owner->name);
+    return d->owner->label;
+}
+
+const char *gen_str_label(Gen *g, Sym *s)
+{
+    if (!s->name) {
+        char t[32];
+        sprintf(t, "s_%d", s->id);
+        s->name = xstrdup(t);
+    }
+    (void)g;
+    return s->name;
+}
+
+/* Value as an assembler expression. */
+const char *gen_val_expr(Gen *g, Value v)
+{
+    static char buf[4][128];
+    static int k;
+    char *o = buf[k++ & 3];
+    const char *base;
+    int off = v.n;
+    if (!v.sym) { sprintf(o, "%d", cell_of(v.n)); return o; }
+    switch (v.sym->kind) {
+    case SYM_DATA: {
+        DataArea *d = data_area_of(g->an, v.n);
+        /* an area that is not emitted has no label: count from the last one before it that is
+         * (an end pointer, one past the end of a table, may lie in the next, unused area) */
+        while (!d->reachable && d > g->an->areas.a) d--;
+        base = gen_area_label(g, d);
+        off = v.n - d->start;
+        break;
+    }
+    case SYM_WORD: base = gen_word_label(g, v.sym->word); break;
+    case SYM_STR: base = gen_str_label(g, v.sym); break;
+    default: base = v.sym->name; break;
+    }
+    if (off) sprintf(o, "%s%+d", base, off); else sprintf(o, "%s", base);
+    return o;
+}
+
+/* ---------------------------------------------------------------- source comments */
+
+void gen_source_comment(Gen *g, Loc loc)
+{
+    char line[200];
+    if (!g->p->comments) return;
+    if (!loc.file || (loc.file == g->last_file && loc.line == g->last_line)) return;
+    g->last_file = loc.file;
+    g->last_line = loc.line;
+    if (src_line(loc.file, loc.line, line, sizeof line)) {
+        char *c;
+        for (c = line; *c; c++) if ((unsigned char)*c < 32) *c = ' ';
+        buf_printf(g->out, "; %d  %s\n", loc.line, line);
+    }
+}
+
+/* ---- --comments code: the Forth words behind each code snippet ----
+ * Each IR op contributes the source text of its token (with the argument of a parsing
+ * word, and any words folded into it). Consecutive ops on one line merge into one span.
+ * The spans are printed as a comment above the next code the back end emits, so words
+ * that produce no code by themselves (a literal waiting in the virtual stack) are shown
+ * with the code that finally uses them. */
+typedef struct { const char *file; int line, s, e; } Span;   /* columns: 1-based, e exclusive */
+static VEC(Span) pend;
+static Span last_note;                      /* the last single span printed */
+
+void gen_notes_reset(void) { pend.n = 0; last_note.file = NULL; }
+int gen_notes_pending(void) { return pend.n > 0; }
+
+static int tok_end(const char *t, int c)        /* c: 0-based start; returns 0-based end */
+{
+    int n = (int)strlen(t);
+    while (c < n && t[c] != ' ' && t[c] != '\t') c++;
+    return c;
+}
+
+static int skip_ws(const char *t, int c)
+{
+    while (t[c] == ' ' || t[c] == '\t') c++;
+    return c;
+}
+
+/* end of the token at 0-based column c, including what a parsing word consumes */
+static int word_end(const char *t, int c)
+{
+    static const char *next_tok[] = { "'", "[']", "TO", "+TO", "IS", "ACTION-OF", "[CHAR]", "CHAR",
+                                      "POSTPONE", "[COMPILE]", NULL };
+    static const char *quoted[] = { ".\"", "S\"", "C\"", "ABORT\"", NULL };
+    int e = tok_end(t, c), i;
+    char w[16];
+    if (e - c >= (int)sizeof w) return e;
+    for (i = 0; i < e - c; i++) w[i] = (char)toupper((unsigned char)t[c + i]);
+    w[e - c] = 0;
+    for (i = 0; quoted[i]; i++)
+        if (!strcmp(w, quoted[i])) {
+            const char *q = strchr(t + e + (t[e] ? 1 : 0), '"');
+            return q ? (int)(q - t) + 1 : (int)strlen(t);
+        }
+    for (i = 0; next_tok[i]; i++)
+        if (!strcmp(w, next_tok[i]) && t[e]) return tok_end(t, skip_ws(t, e));
+    return e;
+}
+
+void gen_code_note(Gen *g, Ir *x)
+{
+    char t[256];
+    int s0, e0, last;
+    Span *sp;
+    if (g->p->comments < 2 || !x->loc.file || x->loc.col < 1 || x->op == I_NOP) return;
+    if (!src_line_raw(x->loc.file, x->loc.line, t, sizeof t) || x->loc.col > (int)strlen(t)) return;
+    s0 = x->loc.col;
+    last = x->ecol > x->loc.col ? x->ecol : x->loc.col;
+    if (last > (int)strlen(t)) last = (int)strlen(t);
+    e0 = word_end(t, last - 1) + 1;
+    sp = pend.n ? &pend.a[pend.n - 1] : NULL;
+    if (sp && sp->file == x->loc.file && sp->line == x->loc.line && s0 >= sp->s) {
+        if (e0 > sp->e) sp->e = e0;
+        return;
+    }
+    {
+        Span n;
+        n.file = x->loc.file; n.line = x->loc.line; n.s = s0; n.e = e0;
+        VEC_PUSH(pend, n);
+    }
+}
+
+/* print the pending Forth spans as one comment line */
+void gen_code_note_flush(Buf *out)
+{
+    int i, first = 1;
+    if (!pend.n) return;
+    if (pend.n == 1) {                      /* same words as the comment just above: no repeat */
+        Span *a = &pend.a[0];
+        if (a->file == last_note.file && a->line == last_note.line && a->s == last_note.s && a->e == last_note.e) {
+            pend.n = 0;
+            return;
+        }
+        last_note = *a;
+    } else last_note.file = NULL;
+    {   /* test runners (Sharp-PC-G850VS/tools/runex.py) read "; @word" as a test directive: never start the text with @word */
+        char t[256];
+        Span *sp = &pend.a[0];
+        int at = src_line_raw(sp->file, sp->line, t, sizeof t) && sp->s - 1 < (int)strlen(t)
+                 && t[sp->s - 1] == '@' && (isalnum((unsigned char)t[sp->s]) || t[sp->s] == '_');
+        buf_puts(out, at ? ";;      " : ";       ");
+    }
+    for (i = 0; i < pend.n; i++) {
+        char t[256];
+        Span *sp = &pend.a[i];
+        int k;
+        if (!src_line_raw(sp->file, sp->line, t, sizeof t)) continue;
+        if (sp->e - 1 > (int)strlen(t)) sp->e = (int)strlen(t) + 1;
+        if (!first) buf_puts(out, "  |  ");
+        first = 0;
+        for (k = sp->s - 1; k < sp->e - 1; k++) buf_putc(out, (unsigned char)t[k] < 32 ? ' ' : t[k]);
+    }
+    buf_putc(out, '\n');
+    pend.n = 0;
+}
+
+const char *gen_base_name(const char *path)
+{
+    const char *s = path, *p;
+    for (p = path; *p; p++) if (*p == '/' || *p == '\\') s = p + 1;
+    return s;
+}
+
+/* ---------------------------------------------------------------- lines */
+
+void lines_split(const char *s, Lines *ls)
+{
+    while (*s) {
+        const char *e = strchr(s, '\n');
+        size_t n = e ? (size_t)(e - s) : strlen(s);
+        VEC_PUSH(*ls, xstrndup(s, n));
+        s = e ? e + 1 : s + n;
+    }
+}
+
+void lines_set(Lines *ls, int i, const char *t)
+{
+    free(ls->a[i]);
+    ls->a[i] = xstrdup(t);
+}
+
+int lines_next_code(Lines *ls, int i)
+{
+    for (i++; i < ls->n; i++) {
+        if (!ls->a[i][0] || ls->a[i][0] == ';') continue;
+        return i;
+    }
+    return -1;
+}
+
+void lines_free(Lines *ls)
+{
+    int i;
+    for (i = 0; i < ls->n; i++) free(ls->a[i]);
+    free(ls->a);
+    ls->a = NULL; ls->n = ls->cap = 0;
+}
+
+long lines_loop_cost(Lines *ls, const char *wl, int top, int (*cost)(const char *))
+{
+    char lab[160], ref[170];
+    int i, from = -1, to = -1;
+    long t = 0;
+    snprintf(lab, sizeof lab, "%s__%d:", wl, top);
+    snprintf(ref, sizeof ref, "%s__%d", wl, top);
+    for (i = 0; i < ls->n; i++) {
+        const char *l = ls->a[i];
+        if (from < 0) { if (!strncmp(l, lab, strlen(lab))) from = i; continue; }
+        if (l[0] == ' ' || l[0] == '\t') {
+            const char *r = strstr(l, ref);
+            if (r && !isalnum((unsigned char)r[strlen(ref)]) && r[strlen(ref)] != '_') to = i;
+        }
+    }
+    if (from < 0 || to < 0) return 0;
+    for (i = from; i <= to; i++) t += cost(ls->a[i]);
+    return t;
+}
+
+int gen_names_label(const char *text, const char *name)
+{
+    size_t n = strlen(name);
+    const char *p = text;
+    while ((p = strstr(p, name)) != NULL) {
+        if (!isalnum((unsigned char)p[n]) && p[n] != '_') return 1;
+        p += n;
+    }
+    return 0;
+}
+
+/* ---------------------------------------------------------------- data */
+
+static void emit_bytes(Gen *g, const unsigned char *b, int n)
+{
+    int i;
+    for (i = 0; i < n; i += 8) {
+        int j;
+        buf_printf(&g->o, "        %-7s ", g->syn->byte_dir);
+        for (j = i; j < n && j < i + 8; j++) buf_printf(&g->o, "%s%d", j > i ? ", " : "", b[j]);
+        buf_putc(&g->o, '\n');
+    }
+}
+
+/* Each area as bytes, with the cells that hold an address (dreloc) as expressions. */
+void gen_data(Gen *g)
+{
+    Program *p = g->p;
+    int i;
+    for (i = 0; i < g->an->areas.n; i++) {
+        DataArea *d = &g->an->areas.a[i];
+        int o, run;
+        if (!d->reachable || (d->end <= d->start && !d->owner)) continue;
+        gen_lab(g, "%s", gen_area_label(g, d));
+        o = d->start;
+        run = o;
+        while (o < d->end) {
+            if (p->dreloc[o]) {
+                Value v;
+                if (o > run) emit_bytes(g, p->dmem + run, o - run);
+                v.sym = p->dreloc[o];
+                v.n = cell_get(p->dmem + o);
+                gen_ins(g, "%-7s %s", g->syn->cell_dir, gen_val_expr(g, v));
+                o += cell_bytes();
+                run = o;
+            } else o++;
+        }
+        if (o > run) emit_bytes(g, p->dmem + run, o - run);
+    }
+}
+
+void gen_strings(Gen *g)
+{
+    int i;
+    for (i = 0; i < g->p->syms.n; i++) {
+        Sym *s = g->p->syms.a[i];
+        int j, inq = 0, col = 0;
+        if (s->kind != SYM_STR || !s->used) continue;
+        buf_printf(&g->o, "%s:", gen_str_label(g, s));
+        if (!s->len) { buf_puts(&g->o, "\n"); continue; }
+        buf_printf(&g->o, " %-7s ", g->syn->text_dir);
+        for (j = 0; j < s->len; j++) {
+            int c = s->bytes[j];
+            if (c >= 32 && c < 127 && c != '"' && c != '\\') {
+                if (!inq) { if (col) buf_puts(&g->o, ", "); buf_putc(&g->o, '"'); inq = 1; }
+                buf_putc(&g->o, (char)c);
+            } else {
+                if (inq) { buf_putc(&g->o, '"'); inq = 0; }
+                buf_printf(&g->o, "%s%d", col ? ", " : "", c);
+            }
+            col = 1;
+        }
+        if (inq) buf_putc(&g->o, '"');
+        buf_putc(&g->o, '\n');
+    }
+}

@@ -114,7 +114,9 @@ pkforth/
     ir/               IR definition, the primitive table (prims.h)
     front/            lexer, compiler (dictionary, control flow, defining words), compile-time evaluator
     analyze/          call graph, reachability, recursion; target-independent optimiser
-    z80/z80_gen.c     Z80 back end: virtual stack, instruction selection, asm peephole, runtime linking
+    gen/              what every back end shares: output, labels, comments, data, runtime linking,
+                      loop analyses, the items of the virtual stack
+    z80/              Z80 back end: instruction selection on the virtual stack (z80_gen.c), asm peephole (z80_peep.c)
     target.h          the interface between the analyser and a back end
     platform.c/.h     the machines (--target): processor, start and exit code, BREAK test, buffers, runtime folder
     fmath.c/.h        floats at compile time: Forth850's library run on the Z80 emulator (z80/z80cpu.h);

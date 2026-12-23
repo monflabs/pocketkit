@@ -1,0 +1,282 @@
+/* loops.c - analyses of a word's IR that every back end can use: flags on the stack, DO
+ * loops that can run on an address instead of their index (strength reduction), and how
+ * the body of a loop uses the stack below it. */
+#include "gen.h"
+#include <string.h>
+#include <stdlib.h>
+
+/* Is the second item at IR op i (an OR or AND) certainly a flag, -1 or 0? Follows the stack
+ * from the start of the straight code that ends at i: comparisons, 0 and -1, and AND OR XOR
+ * INVERT of flags give flags; stack shuffles move them; anything else gives an unknown value. */
+int below_is_flag(Def *d, int i)
+{
+    signed char st[64];
+    int n = 0, j, b;
+    for (b = i - 1; b >= 0; b--) {
+        IrOp op = d->code.a[b].op;
+        if (op != I_LIT && op != I_PRIM && op != I_LOOPI && op != I_RFETCH) break;
+    }
+    for (j = b + 1; j < i; j++) {
+        Ir *x = &d->code.a[j];
+#define POP() (n > 0 ? st[--n] : 0)
+#define PUSH(f) do { if (n >= 64) return 0; st[n++] = (signed char)(f); } while (0)
+        if (x->op == I_LIT) { PUSH(!x->v.sym && (cell_of(x->v.n) == 0 || cell_of(x->v.n) == -1)); continue; }
+        if (x->op != I_PRIM) { PUSH(0); continue; }                /* I, R@ */
+        switch (x->a) {
+        case P_EQ: case P_NE: case P_LT: case P_GT: case P_ULT: case P_UGT:
+        case P_DZEQ: case P_DZLT: case P_WITHIN: {
+            int k, m = prim_info[x->a].in;
+            for (k = 0; k < m; k++) (void)POP();
+            PUSH(1); break;
+        }
+        case P_ZEQ: case P_ZNE: case P_ZLT: case P_ZGT: (void)POP(); PUSH(1); break;
+        case P_AND: case P_OR: case P_XOR: { int u = POP(), v = POP(); PUSH(u && v); break; }
+        case P_INVERT: { int u = POP(); PUSH(u); break; }
+        case P_DUP: { int u = POP(); PUSH(u); PUSH(u); break; }
+        case P_DROP: (void)POP(); break;
+        case P_SWAP: { int u = POP(), v = POP(); PUSH(u); PUSH(v); break; }
+        case P_OVER: { int u = POP(), v = POP(); PUSH(v); PUSH(u); PUSH(v); break; }
+        case P_NIP: { int u = POP(); (void)POP(); PUSH(u); break; }
+        case P_TUCK: { int u = POP(), v = POP(); PUSH(u); PUSH(v); PUSH(u); break; }
+        case P_ROT: { int u = POP(), v = POP(), w = POP(); PUSH(v); PUSH(u); PUSH(w); break; }
+        case P_MROT: { int u = POP(), v = POP(), w = POP(); PUSH(u); PUSH(w); PUSH(v); break; }
+        case P_TWODUP: { int u = POP(), v = POP(); PUSH(v); PUSH(u); PUSH(v); PUSH(u); break; }
+        case P_TWODROP: (void)POP(); (void)POP(); break;
+        default: {
+            int k, m = prim_info[x->a].in, o = prim_info[x->a].out;
+            if (m < 0 || o < 0) return 0;
+            for (k = 0; k < m; k++) (void)POP();
+            for (k = 0; k < o; k++) PUSH(0);
+        }
+        }
+#undef POP
+#undef PUSH
+    }
+    return n >= 2 && st[n - 2];
+}
+
+/* Strength reduction of DO loops. At position j (an I_LOOPI), is I used as an address
+ * base + I*scale, with a constant base: "base I [CELLS|2*] +" or "I [CELLS|2*] base +"
+ * (scale: the cell size, 2 or 1)? Returns 0 if not; else 1 (base after I) or 2 (base before I), with the base, the scale and
+ * the number of ops after j that the pattern uses. */
+int ptr_use(Def *d, int j, Value *base, int *scale, int *used)
+{
+    Ir *c = d->code.a;
+    int n = d->code.n, k = j + 1, s = 1;
+    if (k < n && c[k].op == I_PRIM && (c[k].a == P_CELLS || c[k].a == P_TWOSTAR)) { s = c[k].a == P_CELLS ? cell_bytes() : 2; k++; }
+    if (k + 1 < n && c[k].op == I_LIT && c[k + 1].op == I_PRIM && c[k + 1].a == P_PLUS) {
+        if (base) *base = c[k].v;
+        if (scale) *scale = s;
+        if (used) *used = k + 1 - j;
+        return 1;
+    }
+    if (j > 0 && c[j - 1].op == I_LIT && k < n && c[k].op == I_PRIM && c[k].a == P_PLUS) {
+        if (base) *base = c[j - 1].v;
+        if (scale) *scale = s;
+        if (used) *used = k - j;
+        return 2;
+    }
+    return 0;
+}
+
+/* The loop at i (I read) can run on base + I*scale when every I has that form, with the same
+ * base and scale. */
+int ptr_loop(Def *d, int i, Value *base, int *scale)
+{
+    int id = d->code.a[i].a, j, uses = 0;
+    for (j = i + 1; j < d->code.n; j++) {
+        Ir *x = &d->code.a[j];
+        Value b; int s, u;
+        if (x->op == I_LOOP && x->a == id) break;
+        if (x->op != I_LOOPI || x->a != id) continue;
+        if (!ptr_use(d, j, &b, &s, &u)) return 0;
+        if (uses && (s != *scale || b.n != base->n || b.sym != base->sym)) return 0;
+        *base = b; *scale = s;
+        uses++;
+    }
+    return uses > 0;
+}
+
+/* Does the loop at i read its index? (If not, a back end can count down instead.) */
+int loop_uses_i(Def *d, int i)
+{
+    int id = d->code.a[i].a, j;
+    for (j = i + 1; j < d->code.n; j++) {
+        Ir *x = &d->code.a[j];
+        if (x->op == I_LOOP && x->a == id) return 0;
+        if (x->op == I_LOOPI && x->a == id) return 1;
+    }
+    return 1;
+}
+
+/* How deep below its starting point does the code from label position a to branch
+ * position b reach on the data stack? Returns the lowest relative depth (0 = only the
+ * TOS is used... -2 = the item under the TOS is consumed), or -99 if unknown. Forward
+ * branches carry their depth to their label, so IF/ELSE paths are not counted twice. */
+int body_reach(Def *d, int a, int b)
+{
+    int *at = xcalloc((size_t)d->nlabels + 1, sizeof(int)), *seen = xcalloc((size_t)d->nlabels + 1, sizeof(int));
+    int i, dep = 0, low = 0, live = 1, res;
+    for (i = a + 1; i < b; i++) {
+        Ir *x = &d->code.a[i];
+        int in = 0, out = 0;
+        if (x->op == I_LABEL) {
+            if (seen[x->a] && (!live || at[x->a] < dep)) dep = at[x->a];
+            live = 1;
+            continue;
+        }
+        if (!live) continue;
+        switch (x->op) {
+        case I_LIT: case I_LOOPI: case I_RPOP: case I_RFETCH: out = 1; break;
+        case I_SLIT: out = 2; break;
+        case I_PRIM:
+            if (prim_info[x->a].in < 0 || prim_info[x->a].out < 0) { low = -99; i = b; continue; }
+            in = prim_info[x->a].in; out = prim_info[x->a].out;
+            break;
+        case I_RPUSH: case I_0BRANCH: case I_PLOOP: in = 1; break;
+        case I_DO: in = 2; break;
+        case I_CALL: low = -99; i = b; continue;
+        default: break;
+        }
+        dep -= in;
+        if (dep < low) low = dep;
+        dep += out;
+        if (x->op == I_0BRANCH || x->op == I_BRANCH || x->op == I_LEAVE) {
+            int L = x->op == I_LEAVE ? x->c : x->a;
+            if (!seen[L] || at[L] > dep) at[L] = dep;
+            seen[L] = 1;
+            if (x->op != I_0BRANCH) live = 0;
+        }
+    }
+    res = low;
+    free(at);
+    free(seen);
+    return res;
+}
+
+/* What the loops of d do with the stack, per label (see LoopLabels). */
+void loop_labels(Def *d, LoopLabels *ll)
+{
+    int i, j, reach, *pos = xcalloc((size_t)d->nlabels + 1, sizeof(int));
+    char *lay_force1 = ll->force1 = xcalloc((size_t)d->nlabels + 1, 1);
+    char *lay_loop = ll->loop = xcalloc((size_t)d->nlabels + 1, 1);
+    char *lay_zero = ll->zero = xcalloc((size_t)d->nlabels + 1, 1);
+    char *lay_one = ll->one = xcalloc((size_t)d->nlabels + 1, 1);
+    for (i = 0; i < d->code.n; i++) if (d->code.a[i].op == I_LABEL) pos[d->code.a[i].a] = i;
+    for (i = 0; i < d->code.n; i++) {
+        Ir *x = &d->code.a[i];
+        int L = -1;
+        if (x->op == I_PLOOP) { lay_force1[x->b] = lay_force1[x->c] = 1; continue; }
+        if (x->op == I_BRANCH || x->op == I_0BRANCH) L = x->a;
+        else if (x->op == I_LOOP) L = x->b;
+        if (L < 0 || pos[L] > i) continue;          /* forward branch */
+        reach = body_reach(d, pos[L], i);
+        if (reach <= -2) lay_loop[L] = 1;           /* the body uses the item under the TOS */
+        if (reach >= 0) lay_zero[L] = 1;            /* ... or no item at all (calls give -99) */
+        if (reach == -1) lay_one[L] = 1;            /* ... or only the TOS */
+        for (j = pos[L]; j <= i; j++)               /* loop body: a call inside? */
+            if (d->code.a[j].op == I_CALL || d->code.a[j].op == I_EXIT) { lay_force1[L] = 1; break; }
+    }
+    free(pos);
+}
+
+void loop_labels_free(LoopLabels *ll)
+{
+    free(ll->force1);
+    free(ll->loop);
+    free(ll->zero);
+    free(ll->one);
+    memset(ll, 0, sizeof *ll);
+}
+
+int loop_end(Def *d, int i)
+{
+    int id = d->code.a[i].a, j;
+    for (j = i + 1; j < d->code.n; j++)
+        if (d->code.a[j].op == I_LOOP && d->code.a[j].a == id) return j;
+    return -1;
+}
+
+/* Strength reduction of cell loops is exact only while the address does not come back to a
+ * value it had: with 16-bit cells and a step of 2, for 1..32768 turns (or 0 with ?DO), since an
+ * address has 65536 values and comes back after 32768 steps of 2, where Forth's index allows
+ * 65536 turns. In general a step of 2^k times an odd number allows 2^(bits-k) turns (an odd
+ * step, all of them). A constant count is checked here; otherwise the loop is doubled, with a
+ * test of the count before it (16 bits):
+ *     2DUP - 1- 32768 U< 0BRANCH S   DO ... LOOP BRANCH X   S: DO' ... LOOP'   X:
+ * The first copy runs on the address, the second (loop numbers in noptr[]) on the index.
+ * With --size the loop is not doubled: it runs on the index. Only the loops that reg_ok()
+ * accepts are looked at: those the back end may run on an address. */
+char *guard_ptr_loops(Def *d, int size, int (*reg_ok)(Def *d, int i))
+{
+    VEC(Ir) out = { 0 };
+    VEC(int) safe = { 0 };
+    int i, k, n = d->code.n;
+    Ir *c = d->code.a;
+    char *noptr;
+    for (i = 0; i < n; i++) {
+        Value base = { 0 };
+        int j, nlit, scale = 0, tz = 0;
+        int64_t turns;                              /* the turns an address loop can make */
+        if (c[i].op != I_DO || !reg_ok(d, i) || !loop_uses_i(d, i)) {
+            VEC_PUSH(out, c[i]);
+            continue;
+        }
+        if (!ptr_loop(d, i, &base, &scale) || (scale & 1) || (j = loop_end(d, i)) < 0) { VEC_PUSH(out, c[i]); continue; }
+        while (!((scale >> tz) & 1)) tz++;
+        turns = (int64_t)1 << (cell_bits - tz);
+        nlit = i >= 2 && c[i - 1].op == I_LIT && !c[i - 1].v.sym && c[i - 2].op == I_LIT && !c[i - 2].v.sym;
+        if (nlit) {                                 /* constant count: decided now */
+            int64_t cnt = ucell_of((int64_t)c[i - 2].v.n - c[i - 1].v.n);
+            if (!((cnt >= 1 && cnt <= turns) || (cnt == 0 && c[i].b))) VEC_PUSH(safe, c[i].a);
+            VEC_PUSH(out, c[i]);
+            continue;
+        }
+        if (size) {                                 /* --size: one loop, on the index */
+            VEC_PUSH(safe, c[i].a);
+            VEC_PUSH(out, c[i]);
+            continue;
+        }
+        {
+            int S = d->nlabels++, X = c[i].c, id = c[i].a, id2 = d->nloops++;
+            int *map = xcalloc((size_t)d->nlabels + 1, sizeof(int));
+            Ir g = c[i];
+            memset(&g.v, 0, sizeof g.v); g.w = NULL; g.a = g.b = g.c = 0;
+            g.op = I_PRIM; g.a = P_TWODUP; VEC_PUSH(out, g);
+            g.a = P_MINUS; VEC_PUSH(out, g);
+            g.a = P_DEC; VEC_PUSH(out, g);
+            g.op = I_LIT; g.a = 0; g.v = val_num(cell_of(turns)); VEC_PUSH(out, g);
+            g.op = I_PRIM; g.v = val_num(0); g.a = P_ULT; VEC_PUSH(out, g);
+            g.op = I_0BRANCH; g.a = S; VEC_PUSH(out, g);
+            for (k = i; k <= j; k++) VEC_PUSH(out, c[k]);          /* the address loop */
+            g.op = I_BRANCH; g.a = X; VEC_PUSH(out, g);
+            g.op = I_LABEL; g.a = S; VEC_PUSH(out, g);
+            for (k = i; k <= j; k++)                                /* new labels inside the loop */
+                if (c[k].op == I_LABEL) map[c[k].a] = d->nlabels++ + 1;
+            for (k = i; k <= j; k++) {                             /* the index loop */
+                Ir x = c[k];
+#define ML(L) ((L) >= 0 && (L) < S && map[L] ? map[L] - 1 : (L))
+                switch (x.op) {
+                case I_LABEL: case I_BRANCH: case I_0BRANCH: x.a = ML(x.a); break;
+                case I_LOOP: x.b = ML(x.b); x.c = ML(x.c); break;
+                case I_DO: case I_LEAVE: x.c = ML(x.c); break;
+                default: break;
+                }
+#undef ML
+                if ((x.op == I_DO || x.op == I_LOOP || x.op == I_LEAVE || x.op == I_UNLOOP || x.op == I_LOOPI)
+                    && x.a == id) x.a = id2;
+                VEC_PUSH(out, x);
+            }
+            VEC_PUSH(safe, id2);
+            free(map);
+            i = j;
+        }
+    }
+    free(d->code.a);
+    d->code.a = out.a; d->code.n = out.n; d->code.cap = out.cap;
+    free(d->labpos); d->labpos = NULL;
+    noptr = xcalloc((size_t)d->nloops + 1, 1);
+    for (k = 0; k < safe.n; k++) noptr[safe.a[k]] = 1;
+    free(safe.a);
+    return noptr;
+}
