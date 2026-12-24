@@ -19,6 +19,10 @@ typedef struct {
     /* whether the code of [s, e) can run off its end (its last instruction is not a
        return or an unconditional jump): the runtime linker then keeps the next routine */
     int (*falls_through)(const char *s, const char *e);
+    /* the directive that aligns the next byte for code and cells ("even"), written before
+       each data area, after the strings and before each runtime module; NULL when the
+       processor needs no alignment */
+    const char *align_dir;
 } AsmSyntax;
 
 /* ---------------------------------------------------------------- the output */

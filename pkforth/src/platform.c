@@ -117,7 +117,56 @@ static const Platform ti84ce = {
     ti84ce_start, ti84ce_exit, NULL
 };
 
-const Platform *const platforms[] = { &g850, &z80, &ez80, &ti84ce, NULL };
+/* ---- a plain 68000 machine: 16 MB of RAM and a console byte at FFFF01h, nothing else. It is
+ * the machine of pkforth's own emulator, tools/m68ksim.c (Musashi's 68000), which calls the
+ * program at 001000h with its return address on a small stack below it. The data stack (A6)
+ * grows down from E00000h, the return stack (SP) from F00000h. */
+
+static const char *const m68k_start[] = {
+    "        lea     $F00000,sp              ; the return stack",
+    "        lea     $E00000,a6              ; the data stack",
+    NULL
+};
+
+static const char *const m68k_exit[] = { NULL };
+
+static const Platform m68k = {
+    "m68k", "plain 68000 (32-bit cells): 16 MB RAM, console byte at FFFF01h (pkforth's tools/m68ksim)",
+    &cpu_m68k, NULL, NULL, 0x001000, 0x0F0000, 0x0F0100,
+    m68k_start, m68k_exit, NULL
+};
+
+/* ---- the TI-92 Plus under AMS: an ASM program, packed into a .9xz by tools/to9xz.py.
+ * AMS loads it anywhere in RAM, moves the addresses its relocation table lists, and calls
+ * its first byte. From GCC4TI (TIGCC's sources): the program keeps D3-D7/A2-A6
+ * (__save_all_regs), the jump table of the ROM calls is at the address in 0000C8h, and the
+ * calls take their arguments on the stack (rt/m68k/targets/ti92p/console.asm). The data
+ * stack, PAD and TIB are areas of the program itself (data.asm); the return stack is AMS's. */
+
+static const char *const ti92p_head[] = {
+    "        movem.l d3-d7/a2-a6,-(sp)       ; AMS's registers",
+    NULL
+};
+
+static const char *const ti92p_start[] = {
+    "        lea     rt_dstack+4096,a6       ; the data stack, in the program",
+    "        jsr     rt_ti_init              ; clear the screen, font 6x8",
+    NULL
+};
+
+static const char *const ti92p_exit[] = {
+    "        jsr     rt_ti_done              ; the font back",
+    "        movem.l (sp)+,d3-d7/a2-a6",
+    NULL
+};
+
+static const Platform ti92p = {
+    "ti92p", "TI-92 Plus (68000, 32-bit cells), AMS: an ASM program, packed by tools/to9xz.py",
+    &cpu_m68k, NULL, ti92p_head, 0, 0, 0,
+    ti92p_start, ti92p_exit, NULL
+};
+
+const Platform *const platforms[] = { &g850, &z80, &ez80, &ti84ce, &m68k, &ti92p, NULL };
 
 const Platform *platform_find(const char *name)
 {

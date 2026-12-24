@@ -120,6 +120,12 @@ void gen_runtime(Gen *g)
     for (k = 0; k < pieces.n; k++) pieces.a[k].falls = g->syn->falls_through(pieces.a[k].start, pieces.a[k].end);
     in = xcalloc((size_t)pieces.n + 1, 1);
     if (g->o.s) scan_rt(g->o.s, g->o.s + strlen(g->o.s), &need);
+    {                                           /* the platform's own lines may call the runtime too */
+        const char *const *const lists[] = { pl->head, pl->start, pl->exit };
+        const char *const *l;
+        for (j = 0; j < 3; j++)
+            for (l = lists[j]; l && *l; l++) scan_rt(*l, *l + strlen(*l), &need);
+    }
     for (i = 0; i < need.n; i++) {              /* need grows as pieces are taken */
         size_t n = strlen(need.a[i]);
         int is_builtin = 0, at = -1;
@@ -144,6 +150,7 @@ void gen_runtime(Gen *g)
         for (k = 0; k < pieces.n; k++) if (pieces.a[k].mod == j && in[k]) any = 1;
         if (!any) continue;
         buf_printf(&g->o, "\n; ---- %s\n", mods.a[j]->name);
+        if (g->syn->align_dir) buf_printf(&g->o, "        %s\n", g->syn->align_dir);
         put_range(&g->o, mods.a[j]->text, (size_t)(body[j] - mods.a[j]->text));
         for (k = 0; k < pieces.n; k++)
             if (pieces.a[k].mod == j && in[k]) put_range(&g->o, pieces.a[k].start, (size_t)(pieces.a[k].end - pieces.a[k].start));

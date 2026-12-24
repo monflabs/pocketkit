@@ -20,7 +20,7 @@ pkforth tests itself on a plain Z80. Its tests need only a C compiler, Python 3 
 
   It prints `ok` or `FAIL` and the reasons for each file, then `N/M passed on z80sim (--target z80)`. The expectations are the directives of [chapter 8](08-testing-programs.md#82-directives), the same that `pocket test` and the kit's runners read. The tests here use only what every target has: they print with `EMIT`, `TYPE` and `.`, or store results in memory.
 
-<a id="other-machines"></a>**pkforth's other machines.** `--target ez80` runs the tests on ez80sim, the plain eZ80 in ADL mode with 24-bit cells ([9.5](platforms/ez80.md)), and `--target ti84ce` on ez80sim with the stand-ins for TI-OS ([9.6](platforms/ti84ce.md#testing-without-a-calculator)). `run_tests.py`, `fuzz.py` and `suite.py` take it:
+<a id="other-machines"></a>**pkforth's other machines.** `--target ez80` runs the tests on ez80sim, the plain eZ80 in ADL mode with 24-bit cells ([9.5](platforms/ez80.md)), and `--target ti84ce` on ez80sim with the stand-ins for TI-OS ([9.6](platforms/ti84ce.md#testing-without-a-calculator)); `--target m68k` runs them on m68ksim, the plain 68000 with 32-bit cells ([9.7](platforms/m68k.md)), and `--target ti92p` on m68ksim as TI-92 Plus programs, loaded and relocated as AMS does ([9.8](platforms/ti92p.md#testing-without-a-calculator)); the fuzzer needs a fixed `PAD`, so it does not run on `ti92p`. `run_tests.py`, `fuzz.py` and `suite.py` take it:
 
   ```sh
   python3 pkforth/tests/run_tests.py --target ez80
@@ -28,7 +28,7 @@ pkforth tests itself on a plain Z80. Its tests need only a C compiler, Python 3 
   python3 pkforth/tests/suite.py --target ez80
   ```
 
-  A test that needs floating point says so with `\ floats`, and is skipped on a back end without it (the eZ80's, for now). The fuzzer leaves out a loop that wraps around (65,534 turns with 16-bit cells, 2^24 − 2 with 24) when the cells are wider than 16 bits.
+  A test that needs floating point says so with `\ floats`, and is skipped on a back end without it (the eZ80's and the 68000's, for now). The fuzzer leaves out the loops that can wrap around (65,534 turns with 16-bit cells, 2^24 − 2 with 24, 2^32 − 2 with 32) when the cells are wider than 16 bits.
 
 <a id="other-cell-widths"></a>**Other cell widths.** pkforth's processors may have cells of 16, 24 or 32 bits ([12.3](12-inside-the-compiler.md#123-foundations)). Before a processor has a back end, its cell width can be tested in the evaluator: `pkforth --run --cpu eval24` runs a program with 24-bit cells (low byte first, as an eZ80), `--cpu eval32` with 32-bit cells (high byte first, aligned on 2, as a 68000).
 
@@ -106,6 +106,6 @@ pkforth tests itself on a plain Z80. Its tests need only a C compiler, Python 3 
 
 - **Other options:** `run_tests.py`, `fuzz.py`, `suite.py` and `bench.py` add the options in the `PKFORTH_OPTS` environment variable to every compilation, for example `PKFORTH_OPTS=--size python3 pkforth/tests/fuzz.py 250 1`. `suite.py` also takes `--no-opt`.
 
-- **Everything at once:** `python3 pkforth/check.py` (or `make -C pkforth check`) runs the test files (on z80sim, on ez80sim with `--target ez80` and `ti84ce`, then in the evaluator with `--cpu eval24` and `--cpu eval32`), `linking.py`, `doc_examples.py`, `tools/fmath.py --check`, the fuzzer (300 programs on z80sim, 300 on ez80sim), the float fuzzer (100), the suite with and without the optimiser, on ez80sim and with `--cpu eval24` and `eval32`, the benchmarks and `portable.py`, then prints `pkforth: all passed` or the steps that failed. `--quick` (or `make -C pkforth test`) runs everything up to `tools/fmath.py --check`. `python3 check.py` at the repository root does this and then runs the PC-G850VS kit's tests too. The scripts run the same on macOS, Linux and Windows; `pkforth/build.py` builds the compiler, z80sim and ez80sim with whatever C compiler there is.
+- **Everything at once:** `python3 pkforth/check.py` (or `make -C pkforth check`) runs the test files (on z80sim, on ez80sim with `--target ez80` and `ti84ce`, on m68ksim with `--target m68k` and `ti92p`, then in the evaluator with `--cpu eval24` and `--cpu eval32`), `linking.py`, `doc_examples.py`, `tools/fmath.py --check`, the fuzzer (300 programs on z80sim, 300 on ez80sim, 300 on m68ksim), the float fuzzer (100), the suite with and without the optimiser, on ez80sim, on m68ksim (`m68k` and `ti92p`) and with `--cpu eval24` and `eval32`, the benchmarks and `portable.py`, then prints `pkforth: all passed` or the steps that failed. `--quick` (or `make -C pkforth test`) runs everything up to `tools/fmath.py --check`. `python3 check.py` at the repository root does this and then runs the PC-G850VS kit's tests too. The scripts run the same on macOS, Linux and Windows; `pkforth/build.py` builds the compiler, z80sim, ez80sim and m68ksim with whatever C compiler there is.
 
 - **On the PC-G850VS.** The kit runs the same scripts on rt850, its emulator of the real machine, with `--target g850` ([9.1](platforms/g850.md#testing)).

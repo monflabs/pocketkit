@@ -97,6 +97,10 @@ class Machine:
     def run(self, asm, dumps=(), setup=(), max_states=None):
         raise NotImplementedError
 
+    def assemble(self, asm):
+        """the binary of asm (a Z80 machine's, by default: z80asm)"""
+        return assemble(asm)
+
 
 class Z80Sim(Machine):
     """pkforth's plain Z80 machine: 64 KB of RAM, console on port 1 (tools/z80sim.c)."""
@@ -104,15 +108,24 @@ class Z80Sim(Machine):
     target = "z80"
     pad = 0xFB00
     max_bin = 0xF000            # 0100h up to PAD, leaving room for the data
+    sim_args = ()
 
     def __init__(self):
         build.ensure_z80sim()
 
+    def sim(self):
+        """the emulator's program"""
+        return Z80SIM
+
+    def assemble(self, asm):
+        """the .bin of asm"""
+        return assemble(asm)
+
     def run(self, asm, dumps=(), setup=(), max_states=None):
         if setup:
-            raise ValueError("z80sim has no setup commands: %s" % (setup,))
-        binf = assemble(asm)
-        args = [Z80SIM, "--max", str(max_states or 4000000000)]
+            raise ValueError("%s has no setup commands: %s" % (self.name, setup))
+        binf = self.assemble(asm)
+        args = [self.sim(), *self.sim_args, "--max", str(max_states or 4000000000)]
         for a, n in dumps:
             args += ["--dump", str(a), str(n)]
         p = subprocess.run(args + [binf], capture_output=True)
@@ -120,9 +133,10 @@ class Z80Sim(Machine):
         res.size = os.path.getsize(binf)
         err = p.stderr.decode("latin-1")
         res.log = err
+        prefix = os.path.basename(self.sim()).split(".")[0] + ":"
         for line in err.splitlines():
             w = line.split()
-            if line.startswith("z80sim:"):
+            if line.startswith(prefix):
                 res.status = w[1]
                 res.states = int(line.rsplit("states=", 1)[1])
             elif w and w[0] == "dump":
@@ -140,32 +154,15 @@ class EZ80Sim(Z80Sim):
     floats = False
     pad = 0xFB00
     max_bin = 0xF000            # z80asm puts at most 64 KB in a section
-    sim_args = ()
 
     def __init__(self):
         build.ensure_ez80sim()
 
-    def run(self, asm, dumps=(), setup=(), max_states=None):
-        if setup:
-            raise ValueError("ez80sim has no setup commands: %s" % (setup,))
-        binf = assemble(asm, cpu="ez80")
-        args = [EZ80SIM, *self.sim_args, "--max", str(max_states or 4000000000)]
-        for a, n in dumps:
-            args += ["--dump", str(a), str(n)]
-        p = subprocess.run(args + [binf], capture_output=True)
-        res = Run()
-        res.size = os.path.getsize(binf)
-        err = p.stderr.decode("latin-1")
-        res.log = err
-        for line in err.splitlines():
-            w = line.split()
-            if line.startswith("ez80sim:"):
-                res.status = w[1]
-                res.states = int(line.rsplit("states=", 1)[1])
-            elif w and w[0] == "dump":
-                res.dumps[int(w[1], 16)] = bytes.fromhex(w[2]) if len(w) > 2 else b""
-        res.lines = p.stdout.decode("latin-1").replace("\r", "").split("\n")
-        return res
+    def sim(self):
+        return EZ80SIM
+
+    def assemble(self, asm):
+        return assemble(asm, cpu="ez80")
 
 
 class TI84CESim(EZ80Sim):
@@ -177,7 +174,60 @@ class TI84CESim(EZ80Sim):
     sim_args = ("--ti84ce",)
 
 
-MACHINES = {"z80": Z80Sim, "ez80": EZ80Sim, "ti84ce": TI84CESim}     # pkforth's own machines, by --target
+def asm68k(asm, reloc=None):
+    """Assemble asm with pkforth's 68000 assembler (tools/asm68k.py) into a .bin next to it;
+    returns the path of the .bin. reloc: also write the relocation list there."""
+    binf = os.path.splitext(asm)[0] + ".bin"
+    r = subprocess.run([sys.executable, os.path.join(FORTH, "tools", "asm68k.py"), asm, "-o", binf,
+                        *(["--reloc", reloc] if reloc else [])], capture_output=True, text=True)
+    if r.returncode:
+        raise RuntimeError("assembly failed:\n" + r.stdout + r.stderr)
+    return binf
+
+
+class M68kSim(Z80Sim):
+    """pkforth's plain 68000 machine: 16 MB of RAM, a console byte at FFFF01h
+    (tools/m68ksim.c, Musashi's 68000). 32-bit cells, high byte first; time in clock cycles."""
+    name = "m68ksim"
+    target = "m68k"
+    cell_bits = 32
+    big_endian = True
+    floats = False
+    pad = 0x0F0000
+    max_bin = 0xE0000           # 001000h up to PAD
+
+    def __init__(self):
+        build.ensure_m68ksim()
+
+    def sim(self):
+        return build.M68KSIM
+
+    def assemble(self, asm):
+        return asm68k(asm)
+
+
+class TI92PSim(M68kSim):
+    """A program for the TI-92 Plus (--target ti92p): assembled at 0 with its relocations,
+    packed into a .9xz by tools/to9xz.py, then loaded, relocated and run by m68ksim --ti92p,
+    with stand-ins for the AMS ROM calls it makes: pkforth's code, the packer and the
+    relocations are tested, not AMS. PAD is inside the program: no fuzz."""
+    name = "m68ksim --ti92p"
+    target = "ti92p"
+    pad = None
+    max_bin = 0x7000            # relocations reach 32 KB
+    sim_args = ("--ti92p",)
+
+    def assemble(self, asm):
+        base = os.path.splitext(asm)[0]
+        asm68k(asm, reloc=base + ".rel")
+        r = subprocess.run([sys.executable, os.path.join(FORTH, "tools", "to9xz.py"), base + ".bin", base + ".rel",
+                            "-o", base + ".9xz", "--name", "prog"], capture_output=True, text=True)
+        if r.returncode:
+            raise RuntimeError("packing failed:\n" + r.stdout + r.stderr)
+        return base + ".9xz"
+
+
+MACHINES = {"z80": Z80Sim, "ez80": EZ80Sim, "ti84ce": TI84CESim, "m68k": M68kSim, "ti92p": TI92PSim}     # pkforth's own machines, by --target
 
 
 def for_target(target):
@@ -193,7 +243,7 @@ class Evaluator(Machine):
     code: no memory dumps, sizes, screen or ports."""
     target = "z80"              # the platform whose prelude is compiled
     evaluates = True
-    CPUS = {"z80": (16, False), "eval24": (24, False), "eval32": (32, True)}   # src/cpu.c
+    CPUS = {"z80": (16, False), "ez80": (24, False), "m68k": (32, True), "eval24": (24, False), "eval32": (32, True)}   # src/cpu.c
 
     def __init__(self, cpu="eval32"):
         if cpu not in self.CPUS:

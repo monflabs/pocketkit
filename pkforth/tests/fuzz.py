@@ -140,8 +140,9 @@ def gen_word(rnd, name, depth_target=3, callees=()):
 NONSTANDARD = {"DUP >R 3 0 DO R@ + LOOP R> -"}
 STANDARD_ONLY = False
 WIDE = False            # cells wider than 16 bits: no template in WRAPS
-# a loop that wraps around: 65534 turns with 16-bit cells, 2^24 - 2 with 24, too long to run
-WRAPS = {"DUP 5 AND 2 SWAP ?DO 7 XOR LOOP"}
+# loops that can wrap around: 65534 turns with 16-bit cells, 2^24 - 2 with 24 and 2^32 - 2 with
+# 32, too long to run (PSUM counts up to its argument, which may be -2)
+WRAPS = {"DUP 5 AND 2 SWAP ?DO 7 XOR LOOP", "DUP PSUM DROP"}
 
 
 def gen_program(rnd, nwords=8):
@@ -200,6 +201,8 @@ def main(m=None, check=None, standard_only=False, out=OUT):
     if "--target" in argv:              # on another of pkforth's machines
         i = argv.index("--target")
         m = machine.for_target(argv[i + 1])
+        if m.pad is None:
+            sys.exit("fuzz: %s has no fixed PAD for the results" % m.name)
         out = os.path.join(out, m.target)
         del argv[i:i + 2]
     m = m or machine.Z80Sim()

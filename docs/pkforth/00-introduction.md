@@ -1,6 +1,6 @@
 # pkforth (Pocket Forth): compiler guide
 
-`pkforth` (Pocket Forth) is an optimising ahead-of-time (AOT) compiler, whose goal is to generate code as close as possible to hand-written assembly. It reads a Forth program written for [Forth850](https://github.com/Robert-van-Engelen/Forth850) and writes one Z80 or eZ80 assembly file for z88dk. That file holds native code for the Sharp PC-G850V(S), for a plain Z80 with `--target z80`, or for an eZ80 in ADL mode with 24-bit cells (`--target ez80`, and the TI-84 Plus CE with `--target ti84ce`): only the words the program uses, the data it needs, and the runtime routines they call. Nothing is interpreted at run time.
+`pkforth` (Pocket Forth) is an optimising ahead-of-time (AOT) compiler, whose goal is to generate code as close as possible to hand-written assembly. It reads a Forth program written for [Forth850](https://github.com/Robert-van-Engelen/Forth850) and writes one assembly file: Z80 or eZ80 for z88dk, or 68000 for pkforth's own assembler. That file holds native code for the Sharp PC-G850V(S), for a plain Z80 with `--target z80`, for an eZ80 in ADL mode with 24-bit cells (`--target ez80`, and the TI-84 Plus CE with `--target ti84ce`), or for a 68000 with 32-bit cells (`--target m68k`, and the TI-92 Plus with `--target ti92p`): only the words the program uses, the data it needs, and the runtime routines they call. Nothing is interpreted at run time.
 
 For the PC-G850V(S), pkforth adds the machine's own words ([chapter 9.2](platforms/g850-words.md)): keyboard, screen, sound, graphics, time, files, serial port and printer, and BASIC's own decimal numbers, variables, arrays and string functions. Where the machine's BASIC has the command, the word **keeps BASIC's name** (`PSET`, `LINE`, `CIRCLE`, `PAINT`, `GPRINT`…), with BASIC's arguments in Forth's order, so that they are easy to find and to use for anyone who knows the machine.
 
@@ -121,6 +121,21 @@ The guide has three parts: using pkforth (chapters 1 to 8), the platforms (chapt
     - [Memory map](platforms/ti84ce.md#memory-map)
     - [Console](platforms/ti84ce.md#console)
     - [Testing without a calculator](platforms/ti84ce.md#testing-without-a-calculator)
+  - [9.7 Plain 68000 (`--target m68k`)](platforms/m68k.md)
+    - [Cells of 32 bits](platforms/m68k.md#cells-of-32-bits)
+    - [The runtime model](platforms/m68k.md#the-runtime-model)
+    - [Start and end](platforms/m68k.md#start-and-end)
+    - [Memory map](platforms/m68k.md#memory-map)
+    - [Console](platforms/m68k.md#console)
+    - [asm68k](platforms/m68k.md#asm68k)
+    - [m68ksim](platforms/m68k.md#m68ksim)
+    - [Tests](platforms/m68k.md#tests)
+  - [9.8 TI-92 Plus (`--target ti92p`)](platforms/ti92p.md)
+    - [The program](platforms/ti92p.md#the-program)
+    - [Start and end](platforms/ti92p.md#start-and-end)
+    - [Memory](platforms/ti92p.md#memory)
+    - [Console](platforms/ti92p.md#console)
+    - [Testing without a calculator](platforms/ti92p.md#testing-without-a-calculator)
 
 **Inside pkforth**: how the compiler works, for those who want to know or to change it.
 

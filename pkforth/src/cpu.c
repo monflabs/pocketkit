@@ -15,6 +15,12 @@ const Cpu cpu_ez80 = {
     "ez80", 24, 0, 1, 0x8000, { 0xC3 }, 1, &target_ez80
 };
 
+/* 68000: 32-bit cells, high byte first, words and longs at even addresses; a DEFER is
+ * "jmp action" (4EF9h, then the 4-byte address). */
+const Cpu cpu_m68k = {
+    "m68k", 32, 1, 2, 0x10000, { 0x4E, 0xF9 }, 2, &target_m68k
+};
+
 /* test CPUs: the evaluator only (cpu.h) */
 static const Cpu cpu_eval24 = {
     "eval24", 24, 0, 1, 0x8000, { 0xC3 }, 1, NULL
@@ -23,7 +29,7 @@ static const Cpu cpu_eval32 = {
     "eval32", 32, 1, 2, 0x8000, { 0x4E, 0xF9 }, 2, NULL       /* 68000: jmp abs.l */
 };
 
-const Cpu *const cpus[] = { &cpu_z80, &cpu_ez80, &cpu_eval24, &cpu_eval32, NULL };
+const Cpu *const cpus[] = { &cpu_z80, &cpu_ez80, &cpu_m68k, &cpu_eval24, &cpu_eval32, NULL };
 
 const Cpu *cpu_find(const char *name)
 {

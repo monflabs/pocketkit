@@ -6,7 +6,7 @@
 
 CC      ?= cc
 CFLAGS  ?= -std=c99 -O2 -Wall -Wextra -pedantic
-SRCS    := $(wildcard src/*.c src/front/*.c src/ir/*.c src/analyze/*.c src/gen/*.c src/z80/*.c src/ez80/*.c)
+SRCS    := $(wildcard src/*.c src/front/*.c src/ir/*.c src/analyze/*.c src/gen/*.c src/z80/*.c src/ez80/*.c src/m68k/*.c)
 SRCS    := $(filter-out src/embedded.c,$(SRCS)) src/embedded.c
 HDRS    := $(wildcard src/*.h src/*/*.h)
 # every processor's and machine's runtime modules and preludes; embed groups them by folder
@@ -29,16 +29,27 @@ tools/z80sim: tools/z80sim.c src/z80/z80cpu.h
 tools/ez80sim: tools/ez80sim.c
 	$(CC) $(CFLAGS) -o $@ $<
 
+# the plain 68000 (--target m68k): Musashi's core, with the opcode tables m68kmake writes
+MUSASHI = tools/ext/musashi
+build/musashi/m68kops.c: $(MUSASHI)/m68kmake.c $(MUSASHI)/m68k_in.c
+	mkdir -p build/musashi
+	$(CC) -O2 -o build/musashi/m68kmake $(MUSASHI)/m68kmake.c
+	build/musashi/m68kmake build/musashi $(MUSASHI)/m68k_in.c
+
+tools/m68ksim: tools/m68ksim.c tools/m68ksim_conf.h build/musashi/m68kops.c $(wildcard $(MUSASHI)/*.[ch])
+	$(CC) -std=c99 -O2 -w '-DMUSASHI_CNF="m68ksim_conf.h"' -Itools -I$(MUSASHI) -Ibuild/musashi -o $@ \
+	    tools/m68ksim.c $(MUSASHI)/m68kcpu.c build/musashi/m68kops.c $(MUSASHI)/softfloat/softfloat.c -lm
+
 # the tests (they need Python 3 and z88dk); check.py also runs them without make
 PY ?= python3
 
-test: pkforth tools/z80sim tools/ez80sim
+test: pkforth tools/z80sim tools/ez80sim tools/m68ksim
 	$(PY) check.py --quick
 
-check: pkforth tools/z80sim tools/ez80sim
+check: pkforth tools/z80sim tools/ez80sim tools/m68ksim
 	$(PY) check.py
 
 clean:
-	rm -f pkforth tools/embed tools/z80sim tools/ez80sim src/embedded.c src/embedded.c.files
+	rm -f pkforth tools/embed tools/z80sim tools/ez80sim tools/m68ksim src/embedded.c src/embedded.c.files
 
 .PHONY: check test clean

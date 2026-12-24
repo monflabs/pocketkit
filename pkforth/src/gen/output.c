@@ -370,6 +370,7 @@ void gen_data(Gen *g)
         DataArea *d = &g->an->areas.a[i];
         int o, run;
         if (!d->reachable || (d->end <= d->start && !d->owner)) continue;
+        if (g->syn->align_dir) gen_ins(g, "%s", g->syn->align_dir);
         gen_lab(g, "%s", gen_area_label(g, d));
         o = d->start;
         run = o;
@@ -412,4 +413,5 @@ void gen_strings(Gen *g)
         if (inq) buf_putc(&g->o, '"');
         buf_putc(&g->o, '\n');
     }
+    if (g->syn->align_dir) gen_ins(g, "%s", g->syn->align_dir);
 }

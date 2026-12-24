@@ -340,9 +340,9 @@ def chunks(path, entries_src, rt_tests, opts):
         if r.returncode:
             raise SystemExit("cannot compile %s:\n%s" % (name, r.stderr))
         try:
-            binf = machine.assemble(asm, cpu="ez80" if MACHINE.cell_bits == 24 else None)
+            binf = MACHINE.assemble(asm)
         except RuntimeError as e:
-            if "segment overflow" not in str(e) or len(part) == 1:
+            if not ("segment overflow" in str(e) or "too large" in str(e)) or len(part) == 1:
                 raise
             binf = None                 # more than the assembler takes: too large
         size = os.path.getsize(binf) if binf and os.path.exists(binf) else 1 << 20

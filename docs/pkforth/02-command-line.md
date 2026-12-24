@@ -12,7 +12,7 @@ Options and the file name can come in any order. With no file, or with an option
 |---|---|
 | `-o FILE` | Output file. The default is the source's name with `.asm` instead of its extension, in the same folder: `pkforth src/prog.fs` writes `src/prog.asm`. |
 | `--entry WORD` | The word to run. The default is `MAIN`; without a `MAIN`, the last colon definition of the program (not of the prelude). The entry word must be a colon definition. |
-| `--target NAME` | The machine to compile for (see [4.8](04-runtime-model.md#48-platforms)). `g850` (the default) is the PC-G850V and PC-G850VS; `z80` is a plain Z80 with a console on I/O port 1, the machine of pkforth's own tests; `ez80` the same with an eZ80 in ADL mode and 24-bit cells; `ti84ce` the TI-84 Plus CE ([9.6](platforms/ti84ce.md)). Upper or lower case. `--target help` lists the targets. |
+| `--target NAME` | The machine to compile for (see [4.8](04-runtime-model.md#48-platforms)). `g850` (the default) is the PC-G850V and PC-G850VS; `z80` is a plain Z80 with a console on I/O port 1, the machine of pkforth's own tests; `ez80` the same with an eZ80 in ADL mode and 24-bit cells; `ti84ce` the TI-84 Plus CE ([9.6](platforms/ti84ce.md)); `m68k` a plain 68000 with 32-bit cells ([9.7](platforms/m68k.md)); `ti92p` the TI-92 Plus ([9.8](platforms/ti92p.md)). Upper or lower case. `--target help` lists the targets. |
 | `--org ADDR` | Load address. The default is the target's, `0100h` for both `g850` and `z80`. |
 | `--dstack N` | Bytes reserved for the data stack. The default is 256. |
 | `--rstack N` | Bytes for the memory return stack, used only by recursive words and CATCH. The default is 128. |

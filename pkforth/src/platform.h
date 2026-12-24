@@ -16,10 +16,11 @@ typedef struct Platform {
     const char *desc;               /* one line for --target help */
     const Cpu *cpu;                 /* its processor: the cell size and the back end */
     const char *include;            /* an asm file to include, or NULL (the modules define what they use) */
-    const char *const *head;        /* asm lines right after the org, before any code: the header
-                                       the machine's loader wants (NULL: none) */
+    const char *const *head;        /* asm lines right after the org: the header the machine's
+                                       loader wants, or the first code to run (NULL: none) */
     int org;                        /* default load address */
-    int pad, tib;                   /* addresses of PAD and TIB */
+    int pad, tib;                   /* addresses of PAD and TIB; 0: in the program, as the runtime's
+                                       rt_pad and rt_tib (a machine that loads programs anywhere) */
     const char *const *start;       /* asm lines: SP = top of the data stack (the caller's SP is saved) */
     const char *const *exit;        /* asm lines before returning to the caller (its SP is back) */
     const char *const *brk;         /* asm lines: the BREAK test, calling rt_break when pressed;

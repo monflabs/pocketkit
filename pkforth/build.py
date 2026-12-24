@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Build pkforth and its test emulator with any C compiler, on macOS, Linux or Windows.
 
-    python3 pkforth/build.py            # pkforth and tools/z80sim (only what is out of date)
+    python3 pkforth/build.py            # pkforth and the emulators (only what is out of date)
     python3 pkforth/build.py clean
 
 The Makefile does the same on systems that have make; this script needs only Python and a
 C compiler: $CC if set, else cc, gcc, clang or cl on the PATH. On Windows, if there is
 none, it finds Visual Studio's C compiler itself (vswhere and vcvars64.bat), so a normal
-command prompt works. The test scripts call ensure_pkforth() and ensure_z80sim().
+command prompt works. The test scripts call ensure_pkforth() and ensure_z80sim(), and the
+others for the other emulators (ez80sim, m68ksim).
 
 Also used by Sharp-PC-G850VS/ to build rt850: compile(out, sources, ...).
 """
@@ -26,6 +27,8 @@ PKFORTH = exe(os.path.join(HERE, "pkforth"))
 EMBED = exe(os.path.join(HERE, "tools", "embed"))
 Z80SIM = exe(os.path.join(HERE, "tools", "z80sim"))
 EZ80SIM = exe(os.path.join(HERE, "tools", "ez80sim"))
+M68KSIM = exe(os.path.join(HERE, "tools", "m68ksim"))
+MUSASHI = os.path.join(HERE, "tools", "ext", "musashi")
 EMBEDDED = os.path.join(HERE, "src", "embedded.c")
 
 _cc = None
@@ -71,9 +74,10 @@ def compiler():
     return _cc
 
 
-def compile(out, sources, includes=(), defines=(), std="c99", warnings=True, extra=(), env_extra=None):
+def compile(out, sources, includes=(), defines=(), std="c99", warnings=True, extra=(), env_extra=None, libs=()):
     """Compile and link sources into the program out (give it without .exe). extra: more
-    compiler flags; env_extra: more environment variables (release.py uses both)."""
+    compiler flags; env_extra: more environment variables (release.py uses both); libs:
+    libraries to link, as -lNAME (not for MSVC, which links its C library whole)."""
     out = exe(out)
     cc, msvc, env = compiler()
     tmp = tempfile.mkdtemp()
@@ -84,7 +88,7 @@ def compile(out, sources, includes=(), defines=(), std="c99", warnings=True, ext
             args += ["/I" + i for i in includes] + ["/D" + d for d in defines] + list(sources)
         else:
             args = cc + ["-std=" + std, "-O2"] + (["-Wall", "-Wextra", "-pedantic"] if warnings else ["-w"])
-            args += ["-I" + i for i in includes] + ["-D" + d for d in defines] + ["-o", out] + list(sources)
+            args += ["-I" + i for i in includes] + ["-D" + d for d in defines] + ["-o", out] + list(sources) + list(libs)
         args[len(cc):len(cc)] = list(extra)
         if env_extra:
             env = dict(env or os.environ, **env_extra)
@@ -136,8 +140,25 @@ def ensure_ez80sim():
     return EZ80SIM
 
 
+def ensure_m68ksim():
+    """tools/m68ksim: Musashi's 68000 (tools/ext/musashi/, unchanged), whose opcode tables
+    m68kmake writes first, into build/musashi/"""
+    srcs = files("tools/m68ksim.c") + files("tools/m68ksim_conf.h") + files("tools/ext/musashi/*.[ch]") + files("tools/ext/musashi/softfloat/*")
+    if stale(M68KSIM, srcs):
+        gen = os.path.join(HERE, "build", "musashi")
+        os.makedirs(gen, exist_ok=True)
+        make = compile(os.path.join(gen, "m68kmake"), [os.path.join(MUSASHI, "m68kmake.c")], warnings=False)
+        subprocess.run([make, gen, os.path.join(MUSASHI, "m68k_in.c")], check=True, capture_output=True)
+        compile(os.path.join(HERE, "tools", "m68ksim"),
+                files("tools/m68ksim.c") + [os.path.join(MUSASHI, "m68kcpu.c"), os.path.join(gen, "m68kops.c"),
+                                            os.path.join(MUSASHI, "softfloat", "softfloat.c")],
+                includes=[os.path.join(HERE, "tools"), MUSASHI, gen], defines=['MUSASHI_CNF="m68ksim_conf.h"'],
+                warnings=False, libs=["-lm"])
+    return M68KSIM
+
+
 def clean():
-    for f in (PKFORTH, EMBED, Z80SIM, EZ80SIM, EMBEDDED, EMBEDDED + ".files"):
+    for f in (PKFORTH, EMBED, Z80SIM, EZ80SIM, M68KSIM, EMBEDDED, EMBEDDED + ".files"):
         if os.path.exists(f):
             os.remove(f)
 
@@ -148,3 +169,5 @@ if __name__ == "__main__":
     else:
         ensure_pkforth()
         ensure_z80sim()
+        ensure_ez80sim()
+        ensure_m68ksim()

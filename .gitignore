@@ -18,6 +18,7 @@
 /pkforth/tools/embed
 /pkforth/tools/z80sim
 /pkforth/tools/ez80sim
+/pkforth/tools/m68ksim
 /pkforth/src/embedded.c
 /pkforth/src/embedded.c.files
 # the same programs on Windows, and MSVC objects; partial ROM downloads
