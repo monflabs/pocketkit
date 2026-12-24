@@ -439,10 +439,10 @@ static void peephole(Lines *ls)
             } else if (n >= 5 && is(ls->a[c[0]], "lea     ix, ix-3") && is(ls->a[c[1]], "ld      (ix+0), hl")
                        && !strncmp(line_op(ls->a[c[2]]), "ld      hl, ", 12) && !strchr(line_op(ls->a[c[2]]), '(')
                        && is(ls->a[c[3]], "ld      de, (ix+0)") && is(ls->a[c[4]], "lea     ix, ix+3")) {
-                char t[200];
-                snprintf(t, sizeof t, "%s", ls->a[c[2]]);
+                char *t = xstrdup(ls->a[c[2]]);
                 lines_set(ls, c[0], "        ex      de, hl");
                 lines_set(ls, c[1], t);
+                free(t);
                 line_kill(ls, c[2]); line_kill(ls, c[3]); line_kill(ls, c[4]);
                 changed = 1;
             }

@@ -42,13 +42,15 @@ Loc lex_loc(Lexer *lx)
     return l;
 }
 
-int lex_word(Lexer *lx, char *out, size_t cap, Loc *loc)
+int lex_word(Lexer *lx, Buf *out, Loc *loc)
 {
-    size_t n = 0;
+    if (!out->s) buf_putc(out, 0);                    /* out->s is a string, even when empty */
+    out->n = 0;
+    out->s[0] = 0;
     for (;;) {
         Src *s = lx->src;
         int c;
-        if (!s) { out[0] = 0; return 0; }
+        if (!s) return 0;
         while ((c = peekc(s)) >= 0 && isspace(c)) advance(s);
         if (c < 0) {                         /* end of this file: back to the includer */
             lx->src = s->prev;
@@ -56,11 +58,10 @@ int lex_word(Lexer *lx, char *out, size_t cap, Loc *loc)
         }
         if (loc) { loc->file = s->name; loc->line = s->line; loc->col = s->col; }
         while ((c = peekc(s)) >= 0 && !isspace(c)) {
-            if (n + 1 < cap) out[n++] = (char)c;
+            buf_putc(out, (char)c);
             advance(s);
         }
-        out[n] = 0;
-        return (int)n;
+        return (int)out->n;
     }
 }
 

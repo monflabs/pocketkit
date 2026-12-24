@@ -28,7 +28,7 @@ QUICK = [["tests/run_tests.py"], ["tests/run_tests.py", "--target", "ez80"], ["t
          ["tests/run_tests.py", "--target", "m68k"], ["tests/run_tests.py", "--target", "ti92p"],
          ["tests/run_tests.py", "--target", "lh5801"], ["tests/run_tests.py", "--target", "pc1500"],
          ["tests/run_tests.py", "--cpu", "eval24"], ["tests/run_tests.py", "--cpu", "eval32"],
-         ["tests/linking.py"], ["tests/asm_check.py"], ["tests/doc_examples.py"], ["tools/fmath.py", "--check"]]
+         ["tests/linking.py"], ["tests/asm_check.py"], ["tests/long_text.py"], ["tests/doc_examples.py"], ["tools/fmath.py", "--check"]]
 FULL = QUICK + [["tests/fuzz.py", "300", "1"], ["tests/fuzz.py", "300", "1", "--target", "ez80"],
                 ["tests/fuzz.py", "300", "1", "--target", "m68k"], ["tests/fuzz.py", "300", "1", "--target", "lh5801"],
                 ["tests/ffuzz.py", "100", "1"],

@@ -64,12 +64,12 @@ static int cell_off(G *g, int kind, int k)
 
 static const char *cell_name(G *g, int kind, int k)
 {
-    static char t[2][160];
+    static Buf t[2];                        /* the last two stay valid */
     static int n;
-    char *o = t[n++ & 1];
-    gen_fits(snprintf(o, sizeof t[0], "%s__%s%d", g->b.wl, kind == CELL_SLOT ? "r" : kind == CELL_IDX ? "i" : "l", k),
-             sizeof t[0], g->b.wl);
-    return o;
+    Buf *o = &t[n++ & 1];
+    o->n = 0;
+    buf_printf(o, "%s__%s%d", g->b.wl, kind == CELL_SLOT ? "r" : kind == CELL_IDX ? "i" : "l", k);
+    return o->s;
 }
 
 /* load cell into rr ("hl", "de", "bc") */
@@ -821,18 +821,22 @@ static int v_add(G *g, int negate)
     if (a->kind == IT_REG && a->r != R_HL && refs(R_HL) && free_reg(0) < 0
         && (b->kind == IT_CONST || (b->kind == IT_REG && b->r != R_HL))) {
         int bc = b->kind == IT_CONST;
-        char lo[160], hi[160];
-        if (bc && is_numc(b)) { snprintf(lo, sizeof lo, "%d", cnum(b) & 255); snprintf(hi, sizeof hi, "%d", (cnum(b) >> 8) & 255); }
+        static Buf lob, hib;
+        const char *lo = "", *hi = "";
+        lob.n = hib.n = 0;
+        if (bc && is_numc(b)) { buf_printf(&lob, "%d", cnum(b) & 255); buf_printf(&hib, "%d", (cnum(b) >> 8) & 255); lo = lob.s; hi = hib.s; }
         else if (bc) {
             const char *e = val_expr(g, b->v);
-            gen_fits(snprintf(lo, sizeof lo, "(%s) & 255", e), sizeof lo, e);
-            gen_fits(snprintf(hi, sizeof hi, "(%s) >> 8", e), sizeof hi, e);
+            buf_printf(&lob, "(%s) & 255", e);
+            buf_printf(&hib, "(%s) >> 8", e);
+            lo = lob.s;
+            hi = hib.s;
         }
         r = own_any(g, 1);
         if (r >= 0 && r != R_HL) {
             b = top(0);
             if (bc || (b->kind == IT_REG && b->r != R_HL)) {
-                if (!bc) { strcpy(lo, rl[b->r]); strcpy(hi, rh[b->r]); }
+                if (!bc) { lo = rl[b->r]; hi = rh[b->r]; }
                 ins(g, "ld      a, %s", rl[r]); ins(g, "%s %s", negate ? "sub    " : "add     a,", lo); ins(g, "ld      %s, a", rl[r]);
                 ins(g, "ld      a, %s", rh[r]); ins(g, "%s %s", negate ? "sbc     a," : "adc     a,", hi); ins(g, "ld      %s, a", rh[r]);
                 vdrop();
@@ -1138,8 +1142,8 @@ static int v_store(G *g, int byte)
     if (x->kind == IT_COND || a->kind == IT_COND) return 0;
     if (a->kind == IT_CONST) {
         const char *ad = val_expr(g, a->v);
-        char adb[128];
-        gen_fits(snprintf(adb, sizeof adb, "%s", ad), sizeof adb, ad);
+        static Buf keep;                    /* val_expr's own copy is reused */
+        const char *adb = gen_keep(&keep, ad);
         if (byte) {
             if (x->kind == IT_CONST && x->v.sym) return 0;
             if (x->kind == IT_CONST) ins(g, "ld      a, %d", x->v.n & 255);
@@ -1187,13 +1191,13 @@ static int v_store(G *g, int byte)
 static int v_plus_store(G *g)
 {
     Item *n, *a;
-    const char *ad;
-    char adb[128];
+    const char *ad, *adb;
+    static Buf keep;                        /* val_expr's own copy is reused */
     if (!fill(g, 2)) return 0;
     n = top(1); a = top(0);
     if (a->kind != IT_CONST || n->kind == IT_COND) return 0;
     ad = val_expr(g, a->v);
-    gen_fits(snprintf(adb, sizeof adb, "%s", ad), sizeof adb, ad);
+    adb = gen_keep(&keep, ad);
     if (is_numc(n) && cnum(n) >= -3 && cnum(n) <= 3) {
         int k = cnum(n), f;
         f = get_free(g, 0, 2);
@@ -2096,11 +2100,14 @@ static void scan_body(const char *body, int *uses_sp, int *calls)
     *uses_sp = *calls = 0;
     while (*p) {
         const char *e = strchr(p, '\n');
-        char line[256];
-        size_t n = e ? (size_t)(e - p) : strlen(p);
-        if (n >= sizeof line) n = sizeof line - 1;
-        memcpy(line, p, n);
-        line[n] = 0;
+        static Buf lb;
+        const char *line;
+        size_t n = e ? (size_t)(e - p) : strlen(p), i;
+        lb.n = 0;
+        buf_putc(&lb, 0);
+        lb.n = 0;
+        for (i = 0; i < n; i++) buf_putc(&lb, p[i]);
+        line = lb.s;
         if (line[0] == ' ') {
             const char *t = line;
             while (*t == ' ') t++;
@@ -2123,13 +2130,11 @@ static void expand_body(G *g, const char *body, Buf *out)
         size_t n = e ? (size_t)(e - p) : strlen(p);
         if (!strncmp(p, MARK_EXIT, strlen(MARK_EXIT))) epilogue(g);
         else if (!strncmp(p, MARK_TAIL, strlen(MARK_TAIL))) {
-            char t[200];
-            size_t k = n - strlen(MARK_TAIL);
-            memcpy(t, p + strlen(MARK_TAIL), k);
-            t[k] = 0;
-            if (g->cls == C_LEAF || g->cls == C_KEEP) ins(g, "jp      %s", t);
-            else if (g->cls == C_IX) { ins(g, "push    ix"); ins(g, "jp      %s", t); }
-            else { ins(g, "call    %s", t); epilogue(g); }
+            int k = (int)(n - strlen(MARK_TAIL));
+            const char *t = p + strlen(MARK_TAIL);
+            if (g->cls == C_LEAF || g->cls == C_KEEP) ins(g, "jp      %.*s", k, t);
+            else if (g->cls == C_IX) { ins(g, "push    ix"); ins(g, "jp      %.*s", k, t); }
+            else { ins(g, "call    %.*s", k, t); epilogue(g); }
         } else {
             size_t i;
             for (i = 0; i < n; i++) buf_putc(out, p[i]);

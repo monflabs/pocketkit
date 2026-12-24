@@ -140,25 +140,24 @@ void src_register(const char *name, const char *text)
     src_texts = t;
 }
 
-static int src_line_x(const char *name, int line, char *out, size_t cap, int trim);
-int src_line(const char *name, int line, char *out, size_t cap) { return src_line_x(name, line, out, cap, 1); }
-int src_line_raw(const char *name, int line, char *out, size_t cap) { return src_line_x(name, line, out, cap, 0); }
+static int src_line_x(const char *name, int line, Buf *out, int trim);
+int src_line(const char *name, int line, Buf *out) { return src_line_x(name, line, out, 1); }
+int src_line_raw(const char *name, int line, Buf *out) { return src_line_x(name, line, out, 0); }
 
-static int src_line_x(const char *name, int line, char *out, size_t cap, int trim)
+static int src_line_x(const char *name, int line, Buf *out, int trim)
 {
     SrcText *t;
     const char *p, *e;
-    size_t n;
+    if (!out->s) buf_putc(out, 0);                    /* out->s is a string, even when empty */
+    out->n = 0;
+    out->s[0] = 0;
     for (t = src_texts; t && t->name != name; t = t->next) ;
-    if (!t || line < 1 || cap == 0) return 0;
+    if (!t || line < 1) return 0;
     for (p = t->text; line > 1 && *p; p++) if (*p == '\n') line--;
     if (line > 1) return 0;
     if (trim) while (*p == ' ' || *p == '\t') p++;
     for (e = p; *e && *e != '\n' && *e != '\r'; e++) ;
     if (trim) while (e > p && (e[-1] == ' ' || e[-1] == '\t')) e--;
-    n = (size_t)(e - p);
-    if (n >= cap) n = cap - 1;
-    memcpy(out, p, n);
-    out[n] = 0;
+    for (; p < e; p++) buf_putc(out, *p);
     return 1;
 }

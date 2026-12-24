@@ -342,6 +342,7 @@ static const char *lit_d7(const char *l, char *buf, size_t n)
     if (!line_is_code(l) || (strncmp(op, "move.l  #", 9) && strncmp(op, "moveq   #", 9))) return NULL;
     len = strlen(op);
     if (len < 13 || strcmp(op + len - 3, ",d7")) return NULL;
+    if (len - 12 >= n) return NULL;                 /* too long to hold: left as it is */
     snprintf(buf, n, "%.*s", (int)(len - 12), op + 9);
     return buf;
 }

@@ -597,10 +597,20 @@ void redundant_loads(Gen *g, Lines *ls)
  * compare two versions of a loop body, so only the difference between them matters. */
 int tstates(const char *l)
 {
-    char m[8] = "", a[40] = "";
+    char m[8] = "";
+    static Buf ab;                                          /* the operands, whole */
+    const char *a;
+    size_t n;
     while (*l == ' ' || *l == '\t') l++;
     if (!*l || *l == ';' || strchr(l, ':')) return 0;      /* empty, comment, label */
-    sscanf(l, "%7s %39[^;\n]", m, a);
+    for (n = 0; l[n] && !isspace((unsigned char)l[n]) && l[n] != ';'; n++) ;
+    if (n < sizeof m) { memcpy(m, l, n); m[n] = 0; }       /* longer: no mnemonic of ours */
+    for (l += n; *l == ' ' || *l == '\t'; l++) ;
+    ab.n = 0;
+    buf_putc(&ab, 0);
+    ab.n = 0;
+    for (; *l && *l != ';' && *l != '\n'; l++) buf_putc(&ab, *l);
+    a = ab.s;
     if (!strcmp(m, "push")) return strstr(a, "ix") ? 15 : 11;
     if (!strcmp(m, "pop")) return strstr(a, "ix") ? 14 : 10;
     if (!strcmp(m, "ex")) return strstr(a, "(sp)") ? 19 : 4;

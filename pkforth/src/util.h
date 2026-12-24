@@ -43,9 +43,10 @@ char *read_file(const char *path, size_t *len);    /* NULL if it cannot be read 
 
 /* ---- source texts, kept for comments in the generated code ---- */
 void src_register(const char *name, const char *text);
-/* Copy line `line` (1-based) of source `name` into out, trimmed. Returns 0 if unknown. */
-int src_line(const char *name, int line, char *out, size_t cap);
+/* Line `line` (1-based) of source `name`, trimmed, into out (emptied first, any length).
+ * Returns 0 if unknown. */
+int src_line(const char *name, int line, Buf *out);
 /* The same line, untrimmed, so that columns (1-based) index it directly. */
-int src_line_raw(const char *name, int line, char *out, size_t cap);
+int src_line_raw(const char *name, int line, Buf *out);
 
 #endif

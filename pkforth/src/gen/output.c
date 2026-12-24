@@ -139,12 +139,13 @@ const char *gen_str_label(Gen *g, Sym *s)
 /* Value as an assembler expression. */
 const char *gen_val_expr(Gen *g, Value v)
 {
-    static char buf[4][128];
+    static Buf buf[4];                      /* the last four stay valid */
     static int k;
-    char *o = buf[k++ & 3];
+    Buf *o = &buf[k++ & 3];
     const char *base;
     int off = v.n;
-    if (!v.sym) { snprintf(o, sizeof buf[0], "%d", cell_of(v.n)); return o; }
+    o->n = 0;
+    if (!v.sym) { buf_printf(o, "%d", cell_of(v.n)); return o->s; }
     switch (v.sym->kind) {
     case SYM_DATA: {
         DataArea *d = data_area_of(g->an, v.n);
@@ -159,31 +160,32 @@ const char *gen_val_expr(Gen *g, Value v)
     case SYM_STR: base = gen_str_label(g, v.sym); break;
     default: base = v.sym->name; break;
     }
-    gen_fits(off ? snprintf(o, sizeof buf[0], "%s%+d", base, off) : snprintf(o, sizeof buf[0], "%s", base),
-             sizeof buf[0], base);
-    return o;
+    if (off) buf_printf(o, "%s%+d", base, off); else buf_puts(o, base);
+    return o->s;
 }
 
-void gen_fits(int n, size_t size, const char *what)
+const char *gen_keep(Buf *b, const char *s)
 {
-    if (n >= 0 && (size_t)n < size) return;
-    fprintf(stderr, "pkforth: internal error: %.40s... is too long for the code generator\n", what);
-    exit(1);
+    b->n = 0;
+    buf_putc(b, 0);
+    b->n = 0;
+    buf_puts(b, s);
+    return b->s;
 }
 
 /* ---------------------------------------------------------------- source comments */
 
 void gen_source_comment(Gen *g, Loc loc)
 {
-    char line[200];
+    static Buf line;
     if (!g->p->comments) return;
     if (!loc.file || (loc.file == g->last_file && loc.line == g->last_line)) return;
     g->last_file = loc.file;
     g->last_line = loc.line;
-    if (src_line(loc.file, loc.line, line, sizeof line)) {
+    if (src_line(loc.file, loc.line, &line)) {
         char *c;
-        for (c = line; *c; c++) if ((unsigned char)*c < 32) *c = ' ';
-        buf_printf(g->out, "; %d  %s\n", loc.line, line);
+        for (c = line.s; *c; c++) if ((unsigned char)*c < 32) *c = ' ';
+        buf_printf(g->out, "; %d  %s\n", loc.line, line.s);
     }
 }
 
@@ -236,11 +238,13 @@ static int word_end(const char *t, int c)
 
 void gen_code_note(Gen *g, Ir *x)
 {
-    char t[256];
+    static Buf tb;
+    const char *t;
     int s0, e0, last;
     Span *sp;
     if (g->p->comments < 2 || !x->loc.file || x->loc.col < 1 || x->op == I_NOP) return;
-    if (!src_line_raw(x->loc.file, x->loc.line, t, sizeof t) || x->loc.col > (int)strlen(t)) return;
+    if (!src_line_raw(x->loc.file, x->loc.line, &tb) || x->loc.col > (int)tb.n) return;
+    t = tb.s;
     s0 = x->loc.col;
     last = x->ecol > x->loc.col ? x->ecol : x->loc.col;
     if (last > (int)strlen(t)) last = (int)strlen(t);
@@ -271,17 +275,20 @@ void gen_code_note_flush(Buf *out)
         last_note = *a;
     } else last_note.file = NULL;
     {   /* test runners (Sharp-PC-G850VS/tools/runex.py) read "; @word" as a test directive: never start the text with @word */
-        char t[256];
+        static Buf tb;
+        const char *t;
         Span *sp = &pend.a[0];
-        int at = src_line_raw(sp->file, sp->line, t, sizeof t) && sp->s - 1 < (int)strlen(t)
-                 && t[sp->s - 1] == '@' && (isalnum((unsigned char)t[sp->s]) || t[sp->s] == '_');
+        int at = src_line_raw(sp->file, sp->line, &tb) && sp->s - 1 < (int)tb.n
+                 && (t = tb.s, t[sp->s - 1] == '@') && (isalnum((unsigned char)t[sp->s]) || t[sp->s] == '_');
         buf_puts(out, at ? ";;      " : ";       ");
     }
     for (i = 0; i < pend.n; i++) {
-        char t[256];
+        static Buf tb;
+        const char *t;
         Span *sp = &pend.a[i];
         int k;
-        if (!src_line_raw(sp->file, sp->line, t, sizeof t)) continue;
+        if (!src_line_raw(sp->file, sp->line, &tb)) continue;
+        t = tb.s;
         if (sp->e - 1 > (int)strlen(t)) sp->e = (int)strlen(t) + 1;
         if (!first) buf_puts(out, "  |  ");
         first = 0;
@@ -335,11 +342,14 @@ void lines_free(Lines *ls)
 
 long lines_loop_cost(Lines *ls, const char *wl, int top, int (*cost)(const char *))
 {
-    char lab[160], ref[170];
+    Buf labb = { 0 }, refb = { 0 };
+    const char *lab, *ref;
     int i, from = -1, to = -1;
     long t = 0;
-    snprintf(lab, sizeof lab, "%s__%d:", wl, top);
-    snprintf(ref, sizeof ref, "%s__%d", wl, top);
+    buf_printf(&labb, "%s__%d:", wl, top);
+    buf_printf(&refb, "%s__%d", wl, top);
+    lab = labb.s;
+    ref = refb.s;
     for (i = 0; i < ls->n; i++) {
         const char *l = ls->a[i];
         if (from < 0) { if (!strncmp(l, lab, strlen(lab))) from = i; continue; }
@@ -348,6 +358,8 @@ long lines_loop_cost(Lines *ls, const char *wl, int top, int (*cost)(const char 
             if (r && !isalnum((unsigned char)r[strlen(ref)]) && r[strlen(ref)] != '_') to = i;
         }
     }
+    buf_free(&labb);
+    buf_free(&refb);
     if (from < 0 || to < 0) return 0;
     for (i = from; i <= to; i++) t += cost(ls->a[i]);
     return t;

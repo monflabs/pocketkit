@@ -213,7 +213,8 @@ void compile_ref(Compiler *c, Word *w)
 
 /* ---------------------------------------------------------------- helpers */
 
-static char tokbuf[256];
+/* the word read by parse_name_word, parse_new_name, CHAR and B#: valid until the next */
+static Buf tokbuf;
 
 /* "undefined word X", or "X is only available with --target g850" for a word of another
  * target's prelude */
@@ -229,10 +230,10 @@ static Word *parse_name_word(Compiler *c, const char *what)
 {
     Word *w;
     Loc l;
-    if (!lex_word(&c->lx, tokbuf, sizeof tokbuf, &l)) diag_fatal(c->loc, "%s: name expected", what);
-    w = dict_find(c, tokbuf);
+    if (!lex_word(&c->lx, &tokbuf, &l)) diag_fatal(c->loc, "%s: name expected", what);
+    w = dict_find(c, tokbuf.s);
     if (!w) {
-        undefined(l, what, tokbuf);
+        undefined(l, what, tokbuf.s);
         diag_fatal(l, "cannot go on");
     }
     return w;
@@ -240,8 +241,8 @@ static Word *parse_name_word(Compiler *c, const char *what)
 
 static char *parse_new_name(Compiler *c, const char *what)
 {
-    if (!lex_word(&c->lx, tokbuf, sizeof tokbuf, NULL)) diag_fatal(c->loc, "%s: name expected", what);
-    return tokbuf;
+    if (!lex_word(&c->lx, &tokbuf, NULL)) diag_fatal(c->loc, "%s: name expected", what);
+    return tokbuf.s;
 }
 
 static void cf_push(Compiler *c, int kind, int label)
@@ -375,11 +376,12 @@ typedef struct {
 
 static BName basic_name(Compiler *c, const char *what)
 {
-    char tok[256];
-    const char *t = tok;
+    static Buf tokb;                    /* the name read, valid until the next */
+    const char *t, *tok;
     BName b;
     memset(&b, 0, sizeof b);
-    if (!lex_word(&c->lx, tok, sizeof tok, NULL)) diag_fatal(c->loc, "%s: the name of a BASIC variable expected", what);
+    if (!lex_word(&c->lx, &tokb, NULL)) diag_fatal(c->loc, "%s: the name of a BASIC variable expected", what);
+    t = tok = tokb.s;
     if (!isalpha((unsigned char)*t)) goto bad;
     b.n0 = toupper((unsigned char)*t++);
     if (isalnum((unsigned char)*t)) b.n1 = toupper((unsigned char)*t++);
@@ -751,8 +753,8 @@ void special_run(Compiler *c, Special s, int compiling)
         }
         break;
     case S_CHAR: case S_BCHAR:
-        if (!lex_word(&c->lx, tokbuf, sizeof tokbuf, NULL)) diag_fatal(c->loc, "CHAR: character expected");
-        v = val_num((unsigned char)tokbuf[0]);
+        if (!lex_word(&c->lx, &tokbuf, NULL)) diag_fatal(c->loc, "CHAR: character expected");
+        v = val_num((unsigned char)tokbuf.s[0]);
         if (s == S_BCHAR) { need_compiling(c, "[CHAR]"); compile_lit(c, v); }
         else if (compiling) compile_lit(c, v);
         else ds_push(c, v);
@@ -848,8 +850,8 @@ void special_run(Compiler *c, Special s, int compiling)
         unsigned char b[8];
         const char *err;
         need_compiling(c, "B#");
-        if (!lex_word(&c->lx, tokbuf, sizeof tokbuf, NULL)) diag_fatal(c->loc, "B#: a number expected");
-        if ((err = bcd_parse(tokbuf, b)) != NULL) diag_fatal(c->loc, "B# %s: %s", tokbuf, err);
+        if (!lex_word(&c->lx, &tokbuf, NULL)) diag_fatal(c->loc, "B#: a number expected");
+        if ((err = bcd_parse(tokbuf.s, b)) != NULL) diag_fatal(c->loc, "B# %s: %s", tokbuf.s, err);
         compile_lit(c, val_addr(sym_str(c->p, b, 8), 0));
         emit_bprim(c, P_BLIT, BW_LIT);
         break;
@@ -930,8 +932,9 @@ static void do_number(Compiler *c, const char *tok)
 
 void compile_source(Compiler *c)
 {
-    char tok[256];
-    while (lex_word(&c->lx, tok, sizeof tok, &c->loc)) {
+    Buf tokb = { 0 };
+    while (lex_word(&c->lx, &tokb, &c->loc)) {
+        const char *tok = tokb.s;
         Word *w = dict_find(c, tok);
         if (!w) { do_number(c, tok); continue; }
         if (w->kind == W_SPECIAL) {
@@ -942,5 +945,6 @@ void compile_source(Compiler *c)
         if (!c->state || w->immediate) eval_word(c, w);
         else compile_ref(c, w);
     }
+    buf_free(&tokb);
     if (c->state) diag_error(c->loc, "end of input inside a definition");
 }

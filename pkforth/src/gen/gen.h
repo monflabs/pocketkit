@@ -29,11 +29,11 @@ typedef struct {
 } AsmSyntax;
 
 /* the longest label pkforth writes when the syntax sets no limit: a Forth name may be any
- * length, and the code generators keep a label and an offset in fixed buffers */
+ * length, and an assembler takes a name of at most 255 characters (ASM_MAX_TEXT) */
 #define GEN_MAX_LABEL 64
 
-/* s[size] holds what snprintf wrote (n), or pkforth stops with an internal error */
-void gen_fits(int n, size_t size, const char *what);
+/* b emptied and set to s; returns b->s (a copy of a string kept while others are made) */
+const char *gen_keep(Buf *b, const char *s);
 
 /* ---------------------------------------------------------------- the output */
 

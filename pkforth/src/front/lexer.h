@@ -19,7 +19,9 @@ typedef struct { Src *src; } Lexer;
 void lex_push_text(Lexer *lx, const char *name, const char *text);
 int  lex_push_file(Lexer *lx, const char *path);       /* 0 if the file cannot be read */
 /* Next word into out (NUL-terminated). Returns its length, 0 at the end of all input. */
-int  lex_word(Lexer *lx, char *out, size_t cap, Loc *loc);
+/* the next blank-delimited word, of any length, into out (emptied first); its length, 0 at
+ * the end of the input */
+int  lex_word(Lexer *lx, Buf *out, Loc *loc);
 /* Text up to delim, after skipping the single blank that ended the previous word.
  * Returns 1 if delim was found. */
 int  lex_parse(Lexer *lx, char delim, Buf *out);
