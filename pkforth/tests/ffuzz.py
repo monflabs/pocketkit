@@ -23,7 +23,7 @@ import machine  # noqa: E402
 import fuzz  # noqa: E402   run_case: evaluator, then check, then the machine
 
 OUT = os.path.join(os.path.dirname(HERE), "build", "ffuzz")
-NBYTES = 240        # results at PAD
+NRES = 120          # result cells at PAD
 
 SPECIAL = ["0E", "1E", "-1E", "0.5E", "2.5E", "-2.5E", "3.5E", "1E10", "65535E", "32767.5E", "-32768E",
            "-32768.5E", "2147483647E", "-2147483648E", "2147483648E", "3.4E38", "-3.4E38", "1.17549435E-38",
@@ -65,8 +65,10 @@ def dlit(rnd):
                                2 ** 24 + 1, -(2 ** 24) - 3, 2 ** 31 - 1, -2 ** 31])
 
 
-def gen_program(rnd):
-    """Source with MAIN storing records at PAD (each: code, then 2 cells, then digits)."""
+def gen_program(rnd, cb=2):
+    """Source with MAIN storing records at PAD (each: code, then 2 cells, then digits, of cells of
+    cb bytes: every record starts on a cell)."""
+    nbytes, rec = NRES * cb, 3 * cb
     head = [": REC ( xt off -- ) PAD + >R CATCH DUP R@ ! IF 0. THEN R> CELL+ 2! ;"]
     init, defs, calls = [], [], []
     state = {"off": 0, "nv": 0, "nt": 0}
@@ -77,13 +79,14 @@ def gen_program(rnd):
         init.append(("VARIABLE %s %s %s !" if cell else "2VARIABLE %s %s %s 2!") % (v, value, v))
         return v + (" @" if cell else " 2@")
 
-    def op(lit_body, var_body, size=6):
+    def op(lit_body, var_body, size=0):
+        size = rec + -(-size // cb) * cb
         for body in (lit_body, var_body) if var_body else (lit_body,):
-            if state["off"] + size > NBYTES:
+            if state["off"] + size > nbytes:
                 return False
             t = "T%d" % state["nt"]
             state["nt"] += 1
-            defs.append(": %s %s ;" % (t, body.replace("@OFF@", str(state["off"] + 6))))
+            defs.append(": %s %s ;" % (t, body.replace("@OFF@", str(state["off"] + rec))))
             calls.append("['] %s %d REC" % (t, state["off"]))
             state["off"] += size
         return True
@@ -113,7 +116,7 @@ def gen_program(rnd):
         elif k < 0.94:
             a, u = flit(rnd), rnd.randint(1, 12)
             ok = op("%s PAD @OFF@ + %d REPRESENT DROP" % (a, u),
-                    "%s PAD @OFF@ + %d REPRESENT DROP" % (var(a), u), size=6 + u)
+                    "%s PAD @OFF@ + %d REPRESENT DROP" % (var(a), u), size=u)
         else:
             a, b, c = flit(rnd), flit(rnd), flit(rnd)
             f, g = rnd.choice(BIN), rnd.choice(BIN)
@@ -135,11 +138,11 @@ def main(m=None, check=None, out=OUT):
     n = int(args[0]) if len(args) > 0 else 20
     seed = int(args[1]) if len(args) > 1 else 1
     machine.build.ensure_pkforth()
-    fuzz.NRES = NBYTES // 2
+    fuzz.NRES = NRES
     bad = 0
     for i in range(n):
         rnd = random.Random(seed * 100003 + i)
-        src = gen_program(rnd)
+        src = gen_program(rnd, m.cell_bits // 8)
         err = fuzz.run_case(src, i, m, check, out)
         if err:
             bad += 1

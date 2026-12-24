@@ -11,6 +11,6 @@
   CR 2.7E ['] FTRUNC EXECUTE F.  2.7E ['] FLOOR EXECUTE F.
   2.7E ['] FROUND EXECUTE F.  7 S>D ['] D>F EXECUTE F.  9E ['] F>D EXECUTE D. ;
 : L1 CR BIG 2@ 10E ['] F* EXECUTE F.  1E 0E ['] F/ EXECUTE F.
-  1E10 ['] F>D CATCH . 2DROP  7 . ;
+  1E30 ['] F>D CATCH . 2DROP  7 . ;
 \ The output fits the PC-G850VS's 24-column screen.
 : MAIN L0 L1 ;

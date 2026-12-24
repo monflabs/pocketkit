@@ -1,0 +1,190 @@
+#!/usr/bin/env python3
+"""The float runtime of a machine, operation by operation: random operands, many of them
+special (zeros, subnormal numbers, infinities, NaN, the edges of the ranges), run through
+F+ F- F* F/ FTRUNC FLOOR FROUND D>F F>D compiled for the machine, and their results compared,
+to the bit, with IEEE 754 binary32 as Python computes it (in binary64, then rounded to
+binary32: exact for these operations).
+
+    python3 pkforth/tests/fops.py [count] [seed] [--target m68k]
+
+The program prints each result's cells in hex. The operands are cells in a table, so every
+bit pattern can be one, NaN with any payload included; a NaN result must be 7FC00000.
+"""
+import math, os, random, struct, subprocess, sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import machine  # noqa: E402
+
+OUT = os.path.join(os.path.dirname(HERE), "build", "fops")
+NAN, INF, SIGN = 0x7FC00000, 0x7F800000, 0x80000000
+BIN = ["F+", "F-", "F*", "F/"]
+UN = ["FTRUNC", "FLOOR", "FROUND", "F>D"]
+
+
+def any_float(rnd):
+    s = rnd.getrandbits(1) << 31
+    k = rnd.random()
+    if k < 0.1:
+        return s | rnd.choice([0, INF, NAN, 0x7F800001, 0x7FFFFFFF, 1, 0x7FFFFF, 0x800000, 0x7F7FFFFF,
+                               0x3F800000, 0x3F000000, 0x3FC00000, 0x40200000, 0x4B000000, 0x4AFFFFFF])
+    if k < 0.2:
+        return s | rnd.getrandbits(23)                                  # subnormal
+    if k < 0.4:
+        return s | rnd.randint(120, 160) << 23 | rnd.getrandbits(23)   # near the integers
+    if k < 0.5:
+        return s | rnd.choice([1, 2, 253, 254]) << 23 | rnd.getrandbits(23)
+    return rnd.getrandbits(32)
+
+
+def f(bits):
+    return struct.unpack(">f", struct.pack(">I", bits))[0]
+
+
+def bits(x):
+    if math.isnan(x):
+        return NAN
+    try:
+        return struct.unpack(">I", struct.pack(">f", x))[0]
+    except OverflowError:                       # rounds to an infinity
+        return INF | (SIGN if x < 0 else 0)
+
+
+def binop(op, a, b):
+    x, y = f(a), f(b)
+    if op == "F/":
+        if y == 0:
+            if x == 0 or math.isnan(x):
+                return NAN
+            return INF | ((a ^ b) & SIGN)
+        return bits(x / y)
+    return bits(x + y if op == "F+" else x - y if op == "F-" else x * y)
+
+
+def integral(op, a):
+    x = f(a)
+    if math.isnan(x):
+        return NAN
+    if math.isinf(x) or x == 0:
+        return a
+    n = math.trunc(x) if op == "FTRUNC" else math.floor(x) if op == "FLOOR" else round(x)
+    return bits(math.copysign(float(n), x)) if n == 0 else bits(float(n))
+
+
+def dtof(d):
+    """d, an integer, rounded to the nearest float (ties to even)"""
+    if d == 0:
+        return 0
+    s, m = (SIGN, -d) if d < 0 else (0, d)
+    sh = max(m.bit_length() - 24, 0)
+    q, r = m >> sh, m & ((1 << sh) - 1)
+    half = 1 << sh >> 1
+    if sh and (r > half or (r == half and q & 1)):
+        q += 1
+    return bits(math.ldexp(q, sh)) | s
+
+
+def ftod(a, dbits):
+    """F>D: an integer, or None for THROW -11"""
+    x = f(a)
+    if math.isnan(x) or math.isinf(x):
+        return None
+    n = math.trunc(x)
+    return n if -(1 << (dbits - 1)) <= n < 1 << (dbits - 1) else None
+
+
+def gen(rnd, n, cell_bits):
+    """the program, and the expected lines"""
+    cmask = (1 << cell_bits) - 1
+    table, lines, want = [], [], []
+
+    def fcells(v):                              # a float as 2@ wants it: the high cell first
+        hi = v >> 16
+        return [(hi - 0x10000 if hi & 0x8000 else hi) & cmask, v & 0xFFFF]
+
+    def show(v):
+        return "%X %X" % tuple(fcells(v)[::-1])      # the low cell, then the high one
+
+    words = []
+    for op in BIN + UN + ["D>F"]:
+        start = len(table) // 4
+        for _ in range(n):
+            if op == "D>F":
+                d = rnd.choice([rnd.getrandbits(2 * cell_bits), rnd.getrandbits(rnd.randint(1, 2 * cell_bits)),
+                                rnd.randint(-99999, 99999)])
+                d = d - (1 << 2 * cell_bits) if d >> (2 * cell_bits - 1) & 1 else d
+                if rnd.random() < 0.5:
+                    d = -abs(d) if rnd.random() < 0.5 else abs(d)
+                d = max(min(d, (1 << 2 * cell_bits - 1) - 1), -(1 << 2 * cell_bits - 1))
+                du = d & ((1 << 2 * cell_bits) - 1)
+                table += [du >> cell_bits, du & cmask]
+                table += [0, 0]
+                want.append(show(dtof(d)))
+                continue
+            a, b = any_float(rnd), any_float(rnd)
+            if op in BIN and rnd.random() < 0.2:
+                b = a ^ rnd.choice([0, SIGN, 1, SIGN | 1])
+            if op == "F>D" and rnd.random() < 0.5:   # near the double's range
+                a = (rnd.getrandbits(1) << 31) | rnd.randint(150, 127 + 2 * cell_bits + 1) << 23 | rnd.getrandbits(23)
+            table += fcells(a) + fcells(b)
+            if op in BIN:
+                want.append(show(binop(op, a, b)))
+            elif op == "F>D":
+                r = ftod(a, 2 * cell_bits)
+                if r is None:
+                    want.append("-B")
+                else:
+                    ru = r & ((1 << 2 * cell_bits) - 1)
+                    want.append("%X %X" % (ru & cmask, ru >> cell_bits))
+            else:
+                want.append(show(integral(op, a)))
+        body = {"F>D": "R@ 2@ ['] F>D CATCH ?DUP IF NIP NIP . ELSE SWAP U. U. THEN",
+                "D>F": "R@ 2@ D>F P"}.get(op, "R@ 2@ R@ 2 CELLS + 2@ %s P" % op if op in BIN else "R@ 2@ %s P" % op)
+        words.append(": T%d %X %X DO I 4 * CELLS TAB + >R %s CR R> DROP LOOP ;" % (len(words), start + n, start, body))
+    rows = [" ".join("%X ," % c for c in table[i:i + 16]) for i in range(0, len(table), 16)]
+    src = ["HEX", "CREATE TAB"] + rows + [": P ( r -- ) SWAP U. U. ;"] + words
+    src.append(": MAIN HEX " + " ".join("T%d" % i for i in range(len(words))) + " ;")
+    return "\n".join(src) + "\n", want
+
+
+def main():
+    argv = sys.argv[1:]
+    target = "z80"
+    if "--target" in argv:
+        i = argv.index("--target")
+        target = argv[i + 1]
+        del argv[i:i + 2]
+    m = machine.for_target(target)
+    n = int(argv[0]) if argv else 100
+    seed = int(argv[1]) if len(argv) > 1 else 1
+    machine.build.ensure_pkforth()
+    rnd = random.Random(seed)
+    src, want = gen(rnd, n, m.cell_bits)
+    os.makedirs(OUT, exist_ok=True)
+    fs = os.path.join(OUT, "%s.fs" % target)
+    with open(fs, "w") as fp:
+        fp.write(src)
+    asm = os.path.join(OUT, target + ".asm")
+    r = subprocess.run([machine.PKFORTH, "--target", m.target, "--no-break", "-o", asm, fs], capture_output=True, text=True)
+    if r.returncode:
+        print("FAIL  compile: " + r.stderr.strip())
+        return False
+    res = m.run(asm)
+    got = [ln.strip() for ln in res.lines]
+    ops = [op for op in BIN + UN + ["D>F"] for _ in range(n)]
+    bad = 0
+    for i, w in enumerate(want):
+        g = got[i] if i < len(got) else "(nothing)"
+        if g != w:
+            bad += 1
+            if bad <= 20:
+                print("%s #%d: got %s, want %s" % (ops[i], i % n, g, w))
+    if res.status != "returned":
+        print("the program did not return (%s)" % res.status)
+        bad += 1
+    print("%s    %d operations on %s: %d differ from IEEE 754" % ("ok" if not bad else "FAIL", len(want), m.name, bad))
+    return bad == 0
+
+
+if __name__ == "__main__":
+    sys.exit(0 if main() else 1)

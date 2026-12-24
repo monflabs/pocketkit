@@ -49,7 +49,7 @@ int main(int argc, char **argv)
     if (FLT_EVAL_METHOD != 0 || u(r) == 0) { printf("skip  the host has no plain single precision\n"); return 3; }
     for (k = 0; k < n; k++) {
         uint32_t a = any(), b = rnd() % 4 ? any() : a ^ (rnd() & 0x8000000F);
-        int32_t i, want;
+        int32_t i;
         x = f(a); y = f(b);
         r = x + y; check("F+", a, b, f32_add(a, b), u(r));
         r = x - y; check("F-", a, b, f32_sub(a, b), u(r));
@@ -58,14 +58,21 @@ int main(int argc, char **argv)
         r = truncf(x); check("FTRUNC", a, 0, f32_trunc(a), u(r));
         r = floorf(x); check("FLOOR", a, 0, f32_floor(a), u(r));
         r = rintf(x); check("FROUND", a, 0, f32_round(a), u(r));
-        i = (int32_t)rnd();
-        if (k % 3 == 0) i >>= rnd() % 31;
-        r = (float)i; check("D>F", (uint32_t)i, 0, f32_from_i32(i), u(r));
-        if (!isnan(x) && x > -2147483904.0f && x < 2147483648.0f) {     /* in range: (int32_t)x truncates */
-            want = (int32_t)x;
-            if (f32_to_i32(a, &i) || i != want) { if (bad++ < 20) printf("F>D %08X: %d, the host %d\n", a, (int)i, (int)want); }
-        } else if (!f32_to_i32(a, &i) && bad++ < 20) {
-            printf("F>D %08X: %d, out of range for the host\n", a, (int)i);
+        {                                       /* D>F and F>D, doubles of 32, 48 and 64 bits */
+            static const int widths[3] = { 32, 48, 64 };
+            int bits = widths[k % 3];
+            int64_t d = (int64_t)((uint64_t)rnd() << 32 | rnd()), got;
+            d >>= rnd() % 63;
+            if (k % 5 == 0) d = (int64_t)(rnd() & 1 ? -1 : 1) * (int64_t)(rnd() % 1000);
+            r = (float)d; check("D>F", (uint32_t)d, (uint32_t)(d >> 32), f32_from_i64(d), u(r));
+            if (!isnan(x) && x >= -ldexpf(1, bits - 1) && x < ldexpf(1, bits - 1)) {
+                int64_t want = (int64_t)x;      /* in range: the cast truncates */
+                if (f32_to_i64(a, bits, &got) || got != want) {
+                    if (bad++ < 20) printf("F>D/%d %08X: %lld, the host %lld\n", bits, a, (long long)got, (long long)want);
+                }
+            } else if (!f32_to_i64(a, bits, &got) && bad++ < 20) {
+                printf("F>D/%d %08X: %lld, out of range for the host\n", bits, a, (long long)got);
+            }
         }
     }
     for (k = 0; k < n; k++) {                  /* literals: up to 9 digits, any exponent */

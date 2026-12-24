@@ -308,17 +308,12 @@ static int foldf(Prim p, const cell *in, cell *out)
     case P_FROUND: r = f32_round(x); break;
     case P_FNEGATE: r = x ^ 0x80000000u; break;
     case P_FABS: r = x & 0x7FFFFFFFu; break;
-    case P_DTOF: {                  /* a double in the 32-bit range */
-        dcell d = dcell_make(in[1], in[0]);
-        if (d < INT32_MIN || d > INT32_MAX) return 0;
-        r = f32_from_i32((int32_t)d);
-        break;
-    }
-    case P_FTOD: {                  /* a 32-bit integer, as a double of the cell width */
-        int32_t i;
+    case P_DTOF: r = f32_from_i64(dcell_make(in[1], in[0])); break;
+    case P_FTOD: {                  /* a double of the cell width */
+        int64_t i;
         uint64_t d;
-        if (f32_to_i32(x, &i)) return 0;
-        d = (uint64_t)(int64_t)i;
+        if (f32_to_i64(x, 2 * cell_bits, &i)) return 0;
+        d = (uint64_t)i;
         out[0] = dcell_lo(d);
         out[1] = dcell_hi(d);
         return 1;

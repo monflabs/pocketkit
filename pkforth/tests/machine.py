@@ -191,7 +191,6 @@ class M68kSim(Z80Sim):
     cpu = "m68k"
     cell_bits = 32
     big_endian = True
-    floats = False
     pad = 0x0F0000
     max_bin = 0xE0000           # 001000h up to PAD
 

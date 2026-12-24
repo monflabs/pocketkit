@@ -208,6 +208,19 @@ void gen_prim(M *m, Prim p, Loc loc)
     case P_CATCHING: push_tos(m); ins(m, "move.l  rt_handler,d7"); break;
     case P_UNDEF: ins(m, "jmp     rt_undef"); break;
 
+    /* floating point: IEEE 754 binary32 in two cells (rt/m68k/f*.asm) */
+    case P_FPLUS: call(m, "rt_fplus"); break;
+    case P_FMINUS: call(m, "rt_fminus"); break;
+    case P_FSTAR: call(m, "rt_fstar"); break;
+    case P_FSLASH: call(m, "rt_fslash"); break;
+    case P_FTRUNC: call(m, "rt_ftrunc"); break;
+    case P_FLOOR: call(m, "rt_floor"); break;
+    case P_FROUND: call(m, "rt_fround"); break;
+    case P_DTOF: call(m, "rt_dtof"); break;
+    case P_FTOD: call(m, "rt_ftod"); break;
+    case P_FNEGATE: ins(m, "eor.l   #$FFFF8000,d7"); break;    /* the high cell is sign-extended */
+    case P_FABS: ins(m, "and.l   #$7FFF,d7"); break;
+
     case P_OUT: case P_INP:
         diag_error(loc, "%s: the 68000 has no I/O ports", prim_info[p].name);
         break;

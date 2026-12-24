@@ -61,16 +61,6 @@ static uint32_t pop_f(Compiler *c)
 }
 static void push_f(Compiler *c, uint32_t f) { push_n(c, float_lo(f)); push_n(c, float_hi(f)); }
 
-/* the 32-bit integers of D>F and F>D, as doubles of any width (with 16-bit cells
- * they are the same bits) */
-static void do_throw(Compiler *c, int n);
-static uint32_t pop_d32(Compiler *c)
-{
-    dcell d = pop_d(c);
-    if (d < INT32_MIN || d > INT32_MAX) do_throw(c, -11);
-    return (uint32_t)((uint64_t)d & 0xFFFFFFFFu);
-}
-static void push_d32(Compiler *c, uint32_t r) { push_d(c, (uint64_t)((int64_t)r - (r >> 31 ? INT64_C(0x100000000) : 0))); }
 
 /* ---------------------------------------------------------------- memory */
 
@@ -318,11 +308,11 @@ void eval_prim(Compiler *c, Prim p)
     case P_FROUND: push_f(c, f32_round(pop_f(c))); break;
     case P_FNEGATE: push_f(c, pop_f(c) ^ 0x80000000u); break;
     case P_FABS: push_f(c, pop_f(c) & 0x7FFFFFFFu); break;
-    case P_DTOF: push_f(c, f32_from_i32((int32_t)pop_d32(c))); break;
+    case P_DTOF: push_f(c, f32_from_i64(pop_d(c))); break;
     case P_FTOD: {
-        int32_t r;
-        if (f32_to_i32(pop_f(c), &r)) do_throw(c, -11);
-        push_d32(c, (uint32_t)r);
+        int64_t r;
+        if (f32_to_i64(pop_f(c), 2 * cell_bits, &r)) do_throw(c, -11);
+        push_d(c, (uint64_t)r);
         break;
     }
     case P_DTOS:

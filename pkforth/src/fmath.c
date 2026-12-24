@@ -130,28 +130,23 @@ uint32_t f32_trunc(uint32_t a) { return to_integral(a, 0); }
 uint32_t f32_floor(uint32_t a) { return to_integral(a, 1); }
 uint32_t f32_round(uint32_t a) { return to_integral(a, 2); }
 
-uint32_t f32_from_i32(int32_t i)
+uint32_t f32_from_i64(int64_t i)
 {
     if (!i) return 0;
-    return roundpack(i < 0 ? SIGN : 0, 190, i < 0 ? (uint64_t)(-(int64_t)i) : (uint64_t)i);
+    return roundpack(i < 0 ? SIGN : 0, 190, i < 0 ? 0 - (uint64_t)i : (uint64_t)i);
 }
 
-int f32_to_i32(uint32_t a, int32_t *r)
+int f32_to_i64(uint32_t a, int bits, int64_t *r)
 {
     int e = (int)(a >> 23 & 255);
-    uint64_t mag;
+    uint64_t mag, lim = UINT64_C(1) << (bits - 1);  /* -lim .. lim - 1 */
     uint32_t m = (a & 0x7FFFFF) | 0x800000;
     if (is_nan(a) || is_inf(a)) return 1;
     if (e < 127) { *r = 0; return 0; }          /* |a| < 1, and zero */
-    if (e > 158) return 1;
+    if (e > 126 + bits) return 1;               /* |a| >= 2^bits */
     mag = e >= 150 ? (uint64_t)m << (e - 150) : m >> (150 - e);
-    if (a & SIGN) {
-        if (mag > UINT64_C(0x80000000)) return 1;
-        *r = (int32_t)(0 - (uint32_t)mag);
-    } else {
-        if (mag > INT32_MAX) return 1;
-        *r = (int32_t)mag;
-    }
+    if (a & SIGN ? mag > lim : mag >= lim) return 1;
+    *r = a & SIGN ? (int64_t)(0 - mag) : (int64_t)mag;
     return 0;
 }
 

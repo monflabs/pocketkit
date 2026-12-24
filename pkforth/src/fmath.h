@@ -29,8 +29,10 @@ uint32_t f32_div(uint32_t a, uint32_t b);       /* F/: a / b */
 uint32_t f32_trunc(uint32_t a);                 /* FTRUNC: to an integer value, toward zero */
 uint32_t f32_floor(uint32_t a);                 /* FLOOR: toward minus infinity */
 uint32_t f32_round(uint32_t a);                 /* FROUND: to the nearest, ties to even */
-uint32_t f32_from_i32(int32_t i);               /* D>F */
-int f32_to_i32(uint32_t a, int32_t *r);         /* F>D: toward zero; 1 if NaN, infinite or out of range */
+uint32_t f32_from_i64(int64_t i);               /* D>F, rounded to the nearest */
+/* F>D: toward zero, to a signed integer of bits bits (32, 48 or 64: a double of the cell
+ * width); 1 if NaN, infinite or out of range */
+int f32_to_i64(uint32_t a, int bits, int64_t *r);
 
 /* >FLOAT, as the prelude's (lib/prelude.fs) to the bit: 0 and *r, or 1 if s is not a number
  * or too large */
