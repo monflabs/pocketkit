@@ -118,7 +118,8 @@ pkforth/
     analyze/          call graph, reachability, recursion; target-independent optimiser
     gen/              what every back end shares: output, labels, comments, data, runtime linking,
                       loop analyses, the items of the virtual stack
-    z80/              Z80 back end: instruction selection on the virtual stack (z80_gen.c), asm peephole (z80_peep.c)
+    z80/              Z80 back end: word assembly (z80_gen.c), primitives (z80_prim.c, z80_ops.c), the virtual
+                      stack (z80_vstack.c), IR ops (z80_ir.c), asm peephole (z80_peep.c)
     ez80/             eZ80 back end, ADL mode: a pattern for each IR op and a short peephole (ez80_gen.c)
     m68k/             68000 back end, built like the eZ80's (m68k_gen.c)
     lh5801/           LH5801 back end: TOS in Y, most words runtime calls (lh5801_gen.c)
