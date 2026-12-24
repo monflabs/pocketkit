@@ -75,7 +75,10 @@ static void tables(void)
 /* ---------------------------------------------------------------- memory and I/O */
 
 static uint8_t RD(CPU *z, uint32_t a) { z->t++; return z->m[a & M24]; }
-static void WR(CPU *z, uint32_t a, uint8_t v) { z->t++; z->m[a & M24] = v; }
+#ifndef EZ80SIM_ON_WRITE
+#define EZ80SIM_ON_WRITE(a)                     /* tests/ez80check/ez80xcheck.c notes the writes */
+#endif
+static void WR(CPU *z, uint32_t a, uint8_t v) { z->t++; z->m[a & M24] = v; EZ80SIM_ON_WRITE(a & M24); }
 static uint8_t fetch(CPU *z) { uint8_t v = RD(z, z->pc); z->pc = (z->pc + 1) & M24; return v; }
 static uint32_t rd24(CPU *z, uint32_t a) { return RD(z, a) | (uint32_t)RD(z, a + 1) << 8 | (uint32_t)RD(z, a + 2) << 16; }
 static void wr24(CPU *z, uint32_t a, uint32_t v) { WR(z, a, (uint8_t)v); WR(z, a + 1, (uint8_t)(v >> 8)); WR(z, a + 2, (uint8_t)(v >> 16)); }

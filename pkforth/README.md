@@ -157,6 +157,7 @@ pkforth/
                       bench.py and bench/ (benchmarks), portable.py (the same output with char
                       signed and unsigned), doc_examples.py (the examples in ../docs/pkforth/),
                       asm_check.py (the assembler, against z88dk for the Z80 and the eZ80),
+                      ez80check/ (ez80sim against CEmu's eZ80 core, downloaded at a fixed commit),
                       machine.py (how the scripts run a program)
 ```
 
