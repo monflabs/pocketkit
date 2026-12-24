@@ -25,6 +25,8 @@
     * [9.6 TI-84 Plus CE](/pkforth/platforms/ti84ce)
     * [9.7 Plain 68000](/pkforth/platforms/m68k)
     * [9.8 TI-92 Plus](/pkforth/platforms/ti92p)
+    * [9.9 Plain LH5801](/pkforth/platforms/lh5801)
+    * [9.10 Sharp PC-1500](/pkforth/platforms/pc1500)
   * Inside pkforth
     * [10. Optimisations](/pkforth/10-optimisations)
     * [11. Z80 optimisations](/pkforth/11-z80-optimisations)

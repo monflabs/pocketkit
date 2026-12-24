@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run pkforth's tests, on its own emulators (z80sim for --target z80, ez80sim for --target
-ez80 and ti84ce, m68ksim for --target m68k and ti92p), and in its compile-time evaluator with
+ez80 and ti84ce, m68ksim for --target m68k and ti92p, lh5801sim for --target lh5801 and
+pc1500), and in its compile-time evaluator with
 other cell sizes (--cpu eval24, eval32).
 
     python3 pkforth/check.py            # every test: test files, fuzzer, Forth 2012 suite
@@ -9,8 +10,9 @@ other cell sizes (--cpu eval24, eval32).
     python3 pkforth/check.py --quick    # the test files and the documentation's examples only
 
 Works the same on macOS, Linux and Windows: pkforth and the emulators are built first with any
-C compiler (build.py). Needs Python 3, a C compiler and z88dk (the 68000's assembler is
-pkforth's own, tools/asm68k.py).
+C compiler (build.py; lh5801sim is C++, built by the same compiler). Needs Python 3, a C
+compiler and z88dk (the assemblers of the 68000 and the LH5801 are pkforth's own,
+tools/asm68k.py and tools/asm5801.py).
 """
 import os, subprocess, sys, time
 
@@ -18,16 +20,19 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import build  # noqa: E402
 
-# the test files also run on the eZ80, the 68000 and in the evaluator with 24- and 32-bit cells
+# the test files also run on the eZ80, the 68000, the LH5801 and in the evaluator with 24- and 32-bit cells
 # (--cpu), and so does the Forth 2012 suite in the full run
 QUICK = [["tests/run_tests.py"], ["tests/run_tests.py", "--target", "ez80"], ["tests/run_tests.py", "--target", "ti84ce"],
          ["tests/run_tests.py", "--target", "m68k"], ["tests/run_tests.py", "--target", "ti92p"],
+         ["tests/run_tests.py", "--target", "lh5801"], ["tests/run_tests.py", "--target", "pc1500"],
          ["tests/run_tests.py", "--cpu", "eval24"], ["tests/run_tests.py", "--cpu", "eval32"],
          ["tests/linking.py"], ["tests/doc_examples.py"], ["tools/fmath.py", "--check"]]
 FULL = QUICK + [["tests/fuzz.py", "300", "1"], ["tests/fuzz.py", "300", "1", "--target", "ez80"],
-                ["tests/fuzz.py", "300", "1", "--target", "m68k"], ["tests/ffuzz.py", "100", "1"],
+                ["tests/fuzz.py", "300", "1", "--target", "m68k"], ["tests/fuzz.py", "300", "1", "--target", "lh5801"],
+                ["tests/ffuzz.py", "100", "1"],
                 ["tests/suite.py"], ["tests/suite.py", "--no-opt"], ["tests/suite.py", "--target", "ez80"],
                 ["tests/suite.py", "--target", "m68k"], ["tests/suite.py", "--target", "ti92p"],
+                ["tests/suite.py", "--target", "lh5801"], ["tests/suite.py", "--target", "pc1500"],
                 ["tests/suite.py", "--cpu", "eval24"], ["tests/suite.py", "--cpu", "eval32"],
                 ["tests/bench.py"], ["tests/portable.py"]]
 
@@ -50,6 +55,7 @@ def main(quick=False):
     build.ensure_z80sim()
     build.ensure_ez80sim()
     build.ensure_m68ksim()
+    build.ensure_lh5801sim()
     return run_steps(HERE, QUICK if quick else FULL)
 
 

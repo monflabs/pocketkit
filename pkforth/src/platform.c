@@ -166,7 +166,56 @@ static const Platform ti92p = {
     ti92p_start, ti92p_exit, NULL
 };
 
-const Platform *const platforms[] = { &g850, &z80, &ez80, &ti84ce, &m68k, &ti92p, NULL };
+/* ---- a plain LH5801 machine: 64 KB of RAM (ME0) and a console byte at F001h in ME1. It is
+ * the machine of pkforth's own emulator, tools/lh5801sim.cpp (MAME's LH5801), which calls the
+ * program at 0100h with its return address on a small stack below it. The data stack (U)
+ * grows up from C000h, the return stack (S) down from EFFFh. */
+
+static const char *const lh5801_start[] = {
+    "        LDI     XH,0EFh                 ; the return stack",
+    "        LDI     XL,0FFh",
+    "        STX     S",
+    "        LDI     UH,0C0h                 ; the data stack",
+    "        LDI     UL,0",
+    NULL
+};
+
+static const char *const lh5801_exit[] = { NULL };
+
+static const Platform lh5801 = {
+    "lh5801", "plain LH5801 (16-bit cells): 64 KB RAM, console byte at F001h in ME1 (pkforth's tools/lh5801sim)",
+    &cpu_lh5801, NULL, NULL, 0x0100, 0xF000, 0xF100,
+    lh5801_start, lh5801_exit, NULL
+};
+
+/* ---- the Sharp PC-1500 / PC-1500A, called from BASIC (CALL &40C5). From Jeff Birt's
+ * disassembly of its ROM: BASIC's program memory starts at 40C5h on a machine without a
+ * memory module (its RAM ends at 47FFh), the CPU stack is 7800h-784Fh, and the display is
+ * one line of 26 characters (rt/lh5801/targets/pc1500/console.asm). The stacks, PAD and TIB
+ * are areas of the program (data.asm); the program returns to BASIC with S as it was. */
+
+static const char *const pc1500_start[] = {
+    "        LDI     XH,hi(rt_rstack_top)    ; the return stack, in the program",
+    "        LDI     XL,lo(rt_rstack_top)",
+    "        STX     S",
+    "        LDI     UH,hi(rt_dstack)        ; the data stack, in the program",
+    "        LDI     UL,lo(rt_dstack)",
+    "        SJP     rt_pc_init              ; clear the display",
+    NULL
+};
+
+static const char *const pc1500_exit[] = {
+    "        SJP     rt_pc_done              ; wait for a key if the display shows something",
+    NULL
+};
+
+static const Platform pc1500 = {
+    "pc1500", "Sharp PC-1500 / PC-1500A (LH5801, 16-bit cells): machine code CALLed from BASIC",
+    &cpu_lh5801, NULL, NULL, 0x40C5, 0, 0,
+    pc1500_start, pc1500_exit, NULL
+};
+
+const Platform *const platforms[] = { &g850, &z80, &ez80, &ti84ce, &m68k, &ti92p, &lh5801, &pc1500, NULL };
 
 const Platform *platform_find(const char *name)
 {

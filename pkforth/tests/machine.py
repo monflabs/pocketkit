@@ -15,7 +15,7 @@ machine: Sharp-PC-G850VS/forth/ adds the PC-G850VS emulator rt850 (--target g850
     r.size      size of the binary in bytes
 
 A machine also gives: name (for reports), target (pkforth --target), cell_bits (the width
-of a cell on its processor), pad (the address of PAD on that target), max_bin (the largest
+of a cell on its processor), cpu (its processor), pad (the address of PAD on that target), max_bin (the largest
 program that fits with its stacks).
 
 Evaluator(cpu) is not a machine that runs code: it runs the program in pkforth's own
@@ -87,6 +87,7 @@ class Run:
 class Machine:
     name = "?"
     target = "?"
+    cpu = "z80"                 # its processor, as src/cpu.c names it
     cell_bits = 16
     big_endian = False
     evaluates = False           # True: run_source() instead of run() (Evaluator)
@@ -150,6 +151,7 @@ class EZ80Sim(Z80Sim):
     (tools/ez80sim.c). 24-bit cells; its time is in bus cycles, roughly."""
     name = "ez80sim"
     target = "ez80"
+    cpu = "ez80"
     cell_bits = 24
     floats = False
     pad = 0xFB00
@@ -190,6 +192,7 @@ class M68kSim(Z80Sim):
     (tools/m68ksim.c, Musashi's 68000). 32-bit cells, high byte first; time in clock cycles."""
     name = "m68ksim"
     target = "m68k"
+    cpu = "m68k"
     cell_bits = 32
     big_endian = True
     floats = False
@@ -227,7 +230,53 @@ class TI92PSim(M68kSim):
         return base + ".9xz"
 
 
-MACHINES = {"z80": Z80Sim, "ez80": EZ80Sim, "ti84ce": TI84CESim, "m68k": M68kSim, "ti92p": TI92PSim}     # pkforth's own machines, by --target
+def asm5801(asm):
+    """Assemble asm with pkforth's LH5801 assembler (tools/asm5801.py) into a .bin next to it;
+    returns the path of the .bin."""
+    binf = os.path.splitext(asm)[0] + ".bin"
+    r = subprocess.run([sys.executable, os.path.join(FORTH, "tools", "asm5801.py"), asm, "-o", binf],
+                       capture_output=True, text=True)
+    if r.returncode:
+        raise RuntimeError("assembly failed:\n" + r.stdout + r.stderr)
+    return binf
+
+
+class LH5801Sim(Z80Sim):
+    """pkforth's plain LH5801 machine: 64 KB of RAM, a console byte at F001h in ME1
+    (tools/lh5801sim.cpp, MAME's LH5801). 16-bit cells, high byte first; time in the
+    LH5801's cycles."""
+    name = "lh5801sim"
+    target = "lh5801"
+    cpu = "lh5801"
+    big_endian = True
+    floats = False
+    pad = 0xF000
+    max_bin = 0xBE00            # 0100h up to the data stack at C000h
+
+    def __init__(self):
+        build.ensure_lh5801sim()
+
+    def sim(self):
+        return build.LH5801SIM
+
+    def assemble(self, asm):
+        return asm5801(asm)
+
+
+class PC1500Sim(LH5801Sim):
+    """A program for the PC-1500 (--target pc1500), called as BASIC's CALL would, on
+    lh5801sim --pc1500 with stand-ins for the ROM routines it calls: pkforth's code is tested,
+    not the ROM. The display is one line of 26 characters: each line the program shows, when
+    it waits for a key, is a line of the output. PAD is inside the program: no fuzz. The
+    emulator has RAM up to 7000h; a PC-1500 without a memory module has it up to 47FFh."""
+    name = "lh5801sim --pc1500"
+    target = "pc1500"
+    pad = None
+    max_bin = 0x2F00            # 40C5h up to 7000h
+    sim_args = ("--pc1500",)
+
+
+MACHINES = {"z80": Z80Sim, "ez80": EZ80Sim, "ti84ce": TI84CESim, "m68k": M68kSim, "ti92p": TI92PSim, "lh5801": LH5801Sim, "pc1500": PC1500Sim}     # pkforth's own machines, by --target
 
 
 def for_target(target):
@@ -243,7 +292,7 @@ class Evaluator(Machine):
     code: no memory dumps, sizes, screen or ports."""
     target = "z80"              # the platform whose prelude is compiled
     evaluates = True
-    CPUS = {"z80": (16, False), "ez80": (24, False), "m68k": (32, True), "eval24": (24, False), "eval32": (32, True)}   # src/cpu.c
+    CPUS = {"z80": (16, False), "ez80": (24, False), "m68k": (32, True), "lh5801": (16, True), "eval24": (24, False), "eval32": (32, True)}   # src/cpu.c
 
     def __init__(self, cpu="eval32"):
         if cpu not in self.CPUS:

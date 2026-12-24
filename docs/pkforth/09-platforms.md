@@ -10,12 +10,14 @@ pkforth compiles the same Forth for several machines, chosen with `--target`. Ev
 | TI-84 Plus CE | `ti84ce` | [9.6 TI-84 Plus CE](platforms/ti84ce.md): an eZ80 program for TI-OS, packed as a `.8xp`; untested on a calculator |
 | Plain 68000 with a console byte at FFFF01h | `m68k` | [9.7 Plain 68000](platforms/m68k.md): 32-bit cells, the 68000 back end, its assembler (asm68k) and its emulator (m68ksim) |
 | TI-92 Plus | `ti92p` | [9.8 TI-92 Plus](platforms/ti92p.md): a 68000 program for AMS, relocated by AMS, packed as a `.9xz`; untested on a calculator |
+| Plain LH5801 with a console byte at F001h (ME1) | `lh5801` | [9.9 Plain LH5801](platforms/lh5801.md): 16-bit cells, high byte first, the LH5801 back end, its assembler (asm5801) and its emulator (lh5801sim) |
+| Sharp PC-1500, PC-1500A | `pc1500` | [9.10 Sharp PC-1500](platforms/pc1500.md): machine code called from BASIC, the display through the ROM; untested on a PC-1500 |
 
 `pkforth --target help` lists them. The words of [chapter 5](05-words.md) work on every platform; the words on a platform's page work only there.
 
 ## What differs between platforms
 
-A platform's processor chooses the cell size and the back end ([12.15](12-inside-the-compiler.md#1215-extending-pkforth)): `g850` and `z80` have a Z80 and 16-bit cells, `ez80` and `ti84ce` an eZ80 in ADL mode and 24-bit cells, `m68k` and `ti92p` a 68000 and 32-bit cells; their pages describe them. Between the two Z80 platforms, the code generator emits the same code, and a platform only adds:
+A platform's processor chooses the cell size and the back end ([12.15](12-inside-the-compiler.md#1215-extending-pkforth)): `g850` and `z80` have a Z80 and 16-bit cells, `ez80` and `ti84ce` an eZ80 in ADL mode and 24-bit cells, `m68k` and `ti92p` a 68000 and 32-bit cells, `lh5801` and `pc1500` an LH5801 and 16-bit cells stored high byte first; their pages describe them. Between the two Z80 platforms, the code generator emits the same code, and a platform only adds:
 
 | | `g850` | `z80` |
 |---|---|---|
@@ -46,12 +48,12 @@ The details are in [4.8](04-runtime-model.md#machine-words) and [12.5](12-inside
 
 ## Adding a platform
 
-A new Z80, eZ80 or 68000 machine takes:
-1. an entry in `src/platform.c` (the `Platform` structure of `src/platform.h`): its name and description, its processor (`&cpu_z80`, `&cpu_ez80` or `&cpu_m68k`), an assembly file to include (normally none), the lines right after the `org`: a header the machine's loader wants or the first code to run (normally none; `ti84ce`: EFh 7Bh; `ti92p`: saving AMS's registers), the load address, `PAD` and `TIB` (0 for both: areas of the program, `rt_pad` and `rt_tib`, for a machine that loads programs anywhere), and the lines of assembly for the start (setting the data stack: IX on the eZ80, A6 on the 68000; SP if the machine's own stack will not do), the exit and the BREAK test (or none); then add it to the `platforms[]` list, which `--target help` prints. The runtime routines these lines name are linked in;
-2. a folder `rt/<cpu>/targets/<name>/` with at least `rt_emit` (the character in A on the Z80 and eZ80, keeping BC, DE, HL and IX; in D0 on the 68000, keeping every register), `rt_break` if it has a BREAK test, and the routines of the machine words it has (`rt_xy` for the cursor words);
+A new Z80, eZ80, 68000 or LH5801 machine takes:
+1. an entry in `src/platform.c` (the `Platform` structure of `src/platform.h`): its name and description, its processor (`&cpu_z80`, `&cpu_ez80`, `&cpu_m68k` or `&cpu_lh5801`), an assembly file to include (normally none), the lines right after the `org`: a header the machine's loader wants or the first code to run (normally none; `ti84ce`: EFh 7Bh; `ti92p`: saving AMS's registers), the load address, `PAD` and `TIB` (0 for both: areas of the program, `rt_pad` and `rt_tib`, for a machine that loads programs anywhere), and the lines of assembly for the start (setting the data stack: IX on the eZ80, A6 on the 68000, U on the LH5801; SP (S) if the machine's own stack will not do), the exit and the BREAK test (or none); then add it to the `platforms[]` list, which `--target help` prints. The runtime routines these lines name are linked in;
+2. a folder `rt/<cpu>/targets/<name>/` with at least `rt_emit` (the character in A on the Z80 and eZ80, keeping BC, DE, HL and IX; in D0 on the 68000, keeping every register; in A on the LH5801, keeping X, Y and U), `rt_break` if it has a BREAK test, and the routines of the machine words it has (`rt_xy` for the cursor words);
 3. optionally a prelude of its own, `lib/targets/<name>.fs`. The build embeds these files by itself, and pkforth finds them by the platform's name;
 4. a page `docs/pkforth/platforms/<name>.md`, and a line in the table above.
 
 Adding a machine word takes its `PRIM` in `prims.h` with the flag `PF_MACHINE`, an `MCALL(word, "routine")` line in `MACHINE_LIST`, and the routine in the modules of the platforms that have it, following the `MCALL` calling convention ([12.5](12-inside-the-compiler.md#machine-words-internals)).
 
-The front end, the analyser, the optimiser and the code generator need no change. Another processor would add a `Cpu` (`src/cpu.c`: its cell size, byte order and alignment), a back end next to `src/z80/` and its own `rt/<cpu>/`, as the eZ80 and the 68000 did ([12.15](12-inside-the-compiler.md#1215-extending-pkforth)); the target-independent optimisations of [chapter 10](10-optimisations.md) would apply to it unchanged, and [chapter 11](11-z80-optimisations.md) shows what such a back end does.
+The front end, the analyser, the optimiser and the code generator need no change. Another processor would add a `Cpu` (`src/cpu.c`: its cell size, byte order and alignment), a back end next to `src/z80/` and its own `rt/<cpu>/`, as the eZ80, the 68000 and the LH5801 did ([12.15](12-inside-the-compiler.md#1215-extending-pkforth)); the target-independent optimisations of [chapter 10](10-optimisations.md) would apply to it unchanged, and [chapter 11](11-z80-optimisations.md) shows what such a back end does.

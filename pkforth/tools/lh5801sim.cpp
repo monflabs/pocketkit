@@ -1,0 +1,317 @@
+/* lh5801sim.cpp - a plain LH5801 machine (the Sharp PC-1500's processor), to run pkforth's
+ * code for the LH5801 (--target lh5801) without a PC-1500: 64 KB of RAM (ME0), 64 KB more as
+ * ME1, and a console byte at F001h in ME1. The processor is MAME's LH5801 core, its
+ * instruction table tools/ext/mame-lh5801/5801tbl.hxx (Peter Trauner, BSD-3-Clause), compiled
+ * unchanged inside the few MAME classes it needs, defined here. C++, standard library only.
+ *
+ *   lh5801sim [options] prog.bin
+ *     --org ADDR       load and start address (default 0100h; 0x.., ..h or decimal)
+ *     --max N          stop after N cycles (default 4000000000)
+ *     --dump ADDR LEN  after the run, print LEN bytes of ME0 from ADDR (repeatable)
+ *     --in TEXT        console input: a read of F001h (ME1) returns its bytes, then 0
+ *     --pc1500         a PC-1500 program (--target pc1500): see below
+ *
+ * Memory starts as zeros. The program is called like a subroutine (SJP): its return
+ * address, 0000h, is on a stack below it (S = ORG - 1), so its final RTN reaches 0000h and
+ * stops the machine. A byte written to F001h in ME1 (STA #(0F001h)) goes to stdout. There
+ * are no interrupts. An illegal opcode stops the machine.
+ *
+ * Time is counted in the LH5801's cycles, as MAME counts them.
+ *
+ * --pc1500 runs a PC-1500 program as BASIC's CALL would, with stand-ins for the ROM routines
+ * it calls (their addresses and what they change are those of Jeff Birt's disassembly of the
+ * PC-1500's ROM), so that pkforth's code is tested, not the ROM:
+ *   - the program must end below 7000h, where the PC-1500's own RAM starts (the display
+ *     buffer, the CPU stack, the system variables);
+ *   - the program starts at its address (default 40C5h) with S = 784Dh, in the CPU stack of
+ *     the PC-1500 (7800h-784Fh), and must return with S as it was;
+ *   - ED4Dh (CHAR_OUT): the character in A goes to column CURSOR_PTR / 6 (CURSOR_PTR at
+ *     7875h) of a line of 26, and CURSOR_PTR goes up by 6; past the end of the line, the
+ *     machine stops. It changes A, X and U;
+ *   - EE71h (LCD_CLR): clears the line; it changes A and U;
+ *   - E243h (WAIT_4_KB): the line, as it is, goes to stdout, and A gets the code of ENTER
+ *     (0Dh); it changes X, Y and U;
+ *   - at the end, a line that was not shown that way goes to stdout too.
+ *   Any other address from E000h up stops the machine.
+ *
+ * At the end, on stderr:
+ *   lh5801sim: returned states=N       (or "illegal opcode at XXXXh", "timeout at XXXXh",
+ *                                        "ROM XXXXh: ...")
+ *   dump XXXX HEXBYTES                 one line per --dump
+ * The exit status is 0 when the program returned, 1 otherwise, 2 for a usage error.
+ */
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <cstdarg>
+
+/* ---- what 5801tbl.hxx needs of MAME */
+
+#define BIT(x, n) (((x) >> (n)) & 1)
+
+union PAIR {                                    /* MAME's PAIR, on a host that stores the low byte first */
+    struct { uint8_t l, h, h2, h3; } b;
+    struct { uint16_t l, h; } w;
+    uint32_t d;
+};
+
+static uint8_t me0[0x10000], me1[0x10000];
+static const unsigned char *in_text;
+#define CONSOLE 0xF001
+
+class address_space {
+public:
+    int one;                                    /* 1: ME1 */
+    uint8_t read_byte(int a)
+    {
+        a &= 0xFFFF;
+        if (one && a == CONSOLE) return in_text && *in_text ? *in_text++ : 0;
+        return one ? me1[a] : me0[a];
+    }
+    void write_byte(int a, uint8_t v)
+    {
+        a &= 0xFFFF;
+        if (one && a == CONSOLE) { putchar(v); return; }
+        (one ? me1 : me0)[a] = v;
+    }
+};
+
+class memory_access {
+public:
+    address_space s;
+    uint8_t read_byte(int a) { return s.read_byte(a); }
+    void write_byte(int a, uint8_t v) { s.write_byte(a, v); }
+    address_space &space() { return s; }
+};
+
+struct in_func { uint8_t operator()() { return 0; } };
+
+class lh5801_cpu_device {
+public:
+    memory_access m_cache, m_program, m_io;
+    in_func m_in_func;
+    PAIR m_s, m_p, m_u, m_x, m_y;
+    int m_tm;
+    uint8_t m_t, m_a;
+    int m_bf, m_dp, m_pu, m_pv;
+    int m_icount;
+    int illegal;
+
+    void logerror(const char *, ...) { illegal = 1; }
+
+    void lh5801_instruction_fd();
+    void lh5801_instruction();
+    uint8_t lh5801_add_generic(int left, int right, int carry);
+    uint16_t lh5801_readop_word();
+    void lh5801_adc(uint8_t data);
+    void lh5801_add_mem(address_space &space, int addr, uint8_t data);
+    void lh5801_adr(PAIR *reg);
+    void lh5801_sbc(uint8_t data);
+    void lh5801_cpa(uint8_t a, uint8_t b);
+    uint8_t lh5801_decimaladd_generic(int left, int right, int carry);
+    void lh5801_dca(uint8_t data);
+    void lh5801_dcs(uint8_t data);
+    void lh5801_and(uint8_t data);
+    void lh5801_and_mem(address_space &space, int addr, uint8_t data);
+    void lh5801_bit(uint8_t a, uint8_t b);
+    void lh5801_eor(uint8_t data);
+    void lh5801_ora(uint8_t data);
+    void lh5801_ora_mem(address_space &space, int addr, uint8_t data);
+    void lh5801_lda(uint8_t data);
+    void lh5801_lde(PAIR *reg);
+    void lh5801_sde(PAIR *reg);
+    void lh5801_lin(PAIR *reg);
+    void lh5801_sin(PAIR *reg);
+    void lh5801_dec(uint8_t *adr);
+    void lh5801_inc(uint8_t *adr);
+    void lh5801_pop();
+    void lh5801_pop_word(PAIR *reg);
+    void lh5801_rtn();
+    void lh5801_rti();
+    void lh5801_push(uint8_t data);
+    void lh5801_push_word(uint16_t data);
+    void lh5801_jmp(uint16_t adr);
+    void lh5801_branch_plus(int taken);
+    void lh5801_branch_minus(int taken);
+    void lh5801_lop();
+    void lh5801_sjp();
+    void lh5801_vector(int taken, int nr);
+    void lh5801_aex();
+    void lh5801_drl(address_space &space, int adr);
+    void lh5801_drr(address_space &space, int adr);
+    void lh5801_rol();
+    void lh5801_ror();
+    void lh5801_shl();
+    void lh5801_shr();
+    void lh5801_am(int value);
+    void lh5801_ita();
+};
+
+/* the register names and flags of MAME's lh5801.cpp */
+#define P m_p.w.l
+#define S m_s.w.l
+#define U m_u.w.l
+#define UL m_u.b.l
+#define UH m_u.b.h
+#define X m_x.w.l
+#define XL m_x.b.l
+#define XH m_x.b.h
+#define Y m_y.w.l
+#define YL m_y.b.l
+#define YH m_y.b.h
+#define C 0x01
+#define IE 0x02
+#define Z 0x04
+#define V 0x08
+#define H 0x10
+
+#include "5801tbl.hxx"
+
+#undef P
+#undef S
+#undef U
+#undef X
+#undef Y
+#undef C
+#undef V
+#undef H
+#undef Z
+
+/* ---- the machine */
+
+#define EXIT_PC 0x0000
+static lh5801_cpu_device cpu;
+static int pc1500, lcd_shown;
+static char lcd[27];
+static const char *rom_error;
+
+static long parse_num(const char *s)
+{
+    size_t n = strlen(s);
+    if (n > 2 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) return strtol(s + 2, NULL, 16);
+    if (n > 1 && (s[n - 1] == 'h' || s[n - 1] == 'H')) return strtol(s, NULL, 16);
+    return strtol(s, NULL, 10);
+}
+
+static void lcd_out(void)
+{
+    int n = 26;
+    while (n > 0 && lcd[n - 1] == ' ') n--;
+    fwrite(lcd, 1, (size_t)n, stdout);
+    putchar('\n');
+    lcd_shown = 1;
+}
+
+/* a PC-1500 ROM routine: returns 1 if it stood in for it (and returned) */
+static int rom_call(unsigned pc)
+{
+    switch (pc) {
+    case 0xED4D: {                                              /* CHAR_OUT */
+        unsigned col = me0[0x7875];
+        if (col % 6 || col / 6 >= 26) { rom_error = "CHAR_OUT past the end of the line"; return 0; }
+        lcd[col / 6] = cpu.m_a >= 32 && cpu.m_a < 127 ? (char)cpu.m_a : '?';
+        me0[0x7875] = (uint8_t)(col + 6);
+        lcd_shown = 0;
+        cpu.m_a = 0xA5; cpu.m_x.w.l = 0x5A5A; cpu.m_u.w.l = 0x5A5A;
+        break;
+    }
+    case 0xEE71:                                                /* LCD_CLR */
+        memset(lcd, ' ', 26);
+        lcd_shown = 1;
+        cpu.m_a = 0; cpu.m_u.w.l = 0x77FF;
+        break;
+    case 0xE243:                                                /* WAIT_4_KB */
+        lcd_out();
+        cpu.m_a = 0x0D; cpu.m_x.w.l = 0x5A5A; cpu.m_y.w.l = 0x5A5A; cpu.m_u.w.l = 0x5A5A;
+        break;
+    default:
+        rom_error = "a ROM address that lh5801sim does not stand in for";
+        return 0;
+    }
+    cpu.lh5801_rtn();
+    cpu.m_icount -= 11;
+    return 1;
+}
+
+int main(int argc, char **argv)
+{
+    const char *bin = NULL;
+    long org = -1, dumps[32][2];
+    unsigned long long max = 4000000000ULL, t = 0;
+    int i, nd = 0, done = 0;
+    unsigned s0;
+    FILE *f;
+    {
+        PAIR probe;
+        probe.w.l = 0x1234;
+        if (probe.b.l != 0x34) { fputs("lh5801sim: needs a host that stores the low byte first\n", stderr); return 2; }
+    }
+    for (i = 1; i < argc; i++) {
+        if (!strcmp(argv[i], "--org") && i + 1 < argc) org = parse_num(argv[++i]);
+        else if (!strcmp(argv[i], "--max") && i + 1 < argc) max = strtoull(argv[++i], NULL, 10);
+        else if (!strcmp(argv[i], "--in") && i + 1 < argc) in_text = (const unsigned char *)argv[++i];
+        else if (!strcmp(argv[i], "--pc1500")) pc1500 = 1;
+        else if (!strcmp(argv[i], "--dump") && i + 2 < argc && nd < 32) {
+            dumps[nd][0] = parse_num(argv[++i]);
+            dumps[nd][1] = parse_num(argv[++i]);
+            nd++;
+        }
+        else if (argv[i][0] == '-' || bin) bin = NULL, i = argc;
+        else bin = argv[i];
+    }
+    if (org < 0) org = pc1500 ? 0x40C5 : 0x0100;
+    if (!bin || org < 0x10 || org > 0xFFFF) {
+        fputs("usage: lh5801sim [--org ADDR] [--max N] [--dump ADDR LEN]... [--in TEXT] [--pc1500] prog.bin\n", stderr);
+        return 2;
+    }
+    f = fopen(bin, "rb");
+    if (!f) { perror(bin); return 2; }
+    {
+        size_t n = fread(me0 + org, 1, (size_t)(0x10000 - org), f);
+        if (n == 0 && ferror(f)) { perror(bin); return 2; }
+        fclose(f);
+        if (pc1500 && org + (long)n > 0x7000) {
+            fprintf(stderr, "lh5801sim: too-large (the program ends at %04lXh, past 7000h, the PC-1500's own RAM) states=0\n",
+                    (unsigned long)(org + (long)n));
+            return 1;
+        }
+    }
+    memset(lcd, ' ', 26);
+
+    cpu.m_cache.s.one = cpu.m_program.s.one = 0;
+    cpu.m_io.s.one = 1;
+    cpu.m_s.w.l = (uint16_t)(pc1500 ? 0x784D + 2 : org - 1);
+    cpu.lh5801_push_word(EXIT_PC);
+    s0 = cpu.m_s.w.l;
+    cpu.m_p.w.l = (uint16_t)org;
+    while (!done && t < max) {
+        unsigned pc = cpu.m_p.w.l;
+        cpu.m_icount = 0;
+        if (pc == EXIT_PC) { done = 1; break; }
+        if (pc1500 && pc >= 0xE000) {
+            if (!rom_call(pc)) { done = 3; break; }
+        } else {
+            cpu.lh5801_instruction();
+            if (cpu.illegal) { done = 2; cpu.m_p.w.l = (uint16_t)pc; }
+        }
+        t += (unsigned long long)(-cpu.m_icount);
+    }
+    if (pc1500 && done == 1) {
+        if (!lcd_shown) lcd_out();
+        if (cpu.m_s.w.l != (uint16_t)(s0 + 2)) done = 4;
+    }
+    fflush(stdout);
+    if (done == 1) fprintf(stderr, "lh5801sim: returned states=%llu\n", t);
+    else if (done == 2) fprintf(stderr, "lh5801sim: illegal opcode at %04Xh states=%llu\n", cpu.m_p.w.l, t);
+    else if (done == 3) fprintf(stderr, "lh5801sim: ROM %04Xh: %s states=%llu\n", cpu.m_p.w.l, rom_error, t);
+    else if (done == 4) fprintf(stderr, "lh5801sim: unbalanced (returned with S moved) states=%llu\n", t);
+    else fprintf(stderr, "lh5801sim: timeout at %04Xh states=%llu\n", cpu.m_p.w.l, t);
+    for (i = 0; i < nd; i++) {
+        long k;
+        fprintf(stderr, "dump %04lX ", (unsigned long)dumps[i][0]);
+        for (k = 0; k < dumps[i][1]; k++) fprintf(stderr, "%02X", me0[(dumps[i][0] + k) & 0xFFFF]);
+        fputc('\n', stderr);
+    }
+    return done == 1 ? 0 : 1;
+}

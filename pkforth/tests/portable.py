@@ -66,7 +66,7 @@ def main(nfuzz=100):
     cases = []
     for fs in files:
         n = os.path.relpath(fs, FORTH)
-        for t in ("z80", "g850", "ez80", "m68k", "ti92p"):
+        for t in ("z80", "g850", "ez80", "m68k", "ti92p", "lh5801", "pc1500"):
             cases.append(("%s --target %s" % (n, t), fs, ["--target", t], False))
             cases.append(("%s --target %s --no-opt" % (n, t), fs, ["--target", t, "--no-opt"], False))
         if os.path.basename(fs).startswith("fuzz"):

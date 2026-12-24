@@ -94,7 +94,7 @@ On Windows, add the `pkforth` folder to the user's Path (Settings → System →
 | Comparison with Forth850 itself, running on the PC-G850VS emulator | Done, in [`Sharp-PC-G850VS/forth/`](../Sharp-PC-G850VS/forth/README.md) |
 | eZ80 in ADL mode, 24-bit cells: a plain machine (`--target ez80`) and the TI-84 Plus CE (`--target ti84ce`, packed as a `.8xp` by `tools/to8xp.py`) | Done without floating point, tested on pkforth's eZ80 emulator (`tools/ez80sim`) with the test files, the fuzzer and the Forth 2012 suite. The TI-84 Plus CE runs with stand-ins for TI-OS there: untested on a calculator |
 | 68000, 32-bit cells: a plain machine (`--target m68k`) and the TI-92 Plus (`--target ti92p`, relocated by AMS, packed as a `.9xz` by `tools/to9xz.py`), with pkforth's own 68000 assembler (`tools/asm68k.py`) | Done without floating point, tested on pkforth's 68000 emulator (`tools/m68ksim`, around Musashi) with the test files, the fuzzer and the Forth 2012 suite. The TI-92 Plus runs with a loader and stand-ins for AMS there: untested on a calculator |
-| Other processors (LH5801) | Planned |
+| Sharp's LH5801, 16-bit cells stored high byte first: a plain machine (`--target lh5801`) and the PC-1500 / PC-1500A (`--target pc1500`, called from BASIC), with pkforth's own LH5801 assembler (`tools/asm5801.py`) | Done without floating point, tested on pkforth's LH5801 emulator (`tools/lh5801sim`, around MAME's LH5801 core) with the test files, the fuzzer and the Forth 2012 suite. The PC-1500 runs with stand-ins for its ROM there: untested on a PC-1500 |
 
 ## Layout
 
@@ -105,7 +105,7 @@ pkforth/
   README.md           this file
   CHANGES.md          what changed in each version
   RELEASING.md        how to make a release (release.py builds the packages)
-  build.py, check.py  build pkforth, z80sim, ez80sim and m68ksim with any C compiler; run the tests (any system)
+  build.py, check.py  build pkforth, z80sim, ez80sim, m68ksim and lh5801sim with any C compiler; run the tests (any system)
   Makefile
   src/
     main.c            command line
@@ -121,6 +121,7 @@ pkforth/
     z80/              Z80 back end: instruction selection on the virtual stack (z80_gen.c), asm peephole (z80_peep.c)
     ez80/             eZ80 back end, ADL mode: a pattern for each IR op and a short peephole (ez80_gen.c)
     m68k/             68000 back end, built like the eZ80's (m68k_gen.c)
+    lh5801/           LH5801 back end: TOS in Y, most words runtime calls (lh5801_gen.c)
     target.h          the interface between the analyser and a back end
     platform.c/.h     the machines (--target): processor, start and exit code, BREAK test, buffers, runtime folder
     fmath.c/.h        floats at compile time: Forth850's library run on the Z80 emulator (z80/z80cpu.h);
@@ -132,6 +133,8 @@ pkforth/
                       z80/ (EMIT to I/O port 1)
   rt/ez80/            the eZ80's runtime modules; targets/ez80/ (EMIT to port 1), targets/ti84ce/ (TI-OS)
   rt/m68k/            the 68000's runtime modules; targets/m68k/ (EMIT to FFFF01h), targets/ti92p/ (AMS)
+  rt/lh5801/          the LH5801's runtime modules; targets/lh5801/ (EMIT to F001h in ME1),
+                      targets/pc1500/ (the display through the ROM)
   lib/prelude.fs      Forth850 words that are written in Forth (. U. .R <# # #S #> SPACES ...)
   lib/targets/g850.fs the PC-G850VS machine words written in Forth (KEY LINE OPEN-FILE MID$ ...)
   tools/embed.c       build-time tool that embeds rt/ and lib/ in the binary
@@ -143,6 +146,9 @@ pkforth/
   tools/m68ksim.c     the 68000 emulator (console at FFFF01h; --ti92p: AMS's loader and stand-ins),
                       around Musashi (tools/ext/musashi/, MIT licence, unchanged; m68ksim_conf.h)
   tools/to9xz.py      packs a --target ti92p program as a .9xz for the calculator
+  tools/asm5801.py    pkforth's LH5801 assembler (Sharp's mnemonics, as MAME's disassembler writes them)
+  tools/lh5801sim.cpp the LH5801 emulator (console at F001h in ME1; --pc1500: CALL and ROM stand-ins),
+                      around MAME's LH5801 core (tools/ext/mame-lh5801/, BSD-3-Clause, unchanged)
   tools/fmath.py      makes rt/z80/fmath_*.asm and src/fmath_code.c from mathr.asm (needs z88dk)
   tests/              *.fs tests, run_tests.py, fuzz.py, ffuzz.py (floats), suite.py (Forth 2012 test suite),
                       bench.py and bench/ (benchmarks), portable.py (the same output with char

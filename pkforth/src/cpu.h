@@ -29,6 +29,7 @@ typedef struct Cpu {
 extern const Cpu cpu_z80;
 extern const Cpu cpu_ez80;
 extern const Cpu cpu_m68k;
+extern const Cpu cpu_lh5801;
 
 /* every CPU (NULL-terminated), and one by name (NULL if unknown, case-insensitive). Besides
  * the real ones are test CPUs with no back end, for --run --cpu NAME: they run a program in

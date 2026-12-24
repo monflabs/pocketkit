@@ -8,7 +8,7 @@ The Makefile does the same on systems that have make; this script needs only Pyt
 C compiler: $CC if set, else cc, gcc, clang or cl on the PATH. On Windows, if there is
 none, it finds Visual Studio's C compiler itself (vswhere and vcvars64.bat), so a normal
 command prompt works. The test scripts call ensure_pkforth() and ensure_z80sim(), and the
-others for the other emulators (ez80sim, m68ksim).
+others for the other emulators (ez80sim, m68ksim, lh5801sim).
 
 Also used by Sharp-PC-G850VS/ to build rt850: compile(out, sources, ...).
 """
@@ -28,6 +28,7 @@ EMBED = exe(os.path.join(HERE, "tools", "embed"))
 Z80SIM = exe(os.path.join(HERE, "tools", "z80sim"))
 EZ80SIM = exe(os.path.join(HERE, "tools", "ez80sim"))
 M68KSIM = exe(os.path.join(HERE, "tools", "m68ksim"))
+LH5801SIM = exe(os.path.join(HERE, "tools", "lh5801sim"))
 MUSASHI = os.path.join(HERE, "tools", "ext", "musashi")
 EMBEDDED = os.path.join(HERE, "src", "embedded.c")
 
@@ -74,20 +75,23 @@ def compiler():
     return _cc
 
 
-def compile(out, sources, includes=(), defines=(), std="c99", warnings=True, extra=(), env_extra=None, libs=()):
+def compile(out, sources, includes=(), defines=(), std="c99", warnings=True, extra=(), env_extra=None, libs=(), cxx=False):
     """Compile and link sources into the program out (give it without .exe). extra: more
     compiler flags; env_extra: more environment variables (release.py uses both); libs:
-    libraries to link, as -lNAME (not for MSVC, which links its C library whole)."""
+    libraries to link, as -lNAME (not for MSVC, which links its C library whole). cxx: the
+    sources are C++ that needs nothing of the C++ library (no exceptions, no RTTI), built by
+    the same compiler."""
     out = exe(out)
     cc, msvc, env = compiler()
     tmp = tempfile.mkdtemp()
     try:
         if msvc:
-            args = cc + ["/nologo", "/O2", "/std:c11", "/W3" if warnings else "/w", "/utf-8",
+            args = cc + ["/nologo", "/O2", "/std:c++17" if cxx else "/std:c11", "/W3" if warnings else "/w", "/utf-8",
                          "/D_CRT_SECURE_NO_WARNINGS", "/Fe" + out, "/Fo" + tmp + os.sep]
             args += ["/I" + i for i in includes] + ["/D" + d for d in defines] + list(sources)
         else:
-            args = cc + ["-std=" + std, "-O2"] + (["-Wall", "-Wextra", "-pedantic"] if warnings else ["-w"])
+            args = cc + (["-x", "c++", "-std=c++11", "-fno-exceptions", "-fno-rtti"] if cxx else ["-std=" + std]) + ["-O2"]
+            args += ["-Wall", "-Wextra", "-pedantic"] if warnings else ["-w"]
             args += ["-I" + i for i in includes] + ["-D" + d for d in defines] + ["-o", out] + list(sources) + list(libs)
         args[len(cc):len(cc)] = list(extra)
         if env_extra:
@@ -157,8 +161,17 @@ def ensure_m68ksim():
     return M68KSIM
 
 
+def ensure_lh5801sim():
+    """tools/lh5801sim: MAME's LH5801 core (tools/ext/mame-lh5801/5801tbl.hxx, unchanged), C++"""
+    srcs = files("tools/lh5801sim.cpp") + files("tools/ext/mame-lh5801/*.hxx")
+    if stale(LH5801SIM, srcs):
+        compile(os.path.join(HERE, "tools", "lh5801sim"), files("tools/lh5801sim.cpp"),
+                includes=[os.path.join(HERE, "tools", "ext", "mame-lh5801")], warnings=False, cxx=True)
+    return LH5801SIM
+
+
 def clean():
-    for f in (PKFORTH, EMBED, Z80SIM, EZ80SIM, M68KSIM, EMBEDDED, EMBEDDED + ".files"):
+    for f in (PKFORTH, EMBED, Z80SIM, EZ80SIM, M68KSIM, LH5801SIM, EMBEDDED, EMBEDDED + ".files"):
         if os.path.exists(f):
             os.remove(f)
 
@@ -171,3 +184,4 @@ if __name__ == "__main__":
         ensure_z80sim()
         ensure_ez80sim()
         ensure_m68ksim()
+        ensure_lh5801sim()

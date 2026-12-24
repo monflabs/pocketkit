@@ -6,7 +6,7 @@
 
 CC      ?= cc
 CFLAGS  ?= -std=c99 -O2 -Wall -Wextra -pedantic
-SRCS    := $(wildcard src/*.c src/front/*.c src/ir/*.c src/analyze/*.c src/gen/*.c src/z80/*.c src/ez80/*.c src/m68k/*.c)
+SRCS    := $(wildcard src/*.c src/front/*.c src/ir/*.c src/analyze/*.c src/gen/*.c src/z80/*.c src/ez80/*.c src/m68k/*.c src/lh5801/*.c)
 SRCS    := $(filter-out src/embedded.c,$(SRCS)) src/embedded.c
 HDRS    := $(wildcard src/*.h src/*/*.h)
 # every processor's and machine's runtime modules and preludes; embed groups them by folder
@@ -40,16 +40,20 @@ tools/m68ksim: tools/m68ksim.c tools/m68ksim_conf.h build/musashi/m68kops.c $(wi
 	$(CC) -std=c99 -O2 -w '-DMUSASHI_CNF="m68ksim_conf.h"' -Itools -I$(MUSASHI) -Ibuild/musashi -o $@ \
 	    tools/m68ksim.c $(MUSASHI)/m68kcpu.c build/musashi/m68kops.c $(MUSASHI)/softfloat/softfloat.c -lm
 
+# the plain LH5801 (--target lh5801): MAME's core, compiled as C++
+tools/lh5801sim: tools/lh5801sim.cpp tools/ext/mame-lh5801/5801tbl.hxx
+	$(CC) -x c++ -std=c++11 -fno-exceptions -fno-rtti -O2 -w -Itools/ext/mame-lh5801 -o $@ tools/lh5801sim.cpp
+
 # the tests (they need Python 3 and z88dk); check.py also runs them without make
 PY ?= python3
 
-test: pkforth tools/z80sim tools/ez80sim tools/m68ksim
+test: pkforth tools/z80sim tools/ez80sim tools/m68ksim tools/lh5801sim
 	$(PY) check.py --quick
 
-check: pkforth tools/z80sim tools/ez80sim tools/m68ksim
+check: pkforth tools/z80sim tools/ez80sim tools/m68ksim tools/lh5801sim
 	$(PY) check.py
 
 clean:
-	rm -f pkforth tools/embed tools/z80sim tools/ez80sim tools/m68ksim src/embedded.c src/embedded.c.files
+	rm -f pkforth tools/embed tools/z80sim tools/ez80sim tools/m68ksim tools/lh5801sim src/embedded.c src/embedded.c.files
 
 .PHONY: check test clean

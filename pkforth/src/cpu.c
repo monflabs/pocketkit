@@ -21,6 +21,12 @@ const Cpu cpu_m68k = {
     "m68k", 32, 1, 2, 0x10000, { 0x4E, 0xF9 }, 2, &target_m68k
 };
 
+/* Sharp's LH5801 (PC-1500): 16-bit cells, high byte first as in its instructions and on its
+ * stack; a DEFER is "JMP action" (BAh, then the address, high byte first). */
+const Cpu cpu_lh5801 = {
+    "lh5801", 16, 1, 1, 0x8000, { 0xBA }, 1, &target_lh5801
+};
+
 /* test CPUs: the evaluator only (cpu.h) */
 static const Cpu cpu_eval24 = {
     "eval24", 24, 0, 1, 0x8000, { 0xC3 }, 1, NULL
@@ -29,7 +35,7 @@ static const Cpu cpu_eval32 = {
     "eval32", 32, 1, 2, 0x8000, { 0x4E, 0xF9 }, 2, NULL       /* 68000: jmp abs.l */
 };
 
-const Cpu *const cpus[] = { &cpu_z80, &cpu_ez80, &cpu_m68k, &cpu_eval24, &cpu_eval32, NULL };
+const Cpu *const cpus[] = { &cpu_z80, &cpu_ez80, &cpu_m68k, &cpu_lh5801, &cpu_eval24, &cpu_eval32, NULL };
 
 const Cpu *cpu_find(const char *name)
 {

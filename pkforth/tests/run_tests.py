@@ -24,13 +24,17 @@ Directives in the Forth source:
     \\ cells 16                the test is only for processors with these cell widths (16, 24,
                               32; several separated by commas): skipped on the others
     \\ expect cells=24,32 ...  an expectation only for these cell widths, endian=big (or little)
-                              only for that byte order; both may be given. For text, it
-                              replaces the plain expect text line of the same row: write the
-                              output of 16-bit cells plainly, and a line for each width where
-                              it differs (32767 1+ . is -32768 with 16-bit cells, 32768 wider)
+                              only for that byte order, cpu=z80,lh5801 only for these
+                              processors (a size, which depends on the code); several
+                              may be given. For text, it replaces the plain expect text
+                              line of the same row: write the output of 16-bit cells
+                              plainly, and a line for each width where it differs (32767 1+ . is -32768 with 16-bit cells, 32768 wider)
     \\ floats                 the test needs floating point: skipped on a back end without it
     \\ machine only: REASON    the test checks what only compiled code does (an uncaught THROW,
                               memory past the data space): not run in the evaluator
+
+A program larger than the machine's memory, which its emulator refuses as too-large, is
+skipped: the PC-1500 has little RAM.
 
 With --cpu, the tests run in pkforth's compile-time evaluator (pkforth --run --cpu NAME)
 instead of z80sim, to check the front end at cell widths that have no back end yet. Only the
@@ -59,11 +63,11 @@ def widths(v):
 
 
 def qualified(v, m):
-    """An expectation with its qualifiers (cells=..., endian=...): (applies to m, qualified,
+    """An expectation with its qualifiers (cells=..., endian=..., cpu=...): (applies to m, qualified,
     the expectation without them); a bad qualifier raises ValueError."""
     applies, qual = True, False
     while True:
-        mq = re.match(r"(cells|endian)=(\S+)\s+(.*)$", v)
+        mq = re.match(r"(cells|endian|cpu)=(\S+)\s+(.*)$", v)
         if not mq:
             return applies, qual, v
         k, val, v = mq.groups()
@@ -72,6 +76,8 @@ def qualified(v, m):
             if not widths(val):
                 raise ValueError("bad qualifier cells=" + val)
             applies &= m.cell_bits in widths(val)
+        elif k == "cpu":
+            applies &= getattr(m, "cpu", None) in val.split(",")
         else:
             if val not in ("big", "little"):
                 raise ValueError("bad qualifier endian=" + val)
@@ -138,6 +144,8 @@ def run_one(path, m, out, verbose):
         res = m.run(asm, dumps=dumps, setup=setup)
     except (RuntimeError, ValueError) as e:
         return [str(e)]
+    if res.status == "too-large":           # more than the machine's RAM (the PC-1500's): skipped
+        return None
     want_halt = any(e.split()[0] == "halt" for e in expects)
     if want_halt:
         fails = [] if res.status == "halt" else ["program did not end in HALT (%s)" % res.status]

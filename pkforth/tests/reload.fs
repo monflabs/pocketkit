@@ -5,6 +5,7 @@
 \ (a byte store into a variable and a 2-byte MOVE: with 32-bit cells, high byte first, they
 \ change other bytes)
 \ expect cells=32 endian=big text 0 "5 9 7 327687 2 1 2"
+\ expect cells=16 endian=big text 0 "5 9 7 5 2 1 8"
 \ expect text 1 "12 13 30 3 2 1 3"
 VARIABLE A  VARIABLE B  2VARIABLE D  VARIABLE P  0 VALUE X  CREATE T 4 CELLS ALLOT
 : BUMP 1 A +! ;

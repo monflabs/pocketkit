@@ -1,6 +1,6 @@
 # pkforth (Pocket Forth): compiler guide
 
-`pkforth` (Pocket Forth) is an optimising ahead-of-time (AOT) compiler, whose goal is to generate code as close as possible to hand-written assembly. It reads a Forth program written for [Forth850](https://github.com/Robert-van-Engelen/Forth850) and writes one assembly file: Z80 or eZ80 for z88dk, or 68000 for pkforth's own assembler. That file holds native code for the Sharp PC-G850V(S), for a plain Z80 with `--target z80`, for an eZ80 in ADL mode with 24-bit cells (`--target ez80`, and the TI-84 Plus CE with `--target ti84ce`), or for a 68000 with 32-bit cells (`--target m68k`, and the TI-92 Plus with `--target ti92p`): only the words the program uses, the data it needs, and the runtime routines they call. Nothing is interpreted at run time.
+`pkforth` (Pocket Forth) is an optimising ahead-of-time (AOT) compiler, whose goal is to generate code as close as possible to hand-written assembly. It reads a Forth program written for [Forth850](https://github.com/Robert-van-Engelen/Forth850) and writes one assembly file: Z80 or eZ80 for z88dk, or 68000 or LH5801 for pkforth's own assemblers. That file holds native code for the Sharp PC-G850V(S), for a plain Z80 with `--target z80`, for an eZ80 in ADL mode with 24-bit cells (`--target ez80`, and the TI-84 Plus CE with `--target ti84ce`), for a 68000 with 32-bit cells (`--target m68k`, and the TI-92 Plus with `--target ti92p`), or for Sharp's LH5801 with 16-bit cells (`--target lh5801`, and the PC-1500 with `--target pc1500`): only the words the program uses, the data it needs, and the runtime routines they call. Nothing is interpreted at run time.
 
 For the PC-G850V(S), pkforth adds the machine's own words ([chapter 9.2](platforms/g850-words.md)): keyboard, screen, sound, graphics, time, files, serial port and printer, and BASIC's own decimal numbers, variables, arrays and string functions. Where the machine's BASIC has the command, the word **keeps BASIC's name** (`PSET`, `LINE`, `CIRCLE`, `PAINT`, `GPRINT`…), with BASIC's arguments in Forth's order, so that they are easy to find and to use for anyone who knows the machine.
 
@@ -136,6 +136,21 @@ The guide has three parts: using pkforth (chapters 1 to 8), the platforms (chapt
     - [Memory](platforms/ti92p.md#memory)
     - [Console](platforms/ti92p.md#console)
     - [Testing without a calculator](platforms/ti92p.md#testing-without-a-calculator)
+  - [9.9 Plain LH5801 (`--target lh5801`)](platforms/lh5801.md)
+    - [Cells of 16 bits](platforms/lh5801.md#cells-of-16-bits)
+    - [The runtime model](platforms/lh5801.md#the-runtime-model)
+    - [Start and end](platforms/lh5801.md#start-and-end)
+    - [Memory map](platforms/lh5801.md#memory-map)
+    - [Console](platforms/lh5801.md#console)
+    - [asm5801](platforms/lh5801.md#asm5801)
+    - [lh5801sim](platforms/lh5801.md#lh5801sim)
+    - [Tests](platforms/lh5801.md#tests)
+  - [9.10 Sharp PC-1500 (`--target pc1500`)](platforms/pc1500.md)
+    - [The machine](platforms/pc1500.md#the-machine)
+    - [Start and end](platforms/pc1500.md#start-and-end)
+    - [Memory](platforms/pc1500.md#memory)
+    - [Console](platforms/pc1500.md#console)
+    - [Testing without a PC-1500](platforms/pc1500.md#testing-without-a-pc-1500)
 
 **Inside pkforth**: how the compiler works, for those who want to know or to change it.
 
