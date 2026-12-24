@@ -272,10 +272,11 @@ static int z80_insn(Asm *a, const char *mn, const char *ops)
     };
     static const char *const alus[] = { "ADD", "ADC", "SUB", "SBC", "AND", "XOR", "OR", "CP" };
     static const char *const rots[] = { "RLC", "RRC", "RL", "RR", "SLA", "SRA", "SLL", "SRL" };
-    static char args[4][256];
+    static char args[5][ASM_MAX_TEXT + 1];
     Z o[4];
-    int n = asm_split(ops, args, 4), i, ez = !strcmp(asm_cpu_name(a), "ez80");
+    int n = asm_split(a, ops, args, 4), i, ez = !strcmp(asm_cpu_name(a), "ez80");
     size_t k;
+    if (n < 0) return 1;
     if (n > 3) { asm_error(a, "too many operands"); return 1; }
     for (k = 0; k < sizeof single / sizeof single[0]; k++)
         if (!strcmp(mn, single[k].mn) && (single[k].ed < 2 || ez)) {

@@ -245,11 +245,24 @@ ERRORS = [
     ("m68k", "        org 0\n        bra.s next\nnext:   rts\n", "next instruction"),
     ("lh5801", "        .org 0\n        LDI A,256\n", "out of range"),
     ("lh5801", "        .org $FFFF\n        .word 1\n", "too large"),
+    # never cut short: an operand, a name or a label past 255 characters, more than 64 items
+    ("z80", "        org 0\n        defb 1+" + "1+" * 130 + "1\n", "operand is too long"),
+    ("z80", "        org 0\n        defb " + ",".join(["1"] * 65) + "\n", "too many items"),
+    ("z80", "        org 0\n" + "x" * 256 + ": nop\n", "label is too long"),
+    ("m68k", "        org 0\nk       equ     " + "y" * 256 + "\n", "name is too long"),
+    ("lh5801", "        .org 0\n        LDI A," + "(" * 130 + "1" + ")" * 130 + "\n", "operand is too long"),
+]
+
+# (target, source, the bytes): long text that must assemble whole
+LONG = [
+    ("z80", "        org 0\n        nop                     ; " + "c" * 5000 + "\n        defb 2", "0002"),
+    ("z80", "        org 0\n" + "n" * 255 + ": defb 3\n        defw " + "n" * 255 + "\n", "030000"),
+    ("z80", "        org 0\n        defb " + ",".join(["4"] * 64) + "\n", "04" * 64),
 ]
 
 
 def check_golden():
-    for target, src, hexes in GOLDEN:
+    for target, src, hexes in GOLDEN + LONG:
         want = bytes.fromhex(hexes.replace(" ", ""))
         mine, msg = pk(target, src, "golden")
         detail = msg
@@ -258,7 +271,7 @@ def check_golden():
         report(mine == want, "%s: %d bytes of known encodings" % (target, len(want)), detail)
     for target, src, part in ERRORS:
         mine, msg = pk(target, src, "error")
-        report(mine is None and part in msg, "%s: refuses %s" % (target, src.strip().splitlines()[-1].strip()),
+        report(mine is None and part in msg, "%s: refuses %s" % (target, src.strip().splitlines()[-1].strip()[:60]),
                msg or "assembled")
 
 

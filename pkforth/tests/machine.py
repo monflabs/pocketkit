@@ -30,7 +30,8 @@ FORTH = os.path.dirname(HERE)
 BUILD = os.path.join(FORTH, "build")
 sys.path.insert(0, FORTH)
 import build  # noqa: E402   pkforth/build.py: builds pkforth and z80sim with any C compiler
-PKFORTH = build.PKFORTH
+# PKFORTH_EXE: another build of pkforth for the scripts to use (tests/sanitize.py sets it)
+PKFORTH = os.environ.get("PKFORTH_EXE") or build.PKFORTH
 Z80SIM = build.Z80SIM
 EZ80SIM = build.EZ80SIM
 

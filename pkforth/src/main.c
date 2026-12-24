@@ -227,7 +227,7 @@ int main(int argc, char **argv)
         char *text = read_file(in, NULL);
         int rc;
         if (!text) { fprintf(stderr, "pkforth: cannot read %s\n", in); return 1; }
-        if (!outname) { char *b = base_name(in); outname = xmalloc(strlen(b) + 5); sprintf((char *)outname, "%s.bin", b); }
+        if (!outname) { char *b = base_name(in); outname = xmalloc(strlen(b) + 5); snprintf((char *)outname, strlen(b) + 5, "%s.bin", b); }
         if (!strcmp(outname, in)) { fprintf(stderr, "pkforth: %s would overwrite its input\n", in); return 2; }
         rc = assemble_and_write(prog.plat, in, text, outname, listing, calcname, 0);
         free(text);

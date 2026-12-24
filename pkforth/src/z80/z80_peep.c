@@ -51,7 +51,7 @@ void use_djnz(Lines *ls)
         if (k < 0 || bytes > 126) continue;
         {
             char *nl = xmalloc(n + 20);
-            sprintf(nl, "        djnz    %.*s", (int)n, target);
+            snprintf(nl, n + 20, "        djnz    %.*s", (int)n, target);
             free(ls->a[i]);
             ls->a[i] = nl;
             line_kill(ls, j);
@@ -101,8 +101,8 @@ void use_jr(Lines *ls)
             }
         if (found) {
             char *nl = xmalloc(n + 32);
-            if (*cc) sprintf(nl, "        jr      %s, %.*s", cc, (int)n, target);
-            else sprintf(nl, "        jr      %.*s", (int)n, target);
+            if (*cc) snprintf(nl, n + 32, "        jr      %s, %.*s", cc, (int)n, target);
+            else snprintf(nl, n + 32, "        jr      %.*s", (int)n, target);
             free(ls->a[i]);
             ls->a[i] = nl;
         }
@@ -141,7 +141,7 @@ void peephole_asm(Lines *ls)
                     for (q = 0; q < 8; q++)
                         if (strlen(pairs[q][0]) == cn && !strncmp(cc, pairs[q][0], cn)) {
                             char t[40];
-                            sprintf(t, "        ret     %s", pairs[q][1]);
+                            snprintf(t, sizeof t, "        ret     %s", pairs[q][1]);
                             lines_set(ls, i, t);
                             line_kill(ls, j);
                             changed = 1;
@@ -155,8 +155,8 @@ void peephole_asm(Lines *ls)
                 if (!strcmp(x, y)) { line_kill(ls, i); line_kill(ls, j); changed = 1; continue; }
                 if (strlen(x) == 2 && strlen(y) == 2 && strcmp(x, "ix") && strcmp(y, "ix") && strcmp(x, "af") && strcmp(y, "af")) {
                     char t1[32], t2[32];
-                    sprintf(t1, "        ld      %c, %c", y[0], x[0]);
-                    sprintf(t2, "        ld      %c, %c", y[1], x[1]);
+                    snprintf(t1, sizeof t1, "        ld      %c, %c", y[0], x[0]);
+                    snprintf(t2, sizeof t2, "        ld      %c, %c", y[1], x[1]);
                     lines_set(ls, i, t1);
                     lines_set(ls, j, t2);
                     changed = 1;
@@ -169,9 +169,9 @@ void peephole_asm(Lines *ls)
                 if (comma && comma[1] == ' ') {
                     char want[160];
                     size_t xl = (size_t)(comma - (a + 8));
-                    if (xl < 100) {
-                        sprintf(want, "ld      %s, %.*s", comma + 2, (int)xl, a + 8);
-                        if (!strcmp(b, want) && strlen(comma + 2) == 2) { line_kill(ls, j); changed = 1; continue; }
+                    if (xl < 100 && strlen(comma + 2) == 2) {
+                        snprintf(want, sizeof want, "ld      %s, %.*s", comma + 2, (int)xl, a + 8);
+                        if (!strcmp(b, want)) { line_kill(ls, j); changed = 1; continue; }
                     }
                 }
             }
@@ -311,7 +311,23 @@ static int rl_same(const RState *a, const RState *b)
     return 1;
 }
 
-/* Split a code line into mnemonic and up to two operands, without its comment. */
+/* the size of an operand of rl_parse */
+#define RL_OP 100
+
+/* the length of a line without its comment */
+static size_t code_len(const char *l)
+{
+    size_t i;
+    int q = 0;
+    for (i = 0; l[i]; i++) {
+        if (l[i] == '\'') q = !q;
+        if (l[i] == ';' && !q) break;
+    }
+    return i;
+}
+
+/* Split a code line into mnemonic and up to two operands, without its comment: m[16],
+ * a1[RL_OP], a2[RL_OP]; 0 for a line too long to follow, which the caller then leaves alone. */
 static int rl_parse(const char *line, char *m, char *a1, char *a2)
 {
     char t[200];
@@ -319,9 +335,10 @@ static int rl_parse(const char *line, char *m, char *a1, char *a2)
     size_t i, n = 0;
     int q = 0;
     char *c;
-    for (i = 0; p[i] && n < sizeof t - 1; i++) {
+    for (i = 0; p[i]; i++) {
         if (p[i] == '\'') q = !q;
         if (p[i] == ';' && !q) break;
+        if (n == sizeof t - 1) return 0;                    /* too long to follow: left alone */
         t[n++] = p[i];
     }
     while (n && t[n - 1] == ' ') n--;
@@ -340,8 +357,10 @@ static int rl_parse(const char *line, char *m, char *a1, char *a2)
         for (s = c; *s; s++) { if (*s == '\'') q = !q; if (*s == ',' && !q) { comma = s; break; } }
         if (comma) {
             *comma = 0;
+            if (strlen(comma + 1) >= RL_OP) { *m = 0; return 0; }
             strcpy(a2, comma + 1 + (comma[1] == ' '));
         }
+        if (strlen(c) >= RL_OP) { *m = *a2 = 0; return 0; }
         strcpy(a1, c);
         n = strlen(a1);
         while (n && a1[n - 1] == ' ') a1[--n] = 0;
@@ -363,7 +382,7 @@ static int rl_step(RState *s, const char *line, char *target)
                                            "scf", "ccf", "nop", "di", "ei", "push", NULL };
     static const char *const acc[] = { "sub", "and", "or", "xor", NULL };
     static const char *const shifts[] = { "rl", "rr", "rlc", "rrc", "sla", "sra", "srl", "sll", "set", "res", NULL };
-    char m[16], a1[100], a2[100];
+    char m[16], a1[RL_OP], a2[RL_OP];
     int r;
     *target = 0;
     if (s->top) return 0;
@@ -455,7 +474,7 @@ static int rl_label(const char *l, char *name)           /* "name:" line -> 1 */
     size_t n;
     if (!l[0] || l[0] == ' ' || l[0] == ';') return 0;
     n = strcspn(l, ":");
-    if (!l[n] || n >= 100) return 0;
+    if (!l[n] || n >= RL_OP) return 0;
     memcpy(name, l, n); name[n] = 0;
     return 1;
 }
@@ -468,8 +487,11 @@ void redundant_loads(Gen *g, Lines *ls)
     RState s;
     int i, k, pass, changed;
     size_t wn = strlen(g->wl);
-    char name[100], target[100];
+    char name[RL_OP], target[RL_OP];
     rl_g = g;
+    /* a line too long to follow (a label of RL_OP characters): the word is left as it is */
+    for (i = 0; i < ls->n; i++)
+        if (code_len(ls->a[i]) >= RL_OP) return;
     for (i = 0; i < ls->n; i++)
         if (rl_label(ls->a[i], name)) VEC_PUSH(labs, xstrdup(name));
     if (!labs.n) return;
@@ -481,7 +503,7 @@ void redundant_loads(Gen *g, Lines *ls)
         in[k].top = 1;
     }
     for (i = 0; i < ls->n; i++) {
-        char m[16], a1[100], a2[100];
+        char m[16], a1[RL_OP], a2[RL_OP];
         const char *l = ls->a[i];
         if (!line_is_code(l) || line_op(l)[0] == ';' || !rl_parse(l, m, a1, a2)) continue;
         for (k = 0; k < labs.n; k++) {
@@ -532,7 +554,7 @@ void redundant_loads(Gen *g, Lines *ls)
         rl_clear(&s);
         for (i = 0; i < ls->n; i++) {
             const char *l = ls->a[i];
-            char m[16], a1[100], a2[100];
+            char m[16], a1[RL_OP], a2[RL_OP];
             if (rl_label(l, name)) {
                 k = lab_i++;
                 s = in[k];
@@ -552,7 +574,7 @@ void redundant_loads(Gen *g, Lines *ls)
                             if (q != r && !strcmp(s.r[q].m, x)) {
                                 static const char *hi = "bdh", *lo = "cel";
                                 char t[64];
-                                sprintf(t, "        ld      %c, %c\n        ld      %c, %c", hi[r], hi[q], lo[r], lo[q]);
+                                snprintf(t, sizeof t, "        ld      %c, %c\n        ld      %c, %c", hi[r], hi[q], lo[r], lo[q]);
                                 lines_set(ls, i, t);
                                 break;
                             }

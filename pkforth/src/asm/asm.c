@@ -105,29 +105,35 @@ int asm_wrapped(const char *s)
     return 1;
 }
 
-int asm_split(const char *s, char out[][256], int max)
+int asm_split(Asm *a, const char *s, char out[][ASM_MAX_TEXT + 1], int max)
 {
-    int n = 0, depth = 0;
+    int n = 0, depth = 0, too_long = 0;
     size_t k = 0;
     char q = 0;
     if (!*skip_sp(s)) return 0;
     for (; ; s++) {
         char ch = *s;
+        size_t take = 1;
         if (q) {
             if (ch == q) q = 0;
         } else if (ch == '"') q = ch;
-        else if (ch == '\'' && s[1] && s[2] == '\'') { if (k < 252) { out[n][k++] = s[0]; out[n][k++] = s[1]; out[n][k++] = s[2]; } s += 2; continue; }
+        else if (ch == '\'' && s[1] && s[2] == '\'') take = 3;          /* 'c' */
         else if (ch == '(' || ch == '[') depth++;
         else if (ch == ')' || ch == ']') depth--;
         if (!ch || (ch == ',' && depth == 0 && !q)) {
-            if (n < max) { out[n][k < 255 ? k : 255] = 0; trim(out[n]); }
+            if (n < max) { out[n][k] = 0; trim(out[n]); }
             n++;
             k = 0;
-            if (!ch || n >= max) break;
+            if (!ch || n > max) break;
             continue;
         }
-        if (n < max && k < 255) out[n][k++] = ch;
+        if (n < max) {
+            if (k + take > ASM_MAX_TEXT) too_long = 1;
+            else { memcpy(out[n] + k, s, take); k += take; }
+        }
+        s += take - 1;
     }
+    if (too_long) { asm_error(a, "an operand is too long (more than %d characters)", ASM_MAX_TEXT); return -1; }
     return n;
 }
 
@@ -336,10 +342,16 @@ static AVal ep_atom(EP *e)
         return mk(v, 0);
     }
     if (id_start((unsigned char)*p)) {
-        char name[256];
+        char name[ASM_MAX_TEXT + 1];
         size_t n = 0;
         Sym *s;
-        while (id_char((unsigned char)p[n]) && n < sizeof name - 1) { name[n] = p[n]; n++; }
+        while (id_char((unsigned char)p[n])) n++;
+        if (n > ASM_MAX_TEXT) {
+            asm_error(a, "a name is too long (more than %d characters)", ASM_MAX_TEXT);
+            e->p = p + n;
+            return mk(0, 0);
+        }
+        memcpy(name, p, n);
         name[n] = 0;
         e->p = p + n;
         s = sym_get(a, name, 0);
@@ -539,8 +551,9 @@ static int string_item(Asm *a, const char *s)
 
 static void data(Asm *a, const char *ops, int size, int strings)
 {
-    static char args[64][256];
-    int n = asm_split(ops, args, 64), i;
+    static char args[65][ASM_MAX_TEXT + 1];
+    int n = asm_split(a, ops, args, 64), i;
+    if (n < 0) return;
     if (n > 64) { asm_error(a, "too many items"); n = 64; }
     if (!n) asm_error(a, "data expected");
     for (i = 0; i < n; i++) {
@@ -557,9 +570,10 @@ static void data(Asm *a, const char *ops, int size, int strings)
 
 static void reserve(Asm *a, const char *ops, int unit)
 {
-    static char args[4][256];
-    int n = asm_split(ops, args, 4);
+    static char args[5][ASM_MAX_TEXT + 1];
+    int n = asm_split(a, ops, args, 4);
     AVal c, f;
+    if (n < 0) return;
     long long i;
     f.v = 0;
     if (n < 1 || n > 2) { asm_error(a, "a count expected"); return; }
@@ -612,8 +626,9 @@ static int directive(Asm *a, const char *mn, const char *ops)
     if (!strcmp(m, "WORD") || !strcmp(m, "DW")) { data(a, ops, 2, 0); return 1; }
     if (!strcmp(m, "BLOCK")) { reserve(a, ops, 1); return 1; }
     if (!strcmp(m, "FILL")) {
-        static char args[4][256];
-        int n = asm_split(ops, args, 4);
+        static char args[5][ASM_MAX_TEXT + 1];
+        int n = asm_split(a, ops, args, 4);
+        if (n < 0) return 1;
         char buf[600];
         snprintf(buf, sizeof buf, "%s,%s", n > 0 ? args[0] : "", n > 1 ? args[1] : "255");
         reserve(a, buf, 1);
@@ -626,10 +641,12 @@ static int directive(Asm *a, const char *mn, const char *ops)
 
 /* ---------------------------------------------------------------- statements */
 
+static void statement_body(Asm *a, const char *label, const char *mn, char *ops);
+
 /* s: one statement, without its comment */
 static void statement(Asm *a, char *s)
 {
-    char label[256] = "", mn[64];
+    char label[ASM_MAX_TEXT + 1] = "", mn[64];
     const char *p = s;
     size_t n = 0;
     AsmDialect d = a->cpu->dialect;
@@ -637,7 +654,8 @@ static void statement(Asm *a, char *s)
     /* a label: an identifier in column 1 (Motorola, TASM: with or without its colon), or an
      * identifier followed by a colon */
     if (isalpha((unsigned char)*p) || *p == '_') {
-        while (id_char((unsigned char)p[n]) && n < sizeof label - 1) n++;
+        while (id_char((unsigned char)p[n])) n++;
+        if (n > ASM_MAX_TEXT) { asm_error(a, "a label is too long (more than %d characters)", ASM_MAX_TEXT); return; }
         if (p[n] == ':' || d != DIALECT_ZILOG) {
             memcpy(label, p, n);
             label[n] = 0;
@@ -656,8 +674,9 @@ static void statement(Asm *a, char *s)
         const char *q = skip_sp(p);
         while (id_char((unsigned char)q[n])) n++;
         if (n && q[n] == ':' && id_start((unsigned char)*q)) {
-            memcpy(label, q, n < sizeof label ? n : sizeof label - 1);
-            label[n < sizeof label ? n : sizeof label - 1] = 0;
+            if (n > ASM_MAX_TEXT) { asm_error(a, "a label is too long (more than %d characters)", ASM_MAX_TEXT); return; }
+            memcpy(label, q, n);
+            label[n] = 0;
             p = q + n + 1;
         }
         n = 0;
@@ -673,14 +692,23 @@ static void statement(Asm *a, char *s)
         mn[1] = 0;
         p++;
     } else {
-        while (p[n] && !isspace((unsigned char)p[n]) && n < sizeof mn - 1) { mn[n] = (char)toupper((unsigned char)p[n]); n++; }
+        while (p[n] && !isspace((unsigned char)p[n])) n++;
+        if (n >= sizeof mn) { asm_error(a, "unknown instruction or directive: %.*s...", 20, p); return; }
+        for (n = 0; p[n] && !isspace((unsigned char)p[n]); n++) mn[n] = (char)toupper((unsigned char)p[n]);
         mn[n] = 0;
         p += n;
     }
     {
-        char ops[1024];
-        snprintf(ops, sizeof ops, "%s", p);
+        char *ops = xstrdup(p);
         trim(ops);
+        statement_body(a, label, mn, ops);
+        free(ops);
+    }
+}
+
+static void statement_body(Asm *a, const char *label, const char *mn, char *ops)
+{
+    {
         if (!strcmp(mn, "=") || !strcmp(mn, "EQU") || !strcmp(mn, ".EQU") || (a->cpu->dialect != DIALECT_ZILOG && !strcmp(mn, "SET")) || !strcmp(mn, ".SET")) {
             if (!*label) { asm_error(a, "%s needs a name", mn); return; }
             define(a, label, asm_expr(a, ops));
@@ -719,12 +747,11 @@ static void run_pass(Asm *a, char **lines, int nlines, Buf *list)
     a->msfirst = 0;
     a->changed = 0;
     for (i = 0; i < nlines && !a->stop; i++) {
-        char buf[2048], *s = buf, *part;
+        char *buf = xstrdup(lines[i]), *s = buf, *part;
         unsigned long start = asm_here(a);
         int start_chunk = a->cur;
         size_t start_n = cur(a)->d.n;
         a->line = i + 1;
-        snprintf(buf, sizeof buf, "%s", lines[i]);
         strip_comment(a, buf);
         a->src = lines[i];
         a->comment = strlen(buf) < strlen(lines[i]) ? lines[i] + strlen(buf) : NULL;
@@ -759,6 +786,7 @@ static void run_pass(Asm *a, char **lines, int nlines, Buf *list)
             }
             buf_printf(list, "%5d  %s\n", i + 1, lines[i]);
         }
+        free(buf);
     }
     if (!a->final && a->cpu->end_pass) a->cpu->end_pass(a);
 }

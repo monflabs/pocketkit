@@ -379,12 +379,13 @@ static void branch(Asm *a, int k, const char *target)
 
 static int lh5801_insn(Asm *a, const char *mn, const char *ops)
 {
-    static char args[4][256];
-    int n = asm_split(ops, args, 4), mode, k, me1;
+    static char args[5][ASM_MAX_TEXT + 1];
+    int n = asm_split(a, ops, args, 4), mode, k, me1;
     const char *reg = "", *body;
     const Op *o;
-    char inner[256];
+    char inner[ASM_MAX_TEXT + 1];
     const char *e1 = NULL, *e2 = NULL;
+    if (n < 0) return 1;
     for (k = 0; k < (int)(sizeof BR / sizeof BR[0]); k++)
         if (!strcmp(mn, BR[k][0])) {
             if (n != 1) { asm_error(a, "%s takes a target", mn); return 1; }

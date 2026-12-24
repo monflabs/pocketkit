@@ -88,7 +88,12 @@ void asm_rewrite(Asm *a, const char *text);
 int asm_range(Asm *a, AVal v, long long lo, long long hi, const char *what);
 
 /* helpers */
-int asm_split(const char *s, char out[][256], int max);   /* operands at commas outside () and quotes */
+/* the longest operand, label, mnemonic or name: a longer one is an error, never cut short */
+#define ASM_MAX_TEXT 255
+/* operands at commas outside () and quotes, into out[max][ASM_MAX_TEXT + 1]; returns their
+ * count (more than max if there are more), or -1 when an operand is too long, which is
+ * reported (a): the caller then stops. */
+int asm_split(Asm *a, const char *s, char out[][ASM_MAX_TEXT + 1], int max);
 int asm_wrapped(const char *s);                     /* "(...)" whose outer parentheses match */
 int asm_ieq(const char *a, const char *b);
 

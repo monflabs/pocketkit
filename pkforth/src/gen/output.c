@@ -2,6 +2,7 @@
  * from Forth names, values as assembler expressions, source comments, lines for the
  * peephole passes, and the program's data and strings. */
 #include "gen.h"
+#include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
 #include <ctype.h>
@@ -63,7 +64,7 @@ static void mangle(const char *name, Buf *b)
         } else {
             for (k = 0; punct[k].c; k++) if (punct[k].c == c) { word = punct[k].s; break; }
         }
-        if (!word) { char hx[8]; sprintf(hx, "x%02x", c); word = hx; if (!sep) buf_putc(b, '_'); buf_puts(b, word); sep = 0; continue; }
+        if (!word) { char hx[8]; snprintf(hx, sizeof hx, "x%02x", c); word = hx; if (!sep) buf_putc(b, '_'); buf_puts(b, word); sep = 0; continue; }
         if (!sep) buf_putc(b, '_');
         buf_puts(b, word);
         buf_putc(b, '_');
@@ -91,9 +92,12 @@ static char *unique_label(Gen *g, const char *prefix, const char *name)
     }
     buf_puts(&b, suffix);
     if (b.n == strlen(prefix)) buf_puts(&b, "anon");
-    if (g->syn->max_label && b.n > (size_t)g->syn->max_label - 10) {
-        b.n = (size_t)g->syn->max_label - 10;           /* room for _NN and __kNNN */
-        b.s[b.n] = 0;
+    {
+        size_t max = (size_t)(g->syn->max_label ? g->syn->max_label : GEN_MAX_LABEL) - 10;
+        if (b.n > max) {
+            b.n = max;                                  /* room for _NN and __kNNN */
+            b.s[b.n] = 0;
+        }
     }
     base = b.s;
     for (;;) {
@@ -125,7 +129,7 @@ const char *gen_str_label(Gen *g, Sym *s)
 {
     if (!s->name) {
         char t[32];
-        sprintf(t, "s_%d", s->id);
+        snprintf(t, sizeof t, "s_%d", s->id);
         s->name = xstrdup(t);
     }
     (void)g;
@@ -140,7 +144,7 @@ const char *gen_val_expr(Gen *g, Value v)
     char *o = buf[k++ & 3];
     const char *base;
     int off = v.n;
-    if (!v.sym) { sprintf(o, "%d", cell_of(v.n)); return o; }
+    if (!v.sym) { snprintf(o, sizeof buf[0], "%d", cell_of(v.n)); return o; }
     switch (v.sym->kind) {
     case SYM_DATA: {
         DataArea *d = data_area_of(g->an, v.n);
@@ -155,8 +159,16 @@ const char *gen_val_expr(Gen *g, Value v)
     case SYM_STR: base = gen_str_label(g, v.sym); break;
     default: base = v.sym->name; break;
     }
-    if (off) sprintf(o, "%s%+d", base, off); else sprintf(o, "%s", base);
+    gen_fits(off ? snprintf(o, sizeof buf[0], "%s%+d", base, off) : snprintf(o, sizeof buf[0], "%s", base),
+             sizeof buf[0], base);
     return o;
+}
+
+void gen_fits(int n, size_t size, const char *what)
+{
+    if (n >= 0 && (size_t)n < size) return;
+    fprintf(stderr, "pkforth: internal error: %.40s... is too long for the code generator\n", what);
+    exit(1);
 }
 
 /* ---------------------------------------------------------------- source comments */

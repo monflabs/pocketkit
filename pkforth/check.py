@@ -6,7 +6,9 @@ other cell sizes (--cpu eval24, eval32).
 
     python3 pkforth/check.py            # every test: test files, fuzzer, Forth 2012 suite
                                         # with and without the optimiser, benchmarks,
-                                        # the same output with char signed and unsigned
+                                        # the same output with char signed and unsigned,
+                                        # and the quick tests again on a build with
+                                        # AddressSanitizer and UndefinedBehaviorSanitizer
     python3 pkforth/check.py --quick    # the test files and the documentation's examples only
 
 Works the same on macOS, Linux and Windows: pkforth and the emulators are built first with any
@@ -34,7 +36,7 @@ FULL = QUICK + [["tests/fuzz.py", "300", "1"], ["tests/fuzz.py", "300", "1", "--
                 ["tests/suite.py", "--target", "m68k"], ["tests/suite.py", "--target", "ti92p"],
                 ["tests/suite.py", "--target", "lh5801"], ["tests/suite.py", "--target", "pc1500"],
                 ["tests/suite.py", "--cpu", "eval24"], ["tests/suite.py", "--cpu", "eval32"],
-                ["tests/bench.py"], ["tests/portable.py"]]
+                ["tests/bench.py"], ["tests/portable.py"], ["tests/sanitize.py"]]
 
 
 def run_steps(base, steps):

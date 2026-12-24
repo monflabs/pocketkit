@@ -21,6 +21,8 @@ The labels follow these patterns:
 | `s_N` | A string literal |
 | `rt_…` | Runtime routines |
 
+A long name is cut: a label is at most 64 characters (32 on the LH5801 and the PC-1500, TASM's limit), with `_2`, `_3`… when two names would give the same label.
+
 The output assembles on its own: pkforth assembles it when `-o` names a `.bin` ([chapter 14](14-the-assembler.md)), and the Z80's also assembles with `z88dk-z80asm -b file.asm`. Each processor's output is in its maker's syntax, so that its usual tools and editors take it. For the PC-G850VS, `pocket build` also makes the `.hex` and `.txt` files to load.
 
 ## 7.1 Source comments

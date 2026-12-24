@@ -67,7 +67,7 @@ static int reg(const char *s0, int *n)
 static int reglist(const char *s)
 {
     int mask = 0;
-    char part[64];
+    char part[ASM_MAX_TEXT + 1];
     while (*s) {
         const char *e = strchr(s, '/'), *dash;
         size_t n = e ? (size_t)(e - s) : strlen(s);
@@ -114,7 +114,7 @@ static int parse_op(Asm *a, const char *s0, Op *o)
         if (m >= 0) { o->kind = K_REGLIST; o->mask = m; return 1; }
     }
     if (n >= 2 && s[n - 1] == ')') {
-        char *lp = strrchr(s, '('), inner[128], *comma;
+        char *lp = strrchr(s, '('), inner[ASM_MAX_TEXT + 1], *comma;
         if (lp && (size_t)(s + n - 1 - lp - 1) < sizeof inner) {
             size_t il = (size_t)(s + n - 1 - lp - 1);
             int is_pc, bk = 0, bn = 0;
@@ -134,7 +134,7 @@ static int parse_op(Asm *a, const char *s0, Op *o)
                 trim(disp);
                 snprintf(o->expr, sizeof o->expr, "%s", *disp ? disp : "0");
                 if (comma) {
-                    char x[64];
+                    char x[ASM_MAX_TEXT + 1];
                     char *dot;
                     snprintf(x, sizeof x, "%s", comma + 1);
                     trim(x);
@@ -299,9 +299,10 @@ static int is_bcc(const char *base)
 
 static int insn(Asm *a, const char *mn, const char *base, int sz, const char *ops)
 {
-    static char args[8][256];
+    static char args[9][ASM_MAX_TEXT + 1];
     Op o[8];
-    int n = asm_split(ops, args, 8), i, S = sz < 0 ? 1 : sz, m, md;
+    int n = asm_split(a, ops, args, 8), i, S = sz < 0 ? 1 : sz, m, md;
+    if (n < 0) return 1;
     int sb = S << 6;            /* the size bits: 00 .B, 01 .W, 10 .L */
     if (n > 8) { asm_error(a, "too many operands"); return 1; }
     for (i = 0; i < n; i++) if (!parse_op(a, args[i], &o[i])) return 1;

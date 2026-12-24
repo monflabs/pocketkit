@@ -67,7 +67,8 @@ static const char *cell_name(G *g, int kind, int k)
     static char t[2][160];
     static int n;
     char *o = t[n++ & 1];
-    sprintf(o, "%s__%s%d", g->b.wl, kind == CELL_SLOT ? "r" : kind == CELL_IDX ? "i" : "l", k);
+    gen_fits(snprintf(o, sizeof t[0], "%s__%s%d", g->b.wl, kind == CELL_SLOT ? "r" : kind == CELL_IDX ? "i" : "l", k),
+             sizeof t[0], g->b.wl);
     return o;
 }
 
@@ -821,8 +822,12 @@ static int v_add(G *g, int negate)
         && (b->kind == IT_CONST || (b->kind == IT_REG && b->r != R_HL))) {
         int bc = b->kind == IT_CONST;
         char lo[160], hi[160];
-        if (bc && is_numc(b)) { sprintf(lo, "%d", cnum(b) & 255); sprintf(hi, "%d", (cnum(b) >> 8) & 255); }
-        else if (bc) { const char *e = val_expr(g, b->v); sprintf(lo, "(%s) & 255", e); sprintf(hi, "(%s) >> 8", e); }
+        if (bc && is_numc(b)) { snprintf(lo, sizeof lo, "%d", cnum(b) & 255); snprintf(hi, sizeof hi, "%d", (cnum(b) >> 8) & 255); }
+        else if (bc) {
+            const char *e = val_expr(g, b->v);
+            gen_fits(snprintf(lo, sizeof lo, "(%s) & 255", e), sizeof lo, e);
+            gen_fits(snprintf(hi, sizeof hi, "(%s) >> 8", e), sizeof hi, e);
+        }
         r = own_any(g, 1);
         if (r >= 0 && r != R_HL) {
             b = top(0);
@@ -1134,7 +1139,7 @@ static int v_store(G *g, int byte)
     if (a->kind == IT_CONST) {
         const char *ad = val_expr(g, a->v);
         char adb[128];
-        strcpy(adb, ad);
+        gen_fits(snprintf(adb, sizeof adb, "%s", ad), sizeof adb, ad);
         if (byte) {
             if (x->kind == IT_CONST && x->v.sym) return 0;
             if (x->kind == IT_CONST) ins(g, "ld      a, %d", x->v.n & 255);
@@ -1188,7 +1193,7 @@ static int v_plus_store(G *g)
     n = top(1); a = top(0);
     if (a->kind != IT_CONST || n->kind == IT_COND) return 0;
     ad = val_expr(g, a->v);
-    strcpy(adb, ad);
+    gen_fits(snprintf(adb, sizeof adb, "%s", ad), sizeof adb, ad);
     if (is_numc(n) && cnum(n) >= -3 && cnum(n) <= 3) {
         int k = cnum(n), f;
         f = get_free(g, 0, 2);

@@ -47,6 +47,8 @@ The same engine reads all four syntaxes. What differs:
 
 Numbers are also binary (`%1010` or `1010b`), and a character in quotes (`'A'`). Strings go in double quotes. Labels are case-sensitive and mnemonics are not. `org` may appear more than once: the binary runs from the lowest address assembled to the highest, with zeros between.
 
+A label, a name or an operand is at most 255 characters, and a data line holds at most 64 items: anything longer is an error, never cut short. A line may be of any length.
+
 The instructions of each processor:
 - **Z80:** every documented instruction, and those that use IXH, IXL, IYH and IYL.
 - **eZ80:** ADL mode only (24-bit addresses: `jp`, `call`, `ld rr,nn` and `ld (nn)` take 3 bytes), with the eZ80's own instructions: `ld rr,(hl)` and `ld (hl),rr`, `ld rr,(ix+d)` and back, `lea`, `pea`, `mlt`, `tst`, `in0`, `out0`, `ld mb,a`, `slp`, `stmix`, `rsmix`. The mode suffixes (`.lil`, `.sis`...) are not taken, and nor are `ld b,b`, `ld c,c`, `ld d,d` and `ld e,e`, whose opcodes are those suffixes.
@@ -73,6 +75,7 @@ A TI-92 Plus program is loaded anywhere in RAM, so AMS adds the program's addres
 `tests/asm_check.py` checks the assembler:
 - the Z80 and the eZ80 against z88dk-z80asm: every instruction form (about 1000 for each), then the test files compiled for `z80`, `g850`, `ez80` and `ti84ce`, must give the same bytes. Without z88dk this part is skipped;
 - the 68000 and the LH5801: instructions whose bytes were checked against the processors' encodings;
-- for each processor, errors that must stay errors (a branch out of reach, a byte out of range, a label defined twice, an instruction at an odd address on the 68000).
+- for each processor, errors that must stay errors (a branch out of reach, a byte out of range, a label defined twice, an instruction at an odd address on the 68000, an operand or a label too long);
+- long text that must assemble whole: a long comment, a label of 255 characters, a data line of 64 items.
 
 The rest of the tests run every program through the assembler: on the four emulators, each binary is pkforth's ([chapter 13](13-testing-the-compiler.md)). When the assembler replaced the earlier ones (z88dk for the Z80 and the eZ80, and Python assemblers and packers for the 68000 and the LH5801), it gave the same bytes as they did for every test program of the time on the Z80, the eZ80 and the 68000 (797 binaries over six targets), and the same `.8xp` and `.9xz` files. On the LH5801 its code is about 1.7% smaller: the earlier assembler took a label not yet defined for address 0 in its first pass, and so made most forward branches long for good.
