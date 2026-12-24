@@ -1,6 +1,6 @@
-/* z80_mem.c - Z80 code generation: memory, the stack and output on the virtual stack: @, C@,
- * !, C!, +! with a constant address, the >R and loop cells, the stack operations (moves of
- * the virtual stack's items, no code), EMIT and TYPE. v_prim (z80_ir.c) chooses one. */
+/* z80_mem.c - Z80 code generation: memory and output on the virtual stack: @, C@,
+ * !, C!, +! with a constant address, the >R and loop cells, EMIT and TYPE (the stack operations,
+ * moves of the virtual stack's items, are the engine's: vg_stackop). v_prim (z80_ir.c) chooses one. */
 #include "z80.h"
 
 int v_fetch(G *g, int byte)
@@ -203,48 +203,5 @@ int v_cell_load(G *g, int kind, int k)
     if (r < 0 || nvs >= VS_MAX - 1) return 0;
     cell_ld(g, rn[r], kind, k);
     vpush_reg(r);
-    return 1;
-}
-
-int v_stackop(G *g, Prim p)
-{
-    Item a, b, c;
-    int need = p == P_DUP || p == P_DROP ? 1 : p == P_ROT || p == P_MROT ? 3 : p == P_TWODUP || p == P_TWODROP || p == P_SWAP || p == P_OVER || p == P_TUCK || p == P_NIP ? 2 : 0;
-    if (!need) return 0;
-    materialize(g);
-    if (p == P_DROP || p == P_TWODROP || p == P_NIP) {
-        int n = p == P_TWODROP ? 2 : 1, i;
-        for (i = 0; i < n; i++) {
-            if (p == P_NIP) {
-                if (nvs >= 2) { vs[nvs - 2] = vs[nvs - 1]; vdrop(); continue; }
-                if (nvs == 1) {
-                    int f = free_reg(g, 0);
-                    if (f >= 0) ins(g, "pop     %s", rn[f]); else { ins(g, "inc     sp"); ins(g, "inc     sp"); }
-                    continue;
-                }
-                if (!fill(g, 2)) return 0;
-                vs[nvs - 2] = vs[nvs - 1]; vdrop();
-                continue;
-            }
-            if (nvs) { vdrop(); continue; }
-            {
-                int f = free_reg(g, 0);
-                if (f >= 0) ins(g, "pop     %s", rn[f]); else { ins(g, "inc     sp"); ins(g, "inc     sp"); }
-            }
-        }
-        return 1;
-    }
-    if (!fill(g, need)) return 0;
-    if (nvs + 2 > VS_MAX) return 0;
-    switch (p) {
-    case P_DUP: vs[nvs] = vs[nvs - 1]; nvs++; break;
-    case P_SWAP: a = vs[nvs - 1]; vs[nvs - 1] = vs[nvs - 2]; vs[nvs - 2] = a; break;
-    case P_OVER: vs[nvs] = vs[nvs - 2]; nvs++; break;
-    case P_TUCK: a = vs[nvs - 2]; b = vs[nvs - 1]; vs[nvs - 2] = b; vs[nvs - 1] = a; vs[nvs] = b; nvs++; break;
-    case P_ROT: a = vs[nvs - 3]; b = vs[nvs - 2]; c = vs[nvs - 1]; vs[nvs - 3] = b; vs[nvs - 2] = c; vs[nvs - 1] = a; break;
-    case P_MROT: a = vs[nvs - 3]; b = vs[nvs - 2]; c = vs[nvs - 1]; vs[nvs - 3] = c; vs[nvs - 2] = a; vs[nvs - 1] = b; break;
-    case P_TWODUP: vs[nvs] = vs[nvs - 2]; vs[nvs + 1] = vs[nvs - 1]; nvs += 2; break;
-    default: return 0;
-    }
     return 1;
 }

@@ -160,7 +160,7 @@ int v_flag_branch(G *g, Def *d, int i, Prim p)
         ins(g, "or      a");
         ins(g, "jp      z, %s__%d", g->b.wl, L);
     }
-    g->skip_ops = 1;
+    g->b.skip_ops = 1;
     return 1;
 }
 
@@ -201,6 +201,8 @@ int v_logic_test(G *g, Prim p)
 }
 
 /* Z flag = (item at depth 0) == 0, item consumed */
+int v_test_zero_gen(Gen *gb) { return v_test_zero((G *)gb); }
+
 int v_test_zero(G *g)
 {
     Item *t;

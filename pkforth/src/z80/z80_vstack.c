@@ -1,5 +1,6 @@
-/* z80_vstack.c - Z80 code generation: the virtual stack (gen.h's items) in HL, DE and BC:
- * filling, spilling, moving items between registers and memory. */
+/* z80_vstack.c - Z80 code generation: the virtual stack (gen.h's items) in HL, DE and BC.
+ * The engine (src/gen/vgen.c) moves the items; this file gives it the Z80's instructions
+ * (z80_vops), and the moves the Z80's own operations need (pair_hl). */
 #include "z80.h"
 
 /* ---------------------------------------------------------------- virtual stack */
@@ -11,13 +12,7 @@ const char *rl[] = { "l", "e", "c" };
 const char *rh[] = { "h", "d", "b" };
 const char *rn[] = { "hl", "de", "bc" };
 
-int bc_reserved(G *g) { return (g->reserved & (1 << R_BC)) != 0; }
-
-int free_reg(G *g, int avoid)            /* avoid = bit mask of registers */
-{
-    static const int order[] = { R_HL, R_DE, R_BC };
-    return vs_free_reg(order, 3, avoid | g->reserved);
-}
+int bc_reserved(G *g) { return (g->b.reserved & (1 << R_BC)) != 0; }
 
 const char *inv_cc(const char *cc)
 {
@@ -35,135 +30,71 @@ const char *inv_cc(const char *cc)
 /* jr exists only for z, nz, c and nc */
 int jr_cc(const char *cc) { return !strcmp(cc, "z") || !strcmp(cc, "nz") || !strcmp(cc, "c") || !strcmp(cc, "nc"); }
 
-/* A free register not in avoid, spilling bottom items while more than keep items remain. */
-int get_free(G *g, int avoid, int keep)
-{
-    int f = free_reg(g, avoid);
-    while (f < 0 && nvs > keep) {
-        spill_bottom(g);
-        f = free_reg(g, avoid);
-    }
-    return f;
-}
+/* ---------------------------------------------------------------- the engine's operations */
 
-void spill_bottom(G *g)
+static void op_push(Gen *g, int r) { gen_ins(g, "push    %s", rn[r]); }
+static void op_pop(Gen *g, int r) { gen_ins(g, "pop     %s", rn[r]); }
+
+static void op_push_const(Gen *g, Value v, int f)
 {
-    Item it = vs[0];
-    int i, f;
-    if (it.kind == IT_COND) { materialize(g); it = vs[0]; }
-    for (i = 1; i < nvs; i++) vs[i - 1] = vs[i];
-    nvs--;
-    if (it.kind == IT_REG) { ins(g, "push    %s", rn[it.r]); return; }
-    f = free_reg(g, 0);
     if (f >= 0) {
-        ins(g, "ld      %s, %s", rn[f], val_expr(g, it.v));
-        ins(g, "push    %s", rn[f]);
+        gen_ins(g, "ld      %s, %s", rn[f], gen_val_expr(g, v));
+        gen_ins(g, "push    %s", rn[f]);
     } else {
-        ins(g, "push    hl");
-        ins(g, "ld      hl, %s", val_expr(g, it.v));
-        ins(g, "ex      (sp), hl");
+        gen_ins(g, "push    hl");
+        gen_ins(g, "ld      hl, %s", gen_val_expr(g, v));
+        gen_ins(g, "ex      (sp), hl");
     }
 }
 
-/* Bring memory cells into registers until at least k items are virtual. */
-int fill(G *g, int k)
+static void op_drop_mem(Gen *g)
 {
-    if (k > VS_MAX - 1) return 0;
-    while (nvs < k) {
-        int f = free_reg(g, 0), i;
-        if (f < 0) return 0;
-        ins(g, "pop     %s", rn[f]);
-        for (i = nvs; i > 0; i--) vs[i] = vs[i - 1];
-        vs[0].kind = IT_REG;
-        vs[0].r = f;
-        nvs++;
-    }
+    int f = vg_free_reg(g, 0);
+    if (f >= 0) gen_ins(g, "pop     %s", rn[f]); else { gen_ins(g, "inc     sp"); gen_ins(g, "inc     sp"); }
+}
+
+static void op_mov(Gen *g, int d, int s) { gen_ins(g, "ld      %s, %s", rh[d], rh[s]); gen_ins(g, "ld      %s, %s", rl[d], rl[s]); }
+
+static int op_xchg(Gen *g, int a, int b)
+{
+    if (!((a == R_HL && b == R_DE) || (a == R_DE && b == R_HL))) return 0;
+    gen_ins(g, "ex      de, hl");
     return 1;
 }
 
-/* Turn the COND on top into a -1/0 value in a register. */
-void materialize(G *g)
+static void op_ld_const(Gen *g, int r, Value v) { gen_ins(g, "ld      %s, %s", rn[r], gen_val_expr(g, v)); }
+
+/* r = cc ? -1 : 0, with ld / jr / dec, which keep the flags until the jump */
+static void op_cond_to_reg(Gen *g, const char *cc, int r)
 {
-    const char *cc;
-    int r, k;
-    if (!nvs || top(0)->kind != IT_COND) return;
-    cc = top(0)->cc;
-    vdrop();
-    r = get_free(g, 0, 0);          /* spilling uses push/ld/ex only: flags survive */
-    if (r == R_HL && !strcmp(cc, "c")) ins(g, "sbc     hl, hl");
+    int k;
+    if (r == R_HL && !strcmp(cc, "c")) gen_ins(g, "sbc     hl, hl");
     else {
-        k = newlab(g);
-        ins(g, "ld      %s, 0", rn[r]);
-        ins(g, "%s %s, %s__k%d", jr_cc(cc) ? "jr     " : "jp     ", inv_cc(cc), g->b.wl, k);
-        ins(g, "dec     %s", rn[r]);
-        klabel(g, k);
+        k = gen_newlab(g);
+        gen_ins(g, "ld      %s, 0", rn[r]);
+        gen_ins(g, "%s %s, %s__k%d", jr_cc(cc) ? "jr     " : "jp     ", inv_cc(cc), g->wl, k);
+        gen_ins(g, "dec     %s", rn[r]);
+        gen_klabel(g, k);
     }
-    vpush_reg(r);
 }
 
-/* Put the item at depth d into register r (other items stay valid). */
-int to_reg(G *g, int d, int r)
+static void op_jump(Gen *g, const char *cc, int L)
 {
-    Item *it = top(d);
-    if (it->kind == IT_COND) return 0;
-    if (it->kind == IT_REG && it->r == r) return 1;
-    if (refs(r)) {
-        int s = it->kind == IT_REG ? it->r : -1, f, i;
-        if (s >= 0 && ((r == R_HL && s == R_DE) || (r == R_DE && s == R_HL))) {
-            ins(g, "ex      de, hl");
-            for (i = 0; i < nvs; i++)
-                if (vs[i].kind == IT_REG) {
-                    if (vs[i].r == R_HL) vs[i].r = R_DE;
-                    else if (vs[i].r == R_DE) vs[i].r = R_HL;
-                }
-            return 1;
-        }
-        f = get_free(g, (1 << r) | (s >= 0 ? 1 << s : 0), d + 2 > 2 ? d + 2 : 2);
-        it = top(d);
-        if (refs(r)) {                          /* still occupied after spilling */
-            if (f < 0) return 0;
-            ins(g, "ld      %s, %s", rh[f], rh[r]);
-            ins(g, "ld      %s, %s", rl[f], rl[r]);
-            for (i = 0; i < nvs; i++) if (vs[i].kind == IT_REG && vs[i].r == r) vs[i].r = f;
-            it = top(d);
-        }
-    }
-    if (it->kind == IT_REG) {
-        int s = it->r;
-        if (((r == R_HL && s == R_DE) || (r == R_DE && s == R_HL)) && refs(s) == 1) ins(g, "ex      de, hl");
-        else { ins(g, "ld      %s, %s", rh[r], rh[s]); ins(g, "ld      %s, %s", rl[r], rl[s]); }
-    } else ins(g, "ld      %s, %s", rn[r], val_expr(g, it->v));
-    it->kind = IT_REG;
-    it->r = r;
-    return 1;
+    if (cc) gen_ins(g, "jp      %s, %s__%d", cc, g->wl, L);
+    else gen_ins(g, "jp      %s__%d", g->wl, L);
 }
 
-/* Like to_reg, and no other item uses r (so it can be modified in place). */
-int own(G *g, int d, int r)
-{
-    int f, i;
-    if (!to_reg(g, d, r)) return 0;
-    if (refs(r) == 1) return 1;
-    f = get_free(g, 1 << r, d + 2 > 2 ? d + 2 : 2);
-    if (f < 0) return 0;
-    ins(g, "ld      %s, %s", rh[f], rh[r]);
-    ins(g, "ld      %s, %s", rl[f], rl[r]);
-    for (i = 0; i < nvs; i++)
-        if (i != nvs - 1 - d && vs[i].kind == IT_REG && vs[i].r == r) vs[i].r = f;
-    return 1;
-}
+static void op_call(Gen *g, Word *w) { gen_ins(g, "call    %s", gen_word_label(g, w)); }
 
-/* Own the item at depth d in any register (the one it is in, if possible). */
-int own_any(G *g, int d)
-{
-    Item *it = top(d);
-    int r;
-    if (it->kind == IT_REG) return own(g, d, it->r) ? top(d)->r : -1;   /* top(d): spilling shifts vs */
-    if (it->kind == IT_COND) return -1;
-    r = get_free(g, 0, d + 1);
-    if (r < 0) return -1;
-    return own(g, d, r) ? top(d)->r : -1;
-}
+static const int z80_order[] = { R_HL, R_DE, R_BC };
+
+const VOps z80_vops = {
+    R_HL, R_DE, z80_order, 3,
+    op_push, op_pop, op_push_const, op_drop_mem, op_mov, op_xchg, op_ld_const, op_cond_to_reg, inv_cc,
+    v_test_zero_gen, "z", op_jump, op_call, tail_ok, z80_ir,
+};
+
+/* ---------------------------------------------------------------- the Z80's own moves */
 
 /* Item at depth dh in HL (owned), item at depth ds in another register; returns it. */
 int pair_hl(G *g, int dh, int ds)
@@ -197,13 +128,4 @@ int pair_hl(G *g, int dh, int ds)
         s->r = f;
     }
     return s->r;
-}
-
-/* Canonical state: TOS in HL, the rest in memory. avoid: registers not to use as scratch. */
-void flush(G *g)
-{
-    materialize(g);
-    if (nvs == 0) { ins(g, "pop     hl"); vpush_reg(R_HL); return; }
-    while (nvs > 1) spill_bottom(g);
-    to_reg(g, 0, R_HL);
 }

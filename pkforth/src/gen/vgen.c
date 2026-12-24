@@ -1,0 +1,340 @@
+/* vgen.c - the optimising code generator's engine, for any processor (gen.h, VOps): the
+ * virtual stack's items moved between registers and memory, the stack layouts at labels,
+ * constant folding, the stack operations, and the walk over a word's IR. The instructions
+ * are the processor's (g->vops); its specialised operations (+ with a constant, @ at a known
+ * address, a comparison straight into a branch...) are in its back end, built on these. */
+#include "gen.h"
+#include <string.h>
+#include <stdlib.h>
+
+#define OPS (g->vops)
+
+/* ---------------------------------------------------------------- registers and memory */
+
+int vg_free_reg(Gen *g, int avoid)
+{
+    return vs_free_reg(OPS->order, OPS->norder, avoid | g->reserved);
+}
+
+int vg_get_free(Gen *g, int avoid, int keep)
+{
+    int f = vg_free_reg(g, avoid);
+    while (f < 0 && nvs > keep) {
+        vg_spill_bottom(g);
+        f = vg_free_reg(g, avoid);
+    }
+    return f;
+}
+
+void vg_spill_bottom(Gen *g)
+{
+    Item it = vs[0];
+    int i;
+    if (it.kind == IT_COND) { vg_materialize(g); it = vs[0]; }
+    for (i = 1; i < nvs; i++) vs[i - 1] = vs[i];
+    nvs--;
+    if (it.kind == IT_REG) OPS->push(g, it.r);
+    else OPS->push_const(g, it.v, vg_free_reg(g, 0));
+}
+
+int vg_fill(Gen *g, int k)
+{
+    if (k > VS_MAX - 1) return 0;
+    while (nvs < k) {
+        int f = vg_free_reg(g, 0), i;
+        if (f < 0) return 0;
+        OPS->pop(g, f);
+        for (i = nvs; i > 0; i--) vs[i] = vs[i - 1];
+        vs[0].kind = IT_REG;
+        vs[0].r = f;
+        nvs++;
+    }
+    return 1;
+}
+
+void vg_materialize(Gen *g)
+{
+    const char *cc;
+    int r;
+    if (!nvs || top(0)->kind != IT_COND) return;
+    cc = top(0)->cc;
+    vdrop();
+    r = vg_get_free(g, 0, 0);           /* spilling must leave the flags alone */
+    OPS->cond_to_reg(g, cc, r);
+    vpush_reg(r);
+}
+
+/* every item in register a now in b */
+static void rename_reg(int a, int b)
+{
+    int i;
+    for (i = 0; i < nvs; i++) if (vs[i].kind == IT_REG && vs[i].r == a) vs[i].r = b;
+}
+
+int vg_to_reg(Gen *g, int d, int r)
+{
+    Item *it = top(d);
+    if (it->kind == IT_COND) return 0;
+    if (it->kind == IT_REG && it->r == r) return 1;
+    if (refs(r)) {
+        int s = it->kind == IT_REG ? it->r : -1, f, i;
+        if (s >= 0 && OPS->xchg && OPS->xchg(g, r, s)) {
+            for (i = 0; i < nvs; i++)
+                if (vs[i].kind == IT_REG) {
+                    if (vs[i].r == r) vs[i].r = s;
+                    else if (vs[i].r == s) vs[i].r = r;
+                }
+            return 1;
+        }
+        f = vg_get_free(g, (1 << r) | (s >= 0 ? 1 << s : 0), d + 2 > 2 ? d + 2 : 2);
+        it = top(d);
+        if (refs(r)) {                          /* still occupied after spilling */
+            if (f < 0) return 0;
+            OPS->mov(g, f, r);
+            rename_reg(r, f);
+            it = top(d);
+        }
+    }
+    if (it->kind == IT_REG) {
+        int s = it->r;
+        if (!(refs(s) == 1 && OPS->xchg && OPS->xchg(g, r, s))) OPS->mov(g, r, s);
+    } else OPS->ld_const(g, r, it->v);
+    it->kind = IT_REG;
+    it->r = r;
+    return 1;
+}
+
+int vg_own(Gen *g, int d, int r)
+{
+    int f, i;
+    if (!vg_to_reg(g, d, r)) return 0;
+    if (refs(r) == 1) return 1;
+    f = vg_get_free(g, 1 << r, d + 2 > 2 ? d + 2 : 2);
+    if (f < 0) return 0;
+    OPS->mov(g, f, r);
+    for (i = 0; i < nvs; i++)
+        if (i != nvs - 1 - d && vs[i].kind == IT_REG && vs[i].r == r) vs[i].r = f;
+    return 1;
+}
+
+int vg_own_any(Gen *g, int d)
+{
+    Item *it = top(d);
+    int r;
+    if (it->kind == IT_REG) return vg_own(g, d, it->r) ? top(d)->r : -1;    /* top(d): spilling shifts vs */
+    if (it->kind == IT_COND) return -1;
+    r = vg_get_free(g, 0, d + 1);
+    if (r < 0) return -1;
+    return vg_own(g, d, r) ? top(d)->r : -1;
+}
+
+void vg_flush(Gen *g)
+{
+    vg_materialize(g);
+    if (nvs == 0) { OPS->pop(g, OPS->tos); vpush_reg(OPS->tos); return; }
+    while (nvs > 1) vg_spill_bottom(g);
+    vg_to_reg(g, 0, OPS->tos);
+}
+
+/* ---------------------------------------------------------------- stack layouts at labels
+ * Every label has one layout, fixed by whichever path reaches it first (falling into it or a
+ * branch to it): k = 0 (the whole stack in memory), k = 1 (the TOS in vops->tos) or k = 2 (and
+ * the next item in vops->second), the rest in memory. A first path with nothing in registers
+ * keeps k = 0. Loop starts in ll.zero (the body never uses the items that were on the stack
+ * when the loop began, and makes no call) use k = 0, so that the loop has all registers: the
+ * TOS is pushed once before the loop instead of being moved around on every iteration. Every
+ * other path is made to match before it reaches the label; the processor's moves must leave
+ * the flags of a conditional branch alone. Labels in ll.force1 always use k = 1: the loop
+ * labels of +LOOP, and loop starts whose body calls a word (k = 2 would cost a push and pop of
+ * the second register on every iteration). */
+
+static void conform_k(Gen *g, int k)
+{
+    Loc l = { NULL, 0, 0 };
+    vg_materialize(g);
+    while (nvs > k) vg_spill_bottom(g);
+    if (!vg_fill(g, k)) diag_fatal(l, "internal: layout fill");
+    if (k >= 2 && !vg_to_reg(g, 1, OPS->second)) diag_fatal(l, "internal: layout, second item");
+    if (k >= 1 && !vg_to_reg(g, 0, OPS->tos)) diag_fatal(l, "internal: layout, TOS");
+    if ((k >= 1 && (top(0)->kind != IT_REG || top(0)->r != OPS->tos))
+        || (k >= 2 && (top(1)->kind != IT_REG || top(1)->r != OPS->second)))
+        diag_fatal(l, "internal: layout mismatch");
+}
+
+void vg_to_label(Gen *g, int L)
+{
+    if (!g->lay[L].set) {
+        vg_materialize(g);
+        g->lay[L].set = 1;
+        g->lay[L].k = g->ll.force1[L] || g->ll.one[L] ? 1 : g->ll.zero[L] ? 0 : (g->ll.loop[L] || nvs >= 2) ? 2 : nvs;
+    }
+    conform_k(g, g->lay[L].k);
+}
+
+/* Falling into label L after an unconditional jump: take its layout as it is. */
+static void adopt_label(Gen *g, int L)
+{
+    if (!g->lay[L].set) { g->lay[L].set = 1; g->lay[L].k = 1; }
+    nvs = 0;
+    if (g->lay[L].k >= 2) vpush_reg(OPS->second);
+    if (g->lay[L].k >= 1) vpush_reg(OPS->tos);
+}
+
+/* ---------------------------------------------------------------- operations on items */
+
+int vg_fold(Prim p)
+{
+    Value r;
+    if (nvs < 1 || top(0)->kind != IT_CONST) return 0;
+    if (nvs >= 2 && top(1)->kind == IT_CONST && fold2(p, top(1)->v, top(0)->v, &r)) {
+        vdrop(); vdrop(); vpush_const(r); return 1;
+    }
+    if (fold1(p, top(0)->v, &r)) { vdrop(); vpush_const(r); return 1; }
+    return 0;
+}
+
+int vg_stackop(Gen *g, Prim p)
+{
+    Item a, b, c;
+    int need = p == P_DUP || p == P_DROP ? 1 : p == P_ROT || p == P_MROT ? 3 : p == P_TWODUP || p == P_TWODROP || p == P_SWAP || p == P_OVER || p == P_TUCK || p == P_NIP ? 2 : 0;
+    if (!need) return 0;
+    vg_materialize(g);
+    if (p == P_DROP || p == P_TWODROP || p == P_NIP) {
+        int n = p == P_TWODROP ? 2 : 1, i;
+        for (i = 0; i < n; i++) {
+            if (p == P_NIP) {
+                if (nvs >= 2) { vs[nvs - 2] = vs[nvs - 1]; vdrop(); continue; }
+                if (nvs == 1) { OPS->drop_mem(g); continue; }
+                if (!vg_fill(g, 2)) return 0;
+                vs[nvs - 2] = vs[nvs - 1]; vdrop();
+                continue;
+            }
+            if (nvs) { vdrop(); continue; }
+            OPS->drop_mem(g);
+        }
+        return 1;
+    }
+    if (!vg_fill(g, need)) return 0;
+    if (nvs + 2 > VS_MAX) return 0;
+    switch (p) {
+    case P_DUP: vs[nvs] = vs[nvs - 1]; nvs++; break;
+    case P_SWAP: a = vs[nvs - 1]; vs[nvs - 1] = vs[nvs - 2]; vs[nvs - 2] = a; break;
+    case P_OVER: vs[nvs] = vs[nvs - 2]; nvs++; break;
+    case P_TUCK: a = vs[nvs - 2]; b = vs[nvs - 1]; vs[nvs - 2] = b; vs[nvs - 1] = a; vs[nvs] = b; nvs++; break;
+    case P_ROT: a = vs[nvs - 3]; b = vs[nvs - 2]; c = vs[nvs - 1]; vs[nvs - 3] = b; vs[nvs - 2] = c; vs[nvs - 1] = a; break;
+    case P_MROT: a = vs[nvs - 3]; b = vs[nvs - 2]; c = vs[nvs - 1]; vs[nvs - 3] = c; vs[nvs - 2] = a; vs[nvs - 1] = b; break;
+    case P_TWODUP: vs[nvs] = vs[nvs - 2]; vs[nvs + 1] = vs[nvs - 1]; nvs += 2; break;
+    default: return 0;
+    }
+    return 1;
+}
+
+/* ---------------------------------------------------------------- IR ops */
+
+/* I_0BRANCH: on a condition item, on a constant (a jump or nothing), else a test of the TOS */
+static void ir_0branch(Gen *g, Ir *x)
+{
+    const char *cc = OPS->zero_cc;
+    if (!vg_fill(g, 1)) vg_flush(g);
+    if (top(0)->kind == IT_COND) { cc = OPS->inv_cc(top(0)->cc); vdrop(); }
+    else if (top(0)->kind == IT_CONST) {
+        int zero = !top(0)->v.sym && !top(0)->v.n;
+        vdrop();
+        if (zero) { vg_to_label(g, x->a); OPS->jump(g, NULL, x->a); g->dead = 1; }
+        return;
+    } else if (!OPS->test_zero(g)) { vg_flush(g); OPS->test_zero(g); }
+    vg_to_label(g, x->a);
+    OPS->jump(g, cc, x->a);
+}
+
+/* The code of the IR op at i; ops after it that it also took are counted in g->skip_ops. */
+static void vg_ir(Gen *g, Def *d, int i)
+{
+    Ir *x = &d->code.a[i];
+    g->skip_ops = 0;
+    switch (x->op) {
+    case I_LIT:
+        vg_materialize(g);
+        if (nvs >= VS_MAX - 1) vg_spill_bottom(g);
+        vpush_const(x->v);
+        break;
+    case I_SLIT:
+        vg_materialize(g);
+        while (nvs >= VS_MAX - 2) vg_spill_bottom(g);
+        vpush_const(x->v);
+        vpush_const(val_num(x->b));
+        break;
+    case I_CALL:
+        vg_flush(g);
+        if (OPS->tail_ok(g, d, i)) {
+            buf_printf(g->out, MARK_TAIL "%s\n", gen_word_label(g, x->w));
+            g->dead = 1;
+        } else OPS->call(g, x->w);
+        nvs = 0;
+        vpush_reg(OPS->tos);
+        break;
+    case I_LABEL:
+        if (g->dead) adopt_label(g, x->a); else vg_to_label(g, x->a);
+        g->dead = 0;
+        gen_lab(g, "%s__%d", g->wl, x->a);
+        break;
+    case I_BRANCH:
+        vg_to_label(g, x->a);
+        OPS->jump(g, NULL, x->a);
+        g->dead = 1;
+        break;
+    case I_0BRANCH: ir_0branch(g, x); break;
+    case I_LEAVE: vg_to_label(g, x->c); OPS->jump(g, NULL, x->c); g->dead = 1; break;
+    case I_UNLOOP: case I_NOP: break;
+    case I_EXIT:
+        vg_flush(g);
+        buf_puts(g->out, MARK_EXIT "\n");
+        g->dead = 1;
+        break;
+    case I_BREAK:
+        vg_materialize(g);
+        {   /* the machine's BREAK test (platform.c) */
+            const char *const *l;
+            for (l = g->p->plat->brk; l && *l; l++) { buf_puts(g->out, *l); buf_putc(g->out, '\n'); }
+        }
+        break;
+    default:
+        OPS->ir(g, d, i);
+        break;
+    }
+}
+
+void vg_body(Gen *g, Def *d, Buf *body)
+{
+    int i;
+    g->lay = xcalloc((size_t)d->nlabels + 1, sizeof(Layout));
+    g->dead = 0;
+    loop_labels(d, &g->ll);
+    nvs = 0;
+    vpush_reg(OPS->tos);
+    g->out = body;
+    gen_notes_reset();
+    for (i = 0; i < d->code.n; i++) {
+        Ir *x = &d->code.a[i];
+        Buf snip = { 0 };
+        int k;
+        if (x->op != I_LABEL && x->op != I_EXIT && x->op != I_NOP) gen_source_comment(g, x->loc);
+        gen_code_note(g, x);
+        if (OPS->tail_ok(g, d, i)) gen_code_note(g, &d->code.a[i + 1]);
+        g->out = &snip;
+        vg_ir(g, d, i);
+        g->out = body;
+        for (k = 1; k <= g->skip_ops; k++) gen_code_note(g, &d->code.a[i + k]);
+        if (snip.n) {                               /* code was emitted: the words behind it first */
+            gen_code_note_flush(body);
+            buf_puts(body, snip.s);
+        }
+        buf_free(&snip);
+        i += g->skip_ops;
+        if (OPS->tail_ok(g, d, i)) i++;
+    }
+    if (gen_notes_pending()) gen_code_note_flush(body);     /* words that produced no code at all */
+    free(g->lay);
+    g->lay = NULL;
+    loop_labels_free(&g->ll);
+}

@@ -27,9 +27,6 @@ typedef struct {
     Value base;
 } LoopInfo;
 
-/* the layout of the virtual stack at a label (to_label) */
-typedef struct { int set, k; } Layout;
-
 typedef struct {
     Gen b;                  /* the output, labels, the word (src/gen/gen.h) */
     int cls;
@@ -37,16 +34,12 @@ typedef struct {
     int catching;           /* the program uses CATCH: (CATCHING) reads rt_handler */
     /* the word being generated: */
     LoopInfo *loops;        /* per loop: where its index and limit are */
-    int reserved;           /* registers not available to the stack (BC: loop index) */
     char *rbc;              /* per IR op: 1 = >R R@ R> of a slot kept in BC, 2 = also its last use */
     char *noptr;            /* per loop: run on the index, not an address (guard_ptr_loops) */
     char *force_mem;        /* per loop: keep the index in memory (chosen by gen_word) */
-    /* the IR walk: */
-    int skip_ops;           /* IR ops after the current one that gen_ir consumed */
-    Layout *lay;            /* per label: its stack layout */
-    LoopLabels ll;          /* force1, loop, zero, one (gen.h) */
-    int dead;               /* the code here cannot be reached by falling through */
 } G;
+/* the engine's state is in g->b (gen.h): reserved (BC: a loop index or a >R value), skip_ops,
+   lay, ll, dead */
 
 #define ins(g, ...) gen_ins(&(g)->b, __VA_ARGS__)
 #define lab(g, ...) gen_lab(&(g)->b, __VA_ARGS__)
@@ -64,10 +57,6 @@ extern const char *rn[];
 extern const char *rh[];
 extern const char *rl[];
 
-/* markers in a word's generated body, expanded once its class is known */
-#define MARK_EXIT "\001EXIT"
-#define MARK_TAIL "\001TAIL "
-
 /* an item that is a number (not an address) and its value */
 static inline int is_numc(Item *it) { return it->kind == IT_CONST && !it->v.sym; }
 static inline int cnum(Item *it) { return cell_of(it->v.n); }
@@ -82,20 +71,24 @@ void cell_st(G *g, const char *rr, int kind, int k);
 void cp_byte(G *g, int n);
 void gen_prim(G *g, Prim p, Loc loc);
 
-/* z80_vstack.c: the virtual stack in the Z80's registers */
+/* the engine's functions (src/gen/vgen.c), on the Z80's state */
+#define free_reg(g, avoid) vg_free_reg(&(g)->b, avoid)
+#define get_free(g, avoid, keep) vg_get_free(&(g)->b, avoid, keep)
+#define spill_bottom(g) vg_spill_bottom(&(g)->b)
+#define fill(g, k) vg_fill(&(g)->b, k)
+#define materialize(g) vg_materialize(&(g)->b)
+#define to_reg(g, d, r) vg_to_reg(&(g)->b, d, r)
+#define own(g, d, r) vg_own(&(g)->b, d, r)
+#define own_any(g, d) vg_own_any(&(g)->b, d)
+#define flush(g) vg_flush(&(g)->b)
+#define to_label(g, L) vg_to_label(&(g)->b, L)
+
+/* z80_vstack.c: the Z80's operations for the engine (z80_vops), and its own moves */
+extern const VOps z80_vops;
 int bc_reserved(G *g);
-int free_reg(G *g, int avoid);
 const char *inv_cc(const char *cc);
 int jr_cc(const char *cc);
-int get_free(G *g, int avoid, int keep);
-void spill_bottom(G *g);
-int fill(G *g, int k);
-void materialize(G *g);
-int to_reg(G *g, int d, int r);
-int own(G *g, int d, int r);
-int own_any(G *g, int d);
 int pair_hl(G *g, int dh, int ds);
-void flush(G *g);
 
 /* z80_arith.c: arithmetic, logic and comparisons, specialised for constants and registers */
 void inc_dec(G *g, int r, int n);
@@ -104,6 +97,7 @@ int v_logic(G *g, const char *op, Prim p);
 int v_flag_branch(G *g, Def *d, int i, Prim p);
 int v_logic_test(G *g, Prim p);
 int v_test_zero(G *g);
+int v_test_zero_gen(Gen *gb);           /* the same, for the engine (vops->test_zero) */
 int v_compare(G *g, Prim p);
 int v_unary(G *g, Prim p);
 int star_bytes(int c, int size);
@@ -120,14 +114,11 @@ int v_emit(G *g);
 int v_type(G *g);
 int v_cell_store(G *g, int kind, int k);
 int v_cell_load(G *g, int kind, int k);
-int v_stackop(G *g, Prim p);
 
-/* z80_ir.c: the IR ops, loops and branch layouts */
-int tail_ok(G *g, Def *d, int i);
-void to_label(G *g, int L);
-void setup_layouts(G *g, Def *d);
+/* z80_ir.c: the IR ops the engine leaves to the back end, DO loops, tail calls */
+int tail_ok(Gen *gb, Def *d, int i);
 int v_prim(G *g, Prim p);
-void gen_ir(G *g, Def *d, int i);
+void z80_ir(Gen *gb, Def *d, int i);
 
 /* the assembly peephole passes (z80_peep.c), on the lines of one word */
 void peephole_asm(Lines *ls);

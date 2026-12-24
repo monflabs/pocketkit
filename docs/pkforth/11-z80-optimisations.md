@@ -250,7 +250,7 @@ Forth control structures join paths: at `THEN` both branches of an `IF` meet, an
 
 Every other path to the label is made to match before it jumps, using only `ld`, `ex`, `push` and `pop`, so the flags of a conditional jump survive.
 
-**Choosing the layout** (`setup_layouts()`, `to_label()`):
+**Choosing the layout** (`vg_to_label()`, `src/gen/vgen.c`):
 - For a **loop start** (a label reached again by a backward jump), a depth pass over the body (`body_reach()`) finds how deep the body reaches below the items it found at the start:
   - it uses the item under the TOS: **k = 2**, so that item stays in DE for the whole loop instead of being pushed and popped on every turn;
   - it uses only the TOS: **k = 1**;

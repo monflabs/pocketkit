@@ -1,6 +1,6 @@
-/* z80_ir.c - Z80 code generation: the IR ops (gen_ir), the choice of a primitive's
- * specialised code (v_prim), DO loops with the index in BC or counting down, tail calls, and
- * the stack layouts at labels. */
+/* z80_ir.c - Z80 code generation: the IR ops that the engine (src/gen/vgen.c) leaves to the
+ * back end (z80_ir): primitives, with the choice of their specialised code (v_prim), DO loops
+ * with the index in BC or counting down, I, >R, R@ and R>; and tail calls (tail_ok). */
 #include "z80.h"
 
 
@@ -63,7 +63,7 @@ static int gen_countdown_do(G *g, Ir *x, LoopInfo *li)
         vdrop(); vdrop();
         if (n >= 1 && n <= 256) { li->b_only = 1; ins(g, "ld      b, %d", n & 255); }
         else ins(g, "ld      bc, %d", n);
-        g->reserved |= 1 << R_BC;
+        g->b.reserved |= 1 << R_BC;
         return 1;
     }
     /* BC = lim - idx, byte by byte (each source byte is read before it is overwritten) */
@@ -80,73 +80,22 @@ static int gen_countdown_do(G *g, Ir *x, LoopInfo *li)
     ins(g, "ld      b, a");
     }
     vdrop(); vdrop();
-    g->reserved |= 1 << R_BC;
+    g->b.reserved |= 1 << R_BC;
     if (x->b) { to_label(g, x->c); ins(g, "ld      a, b"); ins(g, "or      c"); ins(g, "jp      z, %s__%d", g->b.wl, x->c); }
     return 1;
 }
 
 /* CALL w ; EXIT can become a jump: not with a return-stack frame to free, and in a C_KEEP
  * word only when the return address is on top then (w leaves the depth unchanged). */
-int tail_ok(G *g, Def *d, int i)
+int tail_ok(Gen *gb, Def *d, int i)
 {
+    G *g = (G *)gb;
     Word *w;
     if (i + 1 >= d->code.n || d->code.a[i].op != I_CALL || d->code.a[i + 1].op != I_EXIT) return 0;
     if (g->cls == C_RSTACK) return 0;
     w = d->code.a[i].w;
     if (g->cls == C_KEEP) return stack_effect_known(w) && w->fx_net == 0;
     return 1;
-}
-
-/* ---- stack layouts at labels ----
- * Every label has one layout, fixed by whichever reaches it first (falling into it or a
- * branch to it): k = 0 (the whole stack in memory, HL free), k = 1 (TOS in HL) or k = 2
- * (TOS in HL, the next item in DE), the rest in memory. A first path with nothing in
- * registers keeps k = 0. Loop starts in ll.zero (the body never uses the items that were
- * on the stack when the loop began, and makes no call) use k = 0, so that the loop has
- * all registers: the item in HL is pushed once before the loop instead of being moved
- * around on every iteration. Every other path is made to match before it reaches the label. The moves
- * use ld / ex / push / pop only, so the flags of a conditional branch survive.
- * Labels in ll.force1 always use k = 1: the loop labels of +LOOP, and loop starts
- * whose body calls a word (k = 2 would cost a push and pop of DE on every iteration). */
-
-static void conform_k(G *g, int k)
-{
-    Loc l = { NULL, 0, 0 };
-    materialize(g);
-    while (nvs > k) spill_bottom(g);
-    if (!fill(g, k)) diag_fatal(l, "internal: z80 layout fill");
-    if (k >= 2 && !to_reg(g, 1, R_DE)) diag_fatal(l, "internal: z80 layout DE");
-    if (k >= 1 && !to_reg(g, 0, R_HL)) diag_fatal(l, "internal: z80 layout HL");
-    if ((k >= 1 && (top(0)->kind != IT_REG || top(0)->r != R_HL))
-        || (k >= 2 && (top(1)->kind != IT_REG || top(1)->r != R_DE)))
-        diag_fatal(l, "internal: z80 layout mismatch");
-}
-
-/* Make the virtual stack match label L (fixing its layout if this is the first path). */
-void to_label(G *g, int L)
-{
-    if (!g->lay[L].set) {
-        materialize(g);
-        g->lay[L].set = 1;
-        g->lay[L].k = g->ll.force1[L] || g->ll.one[L] ? 1 : g->ll.zero[L] ? 0 : (g->ll.loop[L] || nvs >= 2) ? 2 : nvs;
-    }
-    conform_k(g, g->lay[L].k);
-}
-
-void setup_layouts(G *g, Def *d)
-{
-    g->lay = xcalloc((size_t)d->nlabels + 1, sizeof(Layout));
-    g->dead = 0;
-    loop_labels(d, &g->ll);
-}
-
-/* Falling into label L after an unconditional jump: take its layout as it is. */
-static void adopt_label(G *g, int L)
-{
-    if (!g->lay[L].set) { g->lay[L].set = 1; g->lay[L].k = 1; }
-    nvs = 0;
-    if (g->lay[L].k >= 2) vpush_reg(R_DE);
-    if (g->lay[L].k >= 1) vpush_reg(R_HL);
 }
 
 /* C@ followed by a byte test: the byte goes to A and is compared there, the result stays
@@ -185,7 +134,7 @@ static int v_cfetch_test(G *g, Def *d, int i)
     vdrop();
     if (!strcmp(ins_cmp, "or")) ins(g, "or      a"); else cp_byte(g, k);
     vpush_cond(cc);
-    g->skip_ops = used;
+    g->b.skip_ops = used;
     return 1;
 }
 
@@ -208,18 +157,11 @@ int v_prim(G *g, Prim p)
 {
     /* a pending flag can only be consumed by these; everything else needs a value */
     if (p != P_ZEQ && p != P_ZNE && p != P_INVERT && p != P_DROP) materialize(g);
-    /* constant operands (after inlining): fold */
-    if (nvs >= 1 && top(0)->kind == IT_CONST) {
-        Value r;
-        if (nvs >= 2 && top(1)->kind == IT_CONST && fold2(p, top(1)->v, top(0)->v, &r)) {
-            vdrop(); vdrop(); vpush_const(r); return 1;
-        }
-        if (fold1(p, top(0)->v, &r)) { vdrop(); vpush_const(r); return 1; }
-    }
+    if (vg_fold(p)) return 1;              /* constant operands (after inlining) */
     switch (p) {
     case P_DUP: case P_DROP: case P_SWAP: case P_OVER: case P_NIP: case P_TUCK: case P_ROT:
     case P_MROT: case P_TWODUP: case P_TWODROP:
-        return v_stackop(g, p);
+        return vg_stackop(&g->b, p);
     case P_PLUS: return v_add(g, 0);
     case P_MINUS: return v_add(g, 1);
     case P_AND: return v_logic(g, "and", p);
@@ -287,22 +229,6 @@ static void ir_prim(G *g, Def *d, int i)
     }
 }
 
-/* I_0BRANCH: on a condition item, on a constant (a jump or nothing), else a test of the TOS */
-static void ir_0branch(G *g, Ir *x)
-{
-    const char *cc = "z";
-    if (!fill(g, 1)) { flush(g); }
-    if (top(0)->kind == IT_COND) { cc = inv_cc(top(0)->cc); vdrop(); }
-    else if (top(0)->kind == IT_CONST) {
-        int zero = !top(0)->v.sym && !top(0)->v.n;
-        vdrop();
-        if (zero) { to_label(g, x->a); ins(g, "jp      %s__%d", g->b.wl, x->a); g->dead = 1; }
-        return;
-    } else if (!v_test_zero(g)) { flush(g); v_test_zero(g); }
-    to_label(g, x->a);
-    ins(g, "jp      %s, %s__%d", cc, g->b.wl, x->a);
-}
-
 /* DO with the stack in its canonical state and both parameters in memory cells: when the
  * index and the limit are not in a form the faster code takes */
 static void do_in_memory(G *g, Ir *x, LoopInfo *li)
@@ -327,7 +253,7 @@ static int qdo_test(G *g, Ir *x, Item *lim, Item *idx)
             vdrop(); vdrop();
             to_label(g, x->c);
             ins(g, "jp      %s__%d", g->b.wl, x->c);
-            g->dead = 1;
+            g->b.dead = 1;
             return -1;
         }
         return 0;
@@ -410,7 +336,7 @@ memory_index:
     }
     if (li->lim_const) vdrop();
     else if (!v_cell_store(g, CELL_LIM, x->a)) { flush(g); return; }
-    if (li->in_bc) g->reserved |= 1 << R_BC;
+    if (li->in_bc) g->b.reserved |= 1 << R_BC;
     if (jump) { to_label(g, x->c); ins(g, "jp      z, %s__%d", g->b.wl, x->c); }
 }
 
@@ -446,7 +372,7 @@ static void ir_loop(G *g, Ir *x)
         if (li->b_only) ins(g, "dec     b");
         else { ins(g, "dec     bc"); ins(g, "ld      a, b"); ins(g, "or      c"); }
         ins(g, "jp      nz, %s__%d", g->b.wl, x->b);
-        g->reserved &= ~(1 << R_BC);
+        g->b.reserved &= ~(1 << R_BC);
         return;
     }
     if (li->in_bc) {
@@ -458,7 +384,7 @@ static void ir_loop(G *g, Ir *x)
             e = val_expr(g, li->lim);
             ins(g, "ld      a, b"); ins(g, "cp      (%s) >> 8", e); ins(g, "jp      nz, %s__%d", g->b.wl, x->b);
         } else loop_test_limit(g, x, li);
-        g->reserved &= ~(1 << R_BC);
+        g->b.reserved &= ~(1 << R_BC);
         return;
     }
     cell_ld(g, "bc", CELL_IDX, x->a);
@@ -498,14 +424,14 @@ static void ir_loopi(G *g, Def *d, int i)
     }
     if (g->loops[x->a].in_bc) copy_from_bc(g);
     else if (!v_cell_load(g, CELL_IDX, x->a)) { flush(g); ins(g, "push    hl"); cell_ld(g, "hl", CELL_IDX, x->a); }
-    g->skip_ops = used;
+    g->b.skip_ops = used;
 }
 
 /* I_RPUSH: >R, into BC (choose_rslots) or its cell */
 static void ir_rpush(G *g, Def *d, int i)
 {
     Ir *x = &d->code.a[i];
-    if (g->rbc && g->rbc[i]) { to_bc(g); g->reserved |= 1 << R_BC; return; }
+    if (g->rbc && g->rbc[i]) { to_bc(g); g->b.reserved |= 1 << R_BC; return; }
     if (!v_cell_store(g, CELL_SLOT, x->a)) { flush(g); cell_st(g, "hl", CELL_SLOT, x->a); ins(g, "pop     hl"); }
 }
 
@@ -515,70 +441,25 @@ static void ir_rfetch(G *g, Def *d, int i)
     Ir *x = &d->code.a[i];
     if (g->rbc && g->rbc[i]) {
         copy_from_bc(g);
-        if (g->rbc[i] == 2) g->reserved &= ~(1 << R_BC);
+        if (g->rbc[i] == 2) g->b.reserved &= ~(1 << R_BC);
         return;
     }
     if (!v_cell_load(g, CELL_SLOT, x->a)) { flush(g); ins(g, "push    hl"); cell_ld(g, "hl", CELL_SLOT, x->a); }
 }
 
-/* The code of the IR op at i; ops after it that it also took are counted in g->skip_ops. */
-void gen_ir(G *g, Def *d, int i)
+/* The IR ops the engine (vgen.c) leaves to the Z80 */
+void z80_ir(Gen *gb, Def *d, int i)
 {
+    G *g = (G *)gb;
     Ir *x = &d->code.a[i];
-    g->skip_ops = 0;
     switch (x->op) {
-    case I_LIT:
-        materialize(g);
-        if (nvs >= VS_MAX - 1) spill_bottom(g);
-        vpush_const(x->v);
-        break;
-    case I_SLIT:
-        materialize(g);
-        while (nvs >= VS_MAX - 2) spill_bottom(g);
-        vpush_const(x->v);
-        vpush_const(val_num(x->b));
-        break;
     case I_PRIM: ir_prim(g, d, i); break;
-    case I_CALL:
-        flush(g);
-        if (tail_ok(g, d, i)) {
-            buf_printf(g->b.out, MARK_TAIL "%s\n", word_label(g, x->w));
-            g->dead = 1;
-        } else ins(g, "call    %s", word_label(g, x->w));
-        nvs = 0;
-        vpush_reg(R_HL);
-        break;
-    case I_LABEL:
-        if (g->dead) adopt_label(g, x->a); else to_label(g, x->a);
-        g->dead = 0;
-        lab(g, "%s__%d", g->b.wl, x->a);
-        break;
-    case I_BRANCH:
-        to_label(g, x->a);
-        ins(g, "jp      %s__%d", g->b.wl, x->a);
-        g->dead = 1;
-        break;
-    case I_0BRANCH: ir_0branch(g, x); break;
     case I_DO: ir_do(g, x); break;
     case I_LOOP: ir_loop(g, x); break;
     case I_PLOOP: ir_ploop(g, x); break;
-    case I_LEAVE: to_label(g, x->c); ins(g, "jp      %s__%d", g->b.wl, x->c); g->dead = 1; break;
-    case I_UNLOOP: case I_NOP: break;
     case I_LOOPI: ir_loopi(g, d, i); break;
     case I_RPUSH: ir_rpush(g, d, i); break;
     case I_RPOP: case I_RFETCH: ir_rfetch(g, d, i); break;
-    case I_EXIT:
-        flush(g);
-        buf_puts(g->b.out, MARK_EXIT "\n");
-        g->dead = 1;
-        break;
-    case I_BREAK:
-        materialize(g);
-        {   /* the machine's BREAK test (platform.c) */
-            const char *const *l;
-            for (l = g->b.p->plat->brk; *l; l++) { buf_puts(g->b.out, *l); buf_putc(g->b.out, '\n'); }
-        }
-        break;
     default:
         diag_error(x->loc, "internal: IR op %s in compiled code", ir_opname(x->op));
         break;

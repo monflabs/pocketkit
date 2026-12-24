@@ -1,15 +1,16 @@
 /* z80_gen.c - Z80 code generation: the runtime model, the cells of a word, its prologue and
  * epilogue, the choice of its class, word assembly and the program. The rest of the back end:
  *   z80_prim.c    the generic code of each primitive, for the canonical stack
- *   z80_vstack.c  the virtual stack in HL, DE and BC
+ *   z80_vstack.c  the virtual stack in HL, DE and BC: the Z80's operations for the engine
  *   z80_arith.c   arithmetic, logic and comparisons, specialised for constants and registers
  *   z80_mem.c     memory, the stack and output, specialised the same way
- *   z80_ir.c      the IR ops (gen_ir), the choice of the specialised code (v_prim), DO loops,
- *                 tail calls, stack layouts at labels
+ *   z80_ir.c      the IR ops the engine leaves to the back end (z80_ir), the choice of the
+ *                 specialised code (v_prim), DO loops, tail calls
  *   z80_peep.c    the assembly peephole passes
  *   z80.h         what they share (G, the generator's state)
- * What every back end shares (labels, comments, data, the runtime linker, loop analyses, the
- * item list of the virtual stack) is in src/gen/.
+ * What every back end shares (labels, comments, data, the runtime linker, loop analyses) is in
+ * src/gen/, and so is the engine of the optimising generator (vgen.c: the virtual stack, the
+ * layouts at labels, folding, the IR walk), which calls the Z80's operations (z80_vops).
  *
  * Runtime model: the data stack is SP with the top item in HL. A word is entered with
  * "call"; its return address therefore sits on top of the data stack. Depending on what
@@ -316,7 +317,7 @@ static void gen_code(G *g, Word *w, Lines *ls, Buf *full)
         && !(w->recursive && g->frame > 2))
         g->cls = C_KEEP;
     g->loops = xcalloc((size_t)d->nloops + 1, sizeof(LoopInfo));
-    g->reserved = 0;
+    g->b.reserved = 0;
     for (i = 0; i < d->code.n; i++)
         if (d->code.a[i].op == I_DO) {
             LoopInfo *li = &g->loops[d->code.a[i].a];
@@ -326,40 +327,11 @@ static void gen_code(G *g, Word *w, Lines *ls, Buf *full)
         }
     g->rbc = xcalloc((size_t)d->code.n + 1, 1);
     choose_rslots(g, d);
-    setup_layouts(g, d);
-    nvs = 0;
-    vpush_reg(R_HL);
-    g->b.out = &body;
-    gen_notes_reset();
-    for (i = 0; i < d->code.n; i++) {
-        Ir *x = &d->code.a[i];
-        Buf snip = { 0 };
-        if (x->op != I_LABEL && x->op != I_EXIT && x->op != I_NOP) gen_source_comment(&g->b, x->loc);
-        gen_code_note(&g->b, x);
-        if (tail_ok(g, d, i)) gen_code_note(&g->b, &d->code.a[i + 1]);
-        g->b.out = &snip;
-        gen_ir(g, d, i);
-        g->b.out = &body;
-        {
-            int k;
-            for (k = 1; k <= g->skip_ops; k++) gen_code_note(&g->b, &d->code.a[i + k]);
-        }
-        if (snip.n) {                               /* code was emitted: the words behind it first */
-            gen_code_note_flush(&body);
-            buf_puts(&body, snip.s);
-        }
-        buf_free(&snip);
-        i += g->skip_ops;
-        if (tail_ok(g, d, i)) i++;
-    }
-    if (gen_notes_pending()) gen_code_note_flush(&body);             /* words that produced no code at all */
+    vg_body(&g->b, d, &body);
     free(g->loops);
     g->loops = NULL;
     free(g->rbc);
     g->rbc = NULL;
-    free(g->lay);
-    g->lay = NULL;
-    loop_labels_free(&g->ll);
     if (!w->recursive && g->cls != C_KEEP) {
         scan_body(body.s ? body.s : "", &uses_sp, &calls);
         g->cls = calls ? C_STATIC : uses_sp ? C_IX : C_LEAF;
@@ -497,6 +469,7 @@ static int z80_generate(Program *p, Analysis *an, Buf *out)
     g.b.p = p;
     g.b.an = an;
     g.b.syn = &z80_syntax;
+    g.b.vops = &z80_vops;
     g.b.out = &g.b.o;
 
     for (i = 0; i < an->code.n; i++) {

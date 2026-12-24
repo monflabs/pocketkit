@@ -117,10 +117,10 @@ pkforth/
     front/            lexer, compiler (dictionary, control flow, defining words), compile-time evaluator
     analyze/          call graph, reachability, recursion; target-independent optimiser
     gen/              what every back end shares: output, labels, comments, data, runtime linking,
-                      loop analyses, the items of the virtual stack
+                      loop analyses, the virtual stack and the optimising generator's engine (vgen.c)
     z80/              Z80 back end: word assembly (z80_gen.c), primitives (z80_prim.c, z80_arith.c,
-                      z80_mem.c), the virtual stack (z80_vstack.c), IR ops (z80_ir.c), asm peephole
-                      (z80_peep.c)
+                      z80_mem.c), its operations for the engine (z80_vstack.c), IR ops (z80_ir.c),
+                      asm peephole (z80_peep.c)
     ez80/             eZ80 back end, ADL mode: a pattern for each IR op and a short peephole (ez80_gen.c)
     m68k/             68000 back end, built like the eZ80's (m68k_gen.c)
     lh5801/           LH5801 back end: TOS in Y, most words runtime calls (lh5801_gen.c)

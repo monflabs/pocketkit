@@ -50,12 +50,13 @@ A stage that finds an error reports it and keeps going, so that one run shows as
 | `src/gen/runtime.c` | the runtime library, linked routine by routine |
 | `src/gen/loops.c` | analyses of the IR for a back end: flags, loops that can run on an address, what a loop body does with the stack |
 | `src/gen/vstack.c` | the items of the virtual stack |
+| `src/gen/vgen.c` | the engine of the optimising generator: the virtual stack's moves, the stack layouts at labels, folding, the stack operations, the walk over a word's IR; the processor's instructions come from its `VOps` |
 | `src/z80/z80_gen.c` | the Z80 back end: its runtime model, a word's cells, prologue and epilogue, word classes, word assembly, the program's start code |
 | `src/z80/z80_prim.c` | the generic code of each primitive (`gen_prim()`), for the canonical stack |
-| `src/z80/z80_vstack.c` | the virtual stack in HL, DE and BC: filling, spilling, moving items |
+| `src/z80/z80_vstack.c` | the virtual stack in HL, DE and BC: the Z80's operations for the engine (`z80_vops`), and `pair_hl()` |
 | `src/z80/z80_arith.c` | arithmetic, logic and comparisons specialised for constants and registers (`v_add()`, `v_compare()`, `v_star()`, `v_div()`...) |
-| `src/z80/z80_mem.c` | memory, the stack and output specialised the same way (`v_fetch()`, `v_store()`, `v_stackop()`, `v_emit()`...) |
-| `src/z80/z80_ir.c` | the code of each IR op (`gen_ir()`), the choice of a primitive's specialised code (`v_prim()`), DO loops in BC, tail calls, the stack layouts at labels |
+| `src/z80/z80_mem.c` | memory and output specialised the same way (`v_fetch()`, `v_store()`, `v_emit()`...) |
+| `src/z80/z80_ir.c` | the IR ops the engine leaves to the back end (`z80_ir()`): primitives, with the choice of their specialised code (`v_prim()`), DO loops in BC, `I`, `>R`, `R@`, `R>`; tail calls |
 | `src/z80/z80.h` | what the Z80 back end's files share: `G`, the generator's state |
 | `src/z80/z80_peep.c` | the passes over a word's Z80 assembly: peephole, redundant loads, `djnz`, `jr`, T-states |
 | `src/z80/z80cpu.h` | a Z80 core, shared by `tools/z80sim.c` and `src/fmath.c` |
@@ -402,14 +403,23 @@ The back end has its own, target-specific optimisations ([12.11](#1211-the-z80-b
 
 ## 12.11 The Z80 back end
 
-`src/z80/` writes the program as one assembly file. Its only export is `target_z80` (`src/target.h`), whose `generate()` is `z80_generate()` (`z80_gen.c`). The state of the generator is one `G` (`z80.h`), passed to every function: the word being generated, its loops, the registers kept for a loop index, the stack layouts at its labels. The code of each IR op is in `z80_ir.c`, of each primitive in `z80_prim.c` (generic) and `z80_arith.c` and `z80_mem.c` (specialised, chosen by `v_prim()` in `z80_ir.c`), the virtual stack's moves in `z80_vstack.c`, and the passes over the assembly of each word in `z80_peep.c`.
+`src/z80/` writes the program as one assembly file. Its only export is `target_z80` (`src/target.h`), whose `generate()` is `z80_generate()` (`z80_gen.c`). The state of the generator is one `G` (`z80.h`), passed to every function: the word being generated, its class, its loops, the `>R` values kept in BC; it starts with a `Gen`, which holds the engine's state (the registers kept for a loop index, the stack layouts at the labels). The engine (`src/gen/vgen.c`, below) walks a word's IR and moves the virtual stack; the Z80's instructions for it are `z80_vops` in `z80_vstack.c`. The IR ops it leaves to the back end are in `z80_ir.c`; the code of each primitive in `z80_prim.c` (generic) and `z80_arith.c` and `z80_mem.c` (specialised, chosen by `v_prim()` in `z80_ir.c`); and the passes over the assembly of each word in `z80_peep.c`.
 
 What does not depend on the processor is in `src/gen/` (`gen.h`), for every back end:
 - `Gen`, the state of the output, which a back end's own state starts with, and `AsmSyntax`, the back end's directives (`defb`, `defw`, `defm`; the 68000's `dc.b`, `dc.l`; the LH5801's `db`, `dw`), the runtime names its start code defines, its `falls_through()`, and the directive that aligns data, if the processor needs one (the 68000's `even`, before each data area, after the strings and after each runtime module);
 - the output (`output.c`): instruction and label lines, labels, source comments, lines, data and strings;
 - the runtime linker (`runtime.c`);
 - analyses of the IR (`loops.c`): `below_is_flag()`, the strength reduction of loops (`ptr_use()`, `ptr_loop()`, `guard_ptr_loops()`), and what a loop body does with the stack (`body_reach()`, `loop_labels()`);
-- the items of the virtual stack (`vstack.c`): `vs[]`, `refs()`, `vpush_reg()` and the like. Moving them between registers and memory is the back end's.
+- the items of the virtual stack (`vstack.c`): `vs[]`, `refs()`, `vpush_reg()` and the like;
+- the engine of the optimising generator (`vgen.c`), described below.
+
+**The engine** (`vgen.c`). The ideas of the virtual stack ([11.3](11-z80-optimisations.md#113-virtual-stack)) do not depend on the processor, only their instructions do. A back end gives the engine its `VOps` (`gen.h`): its registers for items, in order of preference, the register of the TOS and of a label's second item, and how to push, pop, move and exchange registers, load a constant, turn a condition into -1/0, test the top for zero, jump, call, and whether a call can be a tail call. The engine then provides:
+- the moves of the virtual stack: `vg_fill()`, `vg_spill_bottom()`, `vg_materialize()`, `vg_to_reg()`, `vg_own()`, `vg_own_any()`, `vg_get_free()`, `vg_flush()`;
+- the stack layouts at labels (`vg_to_label()`);
+- constant folding (`vg_fold()`) and the stack operations, which only move items (`vg_stackop()`);
+- the walk over a word's IR (`vg_body()`), with the comments and notes of each op. It generates the ops that are the same on every processor (literals, calls, labels, branches, `0BRANCH`, `EXIT`, the BREAK test) and leaves the others to the back end (`vops->ir`): the primitives, which it specialises on the items' forms, and the loops and `>R`, whose cells and registers are its own.
+
+The Z80 back end uses it; the engine's code is the Z80's, with its instructions replaced by calls of `z80_vops`, so that the Z80's output did not change by a byte when it moved.
 
 **Order of the output.** `z80_generate()` works in this order:
 1. it computes the stack effects;
@@ -435,7 +445,7 @@ There are no sections: the data and the cells are `defb`/`defw` after the code.
 **A word** (`gen_word()`):
 
 1. It chooses the word's class ([4.3](04-runtime-model.md#43-how-calls-are-compiled)): **rstack** if it is recursive; **keep** if its stack effect allows it (known, balanced, no peeking, cannot throw); otherwise **static** for now.
-2. It sets up the label layouts and the register choices for loops and `>R` (below), then generates each IR op (`gen_ir()`). Exits and tail calls are written as markers, because their code depends on the final class.
+2. It makes the register choices for loops and `>R` (below), then the engine generates each IR op (`vg_body()`). Exits and tail calls are written as markers, because their code depends on the final class.
    Steps 1 to 4 are `gen_code()`, which can run several times: a loop whose index could go to BC is first generated both ways, and keeps its index in memory only when that turn is estimated to cost at least 2 % fewer T-states (`trial_cost()`, `lines_loop_cost()`, `tstates()`, [11.6](11-z80-optimisations.md#116-loops-and-the-return-stack)). Only the final run's code is kept.
 3. It looks at the code it made (`scan_body()`). A static word that makes no call becomes **ix**, or **leaf** if it does not touch the stack either. `expand_body()` then replaces the markers with that class's prologue, epilogue and tail calls (`prologue()`, `epilogue()`).
 4. It runs the assembly peephole, then `use_djnz()`, then, with `--size`, `use_jr()`.
@@ -445,17 +455,17 @@ There are no sections: the data and the cells are `defb`/`defw` after the code.
 
 - `I_LIT` pushes a constant: no code yet.
 - `I_PRIM` first tries `v_prim()`, which works on the virtual stack:
-  - it folds when the operands are constants;
-  - for stack words it only renames items (`v_stackop()`, no code);
+  - it folds when the operands are constants (`vg_fold()`);
+  - for stack words it only renames items (`vg_stackop()`, no code);
   - it has handlers for the common primitives: `v_add()`, `v_logic()`, `v_star()`, `v_compare()`, `v_fetch()`, `v_store()`, `v_plus_store()`, `v_emit()`, `v_type()`, `v_unary()`.
-- When `v_prim()` cannot handle a primitive, `flush()` brings the stack to the normal state, and `gen_prim()` emits the primitive's code for that state. `gen_prim()` has one case per primitive, and calls a runtime routine where the work is long (multiplication, division, shifts, the float library).
+- When `v_prim()` cannot handle a primitive, `flush()` (the engine's `vg_flush()`) brings the stack to the normal state, and `gen_prim()` emits the primitive's code for that state. `gen_prim()` has one case per primitive, and calls a runtime routine where the work is long (multiplication, division, shifts, the float library).
 - `I_CALL` flushes, as every call expects the normal state.
-- Helpers move items: `free_reg()`, `spill_bottom()`, `fill()`, `to_reg()`, `own()`, `pair_hl()`, and `materialize()`, which turns a condition into -1 or 0.
+- Helpers move items: `free_reg()`, `spill_bottom()`, `fill()`, `to_reg()`, `own()` and `materialize()`, which turns a condition into -1 or 0, are the engine's (`vg_free_reg()`... in `vgen.c`, called through macros of `z80.h`); `pair_hl()` is the Z80's.
 
 **Branches** ([11.4](11-z80-optimisations.md#114-compare-and-branch), [11.5](11-z80-optimisations.md#115-registers-across-branches-and-loops)).
 - A comparison leaves a condition, and `I_0BRANCH` on a condition is one conditional jump. A constant flag makes the jump static.
 - `v_logic_test()` fuses `AND` or `OR` with the branch, and `v_cfetch_test()` fuses `C@ n =` and similar tests.
-- Each label has a fixed layout, `k` = 0, 1 or 2 items in registers. The first path to reach a label fixes it, and the other paths conform with `conform_k()`, using only moves that keep the flags.
+- Each label has a fixed layout, `k` = 0, 1 or 2 items in registers. The first path to reach a label fixes it, and the other paths conform (`vg_to_label()`), using only moves that keep the flags.
 - For a loop start, `body_reach()` decides the layout from what the body uses.
 
 **Loops and `>R`** ([11.6](11-z80-optimisations.md#116-loops-and-the-return-stack)).
