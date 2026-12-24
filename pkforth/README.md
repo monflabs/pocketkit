@@ -125,7 +125,8 @@ pkforth/
                       primitives (ez80_prim.c generic, ez80_opt.c specialised)
     m68k/             68000 back end, on the engine: word assembly and loops (m68k_gen.c), primitives
                       (m68k_prim.c generic, m68k_opt.c specialised)
-    lh5801/           LH5801 back end: TOS in Y, most words runtime calls (lh5801_gen.c)
+    lh5801/           LH5801 back end, on the engine: word assembly and loops (lh5801_gen.c),
+                      primitives (lh5801_prim.c generic, lh5801_opt.c specialised)
     asm/              the assembler of all four processors, each in its own syntax (asm.c the engine;
                       z80asm.c, m68kasm.c, lh5801asm.c), and the .8xp and .9xz packers (pack.c)
     target.h          the interface between the analyser and a back end
