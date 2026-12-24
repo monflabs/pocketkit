@@ -46,6 +46,51 @@ A word that only some platforms have is a **machine word**. Each one names, in `
 
 The details are in [4.8](04-runtime-model.md#machine-words) and [12.5](12-inside-the-compiler.md#machine-words-internals).
 
+## Simulators
+
+Each processor has a simulator in `pkforth/tools/`, a plain machine that runs a compiled program without the hardware: z80sim, ez80sim, m68ksim and lh5801sim. The tests, the fuzzer, the Forth 2012 suite and the benchmarks run on them ([chapter 13](13-testing-the-compiler.md)). Each one is a single C or C++ file, built with the C compiler that builds pkforth: `build.py` builds a simulator when a test script needs it and it is missing or older than its sources, and the Makefile (`make test`, `make check`) builds all four. No ROM is needed.
+
+They take the same command line:
+
+```
+NAMEsim [--org ADDR] [--max N] [--dump ADDR LEN]... [--in TEXT] [OPTION] prog.bin
+```
+
+| Option | Meaning |
+|---|---|
+| `--org ADDR` | the address the program is loaded at and called at |
+| `--max N` | stop after N time units (default 4,000,000,000) |
+| `--dump ADDR LEN` | after the run, print LEN bytes of memory from ADDR in hex, on stderr as `dump ADDR BYTES`; may be repeated (up to 32) |
+| `--in TEXT` | console input: each read of the console returns the next byte of TEXT, then 0 |
+| `OPTION` | the machine of a platform, run with stand-ins for its ROM: `--ti84ce`, `--ti92p` or `--pc1500` |
+
+Numbers are decimal, or hexadecimal written `FB00h` or `0xFB00` (`--max` is decimal only); a bare `FB00` is not read as hexadecimal.
+
+The machine:
+- Memory starts as zeros.
+- The program is called like a subroutine, with a return address on a small stack below it: when its final return reaches that address, the machine stops.
+- A byte written to the console goes to stdout. There are no interrupts.
+
+At the end, the simulator writes one line on stderr, `NAMEsim: returned states=N` when the program returned, or the reason it stopped (`timeout at ADDR states=N` after `--max`, and the stops of each simulator), then the `--dump` lines. N is the time the program took, in the processor's own unit. The exit status is 0 when the program returned, 1 when it stopped otherwise, 2 for a usage error or a file that cannot be read.
+
+For example, with `prog.fs` holding `: MAIN 1234 PAD ! ." HI" ;`:
+
+```sh
+pkforth/pkforth --target z80 prog.fs -o prog.bin
+pkforth/tools/z80sim --dump FB00h 2 prog.bin     # HI, then on stderr:
+                                                 # z80sim: returned states=…
+                                                 # dump FB00 D204
+```
+
+What differs, in each processor's page:
+
+| Simulator | Memory | Console | `--org` (default) | N counts | Page |
+|---|---|---|---|---|---|
+| z80sim | 64 KB | I/O port 1 | 0100h | T-states | [9.4](platforms/z80.md#z80sim) |
+| ez80sim | 16 MB | I/O port 1 | 000100h | bus cycles, roughly | [9.5](platforms/ez80.md#ez80sim) |
+| m68ksim | 16 MB | the byte at FFFF01h | 001000h | clock cycles | [9.7](platforms/m68k.md#m68ksim) |
+| lh5801sim | 64 KB of ME0, 64 KB of ME1 | the byte at F001h in ME1 | 0100h | cycles | [9.9](platforms/lh5801.md#lh5801sim) |
+
 ## Adding a platform
 
 A new Z80, eZ80, 68000 or LH5801 machine takes:

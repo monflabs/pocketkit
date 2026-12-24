@@ -4,11 +4,11 @@ This chapter is about testing pkforth itself, for those who work on the compiler
 
 pkforth tests itself on a plain Z80. Its tests need only a C compiler and Python 3, and nothing from the PC-G850VS kit; with z88dk installed, `tests/asm_check.py` also compares pkforth's Z80 and eZ80 bytes with z88dk's.
 
-- **The machine.** `tools/z80sim` is a small Z80 emulator, built by the Makefile from `tools/z80sim.c`.
+- **The machine.** `tools/z80sim` is a small Z80 emulator, built from `tools/z80sim.c` by `build.py` when a test script needs it, and by the Makefile.
   - It has 64 KB of RAM. `OUT (1),A` writes a character to standard output, and `IN A,(1)` reads from the `--in` text.
   - It counts T-states for every documented instruction, plus the undocumented ones that use IXH/IXL/IYH/IYL.
   - The programs are compiled with `--target z80` ([4.8](04-runtime-model.md#48-platforms)). The program is loaded at 0100h, called with a return to a HALT at 0000h, and stopped when it returns there.
-  - `pkforth/tools/z80sim --dump FB00h 16 prog.bin` also prints 16 bytes of memory from FB00h (`PAD` on this target) after the run, in hex. Write hexadecimal addresses with `h` or `0x`: a bare `FB00` is not read as hexadecimal. Its options are in [9.4](platforms/z80.md#z80sim).
+  - `pkforth/tools/z80sim --dump FB00h 16 prog.bin` also prints 16 bytes of memory from FB00h (`PAD` on this target) after the run, in hex. Write hexadecimal addresses with `h` or `0x`: a bare `FB00` is not read as hexadecimal. Its options are those of every simulator ([9](09-platforms.md#simulators)), and what is z80sim's own is in [9.4](platforms/z80.md#z80sim).
   - The scripts reach it through `tests/machine.py`, which assembles and runs a program and returns the output lines, the memory dumps, the T-states and the size. Another emulator can be plugged in the same way: [`Sharp-PC-G850VS/forth/`](https://github.com/monflabs/pocketkit/blob/main/Sharp-PC-G850VS/forth/README.md) does this for rt850, the PC-G850VS emulator, and runs all of these scripts with `--target g850`. It also checks z80sim against that emulator, instruction by instruction and on whole programs.
 
 - **`tests/run_tests.py`** compiles each `tests/*.fs`, assembles it, runs it on z80sim, and checks the expectations written in the source.

@@ -69,6 +69,7 @@ The guide has three parts: using pkforth (chapters 1 to 8), the platforms (chapt
 - [9. Platforms](09-platforms.md)
   - [What differs between platforms](09-platforms.md#what-differs-between-platforms)
   - [Machine words](09-platforms.md#machine-words)
+  - [Simulators](09-platforms.md#simulators)
   - [Adding a platform](09-platforms.md#adding-a-platform)
   - [9.1 PC-G850V and PC-G850VS (`--target g850`)](platforms/g850.md)
     - [The machine](platforms/g850.md#the-machine)
