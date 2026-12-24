@@ -162,7 +162,6 @@ class EZ80Sim(Z80Sim):
     target = "ez80"
     cpu = "ez80"
     cell_bits = 24
-    floats = False
     pad = 0xFB00
     max_bin = 0xF000            # the program below PAD
 

@@ -43,7 +43,9 @@ static int ed_modelled(int e)
 
 /* Instructions left out of the comparison:
  *   - HALT, and two prefixes in a row (CEmu traps them, ez80sim takes the last);
- *   - the suffixes .SIS .LIS .SIL .LIL (40h 49h 52h 5Bh): ez80sim runs them as LD r,r;
+ *   - the suffixes .SIS .LIS .LIL (40h 49h 5Bh), which ez80sim runs as LD r,r, and .SIL
+ *     (52h) but on ADD, ADC and SBC HL,rr with rr not SP, which it runs (the others stop
+ *     it: with the suffix, SP is SPS, the Z80 mode's stack pointer, not modelled);
  *   - interrupts and their modes, and I/O: EI DI IM RETI RETN, IN OUT and the eZ80's IN0
  *     OUT0 TST TSTIO OTIM...: ez80sim models no interrupt and only port 1, and pkforth
  *     uses none of them but OUT (1),A on the plain eZ80;
@@ -53,6 +55,10 @@ static int skip(const uint8_t *c)
 {
     int op = c[0], k = 0;
     if (op == 0xDD || op == 0xFD) { k = 1; op = c[1]; if (op == 0xDD || op == 0xFD || op == 0xED) return 1; }
+    if (op == 0x52 && !k) {                     /* .SIL: only ADD/ADC/SBC HL,rr */
+        if ((c[1] & 0xCF) == 0x09) return c[1] == 0x39;            /* not SP: SPS is not modelled */
+        return !(c[1] == 0xED && (c[2] & 0xC7) == 0x42 && (c[2] & 0x30) != 0x30);
+    }
     if (op == 0x76 || op == 0x40 || op == 0x49 || op == 0x52 || op == 0x5B) return 1;
     if (op == 0xF3 || op == 0xFB || op == 0xD3 || op == 0xDB) return 1;
     if (op == 0xED && !ed_modelled(c[k + 1])) return 1;
@@ -89,6 +95,11 @@ int main(int argc, char **argv)
         if (k % 4 == 1) code[0] = 0xCB;
         else if (k % 4 == 2) code[0] = 0xED;
         else if (k % 4 == 3) { code[0] = (rnd() & 1) ? 0xDD : 0xFD; if ((rnd() % 8) == 0) code[1] = 0xCB; }
+        if (k % 32 == 4) {                      /* .SIL ADD HL,rr / ADC HL,rr / SBC HL,rr */
+            code[0] = 0x52;
+            if (rnd() & 1) code[1] = (uint8_t)(0x09 | (rnd() & 3) << 4);
+            else { code[1] = 0xED; code[2] = (uint8_t)(0x42 | (rnd() & 3) << 4 | (rnd() & 1) << 3); }
+        }
         if (skip(code)) continue;
         for (i = 0; i < 5; i++) cemu_mem[pc + i] = sim.m[pc + i] = code[i];
         x.a = (uint8_t)rnd(); x.f = (uint8_t)rnd(); x.i = (uint8_t)rnd();

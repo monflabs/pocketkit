@@ -14,8 +14,11 @@
  * The CPU runs in ADL mode only: registers and addresses are 24 bits wide, PUSH and POP move
  * 3 bytes, and an immediate address or number nn is 3 bytes. It has the Z80 instruction set
  * with these eZ80 additions: LD rr,(HL) / LD (HL),rr, LD rr,(IX/IY+d) / LD (IX/IY+d),rr,
- * LEA, PEA and MLT. The .S and .L suffixes, the Z80-mode MBASE and the interrupt modes of
- * the eZ80 are not modelled.
+ * LEA, PEA and MLT, and the .SIL suffix (52h) on ADD, ADC and SBC HL,rr (rr not SP, which would
+ * be the Z80 mode's own stack pointer SPS): 16-bit arithmetic,
+ * the carry out of bit 15, HL's upper byte cleared (as CEmu does). The suffix on any other
+ * instruction stops the machine ("halt at" it); the other suffixes, the Z80-mode MBASE and
+ * the interrupt modes of the eZ80 are not modelled.
  *
  * Memory starts as zeros, with a HALT (76h) at 000000h. The program is called like a
  * subroutine: its return address 000000h is on a small stack below the program, so its
@@ -209,6 +212,25 @@ static uint32_t sbc24(CPU *z, uint32_t a, uint32_t b)
     return r & M24;
 }
 
+/* the same on 16 bits (the .SIL suffix): the carry out of bit 15, the result's upper byte 0 */
+static uint32_t add16(CPU *z, uint32_t a, uint32_t b)
+{
+    uint32_t r;
+    a &= 0xFFFF; b &= 0xFFFF; r = a + b;
+    z->f = (uint8_t)((z->f & (FS | FZ | FP)) | (((a ^ b ^ r) >> 8) & FH) | ((r >> 16) & 1));
+    return r & 0xFFFF;
+}
+
+static uint32_t adc16(CPU *z, uint32_t a, uint32_t b, int sub)
+{
+    uint32_t r;
+    a &= 0xFFFF; b &= 0xFFFF;
+    r = sub ? a - b - (z->f & FC) : a + b + (z->f & FC);
+    z->f = (uint8_t)(((r >> 8) & FS) | ((r & 0xFFFF) ? 0 : FZ) | (((a ^ b ^ r) >> 8) & FH)
+                     | (((sub ? (a ^ b) : ~(a ^ b)) & (a ^ r) & 0x8000u) ? FP : 0) | (sub ? FN : 0) | ((r >> 16) & 1));
+    return r & 0xFFFF;
+}
+
 static uint8_t rot(CPU *z, int y, uint8_t v)
 {
     unsigned c, r;
@@ -400,6 +422,18 @@ static void step(CPU *z)
     }
     if (op == 0xCB) { if (idx) op_xycb(z, xy); else op_cb(z); return; }
     if (op == 0xED) { op_ed(z); return; }
+    if (op == 0x52 && !idx) {                   /* .SIL: ADD HL,rr; ADC HL,rr; SBC HL,rr */
+        uint32_t at = (z->pc - 1) & M24;
+        op = fetch(z);
+        if ((op & 0xFF) != 0x39 && (op & 0xCF) == 0x09) { z->hl = add16(z, z->hl, *rp(z, (op >> 4) & 3, &z->hl)); return; }
+        if (op == 0xED) {
+            op = fetch(z);
+            if ((op & 0xC7) == 0x42 && (op & 0x30) != 0x30) { z->hl = adc16(z, z->hl, *rp(z, (op >> 4) & 3, &z->hl), !(op & 8)); return; }
+        }
+        z->halted = 1;                          /* not modelled */
+        z->halt_at = at;
+        return;
+    }
     if (idx) {                                  /* eZ80: LD rr,(IX/IY+d), LD (IX/IY+d),rr */
         uint32_t *other = xy == &z->ix ? &z->iy : &z->ix, *rr = NULL;
         int store = 0;

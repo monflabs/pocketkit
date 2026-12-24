@@ -93,8 +93,8 @@ def ftod(a, dbits):
     return n if -(1 << (dbits - 1)) <= n < 1 << (dbits - 1) else None
 
 
-def gen(rnd, n, cell_bits):
-    """the program, and the expected lines"""
+def gen(rnd, n, cell_bits, ops):
+    """the program for the operations ops, n of each, and the expected lines"""
     cmask = (1 << cell_bits) - 1
     table, lines, want = [], [], []
 
@@ -106,7 +106,7 @@ def gen(rnd, n, cell_bits):
         return "%X %X" % tuple(fcells(v)[::-1])      # the low cell, then the high one
 
     words = []
-    for op in BIN + UN + ["D>F"]:
+    for op in ops:
         start = len(table) // 4
         for _ in range(n):
             if op == "D>F":
@@ -159,30 +159,35 @@ def main():
     seed = int(argv[1]) if len(argv) > 1 else 1
     machine.build.ensure_pkforth()
     rnd = random.Random(seed)
-    src, want = gen(rnd, n, m.cell_bits)
     os.makedirs(OUT, exist_ok=True)
-    fs = os.path.join(OUT, "%s.fs" % target)
-    with open(fs, "w") as fp:
-        fp.write(src)
-    asm = os.path.join(OUT, target + ".asm")
-    r = subprocess.run([machine.PKFORTH, "--target", m.target, "--no-break", "-o", asm, fs], capture_output=True, text=True)
-    if r.returncode:
-        print("FAIL  compile: " + r.stderr.strip())
-        return False
-    res = m.run(asm)
-    got = [ln.strip() for ln in res.lines]
-    ops = [op for op in BIN + UN + ["D>F"] for _ in range(n)]
-    bad = 0
-    for i, w in enumerate(want):
-        g = got[i] if i < len(got) else "(nothing)"
-        if g != w:
+    bad = total = 0
+    for op in BIN + UN + ["D>F"]:           # a program for each: the table fits any data space
+        src, want = gen(rnd, n, m.cell_bits, [op])
+        total += len(want)
+        name = "%s-%s" % (target, {"F+": "fplus", "F-": "fminus", "F*": "fstar", "F/": "fslash", "F>D": "ftod",
+                                   "D>F": "dtof"}.get(op, op.lower()))
+        fs = os.path.join(OUT, name + ".fs")
+        with open(fs, "w") as fp:
+            fp.write(src)
+        asm = os.path.join(OUT, name + ".asm")
+        r = subprocess.run([machine.PKFORTH, "--target", m.target, "--no-break", "-o", asm, fs],
+                           capture_output=True, text=True)
+        if r.returncode:
+            print("%s: compile: %s" % (op, r.stderr.strip()))
             bad += 1
-            if bad <= 20:
-                print("%s #%d: got %s, want %s" % (ops[i], i % n, g, w))
-    if res.status != "returned":
-        print("the program did not return (%s)" % res.status)
-        bad += 1
-    print("%s    %d operations on %s: %d differ from IEEE 754" % ("ok" if not bad else "FAIL", len(want), m.name, bad))
+            continue
+        res = m.run(asm)
+        got = [ln.strip() for ln in res.lines]
+        for i, w in enumerate(want):
+            g = got[i] if i < len(got) else "(nothing)"
+            if g != w:
+                bad += 1
+                if bad <= 20:
+                    print("%s #%d: got %s, want %s" % (op, i, g, w))
+        if res.status != "returned":
+            print("%s: the program did not return (%s)" % (op, res.status))
+            bad += 1
+    print("%s    %d operations on %s: %d differ from IEEE 754" % ("ok" if not bad else "FAIL", total, m.name, bad))
     return bad == 0
 
 

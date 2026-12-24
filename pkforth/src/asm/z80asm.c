@@ -7,7 +7,9 @@
  * JP, CALL, LD rr,nn and LD (nn) take 3 bytes), and its new instructions:
  * LD rr,(HL), LD (HL),rr, LD rr,(IX/IY+d), LD (IX/IY+d),rr (rr: BC DE HL IX IY),
  * LEA rr,IX/IY+d, PEA IX/IY+d, MLT rr, TST A,r|n, IN0 r,(n), OUT0 (n),r, LD MB,A, LD A,MB,
- * SLP, STMIX, RSMIX. Not taken: the .SIS .LIS .SIL .LIL suffixes (mixed modes). */
+ * SLP, STMIX, RSMIX, and the .SIL suffix on ADD, ADC and SBC HL,rr (rr: BC DE HL): 16-bit
+ * arithmetic, the carry out of bit 15, for code written for the Z80 (the float runtime).
+ * Not taken: the other suffixes (mixed modes). */
 #include "asm.h"
 #include <ctype.h>
 #include <stdio.h>
@@ -278,6 +280,18 @@ static int z80_insn(Asm *a, const char *mn, const char *ops)
     size_t k;
     if (n < 0) return 1;
     if (n > 3) { asm_error(a, "too many operands"); return 1; }
+    if (ez && strlen(mn) > 4 && !strcmp(mn + strlen(mn) - 4, ".SIL")) {
+        char base[8];
+        size_t l = strlen(mn) - 4;
+        if (l < sizeof base) { memcpy(base, mn, l); base[l] = 0; } else base[0] = 0;
+        if ((strcmp(base, "ADD") && strcmp(base, "ADC") && strcmp(base, "SBC")) || n != 2) return bad(a, mn);
+        parse(a, args[0], &o[0]);
+        parse(a, args[1], &o[1]);
+        if (o[0].k != Z_RP || o[0].pfx || o[0].r != 2 || o[1].k != Z_RP || o[1].pfx || o[1].r == 3)
+            return bad(a, mn);
+        b(a, 0x52);
+        return z80_insn(a, base, ops);
+    }
     for (k = 0; k < sizeof single / sizeof single[0]; k++)
         if (!strcmp(mn, single[k].mn) && (single[k].ed < 2 || ez)) {
             if (n) return bad(a, mn);

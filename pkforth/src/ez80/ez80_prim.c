@@ -254,6 +254,27 @@ void gen_prim(E *e, Prim p, Loc loc)
     case P_CATCHING: push_tos(e); ins(e, "ld      hl, (rt_handler)"); break;
     case P_UNDEF: ins(e, "jp      rt_undef"); break;
 
+    /* floating point: IEEE 754 binary32 in two cells (rt/ez80/fop.asm, on the Z80's routines) */
+    case P_FPLUS: call(e, "rt_fplus"); break;
+    case P_FMINUS: call(e, "rt_fminus"); break;
+    case P_FSTAR: call(e, "rt_fstar"); break;
+    case P_FSLASH: call(e, "rt_fslash"); break;
+    case P_FTRUNC: call(e, "rt_ftrunc"); break;
+    case P_FLOOR: call(e, "rt_floor"); break;
+    case P_FROUND: call(e, "rt_fround"); break;
+    case P_DTOF: call(e, "rt_dtof"); break;
+    case P_FTOD: call(e, "rt_ftod"); break;
+    case P_FNEGATE: case P_FABS:                /* the high cell's bit 15, and its sign extension */
+        ins(e, "ld      a, h");
+        ins(e, p == P_FNEGATE ? "xor     80h" : "and     7Fh");
+        ins(e, "ld      b, a");
+        ins(e, "ld      c, l");
+        ins(e, "rla");
+        ins(e, "sbc     hl, hl");
+        ins(e, "ld      h, b");
+        ins(e, "ld      l, c");
+        break;
+
     default:
         if (prim_mcall(p)) {                /* a machine word: HL (1), DE HL (2), BC DE HL (3) */
             int in = prim_info[p].in, out = prim_info[p].out;
