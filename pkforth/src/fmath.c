@@ -215,7 +215,8 @@ static uint32_t exact10(uint32_t n, int e)
         m = 0;
         for (i = BIGW * 32 - 1; i >= 0; i--) {
             int bit = (int)(a.w[i / 32] >> (i % 32) & 1);
-            if (i >= sh) m |= (uint64_t)bit << (i - sh); else if (bit) m |= 1;
+            if (!bit) continue;                 /* a set bit is below bit sh + 63 */
+            if (i >= sh) m |= (uint64_t)1 << (i - sh); else m |= 1;
         }
         return roundpack(0, e + sh + 190, m);
     }

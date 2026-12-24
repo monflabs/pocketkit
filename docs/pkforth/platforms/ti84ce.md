@@ -1,6 +1,6 @@
 # 9.6 TI-84 Plus CE (`--target ti84ce`)
 
-The TI-84 Plus CE (and the TI-83 Premium CE) has an eZ80 at 48 MHz and TI-OS, which runs assembly programs in ADL mode. pkforth compiles for it with the eZ80 back end ([9.5](ez80.md)): 24-bit cells, no floating point yet.
+The TI-84 Plus CE (and the TI-83 Premium CE) has an eZ80 at 48 MHz and TI-OS, which runs assembly programs in ADL mode. pkforth compiles for it with the eZ80 back end ([9.5](ez80.md)): 24-bit cells, IEEE floats.
 
 **Untested on a calculator.** The code pkforth writes for this target runs in pkforth's tests on ez80sim, with stand-ins for the four TI-OS routines it calls ([below](#testing-without-a-calculator)). TI-OS itself has not run it.
 

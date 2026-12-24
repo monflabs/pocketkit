@@ -51,7 +51,7 @@ A label, a name or an operand is at most 255 characters, and a data line holds a
 
 The instructions of each processor:
 - **Z80:** every documented instruction, and those that use IXH, IXL, IYH and IYL.
-- **eZ80:** ADL mode only (24-bit addresses: `jp`, `call`, `ld rr,nn` and `ld (nn)` take 3 bytes), with the eZ80's own instructions: `ld rr,(hl)` and `ld (hl),rr`, `ld rr,(ix+d)` and back, `lea`, `pea`, `mlt`, `tst`, `in0`, `out0`, `ld mb,a`, `slp`, `stmix`, `rsmix`. The mode suffixes (`.lil`, `.sis`...) are not taken, and nor are `ld b,b`, `ld c,c`, `ld d,d` and `ld e,e`, whose opcodes are those suffixes.
+- **eZ80:** ADL mode only (24-bit addresses: `jp`, `call`, `ld rr,nn` and `ld (nn)` take 3 bytes), with the eZ80's own instructions: `ld rr,(hl)` and `ld (hl),rr`, `ld rr,(ix+d)` and back, `lea`, `pea`, `mlt`, `tst`, `in0`, `out0`, `ld mb,a`, `slp`, `stmix`, `rsmix`. Of the mode suffixes, only `.sil` is taken, on `add`, `adc` and `sbc hl,rr` (`rr` not `sp`): 16-bit arithmetic with the carry out of bit 15, for the Z80's float routines. The others (`.lil`, `.sis`...) are not, and nor are `ld b,b`, `ld c,c`, `ld d,d` and `ld e,e`, whose opcodes are the suffixes.
 - **68000:** the 68000's instructions and addressing modes, with the sizes `.b`, `.w` and `.l`. Not taken: the 68010's and later, `movep`, `abcd`, `sbcd`, `nbcd`, `chk`, `tas`, `reset`, `move usp`.
 - **LH5801:** every instruction, with `(X)` for memory in ME0 and `#(X)` for ME1. The encodings come from MAME's LH5801 disassembler ([9.9](platforms/lh5801.md#assembling)).
 

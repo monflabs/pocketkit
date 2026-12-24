@@ -41,7 +41,7 @@ Load the program at 0100h and start it with `G100` in the monitor, or with `CALL
   - Same number syntax, 16-bit arithmetic, `/` rounding toward zero, and the same error codes for CATCH/THROW.
   - EMIT behaves like Forth850's terminal: the cursor, wrapping, scrolling and control codes are the same.
   - BREAK raises THROW -28.
-  - Floating point is computed by Forth850's own library, so the results are the same to the bit.
+  - Floating point is IEEE 754 single precision, complete, on every processor; its Z80 runtime keeps Forth850's loops for + - * /.
 - **Code outside definitions runs at compile time.**
   - It runs in a Forth evaluator built into the compiler.
   - `CONSTANT`s, tables built with `CREATE ,` and `ALLOT`, `DOES>` and your own `IMMEDIATE` words all work.
@@ -90,11 +90,11 @@ On Windows, add the `pkforth` folder to the user's Path (Settings → System →
 | `TMP` `UMD*` `MD*` | Not yet. Their names are reserved and rejected in compiled code |
 | String and extra words: `COMPARE` `SEARCH` `/STRING` `-TRAILING` `>NUMBER` `ROLL` `2ROT` `M*/` `DMAX` … | Done, checked with the Forth 2012 test suite |
 | BASIC's numbers on the PC-G850VS: BASIC's 10-digit decimal arithmetic and functions through the ROM, on a B-stack (`B+` `BSQR` `B.`…), BASIC's variables and arrays (`B@ AB`, `DIM`), and its string functions (`MID$` `S+`…) | Done, compared with BASIC's own `EVAL` by a fuzzer on the PC-G850VS emulator. |
-| Floating point: Forth850's words, IEEE 754 single precision complete (infinities, NaN, -0, subnormal numbers, rounding to the nearest), with exact decimal conversions; computed at compile time by `src/fmath.c` | Done on the Z80: `src/fmath.c` checked against the host's IEEE arithmetic, `>FLOAT` and `REPRESENT` against Python's exact conversions, the Z80 runtime against `src/fmath.c` by a fuzzer. Not yet on the other processors |
+| Floating point: Forth850's words, IEEE 754 single precision complete (infinities, NaN, -0, subnormal numbers, rounding to the nearest), with exact decimal conversions; computed at compile time by `src/fmath.c` | Done on every processor: `src/fmath.c` checked against the host's IEEE arithmetic, `>FLOAT` and `REPRESENT` against Python's exact conversions, each runtime (Z80, eZ80, 68000, LH5801) against IEEE 754 operation by operation (`tests/fops.py`) and against `src/fmath.c` by a fuzzer |
 | Comparison with Forth850 itself, running on the PC-G850VS emulator | Done, in [`Sharp-PC-G850VS/forth/`](../Sharp-PC-G850VS/forth/README.md) |
-| eZ80 in ADL mode, 24-bit cells: a plain machine (`--target ez80`) and the TI-84 Plus CE (`--target ti84ce`, packed as a `.8xp` by pkforth) | Done without floating point, tested on pkforth's eZ80 emulator (`tools/ez80sim`) with the test files, the fuzzer and the Forth 2012 suite. The TI-84 Plus CE runs with stand-ins for TI-OS there: untested on a calculator |
-| 68000, 32-bit cells: a plain machine (`--target m68k`) and the TI-92 Plus (`--target ti92p`, relocated by AMS, packed as a `.9xz` by pkforth), in Motorola's syntax | Done without floating point, tested on pkforth's 68000 emulator (`tools/m68ksim`, around Musashi) with the test files, the fuzzer and the Forth 2012 suite. The TI-92 Plus runs with a loader and stand-ins for AMS there: untested on a calculator |
-| Sharp's LH5801, 16-bit cells stored high byte first: a plain machine (`--target lh5801`) and the PC-1500 / PC-1500A (`--target pc1500`, called from BASIC), in TASM's syntax with Jeff Birt's LH5801 table | Done without floating point, tested on pkforth's LH5801 emulator (`tools/lh5801sim`, around MAME's LH5801 core) with the test files, the fuzzer and the Forth 2012 suite. The PC-1500 runs with stand-ins for its ROM there: untested on a PC-1500 |
+| eZ80 in ADL mode, 24-bit cells: a plain machine (`--target ez80`) and the TI-84 Plus CE (`--target ti84ce`, packed as a `.8xp` by pkforth) | Done, tested on pkforth's eZ80 emulator (`tools/ez80sim`) with the test files, the fuzzer and the Forth 2012 suite. The TI-84 Plus CE runs with stand-ins for TI-OS there: untested on a calculator |
+| 68000, 32-bit cells: a plain machine (`--target m68k`) and the TI-92 Plus (`--target ti92p`, relocated by AMS, packed as a `.9xz` by pkforth), in Motorola's syntax | Done, tested on pkforth's 68000 emulator (`tools/m68ksim`, around Musashi) with the test files, the fuzzer and the Forth 2012 suite. The TI-92 Plus runs with a loader and stand-ins for AMS there: untested on a calculator |
+| Sharp's LH5801, 16-bit cells stored high byte first: a plain machine (`--target lh5801`) and the PC-1500 / PC-1500A (`--target pc1500`, called from BASIC), in TASM's syntax with Jeff Birt's LH5801 table | Done, tested on pkforth's LH5801 emulator (`tools/lh5801sim`, around MAME's LH5801 core) with the test files, the fuzzer and the Forth 2012 suite. The PC-1500 runs with stand-ins for its ROM there: untested on a PC-1500 |
 
 ## Layout
 
@@ -134,7 +134,8 @@ pkforth/
     fmath.c/.h        floats at compile time: IEEE 754 single precision with integers only
   rt/z80/*.asm        generic Z80 runtime modules; only the routines a program uses are included
   rt/z80/fmath_*.asm  the floating-point runtime, IEEE 754 single precision; its loops for + - * /
-                      come from Forth850's rt/z80/ext/forth850/mathr.asm
+                      come from Forth850's rt/z80/ext/forth850/mathr.asm (rt/ez80/fmath_*.asm: the same
+                      in ADL mode; rt/m68k/f*.asm and rt/lh5801/f*.asm: the 68000's and the LH5801's)
   rt/z80/targets/     each machine's own modules: g850/ (EMIT through the ROM, the BREAK handler),
                       z80/ (EMIT to I/O port 1)
   rt/ez80/            the eZ80's runtime modules; targets/ez80/ (EMIT to port 1), targets/ti84ce/ (TI-OS)
@@ -150,7 +151,7 @@ pkforth/
                       around Musashi (tools/ext/musashi/, MIT licence, unchanged; m68ksim_conf.h)
   tools/lh5801sim.cpp the LH5801 emulator (console at F001h in ME1; --pc1500: CALL and ROM stand-ins),
                       around MAME's LH5801 core (tools/ext/mame-lh5801/, BSD-3-Clause, unchanged)
-  tests/              *.fs tests, run_tests.py, fuzz.py, ffuzz.py (floats), suite.py (Forth 2012 test suite),
+  tests/              *.fs tests, run_tests.py, fuzz.py, ffuzz.py and fops.py (floats), suite.py (Forth 2012 test suite),
                       bench.py and bench/ (benchmarks), portable.py (the same output with char
                       signed and unsigned), doc_examples.py (the examples in ../docs/pkforth/),
                       asm_check.py (the assembler, against z88dk for the Z80 and the eZ80),
@@ -165,6 +166,7 @@ python3 pkforth/tests/run_tests.py        # compile every tests/*.fs, run it on 
 python3 pkforth/tests/linking.py          # only the runtime routines a program uses are linked
 python3 pkforth/tests/fuzz.py 300 1       # 300 random programs: compiler evaluator vs. Z80 code on z80sim
 python3 pkforth/tests/ffuzz.py 100 1      # 100 programs of float operations: the same comparison
+python3 pkforth/tests/fops.py --target m68k  # a float runtime, operation by operation, against IEEE 754
 python3 pkforth/tests/suite.py            # Forth 2012 test suite (core, core ext, double, exception, string)
 python3 pkforth/tests/bench.py            # benchmarks (n-queens, sieve, fib, bubble sort), in T-states
 python3 pkforth/tests/bench.py --target m68k   # the same on another processor, in its own cycles

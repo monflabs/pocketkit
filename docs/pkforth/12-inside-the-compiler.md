@@ -107,7 +107,7 @@ A stage that finds an error reports it and keeps going, so that one run shows as
   | `defer_op` | the code of a `DEFER` before the address of its action (its xt points to the code) | `jp` (C3h) |
   | `backend` | the back end that writes the assembly | `target_z80` |
 
-  Each platform names its `Cpu`; `main()` calls `cpu_select()` once the options are read. `cpus[]` lists them, with two test CPUs that have no back end: `eval24` (24-bit cells, low byte first, as an eZ80 in ADL mode) and `eval32` (32-bit cells, high byte first, aligned on 2, as a 68000). `--run --cpu NAME` runs a program in the evaluator with their cells ([13](13-testing-the-compiler.md#other-cell-widths)). The Z80, the eZ80, the 68000 and the LH5801 have back ends; the rest of the compiler reads the cell size, byte order and alignment from the selected `Cpu` and never assumes 16 bits. Floats stay Forth850's 32-bit format, two cells of 16 bits each, whatever the cell width.
+  Each platform names its `Cpu`; `main()` calls `cpu_select()` once the options are read. `cpus[]` lists them, with two test CPUs that have no back end: `eval24` (24-bit cells, low byte first, as an eZ80 in ADL mode) and `eval32` (32-bit cells, high byte first, aligned on 2, as a 68000). `--run --cpu NAME` runs a program in the evaluator with their cells ([13](13-testing-the-compiler.md#other-cell-widths)). The Z80, the eZ80, the 68000 and the LH5801 have back ends; the rest of the compiler reads the cell size, byte order and alignment from the selected `Cpu` and never assumes 16 bits. A float is IEEE 754 binary32 in two cells whatever the cell width: its high 16 bits, sign-extended, on top of its low 16 bits.
 - **Cells.** All arithmetic on the target's values goes through `cell_of()` and `dcell_of()` (`cell.h`), which wrap a value to the selected processor's cell width (and twice that for a double) without relying on implementation-defined C conversions; `ucell_of()` and `udcell_of()` give the same bits unsigned. A cell is held in an `int32_t` and a double in an `int64_t`, wide enough for 32-bit cells; arithmetic that could overflow is done in 64 bits, or on unsigned values for doubles. `cell_get()` and `cell_put()` read and write a cell in the processor's byte order. The types come from `<stdint.h>`, never from `short`, `int`, `long` or plain `char`, whose sizes and signedness differ between hosts. `cell.h` stops the build on a host that breaks the remaining assumptions (8-bit bytes, an `int` of at least 32 bits, two's complement, arithmetic right shift), and `tests/portable.py` checks that the output does not depend on the C compiler.
 - **Source texts.** `lex_push_text()` registers every source with `src_register()`, so the back end can copy source lines into the comments of the output (`src_line()`, `src_line_raw()`).
 
@@ -332,11 +332,11 @@ The back end then generates the word's code without checking anything. [4.8](04-
 
 ## 12.8 Floating point at compile time
 
-pkforth's floats are IEEE 754 single precision, complete ([5.12](05-words.md#512-floating-point)). Every operation has one right result, so the compiler and the machines agree to the bit without sharing code: the compiler has its own implementation in C, and each processor its float runtime in assembly (`rt/z80/fmath_*.asm`).
+pkforth's floats are IEEE 754 single precision, complete ([5.12](05-words.md#512-floating-point)). Every operation has one right result, so the compiler and the machines agree to the bit without sharing code: the compiler has its own implementation in C, and each processor its float runtime in assembly: `rt/z80/fmath_*.asm`, the same in ADL mode for the eZ80 (`rt/ez80/fmath_*.asm`, its 16-bit additions with the `.sil` suffix, and `fop.asm`), `rt/m68k/f*.asm` and `rt/lh5801/f*.asm`. The 68000's and the LH5801's work alike: a 32-bit significand with a sticky bit, one routine that rounds and packs, multiplication by shift and add (by `mulu` on the 68000), restoring division.
 
 - **`src/fmath.c`** is IEEE arithmetic with integers only, whatever the host's floats are:
   - `f32_add()`, `f32_sub()`, `f32_mul()`, `f32_div()`: the exact result with 64-bit integers, then `roundpack()`, which rounds to the nearest (ties to even) and makes the subnormal numbers, the infinities and the zeros. A NaN operand gives the canonical NaN, 7FC00000h, as the runtimes do;
-  - `f32_trunc()`, `f32_floor()`, `f32_round()` (ties to even), `f32_from_i32()`, `f32_to_i32()` (false for a float outside the 32-bit integers, for `F>D`'s -11);
+  - `f32_trunc()`, `f32_floor()`, `f32_round()` (ties to even), `f32_from_i64()`, `f32_to_i64()` (a double of the cell width: 32, 48 or 64 bits; false for a float outside it, for `F>D`'s -11);
   - `fmath_atof()`: a literal, as the prelude's `>FLOAT` reads it. The first 9 significant digits make n, and n × 10^e is rounded once, with big integers (n × 5^e, or a quotient by 5^-e and a sticky bit, then the power of 2).
 - **Users:**
   - the lexer: float literals, through `do_number()`;
@@ -480,7 +480,7 @@ There are no sections: the data and the cells are `defb`/`defw` after the code.
 - By default `F+ F- F* F/` and the other float words are inline:
   1. the operands are moved into BCDE and BCDE' (`exx`);
   2. the `rt_m_` routine is called;
-  3. a carry jumps to the error routine (`rt_frange` and the others in `ferr.asm`);
+  3. for `F>D`, a carry jumps to `rt_fdrange` (`ferr.asm`), which raises -11;
   4. the result is pushed back.
 - With `--size`, each is a call to a shared stub (`fop_*.asm`, `fop2.asm`).
 - `FNEGATE` and `FABS` are always a few inline instructions.
@@ -615,4 +615,4 @@ The build embeds the new files by itself. The front end, the analyser and the ba
 
 Before its back end exists, the front end can already be tested at its cell width: the test CPUs `eval24` and `eval32` run the tests in the evaluator ([13](13-testing-the-compiler.md#other-cell-widths)).
 
-The front end, the IR, the evaluator, the analyser and the optimiser stay as they are: they take the cell size, byte order and alignment from the `Cpu`. Only `prim_cost()` is a Z80 estimate, and floats are Forth850's Z80 library. The eZ80's, the 68000's and the LH5801's show a back end on the engine: its `VOps`, its specialised primitives, and its loops; the LH5801's, the smallest, leaves floats out. A new processor needs its instructions in the assembler too: a file next to `src/asm/z80asm.c`, `m68kasm.c` and `lh5801asm.c`, in the syntax of the processor's maker ([chapter 14](14-the-assembler.md)). A processor with few registers, such as the LH5801 (two for the stack), still gains from the engine: constants and conditions need no register, and most words stay runtime calls.
+The front end, the IR, the evaluator, the analyser and the optimiser stay as they are: they take the cell size, byte order and alignment from the `Cpu`. Only `prim_cost()` is a Z80 estimate. The eZ80's, the 68000's and the LH5801's show a back end on the engine: its `VOps`, its specialised primitives, and its loops; the LH5801's is the smallest. Each has its float runtime in `rt/CPU/`, which `tests/fops.py` checks operation by operation. A new processor needs its instructions in the assembler too: a file next to `src/asm/z80asm.c`, `m68kasm.c` and `lh5801asm.c`, in the syntax of the processor's maker ([chapter 14](14-the-assembler.md)). A processor with few registers, such as the LH5801 (two for the stack), still gains from the engine: constants and conditions need no register, and most words stay runtime calls.

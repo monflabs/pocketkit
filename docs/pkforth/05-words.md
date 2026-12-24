@@ -2757,7 +2757,7 @@ pkforth's floats are IEEE 754 single precision (binary32), complete: every opera
 - **On the stack.** A float takes two cells on the data stack, like a double, with the high cell on top: the high 16 bits of the float, sign-extended to a cell, then the low 16 bits. As in Forth850, there is no separate float stack. The double-cell words work on floats: `2DUP` `2DROP` `2SWAP` `2OVER` `2@` `2!` `2VARIABLE` `2CONSTANT` `2LITERAL`.
 - **Literals.** `1E`, `1.5E3`, `-2.5e-3`: see [5.13](#513-number-syntax). `1.5` without an `E` is a double, not a float. A literal is the float nearest to its value (its first 9 significant digits), as `>FLOAT` gives.
 - **The machine's routines.** `F+` `F-` `F*` `F/` `FTRUNC` `FLOOR` `FROUND` `FNEGATE` `FABS` `D>F` `F>D` are the processor's own code: `rt/z80/fmath_*.asm` for the Z80. The other float words are in Forth, in the prelude (`lib/prelude.fs`), built from them. `>FLOAT` and `REPRESENT` compute with integers as long as needed: their digits are exact.
-- **Processors.** Floats work on the Z80 back end (`--target g850`, `--target z80`). The other back ends refuse the float words for now.
+- **Processors.** Floats work on every back end, with the same bits: the Z80 and the eZ80 (whose runtime is the Z80's, in ADL mode), the 68000 and the LH5801 each have their float runtime in assembly (`rt/CPU/`). The words of [5.12](#512-floating-point) that are not primitives (`>FLOAT`, `REPRESENT`, `F.`, the comparisons) are Forth in the prelude, the same on every processor.
 - **At compile time.** Float literals, and float words on literals, are computed while compiling, by the compiler's own IEEE arithmetic (`src/fmath.c`), which gives the same bits as the machine. So `1E 3E F/` compiles to its result.
 - **Code.** A program includes only the routines that it uses: about 600 bytes on the Z80 for `F+` and `F-`, 1,300 for the four operations, and about 4,500 for a program that prints with `F.`, whose exact conversion is in Forth. By default, each float word in the code is inline: 9 to 20 bytes around the call to its routine. With `--size`, it is a 3-byte call instead.
 
@@ -2926,7 +2926,7 @@ Prints `-5.`.
 <a id="d-gt-f"></a>
 #### `D>F` `( d -- r )`
 
-Convert a double to a float, rounded to the nearest float when it has more than 24 bits. The double must be a 32-bit integer (-2147483648 … 2147483647), whatever the cell width; with wider cells, the bits above are ignored.
+Convert a double to a float, rounded to the nearest float when it has more than 24 bits. The double has two cells, so 32 bits with 16-bit cells, 48 with the eZ80's and 64 with the 68000's.
 
 ```forth
 : MAIN  100000. D>F F.  123456789. D>F F>D D. ;
@@ -2936,7 +2936,7 @@ Prints `100000. 123456792`.
 <a id="f-gt-s"></a>
 #### `F>S` `( r -- n )`
 
-Convert a float to a single, rounding toward zero. Raises -11 ("result out of range") if it does not fit in -32768 … 65535, as `D>S` does, or if r is an infinity or a NaN.
+Convert a float to a single, rounding toward zero. Raises -11 ("result out of range") if it does not fit in a cell, signed or unsigned (-32768 … 65535 with 16-bit cells), as `D>S` does, or if r is an infinity or a NaN.
 
 ```forth
 : MAIN  7.9E F>S .  -7.9E F>S .  1E5 ['] F>S CATCH . 2DROP ;
@@ -2946,10 +2946,10 @@ Prints `7 -7 -11`.
 <a id="f-gt-d"></a>
 #### `F>D` `( r -- d )`
 
-Convert a float to a double, rounding toward zero. Raises -11 if it is not a 32-bit integer (-2147483648 … 2147483647), or if r is an infinity or a NaN.
+Convert a float to a double, rounding toward zero. Raises -11 if it does not fit in a double (-2147483648 … 2147483647 with 16-bit cells), or if r is an infinity or a NaN.
 
 ```forth
-: MAIN  1E9 F>D D.  -2.5E F>D D.  1E10 ['] F>D CATCH . 2DROP ;
+: MAIN  1E9 F>D D.  -2.5E F>D D.  1E30 ['] F>D CATCH . 2DROP ;
 ```
 Prints `1000000000 -2 -11`.
 

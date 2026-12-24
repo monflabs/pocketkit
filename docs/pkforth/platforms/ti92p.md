@@ -1,6 +1,6 @@
 # 9.8 TI-92 Plus (`--target ti92p`)
 
-The TI-92 Plus has a 68000 and AMS, the operating system of TI's 68000 calculators, which runs assembly programs. pkforth compiles for it with the 68000 back end ([9.7](m68k.md)): 32-bit cells, no floating point yet.
+The TI-92 Plus has a 68000 and AMS, the operating system of TI's 68000 calculators, which runs assembly programs. pkforth compiles for it with the 68000 back end ([9.7](m68k.md)): 32-bit cells, IEEE floats.
 
 **Untested on a calculator.** The code pkforth writes for this target runs in pkforth's tests on m68ksim, which loads the program file as AMS would and stands in for the four ROM calls it makes ([below](#testing-without-a-calculator)). AMS itself has not run it.
 

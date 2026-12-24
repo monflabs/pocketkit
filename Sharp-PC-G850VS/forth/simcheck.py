@@ -47,7 +47,7 @@ def programs(nfuzz=40, nffuzz=10):
     for i in range(nfuzz):
         cases.append(("fuzz%d" % i, fz.gen_program(random.Random(4242 + i)), fz.NRES * 2))
     for i in range(nffuzz):
-        cases.append(("ffuzz%d" % i, ff.gen_program(random.Random(4343 + i)), ff.NBYTES))
+        cases.append(("ffuzz%d" % i, ff.gen_program(random.Random(4343 + i)), ff.NRES * 2))
     bad = nix = 0
     for name, src, nbytes in cases:
         fs, asm = os.path.join(out, name + ".fs"), os.path.join(out, name + ".asm")
