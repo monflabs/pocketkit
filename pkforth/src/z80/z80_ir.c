@@ -201,6 +201,258 @@ static void v_or_gen(G *g, Prim p, Loc loc)
     }
 }
 
+/* I_PRIM: a byte test after C@, a flag straight into a branch, else v_prim or the generic code */
+static void ir_prim(G *g, Def *d, int i)
+{
+    Ir *x = &d->code.a[i];
+    if (x->a == P_CFETCH && v_cfetch_test(g, d, i)) return;
+    if ((x->a == P_OR || x->a == P_AND) && i + 1 < d->code.n && d->code.a[i + 1].op == I_0BRANCH
+        && (v_flag_branch(g, d, i, (Prim)x->a) || v_logic_test(g, (Prim)x->a))) return;
+    if (x->a == P_ZEQ && i + 1 < d->code.n && d->code.a[i + 1].op == I_0BRANCH && nvs && top(0)->kind == IT_COND) {
+        top(0)->cc = inv_cc(top(0)->cc);
+        return;
+    }
+    if (!v_prim(g, (Prim)x->a)) {
+        bc_generic_check(g, (Prim)x->a);
+        flush(g);
+        gen_prim(g, (Prim)x->a, x->loc);
+        nvs = 0;
+        vpush_reg(R_HL);
+    }
+}
+
+/* I_0BRANCH: on a condition item, on a constant (a jump or nothing), else a test of the TOS */
+static void ir_0branch(G *g, Ir *x)
+{
+    const char *cc = "z";
+    if (!fill(g, 1)) { flush(g); }
+    if (top(0)->kind == IT_COND) { cc = inv_cc(top(0)->cc); vdrop(); }
+    else if (top(0)->kind == IT_CONST) {
+        int zero = !top(0)->v.sym && !top(0)->v.n;
+        vdrop();
+        if (zero) { to_label(g, x->a); ins(g, "jp      %s__%d", g->b.wl, x->a); g->dead = 1; }
+        return;
+    } else if (!v_test_zero(g)) { flush(g); v_test_zero(g); }
+    to_label(g, x->a);
+    ins(g, "jp      %s, %s__%d", cc, g->b.wl, x->a);
+}
+
+/* DO with the stack in its canonical state and both parameters in memory cells: when the
+ * index and the limit are not in a form the faster code takes */
+static void do_in_memory(G *g, Ir *x, LoopInfo *li)
+{
+    li->in_bc = li->countdown = 0;
+    flush(g);
+    ins(g, "pop     de");
+    if (x->b) { ins(g, "or      a"); ins(g, "sbc     hl, de"); ins(g, "add     hl, de"); }
+    cell_st(g, "hl", CELL_IDX, x->a);
+    cell_st(g, "de", CELL_LIM, x->a);
+    ins(g, "pop     hl");
+    if (x->b) { to_label(g, x->c); ins(g, "jp      z, %s__%d", g->b.wl, x->c); }
+}
+
+/* ?DO's test, before the parameters are stored: Z = (index == limit). Returns 1 when the code
+ * that follows must jump past the loop on Z, 0 when there is no test to make, -1 when the
+ * loop never runs (equal constants: a jump past it, and both items are dropped). */
+static int qdo_test(G *g, Ir *x, Item *lim, Item *idx)
+{
+    if (lim->kind == IT_CONST && idx->kind == IT_CONST) {   /* numbers, or addresses in one area */
+        if (((lim->v.n - idx->v.n) & 0xFFFF) == 0) {
+            vdrop(); vdrop();
+            to_label(g, x->c);
+            ins(g, "jp      %s__%d", g->b.wl, x->c);
+            g->dead = 1;
+            return -1;
+        }
+        return 0;
+    } else {
+        Item *rg = lim->kind == IT_REG ? lim : idx, *o = rg == lim ? idx : lim;
+        int k = newlab(g);
+        if (o->kind == IT_CONST && !o->v.sym && (o->v.n & 0xFFFF) == 0) {
+            ins(g, "ld      a, %s", rh[rg->r]);
+            ins(g, "or      %s", rl[rg->r]);
+        } else {
+            ins(g, "ld      a, %s", rl[rg->r]);
+            if (o->kind == IT_REG) ins(g, "cp      %s", rl[o->r]);
+            else if (o->v.sym) ins(g, "cp      (%s) & 255", val_expr(g, o->v));
+            else cp_byte(g, o->v.n);
+            ins(g, "jr      nz, %s__k%d", g->b.wl, k);
+            ins(g, "ld      a, %s", rh[rg->r]);
+            if (o->kind == IT_REG) ins(g, "cp      %s", rh[o->r]);
+            else if (o->v.sym) ins(g, "cp      (%s) >> 8", val_expr(g, o->v));
+            else cp_byte(g, o->v.n >> 8);
+            klabel(g, k);
+        }
+        return 1;
+    }
+}
+
+/* I_DO: the index and the limit, from the virtual stack, into BC, a countdown, or cells */
+static void ir_do(G *g, Ir *x)
+{
+    LoopInfo *li = &g->loops[x->a];
+    Item *lim, *idx;
+    int jump = 0;
+    li->lim_const = 0;
+    materialize(g);
+    if (li->ptr) {                          /* limit index -> base+limit*s base+index*s */
+        int k;
+        for (k = 0; k < 2; k++) {
+            if (li->scale == 2) v_or_gen(g, P_TWOSTAR, x->loc);
+            if (nvs >= VS_MAX - 1) spill_bottom(g);
+            vpush_const(li->base);
+            v_or_gen(g, P_PLUS, x->loc);
+            v_or_gen(g, P_SWAP, x->loc);
+        }
+    }
+    if (!fill(g, 2) || (x->b && !(li->ptr && li->in_bc) && top(0)->kind == IT_CONST && top(0)->v.sym)
+        || (x->b && !(li->ptr && li->in_bc) && top(1)->kind == IT_CONST && top(1)->v.sym)
+        || (x->b && top(0)->kind == IT_CONST && top(1)->kind == IT_CONST && top(0)->v.sym != top(1)->v.sym)) {
+        do_in_memory(g, x, li);
+        return;
+    }
+    lim = top(1); idx = top(0);
+    if (li->countdown && !(lim->kind == IT_CONST && lim->v.sym) && !(idx->kind == IT_CONST && idx->v.sym)
+        && (lim->kind != IT_CONST || idx->kind != IT_CONST || is_numc(lim))) {
+        if (gen_countdown_do(g, x, li)) return;
+    }
+    li->countdown = 0;
+    lim = top(1); idx = top(0);                 /* the attempt may have spilled items */
+    if (x->b) {                                     /* ?DO: Z = (index == limit) */
+        jump = qdo_test(g, x, lim, idx);
+        if (jump < 0) return;
+    }
+    if (is_numc(lim) || (li->ptr && li->in_bc && lim->kind == IT_CONST)) { li->lim_const = 1; li->lim = lim->v; }
+    if (li->in_bc) {
+        /* the index goes to BC; other items using BC move away first */
+        Item *t = top(0);
+        int i2, others = 0;
+        for (i2 = 0; i2 < nvs - 1; i2++) if (vs[i2].kind == IT_REG && vs[i2].r == R_BC) others = 1;
+        if (others) {
+            int f = get_free(g, 1 << R_BC, 2);
+            if (f < 0) { li->in_bc = 0; goto memory_index; }
+            ins(g, "ld      %s, b", rh[f]); ins(g, "ld      %s, c", rl[f]);
+            for (i2 = 0; i2 < nvs - 1; i2++) if (vs[i2].kind == IT_REG && vs[i2].r == R_BC) vs[i2].r = f;
+            t = top(0);
+        }
+        if (t->kind == IT_CONST) ins(g, "ld      bc, %s", val_expr(g, t->v));
+        else if (t->r != R_BC) { ins(g, "ld      b, %s", rh[t->r]); ins(g, "ld      c, %s", rl[t->r]); }
+        vdrop();
+    } else {
+memory_index:
+        if (!v_cell_store(g, CELL_IDX, x->a)) { flush(g); ins(g, "; internal: DO"); return; }
+    }
+    if (li->lim_const) vdrop();
+    else if (!v_cell_store(g, CELL_LIM, x->a)) { flush(g); return; }
+    if (li->in_bc) g->reserved |= 1 << R_BC;
+    if (jump) { to_label(g, x->c); ins(g, "jp      z, %s__%d", g->b.wl, x->c); }
+}
+
+/* LOOP's test, with the new index in BC: back to the loop's start while it differs from the
+ * limit, a number, or the limit's cell in the frame (C_RSTACK) or next to the word */
+static void loop_test_limit(G *g, Ir *x, LoopInfo *li)
+{
+    if (li->lim_const) {
+        int n = li->lim.n & 0xFFFF;
+        ins(g, "ld      a, c"); cp_byte(g, n); ins(g, "jp      nz, %s__%d", g->b.wl, x->b);
+        ins(g, "ld      a, b"); cp_byte(g, n >> 8); ins(g, "jp      nz, %s__%d", g->b.wl, x->b);
+    } else if (g->cls == C_RSTACK) {
+        int o = cell_off(g, CELL_LIM, x->a);
+        ins(g, "ld      ix, (rt_rp)");
+        ins(g, "ld      a, (ix+%d)", o); ins(g, "cp      c"); ins(g, "jp      nz, %s__%d", g->b.wl, x->b);
+        ins(g, "ld      a, (ix+%d)", o + 1); ins(g, "cp      b"); ins(g, "jp      nz, %s__%d", g->b.wl, x->b);
+    } else {
+        const char *ln = cell_name(g, CELL_LIM, x->a);
+        ins(g, "ld      a, (%s)", ln); ins(g, "cp      c"); ins(g, "jp      nz, %s__%d", g->b.wl, x->b);
+        ins(g, "ld      a, (%s+1)", ln); ins(g, "cp      b"); ins(g, "jp      nz, %s__%d", g->b.wl, x->b);
+    }
+}
+
+/* I_LOOP: count down, or step the index (in BC or its cell) and test it */
+static void ir_loop(G *g, Ir *x)
+{
+    LoopInfo *li = &g->loops[x->a];
+    to_label(g, x->b);                  /* the loop code below uses only A and BC */
+    if (li->countdown) {
+        if (li->b_only) ins(g, "dec     b");
+        else { ins(g, "dec     bc"); ins(g, "ld      a, b"); ins(g, "or      c"); }
+        ins(g, "jp      nz, %s__%d", g->b.wl, x->b);
+        g->reserved &= ~(1 << R_BC);
+        return;
+    }
+    if (li->in_bc) {
+        ins(g, "inc     bc");
+        if (li->ptr && li->scale == 2) ins(g, "inc     bc");
+        if (li->lim_const && li->lim.sym) {     /* an address: its bytes as assembler expressions */
+            const char *e = val_expr(g, li->lim);
+            ins(g, "ld      a, c"); ins(g, "cp      (%s) & 255", e); ins(g, "jp      nz, %s__%d", g->b.wl, x->b);
+            e = val_expr(g, li->lim);
+            ins(g, "ld      a, b"); ins(g, "cp      (%s) >> 8", e); ins(g, "jp      nz, %s__%d", g->b.wl, x->b);
+        } else loop_test_limit(g, x, li);
+        g->reserved &= ~(1 << R_BC);
+        return;
+    }
+    cell_ld(g, "bc", CELL_IDX, x->a);
+    ins(g, "inc     bc");
+    if (li->ptr && li->scale == 2) ins(g, "inc     bc");
+    cell_st(g, "bc", CELL_IDX, x->a);
+    loop_test_limit(g, x, li);
+}
+
+/* I_PLOOP: +LOOP, with the index biased so that V tells the boundary was crossed */
+static void ir_ploop(G *g, Ir *x)
+{
+    LoopInfo *li = &g->loops[x->a];
+    flush(g);
+    ins(g, "ex      de, hl");                                       /* DE = step, TOS at (SP) */
+    cell_ld(g, "hl", CELL_IDX, x->a);
+    if (li->lim_const) ins(g, "ld      bc, %s", val_expr(g, li->lim)); else cell_ld(g, "bc", CELL_LIM, x->a);
+    ins(g, "or      a"); ins(g, "sbc     hl, bc");                  /* index - limit */
+    ins(g, "ld      a, h"); ins(g, "xor     80h"); ins(g, "ld      h, a");   /* biased; CF = 0 */
+    ins(g, "adc     hl, de");                                       /* V: the boundary was crossed */
+    ins(g, "push    af");
+    ins(g, "add     hl, bc");
+    ins(g, "ld      a, h"); ins(g, "xor     80h"); ins(g, "ld      h, a");   /* new index */
+    cell_st(g, "hl", CELL_IDX, x->a);
+    ins(g, "pop     af"); ins(g, "pop     hl");
+    ins(g, "jp      po, %s__%d", g->b.wl, x->b);
+}
+
+/* I_LOOPI: I, from BC, from its cell, or the pointer of a loop that runs on an address */
+static void ir_loopi(G *g, Def *d, int i)
+{
+    Ir *x = &d->code.a[i];
+    int used = 0;
+    if (g->loops[x->a].ptr) {                  /* base I CELLS +  or  I CELLS base +: the pointer itself */
+        int pre = ptr_use(d, i, NULL, NULL, &used);
+        if (pre == 2) vdrop();              /* "base I ...": the base, pushed by the LIT just before */
+    }
+    if (g->loops[x->a].in_bc) copy_from_bc(g);
+    else if (!v_cell_load(g, CELL_IDX, x->a)) { flush(g); ins(g, "push    hl"); cell_ld(g, "hl", CELL_IDX, x->a); }
+    g->skip_ops = used;
+}
+
+/* I_RPUSH: >R, into BC (choose_rslots) or its cell */
+static void ir_rpush(G *g, Def *d, int i)
+{
+    Ir *x = &d->code.a[i];
+    if (g->rbc && g->rbc[i]) { to_bc(g); g->reserved |= 1 << R_BC; return; }
+    if (!v_cell_store(g, CELL_SLOT, x->a)) { flush(g); cell_st(g, "hl", CELL_SLOT, x->a); ins(g, "pop     hl"); }
+}
+
+/* I_RPOP, I_RFETCH: R> and R@, from BC or the cell */
+static void ir_rfetch(G *g, Def *d, int i)
+{
+    Ir *x = &d->code.a[i];
+    if (g->rbc && g->rbc[i]) {
+        copy_from_bc(g);
+        if (g->rbc[i] == 2) g->reserved &= ~(1 << R_BC);
+        return;
+    }
+    if (!v_cell_load(g, CELL_SLOT, x->a)) { flush(g); ins(g, "push    hl"); cell_ld(g, "hl", CELL_SLOT, x->a); }
+}
+
+/* The code of the IR op at i; ops after it that it also took are counted in g->skip_ops. */
 void gen_ir(G *g, Def *d, int i)
 {
     Ir *x = &d->code.a[i];
@@ -217,22 +469,7 @@ void gen_ir(G *g, Def *d, int i)
         vpush_const(x->v);
         vpush_const(val_num(x->b));
         break;
-    case I_PRIM:
-        if (x->a == P_CFETCH && v_cfetch_test(g, d, i)) break;
-        if ((x->a == P_OR || x->a == P_AND) && i + 1 < d->code.n && d->code.a[i + 1].op == I_0BRANCH
-            && (v_flag_branch(g, d, i, (Prim)x->a) || v_logic_test(g, (Prim)x->a))) break;
-        if (x->a == P_ZEQ && i + 1 < d->code.n && d->code.a[i + 1].op == I_0BRANCH && nvs && top(0)->kind == IT_COND) {
-            top(0)->cc = inv_cc(top(0)->cc);
-            break;
-        }
-        if (!v_prim(g, (Prim)x->a)) {
-            bc_generic_check(g, (Prim)x->a);
-            flush(g);
-            gen_prim(g, (Prim)x->a, x->loc);
-            nvs = 0;
-            vpush_reg(R_HL);
-        }
-        break;
+    case I_PRIM: ir_prim(g, d, i); break;
     case I_CALL:
         flush(g);
         if (tail_ok(g, d, i)) {
@@ -252,209 +489,15 @@ void gen_ir(G *g, Def *d, int i)
         ins(g, "jp      %s__%d", g->b.wl, x->a);
         g->dead = 1;
         break;
-    case I_0BRANCH: {
-        const char *cc = "z";
-        if (!fill(g, 1)) { flush(g); }
-        if (top(0)->kind == IT_COND) { cc = inv_cc(top(0)->cc); vdrop(); }
-        else if (top(0)->kind == IT_CONST) {
-            int zero = !top(0)->v.sym && !top(0)->v.n;
-            vdrop();
-            if (zero) { to_label(g, x->a); ins(g, "jp      %s__%d", g->b.wl, x->a); g->dead = 1; }
-            break;
-        } else if (!v_test_zero(g)) { flush(g); v_test_zero(g); }
-        to_label(g, x->a);
-        ins(g, "jp      %s, %s__%d", cc, g->b.wl, x->a);
-        break;
-    }
-    case I_DO: {
-        LoopInfo *li = &g->loops[x->a];
-        Item *lim, *idx;
-        int jump = 0;
-        li->lim_const = 0;
-        materialize(g);
-        if (li->ptr) {                          /* limit index -> base+limit*s base+index*s */
-            int k;
-            for (k = 0; k < 2; k++) {
-                if (li->scale == 2) v_or_gen(g, P_TWOSTAR, x->loc);
-                if (nvs >= VS_MAX - 1) spill_bottom(g);
-                vpush_const(li->base);
-                v_or_gen(g, P_PLUS, x->loc);
-                v_or_gen(g, P_SWAP, x->loc);
-            }
-        }
-        if (!fill(g, 2) || (x->b && !(li->ptr && li->in_bc) && top(0)->kind == IT_CONST && top(0)->v.sym)
-            || (x->b && !(li->ptr && li->in_bc) && top(1)->kind == IT_CONST && top(1)->v.sym)
-            || (x->b && top(0)->kind == IT_CONST && top(1)->kind == IT_CONST && top(0)->v.sym != top(1)->v.sym)) {
-            li->in_bc = li->countdown = 0;
-            flush(g);
-            ins(g, "pop     de");
-            if (x->b) { ins(g, "or      a"); ins(g, "sbc     hl, de"); ins(g, "add     hl, de"); }
-            cell_st(g, "hl", CELL_IDX, x->a);
-            cell_st(g, "de", CELL_LIM, x->a);
-            ins(g, "pop     hl");
-            if (x->b) { to_label(g, x->c); ins(g, "jp      z, %s__%d", g->b.wl, x->c); }
-            break;
-        }
-        lim = top(1); idx = top(0);
-        if (li->countdown && !(lim->kind == IT_CONST && lim->v.sym) && !(idx->kind == IT_CONST && idx->v.sym)
-            && (lim->kind != IT_CONST || idx->kind != IT_CONST || is_numc(lim))) {
-            if (gen_countdown_do(g, x, li)) break;
-        }
-        li->countdown = 0;
-        lim = top(1); idx = top(0);                 /* the attempt may have spilled items */
-        if (x->b) {                                     /* ?DO: Z = (index == limit) */
-            if (lim->kind == IT_CONST && idx->kind == IT_CONST) {   /* numbers, or addresses in one area */
-                if (((lim->v.n - idx->v.n) & 0xFFFF) == 0) {
-                    vdrop(); vdrop();
-                    to_label(g, x->c);
-                    ins(g, "jp      %s__%d", g->b.wl, x->c);
-                    g->dead = 1;
-                    break;
-                }
-            } else {
-                Item *rg = lim->kind == IT_REG ? lim : idx, *o = rg == lim ? idx : lim;
-                int k = newlab(g);
-                jump = 1;
-                if (o->kind == IT_CONST && !o->v.sym && (o->v.n & 0xFFFF) == 0) {
-                    ins(g, "ld      a, %s", rh[rg->r]);
-                    ins(g, "or      %s", rl[rg->r]);
-                } else {
-                    ins(g, "ld      a, %s", rl[rg->r]);
-                    if (o->kind == IT_REG) ins(g, "cp      %s", rl[o->r]);
-                    else if (o->v.sym) ins(g, "cp      (%s) & 255", val_expr(g, o->v));
-                    else cp_byte(g, o->v.n);
-                    ins(g, "jr      nz, %s__k%d", g->b.wl, k);
-                    ins(g, "ld      a, %s", rh[rg->r]);
-                    if (o->kind == IT_REG) ins(g, "cp      %s", rh[o->r]);
-                    else if (o->v.sym) ins(g, "cp      (%s) >> 8", val_expr(g, o->v));
-                    else cp_byte(g, o->v.n >> 8);
-                    klabel(g, k);
-                }
-            }
-        }
-        if (is_numc(lim) || (li->ptr && li->in_bc && lim->kind == IT_CONST)) { li->lim_const = 1; li->lim = lim->v; }
-        if (li->in_bc) {
-            /* the index goes to BC; other items using BC move away first */
-            Item *t = top(0);
-            int i2, others = 0;
-            for (i2 = 0; i2 < nvs - 1; i2++) if (vs[i2].kind == IT_REG && vs[i2].r == R_BC) others = 1;
-            if (others) {
-                int f = get_free(g, 1 << R_BC, 2);
-                if (f < 0) { li->in_bc = 0; goto memory_index; }
-                ins(g, "ld      %s, b", rh[f]); ins(g, "ld      %s, c", rl[f]);
-                for (i2 = 0; i2 < nvs - 1; i2++) if (vs[i2].kind == IT_REG && vs[i2].r == R_BC) vs[i2].r = f;
-                t = top(0);
-            }
-            if (t->kind == IT_CONST) ins(g, "ld      bc, %s", val_expr(g, t->v));
-            else if (t->r != R_BC) { ins(g, "ld      b, %s", rh[t->r]); ins(g, "ld      c, %s", rl[t->r]); }
-            vdrop();
-        } else {
-memory_index:
-            if (!v_cell_store(g, CELL_IDX, x->a)) { flush(g); ins(g, "; internal: DO"); break; }
-        }
-        if (li->lim_const) vdrop();
-        else if (!v_cell_store(g, CELL_LIM, x->a)) { flush(g); break; }
-        if (li->in_bc) g->reserved |= 1 << R_BC;
-        if (jump) { to_label(g, x->c); ins(g, "jp      z, %s__%d", g->b.wl, x->c); }
-        break;
-    }
-    case I_LOOP: {
-        LoopInfo *li = &g->loops[x->a];
-        to_label(g, x->b);                  /* the loop code below uses only A and BC */
-        if (li->countdown) {
-            if (li->b_only) ins(g, "dec     b");
-            else { ins(g, "dec     bc"); ins(g, "ld      a, b"); ins(g, "or      c"); }
-            ins(g, "jp      nz, %s__%d", g->b.wl, x->b);
-            g->reserved &= ~(1 << R_BC);
-            break;
-        }
-        if (li->in_bc) {
-            ins(g, "inc     bc");
-            if (li->ptr && li->scale == 2) ins(g, "inc     bc");
-            if (li->lim_const && li->lim.sym) {     /* an address: its bytes as assembler expressions */
-                const char *e = val_expr(g, li->lim);
-                ins(g, "ld      a, c"); ins(g, "cp      (%s) & 255", e); ins(g, "jp      nz, %s__%d", g->b.wl, x->b);
-                e = val_expr(g, li->lim);
-                ins(g, "ld      a, b"); ins(g, "cp      (%s) >> 8", e); ins(g, "jp      nz, %s__%d", g->b.wl, x->b);
-            } else if (li->lim_const) {
-                int n = li->lim.n & 0xFFFF;
-                ins(g, "ld      a, c"); cp_byte(g, n); ins(g, "jp      nz, %s__%d", g->b.wl, x->b);
-                ins(g, "ld      a, b"); cp_byte(g, n >> 8); ins(g, "jp      nz, %s__%d", g->b.wl, x->b);
-            } else if (g->cls == C_RSTACK) {
-                int o = cell_off(g, CELL_LIM, x->a);
-                ins(g, "ld      ix, (rt_rp)");
-                ins(g, "ld      a, (ix+%d)", o); ins(g, "cp      c"); ins(g, "jp      nz, %s__%d", g->b.wl, x->b);
-                ins(g, "ld      a, (ix+%d)", o + 1); ins(g, "cp      b"); ins(g, "jp      nz, %s__%d", g->b.wl, x->b);
-            } else {
-                const char *ln = cell_name(g, CELL_LIM, x->a);
-                ins(g, "ld      a, (%s)", ln); ins(g, "cp      c"); ins(g, "jp      nz, %s__%d", g->b.wl, x->b);
-                ins(g, "ld      a, (%s+1)", ln); ins(g, "cp      b"); ins(g, "jp      nz, %s__%d", g->b.wl, x->b);
-            }
-            g->reserved &= ~(1 << R_BC);
-            break;
-        }
-        cell_ld(g, "bc", CELL_IDX, x->a);
-        ins(g, "inc     bc");
-        if (li->ptr && li->scale == 2) ins(g, "inc     bc");
-        cell_st(g, "bc", CELL_IDX, x->a);
-        if (li->lim_const) {
-            int n = li->lim.n & 0xFFFF;
-            ins(g, "ld      a, c"); cp_byte(g, n); ins(g, "jp      nz, %s__%d", g->b.wl, x->b);
-            ins(g, "ld      a, b"); cp_byte(g, n >> 8); ins(g, "jp      nz, %s__%d", g->b.wl, x->b);
-        } else if (g->cls == C_RSTACK) {
-            int o = cell_off(g, CELL_LIM, x->a);
-            ins(g, "ld      ix, (rt_rp)");
-            ins(g, "ld      a, (ix+%d)", o); ins(g, "cp      c"); ins(g, "jp      nz, %s__%d", g->b.wl, x->b);
-            ins(g, "ld      a, (ix+%d)", o + 1); ins(g, "cp      b"); ins(g, "jp      nz, %s__%d", g->b.wl, x->b);
-        } else {
-            const char *ln = cell_name(g, CELL_LIM, x->a);
-            ins(g, "ld      a, (%s)", ln); ins(g, "cp      c"); ins(g, "jp      nz, %s__%d", g->b.wl, x->b);
-            ins(g, "ld      a, (%s+1)", ln); ins(g, "cp      b"); ins(g, "jp      nz, %s__%d", g->b.wl, x->b);
-        }
-        break;
-    }
-    case I_PLOOP: {
-        LoopInfo *li = &g->loops[x->a];
-        flush(g);
-        ins(g, "ex      de, hl");                                       /* DE = step, TOS at (SP) */
-        cell_ld(g, "hl", CELL_IDX, x->a);
-        if (li->lim_const) ins(g, "ld      bc, %s", val_expr(g, li->lim)); else cell_ld(g, "bc", CELL_LIM, x->a);
-        ins(g, "or      a"); ins(g, "sbc     hl, bc");                  /* index - limit */
-        ins(g, "ld      a, h"); ins(g, "xor     80h"); ins(g, "ld      h, a");   /* biased; CF = 0 */
-        ins(g, "adc     hl, de");                                       /* V: the boundary was crossed */
-        ins(g, "push    af");
-        ins(g, "add     hl, bc");
-        ins(g, "ld      a, h"); ins(g, "xor     80h"); ins(g, "ld      h, a");   /* new index */
-        cell_st(g, "hl", CELL_IDX, x->a);
-        ins(g, "pop     af"); ins(g, "pop     hl");
-        ins(g, "jp      po, %s__%d", g->b.wl, x->b);
-        break;
-    }
+    case I_0BRANCH: ir_0branch(g, x); break;
+    case I_DO: ir_do(g, x); break;
+    case I_LOOP: ir_loop(g, x); break;
+    case I_PLOOP: ir_ploop(g, x); break;
     case I_LEAVE: to_label(g, x->c); ins(g, "jp      %s__%d", g->b.wl, x->c); g->dead = 1; break;
     case I_UNLOOP: case I_NOP: break;
-    case I_LOOPI: {
-        int used = 0;
-        if (g->loops[x->a].ptr) {                  /* base I CELLS +  or  I CELLS base +: the pointer itself */
-            int pre = ptr_use(d, i, NULL, NULL, &used);
-            if (pre == 2) vdrop();              /* "base I ...": the base, pushed by the LIT just before */
-        }
-        if (g->loops[x->a].in_bc) copy_from_bc(g);
-        else if (!v_cell_load(g, CELL_IDX, x->a)) { flush(g); ins(g, "push    hl"); cell_ld(g, "hl", CELL_IDX, x->a); }
-        g->skip_ops = used;
-        break;
-    }
-    case I_RPUSH:
-        if (g->rbc && g->rbc[i]) { to_bc(g); g->reserved |= 1 << R_BC; break; }
-        if (!v_cell_store(g, CELL_SLOT, x->a)) { flush(g); cell_st(g, "hl", CELL_SLOT, x->a); ins(g, "pop     hl"); }
-        break;
-    case I_RPOP: case I_RFETCH:
-        if (g->rbc && g->rbc[i]) {
-            copy_from_bc(g);
-            if (g->rbc[i] == 2) g->reserved &= ~(1 << R_BC);
-            break;
-        }
-        if (!v_cell_load(g, CELL_SLOT, x->a)) { flush(g); ins(g, "push    hl"); cell_ld(g, "hl", CELL_SLOT, x->a); }
-        break;
+    case I_LOOPI: ir_loopi(g, d, i); break;
+    case I_RPUSH: ir_rpush(g, d, i); break;
+    case I_RPOP: case I_RFETCH: ir_rfetch(g, d, i); break;
     case I_EXIT:
         flush(g);
         buf_puts(g->b.out, MARK_EXIT "\n");
