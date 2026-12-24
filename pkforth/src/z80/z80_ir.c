@@ -1,5 +1,6 @@
-/* z80_ir.c - Z80 code generation: the IR ops (gen_ir), DO loops with the index in BC or
- * counting down, tail calls, and the stack layouts at labels. */
+/* z80_ir.c - Z80 code generation: the IR ops (gen_ir), the choice of a primitive's
+ * specialised code (v_prim), DO loops with the index in BC or counting down, tail calls, and
+ * the stack layouts at labels. */
 #include "z80.h"
 
 
@@ -198,6 +199,71 @@ static void v_or_gen(G *g, Prim p, Loc loc)
         gen_prim(g, p, loc);
         nvs = 0;
         vpush_reg(R_HL);
+    }
+}
+
+/* The code of primitive p specialised for the virtual stack: constants folded, else the
+ * operation for its operands (z80_arith.c, z80_mem.c). 0 if there is none: gen_prim then. */
+int v_prim(G *g, Prim p)
+{
+    /* a pending flag can only be consumed by these; everything else needs a value */
+    if (p != P_ZEQ && p != P_ZNE && p != P_INVERT && p != P_DROP) materialize(g);
+    /* constant operands (after inlining): fold */
+    if (nvs >= 1 && top(0)->kind == IT_CONST) {
+        Value r;
+        if (nvs >= 2 && top(1)->kind == IT_CONST && fold2(p, top(1)->v, top(0)->v, &r)) {
+            vdrop(); vdrop(); vpush_const(r); return 1;
+        }
+        if (fold1(p, top(0)->v, &r)) { vdrop(); vpush_const(r); return 1; }
+    }
+    switch (p) {
+    case P_DUP: case P_DROP: case P_SWAP: case P_OVER: case P_NIP: case P_TUCK: case P_ROT:
+    case P_MROT: case P_TWODUP: case P_TWODROP:
+        return v_stackop(g, p);
+    case P_PLUS: return v_add(g, 0);
+    case P_MINUS: return v_add(g, 1);
+    case P_AND: return v_logic(g, "and", p);
+    case P_OR: return v_logic(g, "or", p);
+    case P_XOR: return v_logic(g, "xor", p);
+    case P_STAR: return v_star(g);
+    case P_SLASH: case P_MOD: case P_SLMOD: return v_div(g, p);
+    case P_EQ: case P_NE: case P_LT: case P_GT: case P_ULT: case P_UGT: case P_ZEQ: case P_ZNE: case P_ZLT:
+        return v_compare(g, p);
+    case P_DZEQ:
+        materialize(g);
+        if (!fill(g, 2) || top(0)->kind != IT_REG || top(1)->kind != IT_REG) return 0;
+        ins(g, "ld      a, %s", rh[top(0)->r]); ins(g, "or      %s", rl[top(0)->r]);
+        ins(g, "or      %s", rh[top(1)->r]); ins(g, "or      %s", rl[top(1)->r]);
+        vdrop(); vdrop();
+        vpush_cond("z");
+        return 1;
+    case P_INC: case P_DEC: case P_INC2: case P_DEC2: case P_CELLPLUS: case P_CHARPLUS: case P_CHARS:
+    case P_ALIGNED: case P_TWOSTAR: case P_CELLS: case P_TWOSLASH: case P_NEGATE: case P_INVERT: case P_ABS:
+        return v_unary(g, p);
+    case P_FETCH: return v_fetch(g, 0);
+    case P_CFETCH: return v_fetch(g, 1);
+    case P_STORE: return v_store(g, 0);
+    case P_CSTORE: return v_store(g, 1);
+    case P_PSTORE: return v_plus_store(g);
+    case P_EMIT: return v_emit(g);
+    case P_TYPE: return v_type(g);
+    case P_CR: case P_SPACE: case P_PAGE:
+        materialize(g);
+        ins(g, "ld      a, %s", p == P_CR ? "0Ah" : p == P_SPACE ? "' '" : "0Ch");
+        ins(g, "call    rt_emit");
+        return 1;
+    case P_PAD: case P_TIB:
+        materialize(g);
+        if (nvs >= VS_MAX - 1) return 0;
+        vpush_const(val_num(p == P_PAD ? g->b.p->plat->pad : g->b.p->plat->tib));
+        return 1;
+    case P_BASE:
+        materialize(g);
+        if (nvs >= VS_MAX - 1) return 0;
+        vpush_const(val_addr(sym_rt(g->b.p, "rt_base"), 0));
+        return 1;
+    default:
+        return 0;
     }
 }
 

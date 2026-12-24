@@ -1,18 +1,16 @@
-/* z80_ops.c - Z80 code generation: the operations specialised for the virtual stack, with
- * constants and registers as operands (v_add, v_compare, v_fetch...); v_prim chooses one, or
- * falls back to gen_prim. */
+/* z80_arith.c - Z80 code generation: arithmetic, logic and comparisons on the virtual stack,
+ * with constants and registers as operands: +, -, AND, OR, XOR, the flag tests and comparisons
+ * (a condition item for the next branch), one-operand ops, *, /, MOD. v_prim (z80_ir.c)
+ * chooses one, or falls back to gen_prim. */
 #include "z80.h"
 
-/* ---------------------------------------------------------------- operations */
-
-
-static void inc_dec(G *g, int r, int n)
+void inc_dec(G *g, int r, int n)
 {
     while (n > 0) { ins(g, "inc     %s", rn[r]); n--; }
     while (n < 0) { ins(g, "dec     %s", rn[r]); n++; }
 }
 
-static int v_add(G *g, int negate)
+int v_add(G *g, int negate)
 {
     Item *a, *b;
     int r, s;
@@ -92,7 +90,7 @@ static int v_add(G *g, int negate)
     return 1;
 }
 
-static int v_logic(G *g, const char *op, Prim p)
+int v_logic(G *g, const char *op, Prim p)
 {
     Item *a, *b;
     int r, s;
@@ -215,7 +213,7 @@ int v_test_zero(G *g)
     return 1;
 }
 
-static int v_compare(G *g, Prim p)
+int v_compare(G *g, Prim p)
 {
     Item *a, *b;
     int s;
@@ -336,253 +334,7 @@ static int v_compare(G *g, Prim p)
     return 1;
 }
 
-static int v_fetch(G *g, int byte)
-{
-    Item *t;
-    int r;
-    if (!fill(g, 1)) return 0;
-    t = top(0);
-    if (t->kind == IT_COND) return 0;
-    if (t->kind == IT_CONST) {
-        Value a;
-        r = get_free(g, 0, 1);
-        if (r < 0) return 0;
-        a = top(0)->v;
-        vdrop();
-        if (byte) {
-            ins(g, "ld      a, (%s)", val_expr(g, a));
-            ins(g, "ld      %s, a", rl[r]);
-            ins(g, "ld      %s, 0", rh[r]);
-        } else ins(g, "ld      %s, (%s)", rn[r], val_expr(g, a));
-        vpush_reg(r);
-        return 1;
-    }
-    if (byte) {
-        r = own_any(g, 0);
-        if (r < 0) return 0;
-        if (r == R_HL) ins(g, "ld      l, (hl)");
-        else { ins(g, "ld      a, (%s)", rn[r]); ins(g, "ld      %s, a", rl[r]); }
-        ins(g, "ld      %s, 0", rh[r]);
-        return 1;
-    }
-    if (!own(g, 0, R_HL)) return 0;
-    ins(g, "ld      a, (hl)"); ins(g, "inc     hl"); ins(g, "ld      h, (hl)"); ins(g, "ld      l, a");
-    return 1;
-}
-
-/* ( x addr -- ) */
-static int v_store(G *g, int byte)
-{
-    Item *x, *a;
-    if (!fill(g, 2)) return 0;
-    x = top(1); a = top(0);
-    if (x->kind == IT_COND || a->kind == IT_COND) return 0;
-    if (a->kind == IT_CONST) {
-        const char *ad = val_expr(g, a->v);
-        static Buf keep;                    /* val_expr's own copy is reused */
-        const char *adb = gen_keep(&keep, ad);
-        if (byte) {
-            if (x->kind == IT_CONST && x->v.sym) return 0;
-            if (x->kind == IT_CONST) ins(g, "ld      a, %d", x->v.n & 255);
-            else ins(g, "ld      a, %s", rl[x->r]);
-            ins(g, "ld      (%s), a", adb);
-        } else {
-            if (x->kind == IT_CONST) {
-                int f = get_free(g, 0, 2);
-                if (f < 0) return 0;
-                x = top(1);
-                ins(g, "ld      %s, %s", rn[f], val_expr(g, x->v));
-                ins(g, "ld      (%s), %s", adb, rn[f]);
-            } else ins(g, "ld      (%s), %s", adb, rn[x->r]);
-        }
-        vdrop(); vdrop();
-        return 1;
-    }
-    /* address in a register */
-    if (byte) {
-        if (x->kind == IT_CONST && x->v.sym) return 0;
-        if (0) {
-        } else if (a->r == R_HL) {
-            if (x->kind == IT_CONST) ins(g, "ld      (hl), %d", x->v.n & 255);
-            else ins(g, "ld      (hl), %s", rl[x->r]);
-        } else {
-            if (x->kind == IT_CONST) ins(g, "ld      a, %d", x->v.n & 255);
-            else ins(g, "ld      a, %s", rl[x->r]);
-            ins(g, "ld      (%s), a", rn[a->r]);
-        }
-        vdrop(); vdrop();
-        return 1;
-    }
-    {
-        int r = pair_hl(g, 0, 1);
-        if (r < 0) return 0;
-        ins(g, "ld      (hl), %s", rl[r]);
-        ins(g, "inc     hl");
-        ins(g, "ld      (hl), %s", rh[r]);
-    }
-    vdrop(); vdrop();
-    return 1;
-}
-
-/* ( n addr -- ) with a constant address */
-static int v_plus_store(G *g)
-{
-    Item *n, *a;
-    const char *ad, *adb;
-    static Buf keep;                        /* val_expr's own copy is reused */
-    if (!fill(g, 2)) return 0;
-    n = top(1); a = top(0);
-    if (a->kind != IT_CONST || n->kind == IT_COND) return 0;
-    ad = val_expr(g, a->v);
-    adb = gen_keep(&keep, ad);
-    if (is_numc(n) && cnum(n) >= -3 && cnum(n) <= 3) {
-        int k = cnum(n), f;
-        f = get_free(g, 0, 2);
-        if (f < 0) return 0;
-        vdrop(); vdrop();
-        ins(g, "ld      %s, (%s)", rn[f], adb);
-        inc_dec(g, f, k);
-        ins(g, "ld      (%s), %s", adb, rn[f]);
-        return 1;
-    }
-    if (n->kind == IT_REG && n->r == R_HL && refs(R_HL) == 1) {
-        int f = free_reg(g, 1 << R_HL);
-        if (f < 0) return 0;
-        ins(g, "ld      %s, (%s)", rn[f], adb);
-        ins(g, "add     hl, %s", rn[f]);
-        ins(g, "ld      (%s), hl", adb);
-        vdrop(); vdrop();
-        return 1;
-    }
-    if (n->kind == IT_REG && !refs(R_HL)) {
-        int s = n->r;
-        ins(g, "ld      hl, (%s)", adb);
-        ins(g, "add     hl, %s", rn[s]);
-        ins(g, "ld      (%s), hl", adb);
-        vdrop(); vdrop();
-        return 1;
-    }
-    return 0;
-}
-
-static int v_emit(G *g)
-{
-    Item *t;
-    if (!fill(g, 1)) return 0;
-    t = top(0);
-    if (t->kind == IT_COND) return 0;
-    if (t->kind == IT_CONST) {
-        if (t->v.sym) return 0;
-        ins(g, "ld      a, %d", t->v.n & 255);
-    } else ins(g, "ld      a, %s", rl[t->r]);
-    ins(g, "call    rt_emit");
-    vdrop();
-    return 1;
-}
-
-/* ( addr len -- ): rt_type takes DE = addr, BC = len and keeps HL */
-static int v_type(G *g)
-{
-    int i;
-    if (!fill(g, 2)) return 0;
-    if (top(0)->kind == IT_COND || top(1)->kind == IT_COND) return 0;
-    for (;;) {                                  /* no other item may live in DE / BC */
-        int busy = 0;
-        for (i = 0; i < nvs - 2; i++)
-            if (vs[i].kind == IT_REG && (vs[i].r == R_DE || vs[i].r == R_BC)) busy = 1;
-        if (!busy) break;
-        spill_bottom(g);
-    }
-    if (top(0)->kind == IT_REG && top(0)->r == R_DE && top(1)->kind == IT_REG && top(1)->r == R_BC) {
-        ins(g, "push    de"); ins(g, "ld      d, b"); ins(g, "ld      e, c"); ins(g, "pop     bc");
-    } else {
-        if (top(1)->kind == IT_REG && top(1)->r == R_BC) {   /* addr first, out of BC */
-            if (!to_reg(g, 1, R_DE)) return 0;
-            if (!to_reg(g, 0, R_BC)) return 0;
-        } else {
-            if (!to_reg(g, 0, R_BC)) return 0;
-            if (!to_reg(g, 1, R_DE)) return 0;
-        }
-    }
-    if (top(0)->r != R_BC || top(1)->r != R_DE) return 0;
-    ins(g, "call    rt_type");
-    vdrop(); vdrop();
-    return 1;
-}
-
-/* Store the item on top into a return-stack cell. */
-int v_cell_store(G *g, int kind, int k)
-{
-    Item *t;
-    if (!fill(g, 1)) return 0;
-    t = top(0);
-    if (t->kind == IT_COND) return 0;
-    if (t->kind == IT_CONST) {
-        int f = get_free(g, 0, 1);
-        if (f < 0) return 0;
-        t = top(0);
-        ins(g, "ld      %s, %s", rn[f], val_expr(g, t->v));
-        cell_st(g, rn[f], kind, k);
-    } else cell_st(g, rn[t->r], kind, k);
-    vdrop();
-    return 1;
-}
-
-int v_cell_load(G *g, int kind, int k)
-{
-    int r;
-    materialize(g);
-    r = get_free(g, 0, 0);
-    if (r < 0 || nvs >= VS_MAX - 1) return 0;
-    cell_ld(g, rn[r], kind, k);
-    vpush_reg(r);
-    return 1;
-}
-
-static int v_stackop(G *g, Prim p)
-{
-    Item a, b, c;
-    int need = p == P_DUP || p == P_DROP ? 1 : p == P_ROT || p == P_MROT ? 3 : p == P_TWODUP || p == P_TWODROP || p == P_SWAP || p == P_OVER || p == P_TUCK || p == P_NIP ? 2 : 0;
-    if (!need) return 0;
-    materialize(g);
-    if (p == P_DROP || p == P_TWODROP || p == P_NIP) {
-        int n = p == P_TWODROP ? 2 : 1, i;
-        for (i = 0; i < n; i++) {
-            if (p == P_NIP) {
-                if (nvs >= 2) { vs[nvs - 2] = vs[nvs - 1]; vdrop(); continue; }
-                if (nvs == 1) {
-                    int f = free_reg(g, 0);
-                    if (f >= 0) ins(g, "pop     %s", rn[f]); else { ins(g, "inc     sp"); ins(g, "inc     sp"); }
-                    continue;
-                }
-                if (!fill(g, 2)) return 0;
-                vs[nvs - 2] = vs[nvs - 1]; vdrop();
-                continue;
-            }
-            if (nvs) { vdrop(); continue; }
-            {
-                int f = free_reg(g, 0);
-                if (f >= 0) ins(g, "pop     %s", rn[f]); else { ins(g, "inc     sp"); ins(g, "inc     sp"); }
-            }
-        }
-        return 1;
-    }
-    if (!fill(g, need)) return 0;
-    if (nvs + 2 > VS_MAX) return 0;
-    switch (p) {
-    case P_DUP: vs[nvs] = vs[nvs - 1]; nvs++; break;
-    case P_SWAP: a = vs[nvs - 1]; vs[nvs - 1] = vs[nvs - 2]; vs[nvs - 2] = a; break;
-    case P_OVER: vs[nvs] = vs[nvs - 2]; nvs++; break;
-    case P_TUCK: a = vs[nvs - 2]; b = vs[nvs - 1]; vs[nvs - 2] = b; vs[nvs - 1] = a; vs[nvs] = b; nvs++; break;
-    case P_ROT: a = vs[nvs - 3]; b = vs[nvs - 2]; c = vs[nvs - 1]; vs[nvs - 3] = b; vs[nvs - 2] = c; vs[nvs - 1] = a; break;
-    case P_MROT: a = vs[nvs - 3]; b = vs[nvs - 2]; c = vs[nvs - 1]; vs[nvs - 3] = c; vs[nvs - 2] = a; vs[nvs - 1] = b; break;
-    case P_TWODUP: vs[nvs] = vs[nvs - 2]; vs[nvs + 1] = vs[nvs - 1]; nvs += 2; break;
-    default: return 0;
-    }
-    return 1;
-}
-
-static int v_unary(G *g, Prim p)
+int v_unary(G *g, Prim p)
 {
     int r, k;
     if (!fill(g, 1)) return 0;
@@ -663,7 +415,7 @@ int div_fast(int c, int size)
     return 0;
 }
 
-static int v_star(G *g)
+int v_star(G *g)
 {
     int n, t = 0, m, b, r = -1;
     if (!fill(g, 2)) return 0;
@@ -720,7 +472,7 @@ static void div_pow2_rem(G *g, int r, int k)
     klabel(g, e);
 }
 
-static int v_div(G *g, Prim p)
+int v_div(G *g, Prim p)
 {
     int n, k, r, q = -1;
     if (!fill(g, 2) || !is_numc(top(0)) || top(1)->kind == IT_COND) return 0;
@@ -752,67 +504,4 @@ void bc_generic_check(G *g, Prim p)
     (void)g;
     if (bc_reserved(g) && (p == P_SLASH || p == P_MOD || p == P_SLMOD))
         diag_fatal(l, "internal: z80 generic multiply or divide with BC reserved");
-}
-
-int v_prim(G *g, Prim p)
-{
-    /* a pending flag can only be consumed by these; everything else needs a value */
-    if (p != P_ZEQ && p != P_ZNE && p != P_INVERT && p != P_DROP) materialize(g);
-    /* constant operands (after inlining): fold */
-    if (nvs >= 1 && top(0)->kind == IT_CONST) {
-        Value r;
-        if (nvs >= 2 && top(1)->kind == IT_CONST && fold2(p, top(1)->v, top(0)->v, &r)) {
-            vdrop(); vdrop(); vpush_const(r); return 1;
-        }
-        if (fold1(p, top(0)->v, &r)) { vdrop(); vpush_const(r); return 1; }
-    }
-    switch (p) {
-    case P_DUP: case P_DROP: case P_SWAP: case P_OVER: case P_NIP: case P_TUCK: case P_ROT:
-    case P_MROT: case P_TWODUP: case P_TWODROP:
-        return v_stackop(g, p);
-    case P_PLUS: return v_add(g, 0);
-    case P_MINUS: return v_add(g, 1);
-    case P_AND: return v_logic(g, "and", p);
-    case P_OR: return v_logic(g, "or", p);
-    case P_XOR: return v_logic(g, "xor", p);
-    case P_STAR: return v_star(g);
-    case P_SLASH: case P_MOD: case P_SLMOD: return v_div(g, p);
-    case P_EQ: case P_NE: case P_LT: case P_GT: case P_ULT: case P_UGT: case P_ZEQ: case P_ZNE: case P_ZLT:
-        return v_compare(g, p);
-    case P_DZEQ:
-        materialize(g);
-        if (!fill(g, 2) || top(0)->kind != IT_REG || top(1)->kind != IT_REG) return 0;
-        ins(g, "ld      a, %s", rh[top(0)->r]); ins(g, "or      %s", rl[top(0)->r]);
-        ins(g, "or      %s", rh[top(1)->r]); ins(g, "or      %s", rl[top(1)->r]);
-        vdrop(); vdrop();
-        vpush_cond("z");
-        return 1;
-    case P_INC: case P_DEC: case P_INC2: case P_DEC2: case P_CELLPLUS: case P_CHARPLUS: case P_CHARS:
-    case P_ALIGNED: case P_TWOSTAR: case P_CELLS: case P_TWOSLASH: case P_NEGATE: case P_INVERT: case P_ABS:
-        return v_unary(g, p);
-    case P_FETCH: return v_fetch(g, 0);
-    case P_CFETCH: return v_fetch(g, 1);
-    case P_STORE: return v_store(g, 0);
-    case P_CSTORE: return v_store(g, 1);
-    case P_PSTORE: return v_plus_store(g);
-    case P_EMIT: return v_emit(g);
-    case P_TYPE: return v_type(g);
-    case P_CR: case P_SPACE: case P_PAGE:
-        materialize(g);
-        ins(g, "ld      a, %s", p == P_CR ? "0Ah" : p == P_SPACE ? "' '" : "0Ch");
-        ins(g, "call    rt_emit");
-        return 1;
-    case P_PAD: case P_TIB:
-        materialize(g);
-        if (nvs >= VS_MAX - 1) return 0;
-        vpush_const(val_num(p == P_PAD ? g->b.p->plat->pad : g->b.p->plat->tib));
-        return 1;
-    case P_BASE:
-        materialize(g);
-        if (nvs >= VS_MAX - 1) return 0;
-        vpush_const(val_addr(sym_rt(g->b.p, "rt_base"), 0));
-        return 1;
-    default:
-        return 0;
-    }
 }

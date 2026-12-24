@@ -1,5 +1,6 @@
 /* z80.h - what the Z80 back end's files share: z80_gen.c (the runtime model, word
- * assembly, the program), z80_prim.c, z80_vstack.c, z80_ops.c, z80_ir.c and z80_peep.c. */
+ * assembly, the program), z80_prim.c, z80_vstack.c, z80_arith.c, z80_mem.c, z80_ir.c and
+ * z80_peep.c. */
 #ifndef Z80_H
 #define Z80_H
 
@@ -96,21 +97,36 @@ int own_any(G *g, int d);
 int pair_hl(G *g, int dh, int ds);
 void flush(G *g);
 
-/* z80_ops.c: the operations specialised for constants and registers */
+/* z80_arith.c: arithmetic, logic and comparisons, specialised for constants and registers */
+void inc_dec(G *g, int r, int n);
+int v_add(G *g, int negate);
+int v_logic(G *g, const char *op, Prim p);
 int v_flag_branch(G *g, Def *d, int i, Prim p);
 int v_logic_test(G *g, Prim p);
 int v_test_zero(G *g);
-int v_cell_store(G *g, int kind, int k);
-int v_cell_load(G *g, int kind, int k);
+int v_compare(G *g, Prim p);
+int v_unary(G *g, Prim p);
 int star_bytes(int c, int size);
 int div_fast(int c, int size);
+int v_star(G *g);
+int v_div(G *g, Prim p);
 void bc_generic_check(G *g, Prim p);
-int v_prim(G *g, Prim p);
+
+/* z80_mem.c: memory, the stack and output, specialised for constants and registers */
+int v_fetch(G *g, int byte);
+int v_store(G *g, int byte);
+int v_plus_store(G *g);
+int v_emit(G *g);
+int v_type(G *g);
+int v_cell_store(G *g, int kind, int k);
+int v_cell_load(G *g, int kind, int k);
+int v_stackop(G *g, Prim p);
 
 /* z80_ir.c: the IR ops, loops and branch layouts */
 int tail_ok(G *g, Def *d, int i);
 void to_label(G *g, int L);
 void setup_layouts(G *g, Def *d);
+int v_prim(G *g, Prim p);
 void gen_ir(G *g, Def *d, int i);
 
 /* the assembly peephole passes (z80_peep.c), on the lines of one word */

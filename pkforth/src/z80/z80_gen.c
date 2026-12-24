@@ -2,8 +2,10 @@
  * epilogue, the choice of its class, word assembly and the program. The rest of the back end:
  *   z80_prim.c    the generic code of each primitive, for the canonical stack
  *   z80_vstack.c  the virtual stack in HL, DE and BC
- *   z80_ops.c     the operations specialised for constants and registers (v_prim)
- *   z80_ir.c      the IR ops (gen_ir), DO loops, tail calls, stack layouts at labels
+ *   z80_arith.c   arithmetic, logic and comparisons, specialised for constants and registers
+ *   z80_mem.c     memory, the stack and output, specialised the same way
+ *   z80_ir.c      the IR ops (gen_ir), the choice of the specialised code (v_prim), DO loops,
+ *                 tail calls, stack layouts at labels
  *   z80_peep.c    the assembly peephole passes
  *   z80.h         what they share (G, the generator's state)
  * What every back end shares (labels, comments, data, the runtime linker, loop analyses, the

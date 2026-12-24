@@ -53,8 +53,9 @@ A stage that finds an error reports it and keeps going, so that one run shows as
 | `src/z80/z80_gen.c` | the Z80 back end: its runtime model, a word's cells, prologue and epilogue, word classes, word assembly, the program's start code |
 | `src/z80/z80_prim.c` | the generic code of each primitive (`gen_prim()`), for the canonical stack |
 | `src/z80/z80_vstack.c` | the virtual stack in HL, DE and BC: filling, spilling, moving items |
-| `src/z80/z80_ops.c` | the operations specialised for constants and registers (`v_prim()` and the `v_` functions) |
-| `src/z80/z80_ir.c` | the code of each IR op (`gen_ir()`), DO loops in BC, tail calls, the stack layouts at labels |
+| `src/z80/z80_arith.c` | arithmetic, logic and comparisons specialised for constants and registers (`v_add()`, `v_compare()`, `v_star()`, `v_div()`...) |
+| `src/z80/z80_mem.c` | memory, the stack and output specialised the same way (`v_fetch()`, `v_store()`, `v_stackop()`, `v_emit()`...) |
+| `src/z80/z80_ir.c` | the code of each IR op (`gen_ir()`), the choice of a primitive's specialised code (`v_prim()`), DO loops in BC, tail calls, the stack layouts at labels |
 | `src/z80/z80.h` | what the Z80 back end's files share: `G`, the generator's state |
 | `src/z80/z80_peep.c` | the passes over a word's Z80 assembly: peephole, redundant loads, `djnz`, `jr`, T-states |
 | `src/z80/z80cpu.h` | a Z80 core, shared by `tools/z80sim.c` and `src/fmath.c` |
@@ -401,7 +402,7 @@ The back end has its own, target-specific optimisations ([12.11](#1211-the-z80-b
 
 ## 12.11 The Z80 back end
 
-`src/z80/` writes the program as one assembly file. Its only export is `target_z80` (`src/target.h`), whose `generate()` is `z80_generate()` (`z80_gen.c`). The state of the generator is one `G` (`z80.h`), passed to every function: the word being generated, its loops, the registers kept for a loop index, the stack layouts at its labels. The code of each IR op is in `z80_ir.c`, of each primitive in `z80_prim.c` (generic) and `z80_ops.c` (specialised), the virtual stack's moves in `z80_vstack.c`, and the passes over the assembly of each word in `z80_peep.c`.
+`src/z80/` writes the program as one assembly file. Its only export is `target_z80` (`src/target.h`), whose `generate()` is `z80_generate()` (`z80_gen.c`). The state of the generator is one `G` (`z80.h`), passed to every function: the word being generated, its loops, the registers kept for a loop index, the stack layouts at its labels. The code of each IR op is in `z80_ir.c`, of each primitive in `z80_prim.c` (generic) and `z80_arith.c` and `z80_mem.c` (specialised, chosen by `v_prim()` in `z80_ir.c`), the virtual stack's moves in `z80_vstack.c`, and the passes over the assembly of each word in `z80_peep.c`.
 
 What does not depend on the processor is in `src/gen/` (`gen.h`), for every back end:
 - `Gen`, the state of the output, which a back end's own state starts with, and `AsmSyntax`, the back end's directives (`defb`, `defw`, `defm`; the 68000's `dc.b`, `dc.l`; the LH5801's `db`, `dw`), the runtime names its start code defines, its `falls_through()`, and the directive that aligns data, if the processor needs one (the 68000's `even`, before each data area, after the strings and after each runtime module);
@@ -574,7 +575,7 @@ When a stage reports errors, `main()` stops before the next one. So the analyser
 
 1. a `PRIM` line in `PRIM_LIST` (`src/ir/prims.h`), with its stack effect and flags;
 2. its case in `eval_prim()` (`src/front/eval.c`), if it can run at compile time (`PF_COMPILE_OK`);
-3. its code in `gen_prim()` (`src/z80/z80_prim.c`), and in `v_prim()` if that is worth it (`src/z80/z80_ops.c`). A long routine goes in a runtime module;
+3. its code in `gen_prim()` (`src/z80/z80_prim.c`), and in `v_prim()` (`src/z80/z80_ir.c`) if that is worth it, with its code in `z80_arith.c` or `z80_mem.c`. A long routine goes in a runtime module;
 4. if it can throw, the flag `PF_THROWS` (16); if the optimiser can fold it, a case in `fold1()` or `fold2()`; its size in `prim_cost()`;
 5. a test in `tests/`, and its entry in chapter 5.
 
