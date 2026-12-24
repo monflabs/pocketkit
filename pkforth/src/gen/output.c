@@ -91,6 +91,10 @@ static char *unique_label(Gen *g, const char *prefix, const char *name)
     }
     buf_puts(&b, suffix);
     if (b.n == strlen(prefix)) buf_puts(&b, "anon");
+    if (g->syn->max_label && b.n > (size_t)g->syn->max_label - 10) {
+        b.n = (size_t)g->syn->max_label - 10;           /* room for _NN and __kNNN */
+        b.s[b.n] = 0;
+    }
     base = b.s;
     for (;;) {
         Buf t = { 0 };

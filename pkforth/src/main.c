@@ -1,19 +1,28 @@
 /* main.c - pkforth (Pocket Forth): compile a Forth850 program to the assembly of the
- * target machine's processor.
+ * target machine's processor, and assemble it.
  *
- *   pkforth [options] prog.fs [-o prog.asm]
+ *   pkforth [options] prog.fs [-o prog.asm|prog.bin|prog.8xp|prog.9xz]
+ *   pkforth [options] prog.asm -o prog.bin       (only assemble)
  */
 #include "front/compile.h"
 #include "analyze/analyze.h"
 #include "target.h"
 #include "platform.h"
 #include "version.h"
+#include "asm/asm.h"
+#include "asm/pack.h"
+#include <ctype.h>
 #include <string.h>
 #include <stdlib.h>
 
 static void usage(void)
 {
-    fputs("usage: pkforth [options] prog.fs [-o out.asm]\n"
+    fputs("usage: pkforth [options] prog.fs [-o out.asm|out.bin|out.8xp|out.9xz]\n"
+          "       pkforth [options] prog.asm -o out.bin   (assemble a file, for --target's processor)\n"
+          "  -o FILE          the output, by its extension: .asm the assembly (the default), .bin the\n"
+          "                   program's bytes, .8xp a TI-84 Plus CE program, .9xz a TI-92 Plus program\n"
+          "  -l FILE          also write a listing of the assembly (addresses and bytes)\n"
+          "  --name NAME      the program's name on a calculator (default: the output file's)\n"
           "  --entry WORD     word to run (default: MAIN, else the last colon definition)\n"
           "  --target NAME    machine to compile for (default g850; --target help lists them)\n"
           "  --org ADDR       load address (default: the machine's, 0100h for g850; 0x.., ..h or $.. for hex)\n"
@@ -48,6 +57,79 @@ static int parse_int(const char *s)
     return (int)strtol(s, NULL, 10);
 }
 
+static const char *file_ext(const char *f)
+{
+    const char *dot = strrchr(f, '.'), *slash = strrchr(f, '/'), *bslash = strrchr(f, '\\');
+    if (bslash && (!slash || bslash > slash)) slash = bslash;
+    return dot && (!slash || dot > slash) ? dot : "";
+}
+
+static char *base_name(const char *f)
+{
+    const char *slash = strrchr(f, '/'), *bslash = strrchr(f, '\\'), *ext = file_ext(f);
+    if (bslash && (!slash || bslash > slash)) slash = bslash;
+    if (slash) f = slash + 1;
+    return xstrndup(f, *ext ? (size_t)(ext - f) : strlen(f));
+}
+
+static int write_file(const char *name, const void *data, size_t n, int text)
+{
+    FILE *f = fopen(name, text ? "w" : "wb");
+    if (!f) { perror(name); return 1; }
+    if (n && fwrite(data, 1, n, f) != n) { perror(name); fclose(f); return 1; }
+    if (fclose(f)) { perror(name); return 1; }
+    return 0;
+}
+
+/* Assemble text for the platform's processor and write outname, by its extension; listing:
+ * a listing file too, or NULL. mine: the text is pkforth's own output (an error in it is
+ * pkforth's). */
+static int assemble_and_write(const Platform *pl, const char *srcname, const char *text, const char *outname,
+                              const char *listing, const char *calcname, int mine)
+{
+    const AsmCpu *ac = asm_cpu_for(pl->cpu->name);
+    const char *ext = file_ext(outname);
+    int as_text = !*ext || asm_ieq(ext, ".asm") || asm_ieq(ext, ".s"), rc = 0;
+    AsmResult r;
+    if (!ac) {
+        if (!as_text || listing) { fprintf(stderr, "pkforth: no assembler for the %s yet: write a .asm\n", pl->cpu->name); return 1; }
+        return write_file(outname, text, strlen(text), 1);
+    }
+    if (asm_run(ac, srcname, text, listing != NULL, &r)) {
+        if (mine) fprintf(stderr, "pkforth: internal error: its assembly for %s does not assemble (above)\n", pl->name);
+        if (mine && as_text) write_file(outname, text, strlen(text), 1);     /* to look at */
+        asm_result_free(&r);
+        return 1;
+    }
+    if (listing) rc |= write_file(listing, r.listing, strlen(r.listing), 1);
+    if (as_text) rc |= write_file(outname, r.text, strlen(r.text), 1);
+    else if (asm_ieq(ext, ".bin")) rc |= write_file(outname, r.bin, r.size, 0);
+    else if (asm_ieq(ext, ".8xp") || asm_ieq(ext, ".9xz")) {
+        unsigned char *f = NULL;
+        size_t fn = 0;
+        const char *err;
+        char *nm = calcname ? xstrdup(calcname) : base_name(outname), *c;
+        if (asm_ieq(ext, ".8xp")) {
+            for (c = nm; *c; c++) *c = (char)toupper((unsigned char)*c);
+            err = strcmp(pl->cpu->name, "ez80") ? "a .8xp holds an eZ80 program: --target ti84ce" : pack_8xp(r.bin, r.size, nm, &f, &fn);
+        } else {
+            for (c = nm; *c; c++) *c = (char)tolower((unsigned char)*c);
+            if (strcmp(pl->cpu->name, "m68k") || r.org != 0) err = "a .9xz holds a 68000 program assembled at 0: --target ti92p";
+            else if (r.unmovable) err = "the program has addresses AMS cannot move (an address computed from a label)";
+            else err = pack_9xz(r.bin, r.size, r.relocs, r.nrelocs, nm, "main", &f, &fn);
+        }
+        if (err) { fprintf(stderr, "pkforth: %s: %s\n", outname, err); rc = 1; }
+        else rc |= write_file(outname, f, fn, 0);
+        free(f);
+        free(nm);
+    } else {
+        fprintf(stderr, "pkforth: %s: the output is .asm, .bin, .8xp or .9xz\n", outname);
+        rc = 1;
+    }
+    asm_result_free(&r);
+    return rc;
+}
+
 static char *default_output(const char *in)
 {
     const char *dot = strrchr(in, '.');
@@ -65,10 +147,9 @@ int main(int argc, char **argv)
     Program prog;
     Compiler *c;
     Analysis an;
-    const char *in = NULL, *outname = NULL, *entry = NULL;
+    const char *in = NULL, *outname = NULL, *entry = NULL, *listing = NULL, *calcname = NULL;
     const Cpu *run_cpu = NULL;
     int i, dump = 0, run = 0, dump_addr = -1, dump_len = 0;
-    FILE *out;
     Loc nowhere = { NULL, 0, 0 };
 
     memset(&prog, 0, sizeof prog);
@@ -88,6 +169,8 @@ int main(int argc, char **argv)
         const char *a = argv[i];
         if (!strcmp(a, "--version")) { printf("pkforth " PKFORTH_VERSION "\n"); return 0; }
         else if (!strcmp(a, "-o") && i + 1 < argc) outname = argv[++i];
+        else if (!strcmp(a, "-l") && i + 1 < argc) listing = argv[++i];
+        else if (!strcmp(a, "--name") && i + 1 < argc) calcname = argv[++i];
         else if (!strcmp(a, "--entry") && i + 1 < argc) entry = argv[++i];
         else if (!strcmp(a, "--target") && i + 1 < argc) {
             const char *t = argv[++i];
@@ -140,6 +223,16 @@ int main(int argc, char **argv)
         return 2;
     }
     cpu_select(run_cpu ? run_cpu : prog.plat->cpu);
+    if (asm_ieq(file_ext(in), ".asm") || asm_ieq(file_ext(in), ".s")) {  /* only assemble */
+        char *text = read_file(in, NULL);
+        int rc;
+        if (!text) { fprintf(stderr, "pkforth: cannot read %s\n", in); return 1; }
+        if (!outname) { char *b = base_name(in); outname = xmalloc(strlen(b) + 5); sprintf((char *)outname, "%s.bin", b); }
+        if (!strcmp(outname, in)) { fprintf(stderr, "pkforth: %s would overwrite its input\n", in); return 2; }
+        rc = assemble_and_write(prog.plat, in, text, outname, listing, calcname, 0);
+        free(text);
+        return rc;
+    }
     compiler_start(c);
     if (prog.org < 0) prog.org = prog.plat->org;
     if (!prog.plat->brk) prog.brk_mode = 0;
@@ -209,9 +302,15 @@ int main(int argc, char **argv)
         for (i = 0; i < an.code.n; i++) ir_dump(stderr, &prog, an.code.a[i]);
     if (g_errors) return 1;
 
-    out = fopen(outname, "w");
-    if (!out) { perror(outname); return 1; }
-    if (prog.plat->cpu->backend->generate(&prog, &an, out)) { fclose(out); remove(outname); return 1; }
-    fclose(out);
-    return 0;
+    {
+        Buf text = { 0 };
+        char *srcname;
+        int rc;
+        if (prog.plat->cpu->backend->generate(&prog, &an, &text)) return 1;
+        srcname = asm_ieq(file_ext(outname), ".asm") ? xstrdup(outname) : default_output(in);
+        rc = assemble_and_write(prog.plat, srcname, text.s ? text.s : "", outname, listing, calcname, 1);
+        free(srcname);
+        buf_free(&text);
+        return rc;
+    }
 }

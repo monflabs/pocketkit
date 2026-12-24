@@ -337,14 +337,17 @@ def chunks(path, entries_src, rt_tests, opts):
             f.write("\n".join(src) + "\n")
         asm = path[:-3] + "_" + name.lower() + ".asm"
         r = pkforth(opts + ["--entry", name, path, "-o", asm])
-        if r.returncode:
-            raise SystemExit("cannot compile %s:\n%s" % (name, r.stderr))
-        try:
-            binf = MACHINE.assemble(asm)
-        except RuntimeError as e:
-            if not ("segment overflow" in str(e) or "too large" in str(e)) or len(part) == 1:
-                raise
-            binf = None                 # more than the assembler takes: too large
+        binf = None
+        if r.returncode:                # pkforth assembles its output: it may be too large
+            if "too large" not in r.stderr or len(part) == 1:
+                raise SystemExit("cannot compile %s:\n%s" % (name, r.stderr))
+        else:
+            try:
+                binf = MACHINE.assemble(asm)
+            except RuntimeError as e:
+                if not ("segment overflow" in str(e) or "too large" in str(e)) or len(part) == 1:
+                    raise
+                binf = None             # more than the assembler takes: too large
         size = os.path.getsize(binf) if binf and os.path.exists(binf) else 1 << 20
         if size > MACHINE.max_bin and len(part) > 1:
             todo[:0] = [part[:len(part) // 2], part[len(part) // 2:]]
@@ -395,7 +398,7 @@ def run_file(key, opts, verbose):
         with open(path, "w") as f:
             f.write("\n".join(full + [": ALLTESTS RESET-TESTS %s REPORT ;" % " ".join("TST_%d" % n for n in rts)]) + "\n")
         rr = pkforth(["--entry", "ALLTESTS", path, "-o", path[:-3] + ".asm"])
-        if rr.returncode == 0:
+        if rr.returncode == 0 or "program too large" in rr.stderr:    # it compiles; chunks() splits it
             break
         moved = 0
         for m in re.finditer(r":(\d+):\d+: error: (\S+)?", rr.stderr):

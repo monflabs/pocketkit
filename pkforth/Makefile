@@ -6,7 +6,7 @@
 
 CC      ?= cc
 CFLAGS  ?= -std=c99 -O2 -Wall -Wextra -pedantic
-SRCS    := $(wildcard src/*.c src/front/*.c src/ir/*.c src/analyze/*.c src/gen/*.c src/z80/*.c src/ez80/*.c src/m68k/*.c src/lh5801/*.c)
+SRCS    := $(wildcard src/*.c src/front/*.c src/ir/*.c src/analyze/*.c src/gen/*.c src/z80/*.c src/ez80/*.c src/m68k/*.c src/lh5801/*.c src/asm/*.c)
 SRCS    := $(filter-out src/embedded.c,$(SRCS)) src/embedded.c
 HDRS    := $(wildcard src/*.h src/*/*.h)
 # every processor's and machine's runtime modules and preludes; embed groups them by folder

@@ -172,10 +172,10 @@ static const Platform ti92p = {
  * grows up from C000h, the return stack (S) down from EFFFh. */
 
 static const char *const lh5801_start[] = {
-    "        LDI     XH,0EFh                 ; the return stack",
-    "        LDI     XL,0FFh",
+    "        LDI     XH,$EF                  ; the return stack",
+    "        LDI     XL,$FF",
     "        STX     S",
-    "        LDI     UH,0C0h                 ; the data stack",
+    "        LDI     UH,$C0                  ; the data stack",
     "        LDI     UL,0",
     NULL
 };
@@ -195,11 +195,11 @@ static const Platform lh5801 = {
  * are areas of the program (data.asm); the program returns to BASIC with S as it was. */
 
 static const char *const pc1500_start[] = {
-    "        LDI     XH,hi(rt_rstack_top)    ; the return stack, in the program",
-    "        LDI     XL,lo(rt_rstack_top)",
+    "        LDI     XH,rt_rstack_top >> 8   ; the return stack, in the program",
+    "        LDI     XL,rt_rstack_top & $FF",
     "        STX     S",
-    "        LDI     UH,hi(rt_dstack)        ; the data stack, in the program",
-    "        LDI     UL,lo(rt_dstack)",
+    "        LDI     UH,rt_dstack >> 8       ; the data stack, in the program",
+    "        LDI     UL,rt_dstack & $FF",
     "        SJP     rt_pc_init              ; clear the display",
     NULL
 };

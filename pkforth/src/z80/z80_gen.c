@@ -2421,9 +2421,9 @@ static int falls_through(const char *s, const char *e)
 /* ---------------------------------------------------------------- program */
 
 static const char *const z80_builtin[] = { "rt_exit", "rt_bsp", "rt_sp0", "rt_rp", "rt_bp", NULL };
-static const AsmSyntax z80_syntax = { "defb", "defw", "defm", z80_builtin, falls_through, NULL };
+static const AsmSyntax z80_syntax = { "defb", "defw", "defm", z80_builtin, falls_through, NULL, 0 };
 
-static int z80_generate(Program *p, Analysis *an, FILE *out)
+static int z80_generate(Program *p, Analysis *an, Buf *out)
 {
     G g;
     int i;
@@ -2490,9 +2490,9 @@ static int z80_generate(Program *p, Analysis *an, FILE *out)
     if (an->uses_rstack || strstr(g.b.o.s, "rt_rp")) buf_puts(&head, "rt_rp:  defw    0\n");
     if (strstr(g.b.o.s, "rt_bp")) buf_puts(&head, "rt_bp:  defw    0\n");
 
-    fputs(head.s, out);
-    fputs(g.b.o.s ? g.b.o.s : "", out);
-    fputs("\nforth_end:\n", out);
+    buf_puts(out, head.s);
+    buf_puts(out, g.b.o.s ? g.b.o.s : "");
+    buf_puts(out, "\nforth_end:\n");
     buf_free(&head);
     return g_errors ? 1 : 0;
 }

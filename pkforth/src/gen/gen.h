@@ -23,6 +23,9 @@ typedef struct {
        each data area, after the strings and before each runtime module; NULL when the
        processor needs no alignment */
     const char *align_dir;
+    /* the longest label the processor's usual assembler takes (TASM: 32), 0: no limit. A
+       longer name is cut, so that the word's local labels (name__k12) fit too. */
+    int max_label;
 } AsmSyntax;
 
 /* ---------------------------------------------------------------- the output */

@@ -14,8 +14,8 @@ rt_uncaught:
         CPI     A,0C8h
         BZS     rt_uncaught_q
 rt_uncaught_1:
-        LDI     XH,hi(rt_uncaught_msg)
-        LDI     XL,lo(rt_uncaught_msg)
+        LDI     XH,rt_uncaught_msg >> 8
+        LDI     XL,rt_uncaught_msg & $FF
 rt_uncaught_2:
         LIN     X
         BZS     rt_uncaught_3
@@ -68,6 +68,6 @@ rt_uncaught_6:
 rt_uncaught_q:
         JMP     rt_exit
 rt_uncaught_msg:
-        db      "ERROR ",0
+        .byte      "ERROR ",0
 rt_uncaught_n:
-        db      0
+        .byte      0

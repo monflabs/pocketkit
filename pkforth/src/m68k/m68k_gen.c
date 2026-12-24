@@ -473,9 +473,9 @@ static int falls_through(const char *s, const char *e)
 }
 
 static const char *const m68k_builtin[] = { "rt_exit", "rt_bsp", "rt_sp0", NULL };
-static const AsmSyntax m68k_syntax = { "dc.b", "dc.l", "dc.b", m68k_builtin, falls_through, "even" };
+static const AsmSyntax m68k_syntax = { "dc.b", "dc.l", "dc.b", m68k_builtin, falls_through, "even", 0 };
 
-static int m68k_generate(Program *p, Analysis *an, FILE *out)
+static int m68k_generate(Program *p, Analysis *an, Buf *out)
 {
     M m;
     int i;
@@ -516,9 +516,9 @@ static int m68k_generate(Program *p, Analysis *an, FILE *out)
     buf_puts(&head, "rt_bsp: dc.l    0\n");
     buf_puts(&head, "rt_sp0: dc.l    0\n");
 
-    fputs(head.s, out);
-    fputs(m.b.o.s ? m.b.o.s : "", out);
-    fputs("\nforth_end:\n", out);
+    buf_puts(out, head.s);
+    buf_puts(out, m.b.o.s ? m.b.o.s : "");
+    buf_puts(out, "\nforth_end:\n");
     buf_free(&head);
     return g_errors ? 1 : 0;
 }

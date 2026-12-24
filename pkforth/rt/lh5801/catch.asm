@@ -4,8 +4,8 @@
 ; CATCH's caller: U (with the whole data stack in memory), then the previous handler.
 ; rt_handler holds S above the newest frame, 0 when there is none.
 
-rt_handler: dw  0
-rt_catch_xt: dw 0
+rt_handler: .word  0
+rt_catch_xt: .word 0
 
 ; CATCH: X = xt, Y = TOS, the rest at U.
 rt_catch:

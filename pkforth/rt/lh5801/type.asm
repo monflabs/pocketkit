@@ -34,4 +34,4 @@ rt_type_1:
 rt_type_2:
         RTN
 rt_type_n:
-        dw      0
+        .word      0

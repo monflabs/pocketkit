@@ -176,15 +176,14 @@ class TI84CESim(EZ80Sim):
     sim_args = ("--ti84ce",)
 
 
-def asm68k(asm, reloc=None):
-    """Assemble asm with pkforth's 68000 assembler (tools/asm68k.py) into a .bin next to it;
-    returns the path of the .bin. reloc: also write the relocation list there."""
-    binf = os.path.splitext(asm)[0] + ".bin"
-    r = subprocess.run([sys.executable, os.path.join(FORTH, "tools", "asm68k.py"), asm, "-o", binf,
-                        *(["--reloc", reloc] if reloc else [])], capture_output=True, text=True)
+def pkasm(asm, target, ext=".bin", name=None):
+    """Assemble asm with pkforth's own assembler, for target's processor, into a file next to
+    it (.bin, or .8xp, .9xz); returns its path."""
+    out = os.path.splitext(asm)[0] + ext
+    r = subprocess.run([PKFORTH, "--target", target, asm, "-o", out, *(["--name", name] if name else [])], capture_output=True, text=True)
     if r.returncode:
         raise RuntimeError("assembly failed:\n" + r.stdout + r.stderr)
-    return binf
+    return out
 
 
 class M68kSim(Z80Sim):
@@ -206,12 +205,12 @@ class M68kSim(Z80Sim):
         return build.M68KSIM
 
     def assemble(self, asm):
-        return asm68k(asm)
+        return pkasm(asm, self.target)
 
 
 class TI92PSim(M68kSim):
     """A program for the TI-92 Plus (--target ti92p): assembled at 0 with its relocations,
-    packed into a .9xz by tools/to9xz.py, then loaded, relocated and run by m68ksim --ti92p,
+    packed into a .9xz by pkforth, then loaded, relocated and run by m68ksim --ti92p,
     with stand-ins for the AMS ROM calls it makes: pkforth's code, the packer and the
     relocations are tested, not AMS. PAD is inside the program: no fuzz."""
     name = "m68ksim --ti92p"
@@ -221,24 +220,7 @@ class TI92PSim(M68kSim):
     sim_args = ("--ti92p",)
 
     def assemble(self, asm):
-        base = os.path.splitext(asm)[0]
-        asm68k(asm, reloc=base + ".rel")
-        r = subprocess.run([sys.executable, os.path.join(FORTH, "tools", "to9xz.py"), base + ".bin", base + ".rel",
-                            "-o", base + ".9xz", "--name", "prog"], capture_output=True, text=True)
-        if r.returncode:
-            raise RuntimeError("packing failed:\n" + r.stdout + r.stderr)
-        return base + ".9xz"
-
-
-def asm5801(asm):
-    """Assemble asm with pkforth's LH5801 assembler (tools/asm5801.py) into a .bin next to it;
-    returns the path of the .bin."""
-    binf = os.path.splitext(asm)[0] + ".bin"
-    r = subprocess.run([sys.executable, os.path.join(FORTH, "tools", "asm5801.py"), asm, "-o", binf],
-                       capture_output=True, text=True)
-    if r.returncode:
-        raise RuntimeError("assembly failed:\n" + r.stdout + r.stderr)
-    return binf
+        return pkasm(asm, self.target, ".9xz", name="prog")
 
 
 class LH5801Sim(Z80Sim):
@@ -260,7 +242,7 @@ class LH5801Sim(Z80Sim):
         return build.LH5801SIM
 
     def assemble(self, asm):
-        return asm5801(asm)
+        return pkasm(asm, self.target)
 
 
 class PC1500Sim(LH5801Sim):

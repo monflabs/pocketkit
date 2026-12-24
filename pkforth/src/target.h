@@ -11,7 +11,7 @@
 typedef struct {
     const char *name;
     /* write the complete program; returns 0 on success */
-    int (*generate)(Program *p, Analysis *a, FILE *out);
+    int (*generate)(Program *p, Analysis *a, Buf *out);
 } Target;
 
 extern const Target target_z80;

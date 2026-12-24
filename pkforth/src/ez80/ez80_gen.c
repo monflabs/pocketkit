@@ -535,9 +535,9 @@ static int falls_through(const char *s, const char *e)
 }
 
 static const char *const ez80_builtin[] = { "rt_exit", "rt_bsp", "rt_sp0", NULL };
-static const AsmSyntax ez80_syntax = { "defb", "defp", "defm", ez80_builtin, falls_through, NULL };
+static const AsmSyntax ez80_syntax = { "defb", "defp", "defm", ez80_builtin, falls_through, NULL, 0 };
 
-static int ez80_generate(Program *p, Analysis *an, FILE *out)
+static int ez80_generate(Program *p, Analysis *an, Buf *out)
 {
     E e;
     int i;
@@ -576,9 +576,9 @@ static int ez80_generate(Program *p, Analysis *an, FILE *out)
     buf_puts(&head, "rt_bsp: defp    0\n");
     buf_puts(&head, "rt_sp0: defp    0\n");
 
-    fputs(head.s, out);
-    fputs(e.b.o.s ? e.b.o.s : "", out);
-    fputs("\nforth_end:\n", out);
+    buf_puts(out, head.s);
+    buf_puts(out, e.b.o.s ? e.b.o.s : "");
+    buf_puts(out, "\nforth_end:\n");
     buf_free(&head);
     return g_errors ? 1 : 0;
 }

@@ -11,10 +11,10 @@
 ; The display is one line. A character past its end, or CR, waits for a key and then clears
 ; it; PAGE clears it. rt_emit keeps X, Y and U. Not tested on a PC-1500: lh5801sim --pc1500
 ; stands in for these routines.
-CHAR_OUT   = 0ED4Dh
-LCD_CLR    = 0EE71h
-WAIT_4_KB  = 0E243h
-CURSOR_PTR = 7875h
+CHAR_OUT   .equ 0ED4Dh
+LCD_CLR    .equ 0EE71h
+WAIT_4_KB  .equ 0E243h
+CURSOR_PTR .equ 7875h
 
 rt_emit:
         PSH     X
