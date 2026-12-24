@@ -166,6 +166,7 @@ python3 pkforth/tests/fuzz.py 300 1       # 300 random programs: compiler evalua
 python3 pkforth/tests/ffuzz.py 100 1      # 100 programs of float operations: the same comparison
 python3 pkforth/tests/suite.py            # Forth 2012 test suite (core, core ext, double, exception, string)
 python3 pkforth/tests/bench.py            # benchmarks (n-queens, sieve, fib, bubble sort), in T-states
+python3 pkforth/tests/bench.py --target m68k   # the same on another processor, in its own cycles
 python3 pkforth/tests/portable.py         # the compiler's output does not depend on the signedness of char
 python3 pkforth/tests/doc_examples.py     # every example in docs/pkforth/ prints what the documentation says
 python3 pkforth/tools/fmath.py --check    # the floating-point runtime is what tools/fmath.py makes from mathr.asm

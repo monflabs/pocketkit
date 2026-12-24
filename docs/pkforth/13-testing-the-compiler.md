@@ -82,7 +82,7 @@ pkforth tests itself on a plain Z80. Its tests need only a C compiler and Python
 
   How the same files fare in the real Forth850 is in [`Sharp-PC-G850VS/forth/README.md`](https://github.com/monflabs/pocketkit/blob/main/Sharp-PC-G850VS/forth/README.md).
 
-- **`tests/bench.py`** times the programs in `tests/bench/` on z80sim. Each defines `BENCH ( -- n )` and an `\ expect n` line, and the program must print that n. The time of one `BENCH` is the difference between a run that calls it and one that does not, so start-up and output are not counted. With `--target z80`:
+- **`tests/bench.py [--target T]`** times the programs in `tests/bench/` on one of pkforth's machines, z80sim by default. Each defines `BENCH ( -- n )` and an `\ expect n` line, and the program must print that n. Wider cells may give another n, on a line with the test files' qualifier: `\ expect cells=32 n`. The time of one `BENCH` is the difference between a run that calls it and one that does not, so start-up and output are not counted. Each emulator counts in its own processor's units (Z80 T-states, eZ80 bus cycles, 68000 and LH5801 clock cycles), so only the times of one target compare. With `--target z80`:
 
   | Benchmark | What it does | T-states | s at 8 MHz | Bytes |
   |---|---|---|---|---|

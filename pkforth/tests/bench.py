@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
-"""Benchmarks: the programs in tests/bench/, timed in T-states on a machine (z80sim by default).
+"""Benchmarks: the programs in tests/bench/, timed on one of pkforth's machines (z80sim by default).
 
     python3 pkforth/tests/bench.py                 # all of tests/bench/*.fs
     python3 pkforth/tests/bench.py nqueens fib     # some of them
+    python3 pkforth/tests/bench.py --target m68k   # on another of pkforth's machines
     PKFORTH_OPTS="--size" python3 pkforth/tests/bench.py
 
 Each benchmark defines BENCH ( -- n ) and has an "\\ expect n" line; the program must
-print that n. The time of one BENCH is the difference between a run that calls it and a
-run that does not, so start-up and output are not counted. Seconds are for a 8 MHz Z80
-(the PC-G850VS clock).
+print that n. A wider cell may give another n: "\\ expect cells=24,32 n" (run_tests.py's
+qualifiers) is then the n for those cells. The time of one BENCH is the difference between a run that calls it and a
+run that does not, so start-up and output are not counted. Each machine counts time in its
+own processor's units (T-states, bus cycles or clock cycles: tools/*sim), so only numbers of
+one machine compare. Seconds are for 8 million of them a second (the PC-G850VS's Z80 clock).
 
 As a module: main(machine, baseline) times on another machine and adds a column for
 another system: baseline(name, source) returns its T-states (Sharp-PC-G850VS/forth/bench.py compares
@@ -22,6 +25,7 @@ BENCH = os.path.join(HERE, "bench")
 OUT = os.path.join(FORTH, "build", "bench")
 sys.path.insert(0, HERE)
 import machine  # noqa: E402
+import run_tests  # noqa: E402
 
 CLOCK = 8e6
 
@@ -41,21 +45,37 @@ def compile_run(m, name, src, main, opts, out):
     return res
 
 
+def expected(src, m):
+    """The n the benchmark src must print on machine m: its expect line for m's cells."""
+    plain = want = None
+    for v in re.findall(r"^\\ expect (.*?)\s*$", src, re.M):
+        applies, qual, n = run_tests.qualified(v, m)
+        if not qual:
+            plain = n
+        elif applies:
+            want = n
+    return want if want is not None else plain
+
+
 def main(m=None, baseline=None, baseline_name="", out=OUT):
-    m = m or machine.Z80Sim()
     args = sys.argv[1:]
+    if "--target" in args:
+        k = args.index("--target")
+        m = m or machine.for_target(args[k + 1])
+        del args[k:k + 2]
+    m = m or machine.Z80Sim()
     names = [a for a in args if not a.startswith("-")] or \
         sorted(f[:-3] for f in os.listdir(BENCH) if f.endswith(".fs"))
     opts = os.environ.get("PKFORTH_OPTS", "").split()
     machine.build.ensure_pkforth()
     print("pkforth --target %s on %s%s" % (m.target, m.name, ", against " + baseline_name if baseline else ""))
     print("%-10s %12s %12s %8s %8s %6s" % ("", baseline_name[:12], "pkforth", "", "", "pkforth"))
-    print("%-10s %12s %12s %8s %8s %6s" % ("benchmark", "T-states" if baseline else "", "T-states", "seconds",
+    print("%-10s %12s %12s %8s %8s %6s" % ("benchmark", "T-states" if baseline else "", "time", "seconds",
                                            "speed" if baseline else "", "bytes"))
     bad = 0
     for nm in names:
         src = open(os.path.join(BENCH, nm + ".fs")).read()
-        want = re.search(r"\\ expect (-?\d+)", src).group(1)
+        want = expected(src, m)
         t0 = compile_run(m, nm, src, "", opts, out).states
         r1 = compile_run(m, nm, src, "BENCH DROP", opts, out)
         r2 = compile_run(m, nm, src, "BENCH .", opts, out)

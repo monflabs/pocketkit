@@ -1,6 +1,8 @@
 \ bubble.fs - bubble sort of 300 cells filled by a linear congruential generator, then a
 \ checksum that depends on the order: nested DO loops, @ and !, signed compares.
 \ expect -15539
+\ expect cells=24 -4123553
+\ expect cells=32 -1033547907
 
 300 CONSTANT N
 CREATE DATA N CELLS ALLOT
