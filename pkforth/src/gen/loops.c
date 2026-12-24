@@ -207,7 +207,7 @@ int loop_end(Def *d, int i)
  * The first copy runs on the address, the second (loop numbers in noptr[]) on the index.
  * With --size the loop is not doubled: it runs on the index. Only the loops that reg_ok()
  * accepts are looked at: those the back end may run on an address. */
-char *guard_ptr_loops(Def *d, int size, int (*reg_ok)(Def *d, int i))
+char *guard_ptr_loops(Def *d, int size, int (*reg_ok)(Def *d, int i, void *ctx), void *ctx)
 {
     VEC(Ir) out = { 0 };
     VEC(int) safe = { 0 };
@@ -218,7 +218,7 @@ char *guard_ptr_loops(Def *d, int size, int (*reg_ok)(Def *d, int i))
         Value base = { 0 };
         int j, nlit, scale = 0, tz = 0;
         int64_t turns;                              /* the turns an address loop can make */
-        if (c[i].op != I_DO || !reg_ok(d, i) || !loop_uses_i(d, i)) {
+        if (c[i].op != I_DO || !reg_ok(d, i, ctx) || !loop_uses_i(d, i)) {
             VEC_PUSH(out, c[i]);
             continue;
         }

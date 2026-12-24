@@ -115,8 +115,9 @@ void loop_labels_free(LoopLabels *ll);
 
 /* Strength reduction of cell loops is exact only while the address does not wrap around:
    loops that reg_ok() accepts and that run on an address get a test of their count, or are
-   marked to run on the index. Returns noptr[]: per loop, 1 = run on the index. */
-char *guard_ptr_loops(Def *d, int size, int (*reg_ok)(Def *d, int i));
+   marked to run on the index. Returns noptr[]: per loop, 1 = run on the index. ctx is passed
+   to reg_ok (the back end's state). */
+char *guard_ptr_loops(Def *d, int size, int (*reg_ok)(Def *d, int i, void *ctx), void *ctx);
 
 /* ---------------------------------------------------------------- the virtual stack */
 
