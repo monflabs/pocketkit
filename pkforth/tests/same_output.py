@@ -86,6 +86,10 @@ def main(argv):
     with ThreadPoolExecutor(jobs) as ex:
         same = list(ex.map(case, cases))
     bad = [c for c, s in zip(cases, same) if not s]
+    for t in TARGETS:                   # how many of each target differ
+        k = sum(1 for b in bad if b[3] == t)
+        if k:
+            print("      --target %s: %d different" % (t, k))
     for _, _, fs, t, o in bad[:40]:
         print("DIFF  --target %s %s %s" % (t, " ".join(o), os.path.relpath(fs, REPO)))
     print("same_output: %d compilations, %s" % (len(cases), "all the same" if not bad else "%d different" % len(bad)))

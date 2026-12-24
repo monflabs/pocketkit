@@ -59,7 +59,9 @@ void vg_materialize(Gen *g)
     if (!nvs || top(0)->kind != IT_COND) return;
     cc = top(0)->cc;
     vdrop();
-    r = vg_get_free(g, 0, 0);           /* spilling must leave the flags alone */
+    g->flags_live++;                    /* spilling must leave the flags alone */
+    r = vg_get_free(g, 0, 0);
+    g->flags_live--;
     OPS->cond_to_reg(g, cc, r);
     vpush_reg(r);
 }
@@ -243,7 +245,9 @@ static void ir_0branch(Gen *g, Ir *x)
         if (zero) { vg_to_label(g, x->a); OPS->jump(g, NULL, x->a); g->dead = 1; }
         return;
     } else if (!OPS->test_zero(g)) { vg_flush(g); OPS->test_zero(g); }
+    g->flags_live++;
     vg_to_label(g, x->a);
+    g->flags_live--;
     OPS->jump(g, cc, x->a);
 }
 

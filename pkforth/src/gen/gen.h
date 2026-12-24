@@ -71,6 +71,8 @@ typedef struct Gen {
     Layout *lay;            /* per label: its stack layout */
     LoopLabels ll;          /* force1, loop, zero, one */
     int dead;               /* the code here cannot be reached by falling through */
+    int flags_live;         /* > 0: the flags hold a condition that a branch will test, so the
+                               moves the engine asks for must leave them alone */
 } Gen;
 
 void gen_ins(Gen *g, const char *fmt, ...);         /* an instruction line */
@@ -166,6 +168,9 @@ struct VOps {
     int second;                 /* the second item's register in a layout of 2 */
     const int *order;           /* the registers that hold items, in order of preference */
     int norder;
+    /* The moves (push, pop, push_const, drop_mem, mov, xchg, ld_const) must leave the flags
+       alone while g->flags_live > 0: between a comparison and its branch, and while a condition
+       is turned into a value. */
     void (*push)(Gen *g, int r);                    /* the item in r onto the memory stack */
     void (*pop)(Gen *g, int r);                     /* the top memory cell into r */
     void (*push_const)(Gen *g, Value v, int f);     /* v onto the memory stack; f: a free register, or -1 */

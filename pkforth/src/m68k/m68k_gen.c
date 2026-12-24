@@ -1,6 +1,9 @@
 /* m68k_gen.c - 68000 code generation: 32-bit cells, high byte first, words and longs at even
  * addresses. The assembly is Motorola's syntax, which pkforth's own assembler
- * (src/asm/m68kasm.c) takes, and vasm, Devpac or A68k.
+ * (src/asm/m68kasm.c) takes, and vasm, Devpac or A68k. The rest of the back end:
+ *   m68k_prim.c   the generic code of each primitive, for the canonical stack
+ *   m68k_opt.c    the specialised code of the primitives, on the virtual stack
+ *   m68k.h        what they share (M, the generator's state)
  *
  * Runtime model (the conventions of rt/m68k/):
  *   D7     the top of the data stack (TOS)
@@ -12,241 +15,92 @@
  *          routines may change them (rt_emit keeps every register). A5 is left to the
  *          machine.
  *
- * The code is plain: one snippet per IR op, then a peephole pass that removes the push and
- * pop of the TOS between snippets and folds a literal into the next operation. Branches
- * inside a word have no size: the assembler makes them short when it can. Calls and
- * addresses are absolute (jsr label, #label): a machine that moves the program relocates
- * them with the assembler's --reloc list. What every back end shares is in src/gen/.
+ * The code is made by the optimising generator's engine (src/gen/vgen.c): between calls, the
+ * top items of the stack stay in D7, D6, D5, D4, D3 and D2, as constants, or as a condition in
+ * the flags, and the operations work on them there (m68k_opt.c). This file gives the engine
+ * the 68000's instructions (m68k_vops) and the IR ops that are the back end's own (m68k_ir):
+ * primitives, DO loops, I, >R, R@ and R>. A peephole pass then cleans up the moves between the
+ * generic code of primitives. Branches inside a word have no size: the assembler makes them
+ * short when it can. Calls and addresses are absolute (jsr label, #label): a machine that
+ * moves the program relocates them with the assembler's --reloc list. What every back end
+ * shares is in src/gen/.
  */
 #include "../version.h"
-#include "../gen/gen.h"
-#include <string.h>
-#include <stdlib.h>
-#include <ctype.h>
+#include "m68k.h"
 
-typedef struct {
-    Gen b;
-    Def *d;
-    int frame;                  /* bytes of the word's frame on SP */
-} M;
+/* ---------------------------------------------------------------- the engine's operations */
 
-#define ins(m, ...) gen_ins(&(m)->b, __VA_ARGS__)
-#define lab(m, ...) gen_lab(&(m)->b, __VA_ARGS__)
-#define val_expr(m, v) gen_val_expr(&(m)->b, v)
+/* A move sets the flags on the 68000. While they are live (g->flags_live), a push or a pop is
+ * a movem, which leaves them alone, and the other moves keep them in D0 (move from SR is not
+ * privileged on the 68000). */
+static void sr_save(Gen *g) { if (g->flags_live) gen_ins(g, "move.w  sr,d0"); }
+static void sr_restore(Gen *g) { if (g->flags_live) gen_ins(g, "move.w  d0,ccr"); }
 
-/* ---------------------------------------------------------------- helpers */
-
-static void push_tos(M *m) { ins(m, "move.l  d7,-(a6)"); }
-static void pop_tos(M *m) { ins(m, "move.l  (a6)+,d7"); }
-static void call(M *m, const char *rt) { ins(m, "jsr     %s", rt); }
-static int newk(M *m) { return gen_newlab(&m->b); }
-static void klabel(M *m, int k) { gen_klabel(&m->b, k); }
-static void bk(M *m, const char *cc, int k) { ins(m, "b%-6s %s__k%d", cc, m->b.wl, k); }
-
-/* D7 = the condition cc ? -1 : 0 */
-static void flag(M *m, const char *cc) { ins(m, "s%-6s d7", cc); ins(m, "ext.w   d7"); ins(m, "ext.l   d7"); }
-
-/* cells of the frame: >R slot k, then the index and limit of loop k */
-static int slot_off(int k) { return 4 * k; }
-static int idx_off(M *m, int k) { return 4 * (m->d->nslots + 2 * k); }
-static int lim_off(M *m, int k) { return idx_off(m, k) + 4; }
-
-/* D7 = (A6)+ OP D7, for MAX MIN UMAX UMIN: keep D7 when cc holds after cmp.l d0,d7 */
-static void keep_if(M *m, const char *cc)
+static void op_push(Gen *g, int r)
 {
-    int k = newk(m);
-    ins(m, "move.l  (a6)+,d0");
-    ins(m, "cmp.l   d0,d7");
-    bk(m, cc, k);
-    ins(m, "move.l  d0,d7");
-    klabel(m, k);
+    if (g->flags_live) gen_ins(g, "movem.l d%d,-(a6)", r); else gen_ins(g, "move.l  d%d,-(a6)", r);
 }
 
-static void shift(M *m, const char *op)
+static void op_pop(Gen *g, int r)
 {
-    int k1 = newk(m), k2 = newk(m);
-    ins(m, "move.l  d7,d1");
-    pop_tos(m);
-    ins(m, "cmp.l   #31,d1");
-    bk(m, "ls", k1);
-    ins(m, "moveq   #0,d7");
-    bk(m, "ra", k2);
-    klabel(m, k1);
-    ins(m, "%s.l   d1,d7", op);
-    klabel(m, k2);
+    if (g->flags_live) gen_ins(g, "movem.l (a6)+,d%d", r); else gen_ins(g, "move.l  (a6)+,d%d", r);
 }
 
-/* ---------------------------------------------------------------- primitives */
+static int small(Value v) { return !v.sym && (int32_t)cell_of(v.n) >= -128 && (int32_t)cell_of(v.n) <= 127; }
 
-static void gen_prim(M *m, Prim p, Loc loc)
+static void op_push_const(Gen *g, Value v, int f)
 {
-    int k;
-    switch (p) {
-    /* stack */
-    case P_DUP: push_tos(m); break;
-    case P_DROP: pop_tos(m); break;
-    case P_SWAP: ins(m, "move.l  (a6),d0"); ins(m, "move.l  d7,(a6)"); ins(m, "move.l  d0,d7"); break;
-    case P_OVER: ins(m, "move.l  (a6),d0"); push_tos(m); ins(m, "move.l  d0,d7"); break;
-    case P_NIP: ins(m, "addq.l  #4,a6"); break;
-    case P_TUCK: ins(m, "move.l  (a6),d0"); ins(m, "move.l  d7,(a6)"); ins(m, "move.l  d0,-(a6)"); break;
-    case P_ROT:                                 /* ( a b c -- b c a ) */
-        ins(m, "move.l  4(a6),d0"); ins(m, "move.l  (a6),4(a6)"); ins(m, "move.l  d7,(a6)"); ins(m, "move.l  d0,d7");
-        break;
-    case P_MROT:                                /* ( a b c -- c a b ) */
-        ins(m, "move.l  (a6),d0"); ins(m, "move.l  4(a6),(a6)"); ins(m, "move.l  d7,4(a6)"); ins(m, "move.l  d0,d7");
-        break;
-    case P_QDUP: k = newk(m); ins(m, "tst.l   d7"); bk(m, "eq", k); push_tos(m); klabel(m, k); break;
-    case P_TWODUP: ins(m, "move.l  (a6),d0"); push_tos(m); ins(m, "move.l  d0,-(a6)"); break;
-    case P_TWODROP: ins(m, "addq.l  #4,a6"); pop_tos(m); break;
-    case P_TWOSWAP:                             /* ( a b c d -- c d a b ) */
-        ins(m, "move.l  8(a6),d0"); ins(m, "move.l  4(a6),d1"); ins(m, "move.l  (a6),8(a6)"); ins(m, "move.l  d7,4(a6)");
-        ins(m, "move.l  d0,(a6)"); ins(m, "move.l  d1,d7");
-        break;
-    case P_TWOOVER:                             /* ( a b c d -- a b c d a b ) */
-        ins(m, "move.l  8(a6),d0"); ins(m, "move.l  4(a6),d1"); push_tos(m); ins(m, "move.l  d0,-(a6)"); ins(m, "move.l  d1,d7");
-        break;
-    case P_PICK: ins(m, "lsl.l   #2,d7"); ins(m, "move.l  0(a6,d7.l),d7"); break;
-    case P_DEPTH:
-        ins(m, "move.l  rt_sp0,d0"); ins(m, "sub.l   a6,d0"); ins(m, "lsr.l   #2,d0"); push_tos(m); ins(m, "move.l  d0,d7");
-        break;
-    case P_CLEAR: ins(m, "move.l  rt_sp0,a6"); break;
-    case P_SPFETCH: push_tos(m); ins(m, "move.l  a6,d7"); break;
-    case P_SPSTORE: ins(m, "move.l  d7,a6"); pop_tos(m); break;
-
-    /* arithmetic */
-    case P_PLUS: ins(m, "add.l   (a6)+,d7"); break;
-    case P_MINUS: ins(m, "move.l  (a6)+,d0"); ins(m, "sub.l   d7,d0"); ins(m, "move.l  d0,d7"); break;
-    case P_STAR: call(m, "rt_mul"); break;
-    case P_SLASH: call(m, "rt_slash"); break;
-    case P_MOD: call(m, "rt_mod"); break;
-    case P_SLMOD: call(m, "rt_slmod"); break;
-    case P_STARSLASH: call(m, "rt_starslash"); break;
-    case P_STARSLMOD: call(m, "rt_starslmod"); break;
-    case P_NEGATE: ins(m, "neg.l   d7"); break;
-    case P_ABS: k = newk(m); ins(m, "tst.l   d7"); bk(m, "pl", k); ins(m, "neg.l   d7"); klabel(m, k); break;
-    case P_MAX: keep_if(m, "ge"); break;
-    case P_MIN: keep_if(m, "le"); break;
-    case P_UMAX: keep_if(m, "cc"); break;
-    case P_UMIN: keep_if(m, "ls"); break;
-    case P_INC: case P_CHARPLUS: ins(m, "addq.l  #1,d7"); break;
-    case P_DEC: ins(m, "subq.l  #1,d7"); break;
-    case P_INC2: ins(m, "addq.l  #2,d7"); break;
-    case P_DEC2: ins(m, "subq.l  #2,d7"); break;
-    case P_CELLPLUS: ins(m, "addq.l  #4,d7"); break;
-    case P_CELLS: ins(m, "lsl.l   #2,d7"); break;
-    case P_TWOSTAR: ins(m, "add.l   d7,d7"); break;
-    case P_TWOSLASH: ins(m, "asr.l   #1,d7"); break;
-    case P_CHARS: break;
-    case P_ALIGNED:
-        if (cpu->align > 1) { ins(m, "addq.l  #%d,d7", cpu->align - 1); ins(m, "and.l   #%d,d7", -cpu->align); }
-        break;
-    case P_LSHIFT: shift(m, "lsl"); break;
-    case P_RSHIFT: shift(m, "lsr"); break;
-    case P_MSTAR: call(m, "rt_mstar"); break;
-    case P_UMSTAR: call(m, "rt_umstar"); break;
-    case P_UMSLMOD: call(m, "rt_umslmod"); break;
-    case P_SMREM: call(m, "rt_smrem"); break;
-    case P_FMMOD: call(m, "rt_fmmod"); break;
-    case P_MPLUS:                               /* ( lo hi n -- lo hi ) */
-        k = newk(m);
-        ins(m, "move.l  d7,d0"); ins(m, "moveq   #0,d1"); ins(m, "tst.l   d0"); bk(m, "pl", k); ins(m, "moveq   #-1,d1");
-        klabel(m, k);
-        pop_tos(m); ins(m, "add.l   d0,(a6)"); ins(m, "addx.l  d1,d7");
-        break;
-    case P_STOD: push_tos(m); ins(m, "add.l   d7,d7"); ins(m, "subx.l  d7,d7"); break;
-    case P_DPLUS:                               /* ( lo1 hi1 lo2 hi2 -- lo hi ) */
-        ins(m, "move.l  (a6)+,d0"); ins(m, "move.l  (a6)+,d1"); ins(m, "add.l   d0,(a6)"); ins(m, "addx.l  d1,d7");
-        break;
-    case P_DMINUS:
-        ins(m, "move.l  (a6)+,d0"); ins(m, "move.l  (a6)+,d1"); ins(m, "sub.l   d0,(a6)"); ins(m, "subx.l  d7,d1");
-        ins(m, "move.l  d1,d7");
-        break;
-    case P_DNEGATE: ins(m, "neg.l   (a6)"); ins(m, "negx.l  d7"); break;
-    case P_DABS: k = newk(m); ins(m, "tst.l   d7"); bk(m, "pl", k); ins(m, "neg.l   (a6)"); ins(m, "negx.l  d7"); klabel(m, k); break;
-    case P_DTOS: call(m, "rt_dtos"); break;
-    case P_D2STAR: ins(m, "move.l  (a6),d0"); ins(m, "add.l   d0,d0"); ins(m, "move.l  d0,(a6)"); ins(m, "addx.l  d7,d7"); break;
-    case P_D2SLASH: ins(m, "move.l  (a6),d0"); ins(m, "asr.l   #1,d7"); ins(m, "roxr.l  #1,d0"); ins(m, "move.l  d0,(a6)"); break;
-
-    /* logic and comparison */
-    case P_AND: ins(m, "and.l   (a6)+,d7"); break;
-    case P_OR: ins(m, "or.l    (a6)+,d7"); break;
-    case P_XOR: ins(m, "move.l  (a6)+,d0"); ins(m, "eor.l   d0,d7"); break;
-    case P_INVERT: ins(m, "not.l   d7"); break;
-    /* cmp.l (a6)+,d7 sets the flags of x2 - x1 (x2 in D7) */
-    case P_EQ: ins(m, "cmp.l   (a6)+,d7"); flag(m, "eq"); break;
-    case P_NE: ins(m, "cmp.l   (a6)+,d7"); flag(m, "ne"); break;
-    case P_LT: ins(m, "cmp.l   (a6)+,d7"); flag(m, "gt"); break;
-    case P_GT: ins(m, "cmp.l   (a6)+,d7"); flag(m, "lt"); break;
-    case P_ULT: ins(m, "cmp.l   (a6)+,d7"); flag(m, "hi"); break;
-    case P_UGT: ins(m, "cmp.l   (a6)+,d7"); flag(m, "cs"); break;
-    case P_ZEQ: ins(m, "tst.l   d7"); flag(m, "eq"); break;
-    case P_ZNE: ins(m, "tst.l   d7"); flag(m, "ne"); break;
-    case P_ZLT: ins(m, "tst.l   d7"); flag(m, "mi"); break;
-    case P_ZGT: ins(m, "tst.l   d7"); flag(m, "gt"); break;
-    case P_WITHIN:                              /* ( n lo hi ): (n-lo) U< (hi-lo) */
-        ins(m, "move.l  (a6)+,d0"); ins(m, "move.l  (a6)+,d1"); ins(m, "sub.l   d0,d7"); ins(m, "sub.l   d0,d1");
-        ins(m, "cmp.l   d7,d1"); flag(m, "cs");
-        break;
-    case P_DZEQ: ins(m, "move.l  (a6)+,d0"); ins(m, "or.l    d0,d7"); flag(m, "eq"); break;
-    case P_DZLT: ins(m, "addq.l  #4,a6"); ins(m, "tst.l   d7"); flag(m, "mi"); break;
-    case P_DEQ: case P_DLT: case P_DULT:        /* d7 = hi2, (a6) = lo2, 4(a6) = hi1, 8(a6) = lo1 */
-        ins(m, "move.l  (a6)+,d0"); ins(m, "move.l  (a6)+,d1"); ins(m, "move.l  (a6)+,d2"); ins(m, "sub.l   d0,d2");
-        if (p == P_DEQ) { ins(m, "sub.l   d1,d7"); ins(m, "or.l    d2,d7"); flag(m, "eq"); }
-        else { ins(m, "subx.l  d7,d1"); flag(m, p == P_DLT ? "lt" : "cs"); }
-        break;
-
-    /* memory */
-    case P_FETCH: ins(m, "move.l  d7,a0"); ins(m, "move.l  (a0),d7"); break;
-    case P_STORE: ins(m, "move.l  d7,a0"); ins(m, "move.l  (a6)+,(a0)"); pop_tos(m); break;
-    case P_CFETCH: ins(m, "move.l  d7,a0"); ins(m, "moveq   #0,d7"); ins(m, "move.b  (a0),d7"); break;
-    case P_CSTORE: ins(m, "move.l  d7,a0"); ins(m, "move.l  (a6)+,d0"); ins(m, "move.b  d0,(a0)"); pop_tos(m); break;
-    case P_TWOFETCH: ins(m, "move.l  d7,a0"); ins(m, "move.l  4(a0),-(a6)"); ins(m, "move.l  (a0),d7"); break;
-    case P_TWOSTORE: ins(m, "move.l  d7,a0"); ins(m, "move.l  (a6)+,(a0)"); ins(m, "move.l  (a6)+,4(a0)"); pop_tos(m); break;
-    case P_PSTORE: ins(m, "move.l  d7,a0"); ins(m, "move.l  (a6)+,d0"); ins(m, "add.l   d0,(a0)"); pop_tos(m); break;
-    case P_ON: ins(m, "move.l  d7,a0"); ins(m, "moveq   #-1,d0"); ins(m, "move.l  d0,(a0)"); pop_tos(m); break;
-    case P_OFF: ins(m, "move.l  d7,a0"); ins(m, "clr.l   (a0)"); pop_tos(m); break;
-    case P_COUNT:
-        ins(m, "move.l  d7,a0"); ins(m, "moveq   #0,d0"); ins(m, "move.b  (a0)+,d0"); ins(m, "move.l  a0,-(a6)"); ins(m, "move.l  d0,d7");
-        break;
-    case P_CMOVE: call(m, "rt_cmove"); break;
-    case P_CMOVEUP: call(m, "rt_cmoveup"); break;
-    case P_MOVE: call(m, "rt_move"); break;
-    case P_FILL: call(m, "rt_fill"); break;
-
-    /* screen */
-    case P_EMIT: ins(m, "move.l  d7,d0"); call(m, "rt_emit"); pop_tos(m); break;
-    case P_TYPE: call(m, "rt_type"); break;
-    case P_CR: ins(m, "moveq   #10,d0"); call(m, "rt_emit"); break;
-    case P_SPACE: ins(m, "moveq   #32,d0"); call(m, "rt_emit"); break;
-    case P_PAGE: ins(m, "moveq   #12,d0"); call(m, "rt_emit"); break;
-
-    /* system */
-    case P_EXECUTE: ins(m, "move.l  d7,a0"); pop_tos(m); ins(m, "jsr     (a0)"); break;
-    case P_CATCH: ins(m, "move.l  d7,a0"); pop_tos(m); call(m, "rt_catch"); break;
-    case P_THROW: k = newk(m); ins(m, "tst.l   d7"); bk(m, "eq", k); ins(m, "jmp     rt_throw"); klabel(m, k); pop_tos(m); break;
-    case P_BYE: ins(m, "jmp     rt_exit"); break;
-    case P_BASE: push_tos(m); ins(m, "move.l  #rt_base,d7"); break;
-    case P_PAD:
-        push_tos(m);
-        if (m->b.p->plat->pad) ins(m, "move.l  #$%X,d7", m->b.p->plat->pad);
-        else ins(m, "move.l  #rt_pad,d7");
-        break;
-    case P_TIB:
-        push_tos(m);
-        if (m->b.p->plat->tib) ins(m, "move.l  #$%X,d7", m->b.p->plat->tib);
-        else ins(m, "move.l  #rt_tib,d7");
-        break;
-    case P_CATCHING: push_tos(m); ins(m, "move.l  rt_handler,d7"); break;
-    case P_UNDEF: ins(m, "jmp     rt_undef"); break;
-
-    case P_OUT: case P_INP:
-        diag_error(loc, "%s: the 68000 has no I/O ports", prim_info[p].name);
-        break;
-    default:
-        diag_error(loc, "%s is not implemented in the 68000 back end yet", prim_info[p].name);
-        break;
+    if (!g->flags_live && f >= 0 && small(v)) {
+        gen_ins(g, "moveq   #%d,d%d", (int)cell_of(v.n), f);
+        gen_ins(g, "move.l  d%d,-(a6)", f);
+        return;
     }
+    sr_save(g);
+    gen_ins(g, "move.l  #%s,-(a6)", gen_val_expr(g, v));
+    sr_restore(g);
 }
+
+static void op_drop_mem(Gen *g) { gen_ins(g, "addq.l  #4,a6"); }
+
+static void op_mov(Gen *g, int d, int s) { sr_save(g); gen_ins(g, "move.l  d%d,d%d", s, d); sr_restore(g); }
+
+static int op_xchg(Gen *g, int a, int b) { gen_ins(g, "exg     d%d,d%d", a, b); return 1; }
+
+static void op_ld_const(Gen *g, int r, Value v)
+{
+    sr_save(g);
+    if (small(v)) gen_ins(g, "moveq   #%d,d%d", (int)cell_of(v.n), r);
+    else gen_ins(g, "move.l  #%s,d%d", gen_val_expr(g, v), r);
+    sr_restore(g);
+}
+
+/* r = cc ? -1 : 0: Scc sets the low byte to FFh or 0 */
+static void op_cond_to_reg(Gen *g, const char *cc, int r)
+{
+    gen_ins(g, "s%-6s d%d", cc, r);
+    gen_ins(g, "ext.w   d%d", r);
+    gen_ins(g, "ext.l   d%d", r);
+}
+
+static void op_jump(Gen *g, const char *cc, int L) { gen_ins(g, "b%-6s %s__%d", cc ? cc : "ra", g->wl, L); }
+
+static void op_call(Gen *g, Word *w) { gen_ins(g, "jsr     %s", gen_word_label(g, w)); }
+
+/* CALL ; EXIT is a jump when the word has no frame to free */
+static int tail_ok(Gen *g, Def *d, int i)
+{
+    return !((M *)g)->frame && i + 1 < d->code.n && d->code.a[i].op == I_CALL && d->code.a[i + 1].op == I_EXIT;
+}
+
+static void m68k_ir(Gen *gb, Def *d, int i);
+
+static const int m68k_order[] = { 7, 6, 5, 4, 3, 2 };
+
+static const VOps m68k_vops = {
+    TOS, 6, m68k_order, 6,
+    op_push, op_pop, op_push_const, op_drop_mem, op_mov, op_xchg, op_ld_const, op_cond_to_reg, inv_cc,
+    v_test_zero, "eq", op_jump, op_call, tail_ok, m68k_ir,
+};
 
 /* ---------------------------------------------------------------- IR ops */
 
@@ -258,76 +112,213 @@ static void epilogue(M *m)
     ins(m, "rts");
 }
 
-static void jump(M *m, const char *cc, int L) { ins(m, "b%-6s %s__%d", cc ? cc : "ra", m->b.wl, L); }
+static void jump(M *m, const char *cc, int L) { op_jump(&m->b, cc, L); }
 
-/* returns the IR ops after i that it consumed */
-static int gen_ir(M *m, Def *d, int i)
+/* the registers reserved for loop indexes, as a movem list ("d3-d5"...) */
+static const char *reserved_list(M *m)
+{
+    static Buf t;
+    int r;
+    t.n = 0;
+    buf_putc(&t, 0);
+    t.n = 0;
+    for (r = 3; r <= 5; r++)
+        if (m->b.reserved & 1 << r) buf_printf(&t, "%sd%d", t.n ? "/" : "", r);
+    return t.s;
+}
+
+/* The generic code of a primitive, on the canonical stack. A runtime routine it calls may change
+ * D0-D6 (rt_emit keeps them all): the loop indexes in registers are saved around it. */
+static void ir_prim(M *m, Def *d, int i)
 {
     Ir *x = &d->code.a[i];
-    switch (x->op) {
-    case I_LIT:
-        push_tos(m);
-        if (!x->v.sym && cell_of(x->v.n) >= -128 && cell_of(x->v.n) <= 127) ins(m, "moveq   #%d,d7", (int)cell_of(x->v.n));
-        else ins(m, "move.l  #%s,d7", val_expr(m, x->v));
-        break;
-    case I_SLIT:
-        push_tos(m); ins(m, "move.l  #%s,d7", val_expr(m, x->v));
-        push_tos(m); ins(m, "move.l  #%d,d7", x->b);
-        break;
-    case I_PRIM: gen_prim(m, (Prim)x->a, x->loc); break;
-    case I_CALL:
-        if (!m->frame && i + 1 < d->code.n && d->code.a[i + 1].op == I_EXIT) {
-            ins(m, "jmp     %s", gen_word_label(&m->b, x->w));     /* tail call */
-            return 1;
-        }
-        ins(m, "jsr     %s", gen_word_label(&m->b, x->w));
-        break;
-    case I_LABEL: lab(m, "%s__%d", m->b.wl, x->a); break;
-    case I_BRANCH: jump(m, NULL, x->a); break;
-    case I_0BRANCH: ins(m, "tst.l   d7"); ins(m, "movem.l (a6)+,d7"); jump(m, "eq", x->a); break;     /* movem keeps the flags */
-    case I_DO:                                  /* ( limit index -- ) */
+    Buf snip = { 0 };
+    Buf *out = m->b.out;
+    /* flag c OR / AND, with c a condition in the flags and the flag (-1 or 0) in a register: its
+       truth in Z, from the low bytes (Scc leaves the flags; OR and AND set Z) */
+    if ((x->a == P_OR || x->a == P_AND) && nvs >= 2 && top(0)->kind == IT_COND && top(1)->kind == IT_REG
+        && below_is_flag(d, i)) {
+        ins(m, "s%-6s d1", top(0)->cc);
+        ins(m, "%s   d%d,d1", x->a == P_OR ? "or.b " : "and.b", top(1)->r);
+        vdrop(); vdrop();
+        vpush_cond("ne");
+        return;
+    }
+    if (v_prim(m, (Prim)x->a)) return;
+    flush(m);
+    m->b.out = &snip;
+    gen_prim(m, (Prim)x->a, x->loc);
+    m->b.out = out;
+    if (m->b.reserved && snip.s && strstr(snip.s, "jsr") && !strstr(snip.s, "jsr     rt_emit")) {
+        const char *l = reserved_list(m);
+        ins(m, "movem.l %s,-(sp)", l);
+        buf_puts(out, snip.s);
+        ins(m, "movem.l (sp)+,%s", reserved_list(m));
+    } else if (snip.s) buf_puts(out, snip.s);
+    buf_free(&snip);
+    nvs = 0;
+    vpush_reg(TOS);
+}
+
+/* Empty register f for a loop index: the items in it move to another register, except the
+ * index itself (on top) when it is alone there. 0 if no register is free. */
+static int index_to_reg(M *m, int f)
+{
+    int r, i;
+    if (!refs(f) || (top(0)->kind == IT_REG && top(0)->r == f && refs(f) == 1)) return 1;
+    r = get_free(m, 1 << f, 2);
+    if (r < 0) return 0;
+    op_mov(&m->b, r, f);
+    for (i = 0; i < nvs; i++) if (vs[i].kind == IT_REG && vs[i].r == f) vs[i].r = r;
+    return 1;
+}
+
+static int small_item(Item *it) { return it->kind == IT_CONST && small(it->v); }
+
+/* DO / ?DO ( limit index -- ): the index into its register (m->loops[].reg) or its cell; a
+ * constant limit stays in the code, where LOOP compares with it */
+static void ir_do(M *m, Ir *x)
+{
+    MLoop *li = &m->loops[x->a];
+    Item *lim, *idx;
+    materialize(m);
+    if (!fill(m, 2)) flush(m);
+    if (nvs < 2) {                              /* no register for both: from memory */
+        li->lim_const = li->reg = 0;
         ins(m, "move.l  d7,%d(sp)", idx_off(m, x->a));
         ins(m, "move.l  (a6)+,%d(sp)", lim_off(m, x->a));
         pop_tos(m);
-        if (x->b) {                             /* ?DO: nothing when index = limit */
+        if (x->b) {
             ins(m, "move.l  %d(sp),d0", idx_off(m, x->a));
             ins(m, "cmp.l   %d(sp),d0", lim_off(m, x->a));
+            m->b.flags_live++; to_label(m, x->c); m->b.flags_live--;
             jump(m, "eq", x->c);
         }
-        break;
-    case I_LOOP:
-        ins(m, "addq.l  #1,%d(sp)", idx_off(m, x->a));
-        ins(m, "move.l  %d(sp),d0", idx_off(m, x->a));
-        ins(m, "cmp.l   %d(sp),d0", lim_off(m, x->a));
-        jump(m, "ne", x->b);
-        break;
-    case I_PLOOP:
-        /* the loop ends when the index crosses the boundary between limit-1 and limit: with
-           v = (index - limit) + 2^31, that is a signed overflow of v + step */
-        ins(m, "move.l  %d(sp),d0", idx_off(m, x->a));
-        ins(m, "sub.l   %d(sp),d0", lim_off(m, x->a));
-        ins(m, "bchg    #31,d0");
-        ins(m, "add.l   d7,%d(sp)", idx_off(m, x->a));
-        ins(m, "add.l   d7,d0");                /* V: the boundary was crossed */
-        ins(m, "movem.l (a6)+,d7");
-        jump(m, "vc", x->b);
-        break;
-    case I_LEAVE: jump(m, NULL, x->c); break;
-    case I_UNLOOP: case I_NOP: break;
-    case I_LOOPI: push_tos(m); ins(m, "move.l  %d(sp),d7", idx_off(m, x->a)); break;
-    case I_RPUSH: ins(m, "move.l  d7,%d(sp)", slot_off(x->a)); pop_tos(m); break;
-    case I_RPOP: case I_RFETCH: push_tos(m); ins(m, "move.l  %d(sp),d7", slot_off(x->a)); break;
-    case I_EXIT: epilogue(m); break;
-    case I_BREAK: {
-        const char *const *l;
-        for (l = m->b.p->plat->brk; l && *l; l++) { buf_puts(m->b.out, *l); buf_putc(m->b.out, '\n'); }
-        break;
+        return;
     }
+    lim = top(1); idx = top(0);
+    if (x->b && lim->kind == IT_CONST && idx->kind == IT_CONST && lim->v.sym == idx->v.sym && lim->v.n == idx->v.n) {
+        li->reg = 0;
+        vdrop(); vdrop();                       /* ?DO that never runs */
+        to_label(m, x->c);
+        jump(m, NULL, x->c);
+        m->b.dead = 1;
+        return;
+    }
+    li->lim_const = lim->kind == IT_CONST;
+    li->lim = lim->v;
+    if (li->reg && !index_to_reg(m, li->reg)) li->reg = 0;
+    lim = top(1); idx = top(0);
+    if (li->reg) {
+        if (!(idx->kind == IT_REG && idx->r == li->reg)) {
+            if (small_item(idx)) ins(m, "moveq   #%d,d%d", (int)num(idx), li->reg);
+            else ins(m, "move.l  %s,d%d", opnd(m, idx), li->reg);
+            idx->kind = IT_REG;
+            idx->r = li->reg;
+        }
+        m->b.reserved |= 1 << li->reg;
+    } else if (is_num(idx) && num(idx) == 0) ins(m, "clr.l   %d(sp)", idx_off(m, x->a));
+    else ins(m, "move.l  %s,%d(sp)", opnd(m, idx), idx_off(m, x->a));
+    if (!li->lim_const) ins(m, "move.l  d%d,%d(sp)", lim->r, lim_off(m, x->a));
+    if (x->b && !(lim->kind == IT_CONST && idx->kind == IT_CONST)) {
+        if (idx->kind == IT_REG) ins(m, "cmp.l   %s,d%d", opnd(m, lim), idx->r);
+        else ins(m, "cmp.l   %s,d%d", opnd(m, idx), lim->r);
+        vdrop(); vdrop();
+        m->b.flags_live++; to_label(m, x->c); m->b.flags_live--;
+        jump(m, "eq", x->c);
+        return;
+    }
+    vdrop(); vdrop();
+}
+
+static void cmp_limit(M *m, MLoop *li, int id, const char *reg)
+{
+    if (li->lim_const) ins(m, "cmp.l   #%s,%s", val_expr(m, li->lim), reg);
+    else ins(m, "cmp.l   %d(sp),%s", lim_off(m, id), reg);
+}
+
+static void ir_loop(M *m, Ir *x)
+{
+    MLoop *li = &m->loops[x->a];
+    to_label(m, x->b);                          /* the code below uses D0 only */
+    if (li->reg) {
+        char r[4];
+        snprintf(r, sizeof r, "d%d", li->reg);
+        ins(m, "addq.l  #1,%s", r);
+        cmp_limit(m, li, x->a, r);
+        jump(m, "ne", x->b);
+        m->b.reserved &= ~(1 << li->reg);
+        return;
+    }
+    ins(m, "move.l  %d(sp),d0", idx_off(m, x->a));
+    ins(m, "addq.l  #1,d0");
+    ins(m, "move.l  d0,%d(sp)", idx_off(m, x->a));
+    cmp_limit(m, li, x->a, "d0");
+    jump(m, "ne", x->b);
+}
+
+/* +LOOP: the loop ends when the index crosses the boundary between limit-1 and limit: with
+   v = (index - limit) + 2^31, that is a signed overflow of v + step */
+static void ir_ploop(M *m, Ir *x)
+{
+    MLoop *li = &m->loops[x->a];
+    flush(m);                                   /* the step in D7; the label's layout is 1 (force1) */
+    ins(m, "move.l  %d(sp),d0", idx_off(m, x->a));
+    if (li->lim_const) ins(m, "sub.l   #%s,d0", val_expr(m, li->lim));
+    else ins(m, "sub.l   %d(sp),d0", lim_off(m, x->a));
+    ins(m, "bchg    #31,d0");
+    ins(m, "add.l   d7,%d(sp)", idx_off(m, x->a));
+    ins(m, "add.l   d7,d0");                    /* V: the boundary was crossed */
+    ins(m, "movem.l (a6)+,d7");                 /* movem keeps the flags */
+    jump(m, "vc", x->b);
+}
+
+/* I, R@, R>: a frame cell into a free register */
+static void cell_load(M *m, int off)
+{
+    int r;
+    materialize(m);
+    r = get_free(m, 0, 0);
+    if (r < 0 || nvs >= VS_MAX - 1) { flush(m); push_tos(m); ins(m, "move.l  %d(sp),d7", off); return; }
+    ins(m, "move.l  %d(sp),d%d", off, r);
+    vpush_reg(r);
+}
+
+/* I of a loop whose index is in register f: a copy of it */
+static void reg_copy(M *m, int f)
+{
+    int r;
+    materialize(m);
+    r = get_free(m, 0, 0);
+    if (r < 0 || nvs >= VS_MAX - 1) { flush(m); push_tos(m); ins(m, "move.l  d%d,d7", f); return; }
+    ins(m, "move.l  d%d,d%d", f, r);
+    vpush_reg(r);
+}
+
+static void m68k_ir(Gen *gb, Def *d, int i)
+{
+    M *m = (M *)gb;
+    Ir *x = &d->code.a[i];
+    switch (x->op) {
+    case I_PRIM: ir_prim(m, d, i); break;
+    case I_DO: ir_do(m, x); break;
+    case I_LOOP: ir_loop(m, x); break;
+    case I_PLOOP: ir_ploop(m, x); break;
+    case I_LOOPI:
+        if (m->loops[x->a].reg) reg_copy(m, m->loops[x->a].reg);
+        else cell_load(m, idx_off(m, x->a));
+        break;
+    case I_RPUSH:
+        materialize(m);
+        if (!fill(m, 1)) flush(m);
+        ins(m, "move.l  %s,%d(sp)", opnd(m, top(0)), slot_off(x->a));
+        vdrop();
+        break;
+    case I_RPOP: case I_RFETCH: cell_load(m, slot_off(x->a)); break;
     default:
         diag_error(x->loc, "internal: IR op %s in compiled code", ir_opname(x->op));
         break;
     }
-    return 0;
 }
 
 /* ---------------------------------------------------------------- peephole */
@@ -394,6 +385,49 @@ static void peephole(Lines *ls)
 
 /* ---------------------------------------------------------------- words */
 
+/* The body with its EXIT and tail-call markers expanded */
+static void expand_body(M *m, const char *body, Buf *out)
+{
+    const char *p = body;
+    Buf *saved = m->b.out;
+    m->b.out = out;
+    while (*p) {
+        const char *e = strchr(p, '\n');
+        size_t n = e ? (size_t)(e - p) : strlen(p);
+        if (!strncmp(p, MARK_EXIT, strlen(MARK_EXIT))) epilogue(m);
+        else if (!strncmp(p, MARK_TAIL, strlen(MARK_TAIL)))
+            ins(m, "jmp     %.*s", (int)(n - strlen(MARK_TAIL)), p + strlen(MARK_TAIL));
+        else { buf_printf(out, "%.*s\n", (int)n, p); }
+        p = e ? e + 1 : p + n;
+    }
+    m->b.out = saved;
+}
+
+/* A DO loop whose body calls no word and runs no word through EXECUTE or CATCH keeps its index
+ * in a register: D5, D4 and D3 for three nested ones. */
+static int loop_reg_ok(Def *d, int i)
+{
+    int id = d->code.a[i].a, j;
+    for (j = i + 1; j < d->code.n; j++) {
+        Ir *x = &d->code.a[j];
+        if (x->op == I_LOOP && x->a == id) return 1;
+        if ((x->op == I_PLOOP && x->a == id) || x->op == I_CALL) return 0;
+        if (x->op == I_PRIM && (x->a == P_EXECUTE || x->a == P_CATCH)) return 0;
+    }
+    return 0;
+}
+
+static void choose_loop_regs(M *m, Def *d)
+{
+    int i, depth = 0, *open = xcalloc((size_t)d->nloops + 1, sizeof(int));
+    for (i = 0; i < d->code.n; i++) {
+        Ir *x = &d->code.a[i];
+        if (x->op == I_DO && depth < 3 && loop_reg_ok(d, i)) { m->loops[x->a].reg = 5 - depth++; open[x->a] = 1; }
+        else if ((x->op == I_LOOP || x->op == I_PLOOP) && open[x->a]) { open[x->a] = 0; depth--; }
+    }
+    free(open);
+}
+
 static void gen_word(M *m, Word *w)
 {
     Def *d = w->def;
@@ -405,31 +439,20 @@ static void gen_word(M *m, Word *w)
     m->b.wl = gen_word_label(&m->b, w);
     m->b.klab = 0;
     m->b.last_file = NULL;
+    m->b.reserved = 0;
     m->frame = 4 * (d->nslots + 2 * d->nloops);
-    gen_notes_reset();
-    m->b.out = &body;
-    for (i = 0; i < d->code.n; i++) {
-        Ir *x = &d->code.a[i];
-        Buf snip = { 0 };
-        int used;
-        if (x->op != I_LABEL && x->op != I_EXIT && x->op != I_NOP) gen_source_comment(&m->b, x->loc);
-        gen_code_note(&m->b, x);
-        m->b.out = &snip;
-        used = gen_ir(m, d, i);
-        m->b.out = &body;
-        if (used) gen_code_note(&m->b, &d->code.a[i + 1]);
-        if (snip.n) { gen_code_note_flush(&body); buf_puts(&body, snip.s); }
-        buf_free(&snip);
-        i += used;
-    }
-    if (gen_notes_pending()) gen_code_note_flush(&body);
+    m->loops = xcalloc((size_t)d->nloops + 1, sizeof(MLoop));
+    choose_loop_regs(m, d);
+    vg_body(&m->b, d, &body);
+    free(m->loops);
+    m->loops = NULL;
     m->b.out = &full;
     buf_printf(&full, "\n; ---- %s", w->name);
     if (w->loc.file) buf_printf(&full, "   (%s:%d)", gen_base_name(w->loc.file), w->loc.line);
     buf_puts(&full, "\n");
     lab(m, "%s", m->b.wl);
     prologue(m);
-    if (body.s) buf_puts(&full, body.s);
+    expand_body(m, body.s ? body.s : "", &full);
     lines_split(full.s, &ls);
     peephole(&ls);
     for (i = 0; i < ls.n; i++)
@@ -487,6 +510,7 @@ static int m68k_generate(Program *p, Analysis *an, Buf *out)
     m.b.p = p;
     m.b.an = an;
     m.b.syn = &m68k_syntax;
+    m.b.vops = &m68k_vops;
     m.b.out = &m.b.o;
     for (i = 0; i < an->code.n; i++) gen_word(&m, an->code.a[i]);
     buf_puts(&m.b.o, "\n; ======== data ========\n");

@@ -122,7 +122,8 @@ pkforth/
                       z80_mem.c), its operations for the engine (z80_vstack.c), IR ops (z80_ir.c),
                       asm peephole (z80_peep.c)
     ez80/             eZ80 back end, ADL mode: a pattern for each IR op and a short peephole (ez80_gen.c)
-    m68k/             68000 back end, built like the eZ80's (m68k_gen.c)
+    m68k/             68000 back end, on the engine: word assembly and loops (m68k_gen.c), primitives
+                      (m68k_prim.c generic, m68k_opt.c specialised)
     lh5801/           LH5801 back end: TOS in Y, most words runtime calls (lh5801_gen.c)
     asm/              the assembler of all four processors, each in its own syntax (asm.c the engine;
                       z80asm.c, m68kasm.c, lh5801asm.c), and the .8xp and .9xz packers (pack.c)
