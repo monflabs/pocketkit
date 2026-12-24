@@ -189,6 +189,7 @@ struct VOps {
     void (*call)(Gen *g, Word *w);
     int (*tail_ok)(Gen *g, Def *d, int i);          /* CALL ; EXIT at i can be a jump (MARK_TAIL) */
     void (*ir)(Gen *g, Def *d, int i);              /* the IR ops the engine leaves to the back end */
+    void (*op_start)(Gen *g, Def *d, int i);        /* before each IR op, any; may be NULL */
 };
 
 /* markers in a word's generated body, which the back end expands once it knows its prologue */

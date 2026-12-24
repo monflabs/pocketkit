@@ -256,6 +256,7 @@ static void vg_ir(Gen *g, Def *d, int i)
 {
     Ir *x = &d->code.a[i];
     g->skip_ops = 0;
+    if (OPS->op_start) OPS->op_start(g, d, i);
     switch (x->op) {
     case I_LIT:
         vg_materialize(g);

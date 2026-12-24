@@ -60,7 +60,10 @@ A stage that finds an error reports it and keeps going, so that one run shows as
 | `src/z80/z80.h` | what the Z80 back end's files share: `G`, the generator's state |
 | `src/z80/z80_peep.c` | the passes over a word's Z80 assembly: peephole, redundant loads, `djnz`, `jr`, T-states |
 | `src/z80/z80cpu.h` | a Z80 core, shared by `tools/z80sim.c` and `src/fmath.c` |
-| `src/ez80/ez80_gen.c` | the eZ80 back end, ADL mode: a fixed pattern for each IR op, a short peephole pass, the program's start code ([9.5](platforms/ez80.md#the-runtime-model)) |
+| `src/ez80/ez80_gen.c` | the eZ80 back end, ADL mode, on the engine ([9.5](platforms/ez80.md#the-code)): its runtime model, its operations for the engine (`ez80_vops`), the IR ops that are its own (DO loops, with the index of an innermost one in BC), the peephole pass, words and the program |
+| `src/ez80/ez80_opt.c` | the eZ80's specialised code of the primitives, on the virtual stack |
+| `src/ez80/ez80_prim.c` | the eZ80's generic code of each primitive (`gen_prim()`), for the canonical stack |
+| `src/ez80/ez80.h` | what the eZ80 back end's files share: `E`, the generator's state |
 | `src/m68k/m68k_gen.c` | the 68000 back end, on the engine ([9.7](platforms/m68k.md#the-code)): its runtime model, its operations for the engine (`m68k_vops`), the IR ops that are its own (DO loops, with their index in a register when the body makes no call), words and the program |
 | `src/m68k/m68k_opt.c` | the 68000's specialised code of the primitives, on the virtual stack |
 | `src/m68k/m68k_prim.c` | the 68000's generic code of each primitive (`gen_prim()`), for the canonical stack |
@@ -422,7 +425,7 @@ What does not depend on the processor is in `src/gen/` (`gen.h`), for every back
 - constant folding (`vg_fold()`) and the stack operations, which only move items (`vg_stackop()`);
 - the walk over a word's IR (`vg_body()`), with the comments and notes of each op. It generates the ops that are the same on every processor (literals, calls, labels, branches, `0BRANCH`, `EXIT`, the BREAK test) and leaves the others to the back end (`vops->ir`): the primitives, which it specialises on the items' forms, and the loops and `>R`, whose cells and registers are its own.
 
-The Z80 and 68000 back ends use it; the engine's code is the Z80's, with its instructions replaced by calls of `z80_vops`, so that the Z80's output did not change by a byte when it moved. Where a processor's moves set the flags (the 68000's `move`), the engine says when they must not: `g->flags_live` is above 0 between a comparison and its branch, and while a condition becomes a value.
+The Z80, eZ80 and 68000 back ends use it; the engine's code is the Z80's, with its instructions replaced by calls of `z80_vops`, so that the Z80's output did not change by a byte when it moved. Where a processor's moves set the flags (the 68000's `move`), the engine says when they must not: `g->flags_live` is above 0 between a comparison and its branch, and while a condition becomes a value. A back end may also ask to see each IR op before the engine generates it (`vops->op_start`): the eZ80 forgets there that IY holds the frame's base, after a call or at a label.
 
 **Order of the output.** `z80_generate()` works in this order:
 1. it computes the stack effects;
@@ -617,4 +620,4 @@ The build embeds the new files by itself. The front end, the analyser and the ba
 
 Before its back end exists, the front end can already be tested at its cell width: the test CPUs `eval24` and `eval32` run the tests in the evaluator ([13](13-testing-the-compiler.md#other-cell-widths)).
 
-The front end, the IR, the evaluator, the analyser and the optimiser stay as they are: they take the cell size, byte order and alignment from the `Cpu`. Only `prim_cost()` is a Z80 estimate, and floats are Forth850's Z80 library. The eZ80 and LH5801 back ends show the smallest such back end: a pattern for each IR op, with no virtual stack and no register allocation, and floats left out. The 68000's shows a back end on the engine: its `VOps`, its specialised primitives, and its loops. A new processor needs its instructions in the assembler too: a file next to `src/asm/z80asm.c`, `m68kasm.c` and `lh5801asm.c`, in the syntax of the processor's maker ([chapter 14](14-the-assembler.md)). A processor with few registers, such as the LH5801, keeps the top of the stack in one and calls runtime routines for most words.
+The front end, the IR, the evaluator, the analyser and the optimiser stay as they are: they take the cell size, byte order and alignment from the `Cpu`. Only `prim_cost()` is a Z80 estimate, and floats are Forth850's Z80 library. The LH5801 back end shows the smallest such back end: a pattern for each IR op, with no virtual stack and no register allocation, and floats left out. The eZ80's and the 68000's show a back end on the engine: its `VOps`, its specialised primitives, and its loops. A new processor needs its instructions in the assembler too: a file next to `src/asm/z80asm.c`, `m68kasm.c` and `lh5801asm.c`, in the syntax of the processor's maker ([chapter 14](14-the-assembler.md)). A processor with few registers, such as the LH5801, keeps the top of the stack in one and calls runtime routines for most words.

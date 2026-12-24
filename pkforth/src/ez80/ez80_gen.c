@@ -11,292 +11,119 @@
  *
  * The eZ80 has no instruction that reaches the top byte of HL alone, so the code works on
  * whole 24-bit registers (add, adc, sbc, ld rr,(ix+d), lea) or on memory, byte by byte (the
- * runtime routines for AND, OR, XOR and shifts). The code is plain: one snippet per IR op,
- * then a peephole pass that removes the push and pop of the TOS between snippets. What
- * every back end shares is in src/gen/.
+ * runtime routines for AND, OR, XOR and shifts).
+ *
+ * The code is made by the optimising generator's engine (src/gen/vgen.c): between calls, the
+ * top items of the stack stay in HL, DE and BC, as constants, or as a condition in the flags,
+ * and the operations work on them there (ez80_opt.c). This file gives the engine the eZ80's
+ * instructions (ez80_vops) and the IR ops that are the back end's own (ez80_ir): primitives,
+ * DO loops (the index of an innermost loop whose body calls no word in BC), I, >R, R@ and
+ * R>. IY, the frame's base, is set once and kept until a label or a call. A peephole pass
+ * then removes the push and pop of the TOS left between the generic code of primitives
+ * (ez80_prim.c). What every back end shares is in src/gen/.
  */
 #include "../version.h"
-#include "../gen/gen.h"
-#include <string.h>
-#include <stdlib.h>
-#include <ctype.h>
+#include "ez80.h"
 
-typedef struct {
-    Gen b;
-    Def *d;
-    int frame;                  /* bytes of the word's frame on SP */
-} E;
+const char *rn[] = { "hl", "de", "bc" };
+const char *rl[] = { "l", "e", "c" };
 
-#define ins(e, ...) gen_ins(&(e)->b, __VA_ARGS__)
-#define lab(e, ...) gen_lab(&(e)->b, __VA_ARGS__)
-#define val_expr(e, v) gen_val_expr(&(e)->b, v)
-
-/* ---------------------------------------------------------------- stack helpers */
-
-static void push_tos(E *e) { ins(e, "lea     ix, ix-3"); ins(e, "ld      (ix+0), hl"); }
-static void pop_tos(E *e) { ins(e, "ld      hl, (ix+0)"); ins(e, "lea     ix, ix+3"); }
-static void pop_de(E *e) { ins(e, "ld      de, (ix+0)"); ins(e, "lea     ix, ix+3"); }
-static void drop_n(E *e, int n) { ins(e, "lea     ix, ix+%d", 3 * n); }
-static void frame_base(E *e) { ins(e, "ld      iy, 0"); ins(e, "add     iy, sp"); }
-static void call(E *e, const char *rt) { ins(e, "call    %s", rt); }
-
-/* Z = (HL == 0); HL and DE unchanged */
-static void test_hl(E *e) { ins(e, "add     hl, de"); ins(e, "or      a"); ins(e, "sbc     hl, de"); }
-
-/* HL = Z ? -1 : 0 (true_if_z), or the reverse */
-static void flag_from_z(E *e, int true_if_z)
+const char *inv_cc(const char *cc)
 {
-    int k = gen_newlab(&e->b);
-    ins(e, "ld      hl, 0");
-    ins(e, "jr      %s, %s__k%d", true_if_z ? "nz" : "z", e->b.wl, k);
-    ins(e, "dec     hl");
-    gen_klabel(&e->b, k);
+    if (!strcmp(cc, "z")) return "nz";
+    if (!strcmp(cc, "nz")) return "z";
+    if (!strcmp(cc, "c")) return "nc";
+    if (!strcmp(cc, "nc")) return "c";
+    if (!strcmp(cc, "m")) return "p";
+    if (!strcmp(cc, "p")) return "m";
+    if (!strcmp(cc, "pe")) return "po";
+    return "pe";
 }
 
-static void negate_hl(E *e) { ins(e, "ex      de, hl"); ins(e, "or      a"); ins(e, "sbc     hl, hl"); ins(e, "sbc     hl, de"); }
+int jr_cc(const char *cc) { return !strcmp(cc, "z") || !strcmp(cc, "nz") || !strcmp(cc, "c") || !strcmp(cc, "nc"); }
 
-/* cells of the frame: >R slot k, then the index and limit of loop k */
-static int slot_off(int k) { return 3 * k; }
-static int idx_off(E *e, int k) { return 3 * (e->d->nslots + 2 * k); }
-static int lim_off(E *e, int k) { return idx_off(e, k) + 3; }
-
-/* ---------------------------------------------------------------- primitives */
-
-/* a ( x1 x2 -- ) comparison: HL = x2, (IX+0) = x1; C = x1 < x2, after which x2 is gone */
-static void cmp_setup(E *e, int is_signed, int swap)
+void frame_base(E *e)
 {
-    pop_de(e);                                  /* DE = x1, HL = x2 */
-    if (is_signed) {
-        ins(e, "ld      bc, 800000h");          /* adding 2^23 maps signed order onto unsigned */
-        ins(e, "add     hl, bc");
-        ins(e, "ex      de, hl");
-        ins(e, "add     hl, bc");
-    } else ins(e, "ex      de, hl");            /* HL = x1, DE = x2 */
-    if (swap) ins(e, "ex      de, hl");
-    ins(e, "or      a");
-    ins(e, "sbc     hl, de");                   /* C = HL < DE */
+    if (e->iy_ok) return;
+    ins(e, "ld      iy, 0");
+    ins(e, "add     iy, sp");
+    e->iy_ok = 1;
 }
 
-static void gen_prim(E *e, Prim p, Loc loc)
+/* ---------------------------------------------------------------- the engine's operations
+ * push, pop, ld, lea and ex leave the flags alone, as the engine needs between a comparison
+ * and its branch. A copy from one register to another goes through SP. */
+
+static void op_push(Gen *g, int r) { gen_ins(g, "lea     ix, ix-3"); gen_ins(g, "ld      (ix+0), %s", rn[r]); }
+static void op_pop(Gen *g, int r) { gen_ins(g, "ld      %s, (ix+0)", rn[r]); gen_ins(g, "lea     ix, ix+3"); }
+
+static void op_push_const(Gen *g, Value v, int f)
 {
-    int k;
-    switch (p) {
-    /* stack */
-    case P_DUP: push_tos(e); break;
-    case P_DROP: pop_tos(e); break;
-    case P_SWAP: ins(e, "ld      de, (ix+0)"); ins(e, "ld      (ix+0), hl"); ins(e, "ex      de, hl"); break;
-    case P_OVER: ins(e, "ld      de, (ix+0)"); push_tos(e); ins(e, "ex      de, hl"); break;
-    case P_NIP: drop_n(e, 1); break;
-    case P_TUCK:
-        ins(e, "ld      de, (ix+0)"); ins(e, "ld      (ix+0), hl"); ins(e, "lea     ix, ix-3"); ins(e, "ld      (ix+0), de");
-        break;
-    case P_ROT:                                 /* ( a b c -- b c a ) */
-        ins(e, "ld      de, (ix+3)"); ins(e, "ld      bc, (ix+0)"); ins(e, "ld      (ix+3), bc");
-        ins(e, "ld      (ix+0), hl"); ins(e, "ex      de, hl");
-        break;
-    case P_MROT:                                /* ( a b c -- c a b ) */
-        ins(e, "ld      de, (ix+0)"); ins(e, "ld      bc, (ix+3)"); ins(e, "ld      (ix+3), hl");
-        ins(e, "ld      (ix+0), bc"); ins(e, "ex      de, hl");
-        break;
-    case P_QDUP:
-        k = gen_newlab(&e->b);
-        test_hl(e);
-        ins(e, "jr      z, %s__k%d", e->b.wl, k);
-        push_tos(e);
-        gen_klabel(&e->b, k);
-        break;
-    case P_TWODUP: ins(e, "ld      de, (ix+0)"); ins(e, "lea     ix, ix-6"); ins(e, "ld      (ix+3), hl"); ins(e, "ld      (ix+0), de"); break;
-    case P_TWODROP: ins(e, "ld      hl, (ix+3)"); drop_n(e, 2); break;
-    case P_TWOSWAP:                             /* ( a b c d -- c d a b ) */
-        ins(e, "ld      de, (ix+0)"); ins(e, "ld      bc, (ix+6)"); ins(e, "ld      (ix+6), de");
-        ins(e, "ld      (ix+0), bc"); ins(e, "ld      de, (ix+3)"); ins(e, "ld      (ix+3), hl");
-        ins(e, "ex      de, hl");
-        break;
-    case P_TWOOVER:                             /* ( a b c d -- a b c d a b ) */
-        ins(e, "lea     ix, ix-6"); ins(e, "ld      (ix+3), hl"); ins(e, "ld      de, (ix+12)");
-        ins(e, "ld      (ix+0), de"); ins(e, "ld      hl, (ix+9)");
-        break;
-    case P_PICK:                                /* HL = (IX + 3n) */
-        ins(e, "push    hl"); ins(e, "pop     de"); ins(e, "add     hl, hl"); ins(e, "add     hl, de");
-        ins(e, "push    ix"); ins(e, "pop     de"); ins(e, "add     hl, de"); ins(e, "ld      hl, (hl)");
-        break;
-    case P_DEPTH: push_tos(e); call(e, "rt_depth"); break;
-    case P_CLEAR: ins(e, "ld      ix, (rt_sp0)"); break;
-    case P_SPFETCH: push_tos(e); ins(e, "push    ix"); ins(e, "pop     hl"); break;
-    case P_SPSTORE: ins(e, "push    hl"); ins(e, "pop     ix"); pop_tos(e); break;
-
-    /* arithmetic */
-    case P_PLUS: pop_de(e); ins(e, "add     hl, de"); break;
-    case P_MINUS: pop_de(e); ins(e, "ex      de, hl"); ins(e, "or      a"); ins(e, "sbc     hl, de"); break;
-    case P_STAR: pop_de(e); call(e, "rt_mul"); break;
-    case P_SLASH: call(e, "rt_slash"); break;
-    case P_MOD: call(e, "rt_mod"); break;
-    case P_SLMOD: call(e, "rt_slmod"); break;
-    case P_STARSLASH: call(e, "rt_starslash"); break;
-    case P_STARSLMOD: call(e, "rt_starslmod"); break;
-    case P_NEGATE: negate_hl(e); break;
-    case P_ABS:
-        k = gen_newlab(&e->b);
-        ins(e, "push    hl"); ins(e, "add     hl, hl"); ins(e, "pop     hl");
-        ins(e, "jr      nc, %s__k%d", e->b.wl, k);
-        negate_hl(e);
-        gen_klabel(&e->b, k);
-        break;
-    case P_MAX: call(e, "rt_max"); break;
-    case P_MIN: call(e, "rt_min"); break;
-    case P_UMAX: case P_UMIN:
-        k = gen_newlab(&e->b);
-        pop_de(e); ins(e, "or      a"); ins(e, "sbc     hl, de"); ins(e, "add     hl, de");
-        ins(e, "jr      %s, %s__k%d", p == P_UMAX ? "nc" : "c", e->b.wl, k);
-        ins(e, "ex      de, hl");
-        gen_klabel(&e->b, k);
-        break;
-    case P_INC: case P_CHARPLUS: ins(e, "inc     hl"); break;
-    case P_DEC: ins(e, "dec     hl"); break;
-    case P_INC2: ins(e, "inc     hl"); ins(e, "inc     hl"); break;
-    case P_DEC2: ins(e, "dec     hl"); ins(e, "dec     hl"); break;
-    case P_CELLPLUS: ins(e, "inc     hl"); ins(e, "inc     hl"); ins(e, "inc     hl"); break;
-    case P_CELLS: ins(e, "push    hl"); ins(e, "pop     de"); ins(e, "add     hl, hl"); ins(e, "add     hl, de"); break;
-    case P_TWOSTAR: ins(e, "add     hl, hl"); break;
-    case P_TWOSLASH: call(e, "rt_twoslash"); break;
-    case P_CHARS: case P_ALIGNED: break;
-    case P_LSHIFT: call(e, "rt_lshift"); break;
-    case P_RSHIFT: call(e, "rt_rshift"); break;
-    case P_MSTAR: call(e, "rt_mstar"); break;
-    case P_UMSTAR: call(e, "rt_umstar"); break;
-    case P_UMSLMOD: call(e, "rt_umslmod"); break;
-    case P_SMREM: call(e, "rt_smrem"); break;
-    case P_FMMOD: call(e, "rt_fmmod"); break;
-    case P_MPLUS: call(e, "rt_mplus"); break;
-    case P_STOD: push_tos(e); ins(e, "add     hl, hl"); ins(e, "sbc     hl, hl"); break;
-    case P_DPLUS:                               /* ( lo1 hi1 lo2 hi2 -- lo hi ) */
-        ins(e, "ex      de, hl"); ins(e, "ld      hl, (ix+6)"); ins(e, "ld      bc, (ix+0)"); ins(e, "add     hl, bc");
-        ins(e, "ld      (ix+6), hl"); ins(e, "ld      hl, (ix+3)"); ins(e, "adc     hl, de"); drop_n(e, 2);
-        break;
-    case P_DMINUS:
-        ins(e, "ex      de, hl"); ins(e, "ld      hl, (ix+6)"); ins(e, "ld      bc, (ix+0)"); ins(e, "or      a");
-        ins(e, "sbc     hl, bc"); ins(e, "ld      (ix+6), hl"); ins(e, "ld      hl, (ix+3)"); ins(e, "sbc     hl, de");
-        drop_n(e, 2);
-        break;
-    case P_DNEGATE: call(e, "rt_dnegate"); break;
-    case P_DABS:
-        ins(e, "push    hl"); ins(e, "add     hl, hl"); ins(e, "pop     hl");
-        ins(e, "call    c, rt_dnegate");
-        break;
-    case P_DTOS: call(e, "rt_dtos"); break;
-    case P_D2STAR:
-        ins(e, "ld      de, (ix+0)"); ins(e, "ex      de, hl"); ins(e, "add     hl, hl"); ins(e, "ld      (ix+0), hl");
-        ins(e, "ex      de, hl"); ins(e, "adc     hl, hl");
-        break;
-    case P_D2SLASH: call(e, "rt_d2slash"); break;
-
-    /* logic and comparison */
-    case P_AND: call(e, "rt_and"); break;
-    case P_OR: call(e, "rt_or"); break;
-    case P_XOR: call(e, "rt_xor"); break;
-    case P_INVERT: negate_hl(e); ins(e, "dec     hl"); break;
-    case P_EQ: case P_NE: pop_de(e); ins(e, "or      a"); ins(e, "sbc     hl, de"); flag_from_z(e, p == P_EQ); break;
-    case P_LT: cmp_setup(e, 1, 0); ins(e, "sbc     hl, hl"); break;
-    case P_GT: cmp_setup(e, 1, 1); ins(e, "sbc     hl, hl"); break;
-    case P_ULT: cmp_setup(e, 0, 0); ins(e, "sbc     hl, hl"); break;
-    case P_UGT: cmp_setup(e, 0, 1); ins(e, "sbc     hl, hl"); break;
-    case P_ZEQ: ins(e, "ld      de, 1"); ins(e, "or      a"); ins(e, "sbc     hl, de"); ins(e, "sbc     hl, hl"); break;
-    case P_ZNE: ins(e, "ex      de, hl"); ins(e, "or      a"); ins(e, "sbc     hl, hl"); ins(e, "sbc     hl, de"); ins(e, "sbc     hl, hl"); break;
-    case P_ZLT: ins(e, "add     hl, hl"); ins(e, "sbc     hl, hl"); break;
-    case P_ZGT:
-        ins(e, "ld      de, 800000h"); ins(e, "add     hl, de"); ins(e, "ex      de, hl"); ins(e, "or      a");
-        ins(e, "sbc     hl, de"); ins(e, "sbc     hl, hl");
-        break;
-    case P_WITHIN:                              /* (n-lo) U< (hi-lo) */
-        ins(e, "ld      de, (ix+0)"); ins(e, "or      a"); ins(e, "sbc     hl, de"); ins(e, "ex      de, hl");
-        ins(e, "push    hl"); ins(e, "ld      hl, (ix+3)"); ins(e, "pop     bc"); ins(e, "or      a");
-        ins(e, "sbc     hl, bc"); ins(e, "or      a"); ins(e, "sbc     hl, de"); ins(e, "sbc     hl, hl");
-        drop_n(e, 2);
-        break;
-    case P_DZEQ:
-        pop_de(e);                              /* DE = low cell, HL = high cell */
-        test_hl(e);
-        ins(e, "ld      hl, 0");
-        k = gen_newlab(&e->b);
-        ins(e, "jr      nz, %s__k%d", e->b.wl, k);
-        ins(e, "ex      de, hl");               /* the high cell is 0: zero when the low cell is */
-        ins(e, "ld      de, 1"); ins(e, "or      a"); ins(e, "sbc     hl, de"); ins(e, "sbc     hl, hl");
-        gen_klabel(&e->b, k);
-        break;
-    case P_DZLT: drop_n(e, 1); ins(e, "add     hl, hl"); ins(e, "sbc     hl, hl"); break;
-    case P_DEQ: call(e, "rt_deq"); break;
-    case P_DLT: call(e, "rt_dlt"); break;
-    case P_DULT: call(e, "rt_dult"); break;
-
-    /* memory */
-    case P_FETCH: ins(e, "ld      hl, (hl)"); break;
-    case P_STORE: ins(e, "ld      de, (ix+0)"); ins(e, "ld      (hl), de"); ins(e, "ld      hl, (ix+3)"); drop_n(e, 2); break;
-    case P_CFETCH: ins(e, "ld      a, (hl)"); ins(e, "or      a"); ins(e, "sbc     hl, hl"); ins(e, "ld      l, a"); break;
-    case P_CSTORE: ins(e, "ld      a, (ix+0)"); ins(e, "ld      (hl), a"); ins(e, "ld      hl, (ix+3)"); drop_n(e, 2); break;
-    case P_TWOFETCH:                            /* ( a -- x1 x2 ): x2 at a, x1 at a+3 */
-        ins(e, "ld      de, (hl)"); ins(e, "inc     hl"); ins(e, "inc     hl"); ins(e, "inc     hl");
-        ins(e, "ld      hl, (hl)"); push_tos(e); ins(e, "ex      de, hl");
-        break;
-    case P_TWOSTORE:                            /* ( x1 x2 a -- ) */
-        ins(e, "ld      de, (ix+0)"); ins(e, "ld      (hl), de"); ins(e, "inc     hl"); ins(e, "inc     hl");
-        ins(e, "inc     hl"); ins(e, "ld      de, (ix+3)"); ins(e, "ld      (hl), de"); ins(e, "ld      hl, (ix+6)");
-        drop_n(e, 3);
-        break;
-    case P_PSTORE:
-        ins(e, "ld      de, (ix+0)"); ins(e, "push    hl"); ins(e, "ld      hl, (hl)"); ins(e, "add     hl, de");
-        ins(e, "pop     de"); ins(e, "ex      de, hl"); ins(e, "ld      (hl), de"); ins(e, "ld      hl, (ix+3)");
-        drop_n(e, 2);
-        break;
-    case P_ON: case P_OFF:
-        ins(e, "ld      de, %d", p == P_ON ? -1 : 0); ins(e, "ld      (hl), de"); pop_tos(e);
-        break;
-    case P_COUNT:
-        ins(e, "ld      a, (hl)"); ins(e, "inc     hl"); push_tos(e); ins(e, "or      a"); ins(e, "sbc     hl, hl");
-        ins(e, "ld      l, a");
-        break;
-    case P_CMOVE: call(e, "rt_cmove"); break;
-    case P_CMOVEUP: call(e, "rt_cmoveup"); break;
-    case P_MOVE: call(e, "rt_move"); break;
-    case P_FILL: call(e, "rt_fill"); break;
-
-    /* screen */
-    case P_EMIT: ins(e, "ld      a, l"); call(e, "rt_emit"); pop_tos(e); break;
-    case P_TYPE: call(e, "rt_type"); break;
-    case P_CR: ins(e, "ld      a, 0Ah"); call(e, "rt_emit"); break;
-    case P_SPACE: ins(e, "ld      a, ' '"); call(e, "rt_emit"); break;
-    case P_PAGE: ins(e, "ld      a, 0Ch"); call(e, "rt_emit"); break;
-
-    /* ports: a 16-bit I/O address */
-    case P_OUT: ins(e, "push    hl"); ins(e, "pop     bc"); ins(e, "ld      a, (ix+0)"); ins(e, "out     (c), a");
-        ins(e, "ld      hl, (ix+3)"); drop_n(e, 2); break;
-    case P_INP: ins(e, "push    hl"); ins(e, "pop     bc"); ins(e, "in      a, (c)"); ins(e, "or      a");
-        ins(e, "sbc     hl, hl"); ins(e, "ld      l, a"); break;
-
-    /* system */
-    case P_EXECUTE: ins(e, "ex      de, hl"); pop_tos(e); call(e, "rt_exec_de"); break;
-    case P_CATCH: ins(e, "ex      de, hl"); pop_tos(e); call(e, "rt_catch"); break;
-    case P_THROW: test_hl(e); ins(e, "jp      nz, rt_throw"); pop_tos(e); break;
-    case P_BYE: ins(e, "jp      rt_exit"); break;
-    case P_BASE: push_tos(e); ins(e, "ld      hl, rt_base"); break;
-    case P_PAD: push_tos(e); ins(e, "ld      hl, 0%06Xh", e->b.p->plat->pad); break;
-    case P_TIB: push_tos(e); ins(e, "ld      hl, 0%06Xh", e->b.p->plat->tib); break;
-    case P_CATCHING: push_tos(e); ins(e, "ld      hl, (rt_handler)"); break;
-    case P_UNDEF: ins(e, "jp      rt_undef"); break;
-
-    default:
-        if (prim_mcall(p)) {                /* a machine word: HL (1), DE HL (2), BC DE HL (3) */
-            int in = prim_info[p].in, out = prim_info[p].out;
-            if (in == 0) push_tos(e);
-            if (in >= 2) pop_de(e);
-            if (in >= 3) { ins(e, "ld      bc, (ix+0)"); drop_n(e, 1); }
-            call(e, prim_needs(p));
-            if (out == 0) pop_tos(e);
-            if (out == 2) { ins(e, "lea     ix, ix-3"); ins(e, "ld      (ix+0), de"); }
-        } else
-            diag_error(loc, "%s is not implemented in the eZ80 back end yet", prim_info[p].name);
-        break;
+    if (f >= 0) {
+        gen_ins(g, "ld      %s, %s", rn[f], gen_val_expr(g, v));
+        op_push(g, f);
+    } else {
+        gen_ins(g, "ld      iy, %s", gen_val_expr(g, v));
+        gen_ins(g, "lea     ix, ix-3");
+        gen_ins(g, "ld      (ix+0), iy");
+        ((E *)g)->iy_ok = 0;
     }
 }
+
+static void op_drop_mem(Gen *g) { gen_ins(g, "lea     ix, ix+3"); }
+static void op_mov(Gen *g, int d, int s) { gen_ins(g, "push    %s", rn[s]); gen_ins(g, "pop     %s", rn[d]); }
+
+static int op_xchg(Gen *g, int a, int b)
+{
+    if (!((a == R_HL && b == R_DE) || (a == R_DE && b == R_HL))) return 0;
+    gen_ins(g, "ex      de, hl");
+    return 1;
+}
+
+static void op_ld_const(Gen *g, int r, Value v) { gen_ins(g, "ld      %s, %s", rn[r], gen_val_expr(g, v)); }
+
+static void op_cond_to_reg(Gen *g, const char *cc, int r)
+{
+    int k;
+    if (r == R_HL && !strcmp(cc, "c")) gen_ins(g, "sbc     hl, hl");
+    else {
+        k = gen_newlab(g);
+        gen_ins(g, "ld      %s, 0", rn[r]);
+        gen_ins(g, "%s %s, %s__k%d", jr_cc(cc) ? "jr     " : "jp     ", inv_cc(cc), g->wl, k);
+        gen_ins(g, "dec     %s", rn[r]);
+        gen_klabel(g, k);
+    }
+}
+
+static void op_jump(Gen *g, const char *cc, int L)
+{
+    if (cc) gen_ins(g, "jp      %s, %s__%d", cc, g->wl, L);
+    else gen_ins(g, "jp      %s__%d", g->wl, L);
+}
+
+static void op_call(Gen *g, Word *w) { gen_ins(g, "call    %s", gen_word_label(g, w)); }
+
+/* CALL ; EXIT is a jump when the word has no frame to free */
+static int tail_ok(Gen *g, Def *d, int i)
+{
+    return !((E *)g)->frame && i + 1 < d->code.n && d->code.a[i].op == I_CALL && d->code.a[i + 1].op == I_EXIT;
+}
+
+/* IY no longer holds the frame's base after a call, or at a label that other paths reach */
+static void op_start(Gen *g, Def *d, int i)
+{
+    if (d->code.a[i].op == I_LABEL || d->code.a[i].op == I_CALL) ((E *)g)->iy_ok = 0;
+}
+
+static void ez80_ir(Gen *gb, Def *d, int i);
+
+static const int ez80_order[] = { R_HL, R_DE, R_BC };
+
+static const VOps ez80_vops = {
+    R_HL, R_DE, ez80_order, 3,
+    op_push, op_pop, op_push_const, op_drop_mem, op_mov, op_xchg, op_ld_const, op_cond_to_reg, inv_cc,
+    v_test_zero, "z", op_jump, op_call, tail_ok, ez80_ir, op_start,
+};
 
 /* ---------------------------------------------------------------- IR ops */
 
@@ -318,101 +145,217 @@ static void epilogue(E *e)
     ins(e, "ret");
 }
 
-static void jump(E *e, const char *cc, int L)
+static void jump(E *e, const char *cc, int L) { op_jump(&e->b, cc, L); }
+
+/* the code calls a routine other than rt_emit (which keeps every register) */
+static int calls_routine(const char *s)
 {
-    if (cc) ins(e, "jp      %s, %s__%d", cc, e->b.wl, L);
-    else ins(e, "jp      %s__%d", e->b.wl, L);
+    const char *p = s;
+    while ((p = strstr(p, "call    ")) != NULL) {
+        if (strncmp(p + 8, "rt_emit", 7) || isalnum((unsigned char)p[15]) || p[15] == '_') return 1;
+        p += 8;
+    }
+    return 0;
 }
 
-/* returns the IR ops after i that it consumed */
-static int gen_ir(E *e, Def *d, int i)
+/* The generic code of a primitive, on the canonical stack. With a loop index in BC, BC is
+ * saved around code that uses it or calls a routine (which may change it); a routine may
+ * change IY too. */
+static void ir_prim(E *e, Def *d, int i)
 {
     Ir *x = &d->code.a[i];
-    switch (x->op) {
-    case I_LIT: push_tos(e); ins(e, "ld      hl, %s", val_expr(e, x->v)); break;
-    case I_SLIT:
-        push_tos(e); ins(e, "ld      hl, %s", val_expr(e, x->v));
-        push_tos(e); ins(e, "ld      hl, %d", x->b);
-        break;
-    case I_PRIM: gen_prim(e, (Prim)x->a, x->loc); break;
-    case I_CALL:
-        if (!e->frame && i + 1 < d->code.n && d->code.a[i + 1].op == I_EXIT) {
-            ins(e, "jp      %s", gen_word_label(&e->b, x->w));     /* tail call */
-            return 1;
-        }
-        ins(e, "call    %s", gen_word_label(&e->b, x->w));
-        break;
-    case I_LABEL: lab(e, "%s__%d", e->b.wl, x->a); break;
-    case I_BRANCH: jump(e, NULL, x->a); break;
-    case I_0BRANCH: test_hl(e); pop_tos(e); jump(e, "z", x->a); break;
-    case I_DO:                                  /* ( limit index -- ) */
-        if (x->b) { ins(e, "ld      de, (ix+0)"); ins(e, "or      a"); ins(e, "sbc     hl, de"); ins(e, "add     hl, de"); }
-        frame_base(e);
-        ins(e, "ld      (iy+%d), hl", idx_off(e, x->a));
-        ins(e, "ld      hl, (ix+0)");
-        ins(e, "ld      (iy+%d), hl", lim_off(e, x->a));
-        ins(e, "ld      hl, (ix+3)");
-        drop_n(e, 2);
-        if (x->b) jump(e, "z", x->c);           /* ?DO with index = limit: the flags of the test */
-        break;
-    case I_LOOP:
-        frame_base(e);
-        ins(e, "ld      de, (iy+%d)", idx_off(e, x->a));
-        ins(e, "inc     de");
-        ins(e, "ld      (iy+%d), de", idx_off(e, x->a));
-        ins(e, "ld      bc, (iy+%d)", lim_off(e, x->a));
-        ins(e, "ex      de, hl");
-        ins(e, "or      a");
-        ins(e, "sbc     hl, bc");
-        ins(e, "ex      de, hl");
-        jump(e, "nz", x->b);
-        break;
-    case I_PLOOP:
-        /* the loop ends when the index crosses the boundary between limit-1 and limit: with
-           v = (index - limit) + 2^23, that is a signed overflow of v + step */
-        ins(e, "ex      de, hl");               /* DE = step */
-        frame_base(e);
-        ins(e, "ld      hl, (iy+%d)", idx_off(e, x->a));
-        ins(e, "add     hl, de");
-        ins(e, "ld      (iy+%d), hl", idx_off(e, x->a));
-        ins(e, "or      a");
-        ins(e, "sbc     hl, de");               /* the old index */
-        ins(e, "ld      bc, (iy+%d)", lim_off(e, x->a));
-        ins(e, "or      a");
-        ins(e, "sbc     hl, bc");
-        ins(e, "ld      bc, 800000h");
-        ins(e, "add     hl, bc");
-        ins(e, "or      a");
-        ins(e, "adc     hl, de");               /* P/V: the boundary was crossed */
-        pop_tos(e);
-        jump(e, "po", x->b);
-        break;
-    case I_LEAVE: jump(e, NULL, x->c); break;
-    case I_UNLOOP: case I_NOP: break;
-    case I_LOOPI: push_tos(e); frame_base(e); ins(e, "ld      hl, (iy+%d)", idx_off(e, x->a)); break;
-    case I_RPUSH: frame_base(e); ins(e, "ld      (iy+%d), hl", slot_off(x->a)); pop_tos(e); break;
-    case I_RPOP: case I_RFETCH: push_tos(e); frame_base(e); ins(e, "ld      hl, (iy+%d)", slot_off(x->a)); break;
-    case I_EXIT: epilogue(e); break;
-    case I_BREAK: {
-        const char *const *l;
-        for (l = e->b.p->plat->brk; l && *l; l++) { buf_puts(e->b.out, *l); buf_putc(e->b.out, '\n'); }
-        break;
+    Buf snip = { 0 };
+    Buf *out = e->b.out;
+    int calls, used;
+    if (x->a == P_CFETCH && (used = v_cfetch_test(e, d, i)) >= 0) { e->b.skip_ops = used; return; }
+    if (v_prim(e, (Prim)x->a)) return;
+    flush(e);
+    e->b.out = &snip;
+    gen_prim(e, (Prim)x->a, x->loc);
+    e->b.out = out;
+    calls = snip.s && calls_routine(snip.s);
+    if (e->b.reserved && snip.s && (calls || strstr(snip.s, "bc"))) {
+        ins(e, "push    bc");
+        buf_puts(out, snip.s);
+        ins(e, "pop     bc");
+    } else if (snip.s) buf_puts(out, snip.s);
+    if (calls || (snip.s && strstr(snip.s, "iy"))) e->iy_ok = 0;
+    buf_free(&snip);
+    nvs = 0;
+    vpush_reg(R_HL);
+}
+
+/* the item on top into a frame cell, and off the stack */
+static void cell_store(E *e, int off)
+{
+    Item *t;
+    materialize(e);
+    if (!fill(e, 1)) flush(e);
+    t = top(0);
+    if (t->kind == IT_CONST) {
+        int f = get_free(e, 0, 1);
+        if (f < 0) { flush(e); t = top(0); }
+        else { t = top(0); ins(e, "ld      %s, %s", rn[f], val_expr(e, t->v)); t->kind = IT_REG; t->r = f; }
     }
+    frame_base(e);
+    ins(e, "ld      (iy+%d), %s", off, rn[t->r]);
+    vdrop();
+}
+
+/* a frame cell (or BC, the index) onto the stack, into a free register */
+static void cell_load(E *e, int off, int from_bc)
+{
+    int r;
+    materialize(e);
+    r = get_free(e, 0, 0);
+    if (r < 0 || nvs >= VS_MAX - 1) { flush(e); push_tos(e); r = R_HL; nvs = 0; }
+    if (from_bc) { ins(e, "push    bc"); ins(e, "pop     %s", rn[r]); }
+    else { frame_base(e); ins(e, "ld      %s, (iy+%d)", rn[r], off); }
+    vpush_reg(r);
+}
+
+/* BC for a loop's index: the other items in BC move out; 0 if they cannot */
+static int bc_for_index(E *e)
+{
+    int i, others = 0, f;
+    for (i = 0; i < nvs - 1; i++) if (vs[i].kind == IT_REG && vs[i].r == R_BC) others = 1;
+    if (!others) return 1;
+    f = get_free(e, 1 << R_BC, 2);
+    if (f < 0) return 0;
+    ins(e, "push    bc"); ins(e, "pop     %s", rn[f]);
+    for (i = 0; i < nvs - 1; i++) if (vs[i].kind == IT_REG && vs[i].r == R_BC) vs[i].r = f;
+    return 1;
+}
+
+/* DO / ?DO ( limit index -- ): the index into BC or its cell; a constant limit stays in the
+ * code, where LOOP compares with it. ?DO compares first: the moves and the stores after it
+ * leave Z alone (add iy, sp changes C only). */
+static void ir_do(E *e, Ir *x)
+{
+    ELoop *li = &e->loops[x->a];
+    Item *lim, *idx;
+    int test, s;
+    materialize(e);
+    if (!fill(e, 2)) { flush(e); fill(e, 2); }
+    lim = top(1); idx = top(0);
+    if (x->b && lim->kind == IT_CONST && idx->kind == IT_CONST && lim->v.sym == idx->v.sym && lim->v.n == idx->v.n) {
+        li->in_bc = 0;
+        vdrop(); vdrop();                       /* ?DO that never runs */
+        to_label(e, x->c);
+        jump(e, NULL, x->c);
+        e->b.dead = 1;
+        return;
+    }
+    test = x->b && !(lim->kind == IT_CONST && idx->kind == IT_CONST);
+    li->lim_const = lim->kind == IT_CONST;
+    li->lim = lim->v;
+    if (li->in_bc && !bc_for_index(e)) li->in_bc = 0;
+    if (li->in_bc) {
+        idx = top(0);
+        if (idx->kind == IT_CONST) ins(e, "ld      bc, %s", val_expr(e, idx->v));
+        else if (idx->r != R_BC) { ins(e, "push    %s", rn[idx->r]); ins(e, "pop     bc"); }
+        idx->kind = IT_REG;
+        idx->r = R_BC;
+        e->b.reserved |= 1 << R_BC;
+    }
+    if (test) {                                 /* Z = (index == limit) */
+        s = pair(e, 0, 1, 0);
+        if (s < 0) { diag_error(x->loc, "internal: eZ80 ?DO"); return; }
+        ins(e, "or      a"); ins(e, "sbc     hl, %s", rn[s]); ins(e, "add     hl, %s", rn[s]);
+    }
+    if (li->in_bc) vdrop(); else cell_store(e, idx_off(e, x->a));
+    if (li->lim_const) vdrop(); else cell_store(e, lim_off(e, x->a));
+    if (test) {
+        e->b.flags_live++; to_label(e, x->c); e->b.flags_live--;
+        jump(e, "z", x->c);
+    }
+}
+
+/* LOOP: the index + 1 (in BC, or through BC from its cell), compared with the limit in HL.
+ * A label's layout keeps items in HL and DE only, so BC is free here. */
+static void ir_loop(E *e, Ir *x)
+{
+    ELoop *li = &e->loops[x->a];
+    int hl_live;
+    to_label(e, x->b);
+    if (li->in_bc) ins(e, "inc     bc");
+    else {
+        frame_base(e);
+        ins(e, "ld      bc, (iy+%d)", idx_off(e, x->a));
+        ins(e, "inc     bc");
+        ins(e, "ld      (iy+%d), bc", idx_off(e, x->a));
+    }
+    if (!li->lim_const) frame_base(e);
+    hl_live = refs(R_HL) > 0;
+    if (hl_live) ins(e, "push    hl");
+    if (li->lim_const) ins(e, "ld      hl, %s", val_expr(e, li->lim));
+    else ins(e, "ld      hl, (iy+%d)", lim_off(e, x->a));
+    ins(e, "or      a");
+    ins(e, "sbc     hl, bc");
+    if (hl_live) ins(e, "pop     hl");
+    jump(e, "nz", x->b);
+    if (li->in_bc) e->b.reserved &= ~(1 << R_BC);
+}
+
+/* +LOOP: the loop ends when the index crosses the boundary between limit-1 and limit: with
+   v = (index - limit) + 2^23, that is a signed overflow of v + step */
+static void ir_ploop(E *e, Ir *x)
+{
+    ELoop *li = &e->loops[x->a];
+    flush(e);                                   /* the step in HL; the label's layout is 1 (force1) */
+    ins(e, "ex      de, hl");                   /* DE = step */
+    frame_base(e);
+    ins(e, "ld      hl, (iy+%d)", idx_off(e, x->a));
+    ins(e, "add     hl, de");
+    ins(e, "ld      (iy+%d), hl", idx_off(e, x->a));
+    ins(e, "or      a");
+    ins(e, "sbc     hl, de");                   /* the old index */
+    if (li->lim_const) ins(e, "ld      bc, %s", val_expr(e, li->lim));
+    else ins(e, "ld      bc, (iy+%d)", lim_off(e, x->a));
+    ins(e, "or      a");
+    ins(e, "sbc     hl, bc");
+    ins(e, "ld      bc, 800000h");
+    ins(e, "add     hl, bc");
+    ins(e, "or      a");
+    ins(e, "adc     hl, de");                   /* P/V: the boundary was crossed */
+    pop_tos(e);
+    jump(e, "po", x->b);
+}
+
+static void ez80_ir(Gen *gb, Def *d, int i)
+{
+    E *e = (E *)gb;
+    Ir *x = &d->code.a[i];
+    switch (x->op) {
+    case I_PRIM: ir_prim(e, d, i); break;
+    case I_DO: ir_do(e, x); break;
+    case I_LOOP: ir_loop(e, x); break;
+    case I_PLOOP: ir_ploop(e, x); break;
+    case I_LOOPI: cell_load(e, idx_off(e, x->a), e->loops[x->a].in_bc); break;
+    case I_RPUSH: cell_store(e, slot_off(x->a)); break;
+    case I_RPOP: case I_RFETCH: cell_load(e, slot_off(x->a), 0); break;
     default:
         diag_error(x->loc, "internal: IR op %s in compiled code", ir_opname(x->op));
         break;
     }
-    return 0;
 }
 
 /* ---------------------------------------------------------------- peephole */
 
 static int is(const char *l, const char *t) { return line_is_code(l) && !strcmp(line_op(l), t); }
 
+/* line l is the label name ("name:") */
+static int label_is(const char *l, const char *name)
+{
+    size_t n = strlen(name);
+    return !strncmp(l, name, n) && l[n] == ':' && !l[n + 1];
+}
+
 /* Between snippets the TOS is often pushed and popped at once. On consecutive code lines:
  *   push TOS, pop TOS                  -> nothing
  *   pop TOS, push TOS                  -> ld hl, (ix+0)
  *   push TOS, ld hl, X, pop DE         -> ex de, hl / ld hl, X      (X: a number or label)
+ *   jp cc, L / ret / L:                -> ret ncc / L:               (a return on a condition)
  */
 static void peephole(Lines *ls)
 {
@@ -436,6 +379,19 @@ static void peephole(Lines *ls)
                        && is(ls->a[c[2]], "lea     ix, ix-3") && is(ls->a[c[3]], "ld      (ix+0), hl")) {
                 for (j = 1; j < 4; j++) line_kill(ls, c[j]);
                 changed = 1;
+            } else if (n >= 2 && !strncmp(line_op(ls->a[c[0]]), "jp      ", 8) && strchr(line_op(ls->a[c[0]]), ',')
+                       && is(ls->a[c[1]], "ret") && c[1] + 1 < ls->n && label_is(ls->a[c[1] + 1], strchr(line_op(ls->a[c[0]]), ',') + 2)) {
+                char cc[4], t[32];
+                const char *op = line_op(ls->a[c[0]]) + 8;
+                size_t k = (size_t)(strchr(op, ',') - op);
+                if (k < sizeof cc) {
+                    memcpy(cc, op, k);
+                    cc[k] = 0;
+                    snprintf(t, sizeof t, "        ret     %s", inv_cc(cc));
+                    lines_set(ls, c[0], t);
+                    line_kill(ls, c[1]);
+                    changed = 1;
+                }
             } else if (n >= 5 && is(ls->a[c[0]], "lea     ix, ix-3") && is(ls->a[c[1]], "ld      (ix+0), hl")
                        && !strncmp(line_op(ls->a[c[2]]), "ld      hl, ", 12) && !strchr(line_op(ls->a[c[2]]), '(')
                        && is(ls->a[c[3]], "ld      de, (ix+0)") && is(ls->a[c[4]], "lea     ix, ix+3")) {
@@ -452,6 +408,42 @@ static void peephole(Lines *ls)
 
 /* ---------------------------------------------------------------- words */
 
+/* The index of an innermost DO loop whose body calls no word, and runs none through EXECUTE or
+ * CATCH, goes to BC; not when the body has a loop of its own (BEGIN ... UNTIL, a backward
+ * branch): that loop would have only HL and DE for the stack. */
+static int bc_loop_ok(Def *d, int i)
+{
+    int id = d->code.a[i].a, j, k;
+    for (j = i + 1; j < d->code.n; j++) {
+        Ir *x = &d->code.a[j];
+        if (x->op == I_LOOP && x->a == id) return 1;
+        if (x->op == I_PLOOP || x->op == I_DO || x->op == I_CALL) return 0;
+        if (x->op == I_PRIM && (x->a == P_EXECUTE || x->a == P_CATCH)) return 0;
+        if (x->op == I_BRANCH || x->op == I_0BRANCH)
+            for (k = i + 1; k < j; k++)
+                if (d->code.a[k].op == I_LABEL && d->code.a[k].a == x->a) return 0;
+    }
+    return 0;
+}
+
+/* The body with its EXIT and tail-call markers expanded */
+static void expand_body(E *e, const char *body, Buf *out)
+{
+    const char *p = body;
+    Buf *saved = e->b.out;
+    e->b.out = out;
+    while (*p) {
+        const char *q = strchr(p, '\n');
+        size_t n = q ? (size_t)(q - p) : strlen(p);
+        if (!strncmp(p, MARK_EXIT, strlen(MARK_EXIT))) epilogue(e);
+        else if (!strncmp(p, MARK_TAIL, strlen(MARK_TAIL)))
+            ins(e, "jp      %.*s", (int)(n - strlen(MARK_TAIL)), p + strlen(MARK_TAIL));
+        else buf_printf(out, "%.*s\n", (int)n, p);
+        p = q ? q + 1 : p + n;
+    }
+    e->b.out = saved;
+}
+
 static void gen_word(E *e, Word *w)
 {
     Def *d = w->def;
@@ -463,33 +455,24 @@ static void gen_word(E *e, Word *w)
     e->b.wl = gen_word_label(&e->b, w);
     e->b.klab = 0;
     e->b.last_file = NULL;
+    e->b.reserved = 0;
     e->frame = 3 * (d->nslots + 2 * d->nloops);
     if (e->frame > 126)
         diag_error(w->loc, "%s: too many >R cells and loops for the eZ80 back end (%d bytes, at most 126)", w->name, e->frame);
-    gen_notes_reset();
-    e->b.out = &body;
-    for (i = 0; i < d->code.n; i++) {
-        Ir *x = &d->code.a[i];
-        Buf snip = { 0 };
-        int used;
-        if (x->op != I_LABEL && x->op != I_EXIT && x->op != I_NOP) gen_source_comment(&e->b, x->loc);
-        gen_code_note(&e->b, x);
-        e->b.out = &snip;
-        used = gen_ir(e, d, i);
-        e->b.out = &body;
-        if (used) gen_code_note(&e->b, &d->code.a[i + 1]);
-        if (snip.n) { gen_code_note_flush(&body); buf_puts(&body, snip.s); }
-        buf_free(&snip);
-        i += used;
-    }
-    if (gen_notes_pending()) gen_code_note_flush(&body);
+    e->iy_ok = e->frame > 0;                    /* the prologue leaves IY = SP */
+    e->loops = xcalloc((size_t)d->nloops + 1, sizeof(ELoop));
+    for (i = 0; i < d->code.n; i++)
+        if (d->code.a[i].op == I_DO) e->loops[d->code.a[i].a].in_bc = bc_loop_ok(d, i);
+    vg_body(&e->b, d, &body);
+    free(e->loops);
+    e->loops = NULL;
     e->b.out = &full;
     buf_printf(&full, "\n; ---- %s", w->name);
     if (w->loc.file) buf_printf(&full, "   (%s:%d)", gen_base_name(w->loc.file), w->loc.line);
     buf_puts(&full, "\n");
     lab(e, "%s", e->b.wl);
     prologue(e);
-    if (body.s) buf_puts(&full, body.s);
+    expand_body(e, body.s ? body.s : "", &full);
     lines_split(full.s, &ls);
     peephole(&ls);
     for (i = 0; i < ls.n; i++)
@@ -547,6 +530,7 @@ static int ez80_generate(Program *p, Analysis *an, Buf *out)
     e.b.p = p;
     e.b.an = an;
     e.b.syn = &ez80_syntax;
+    e.b.vops = &ez80_vops;
     e.b.out = &e.b.o;
     for (i = 0; i < an->code.n; i++) gen_word(&e, an->code.a[i]);
     buf_puts(&e.b.o, "\n; ======== data ========\n");
