@@ -69,7 +69,7 @@ class RT850(machine.Machine):
         self.max_bin = 0x7300 if big else 7300      # code + data; the stacks need the rest
 
     def run(self, asm, dumps=(), setup=(), max_states=None):
-        binf = runex.assemble(asm)
+        binf = machine.pkasm(asm, self.target)      # pkforth's output: pkforth assembles it
         # 7964h bit 7 is set in the cold-boot snapshot: the ROM's cursor blink (GETCHR, KEY) would
         # show "ALL RESET" instead of the cursor. A machine in use has it clear.
         cmds = ["load " + self.snap, "w 7964 00"]

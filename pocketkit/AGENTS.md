@@ -24,7 +24,7 @@ node scripts/platforms.mjs     # writes npm/<platform>/package.json at the main 
 npm link                       # puts this copy's `pocket` on the PATH
 ```
 
-In the repository, `pocket` finds the tools in `npm/<platform>/bin/` first, then those the repository's own checks build (`pkforth/pkforth`, `tools/rt850/rt850`), z88dk in `$Z88DK` or `~/tools/z88dk`, and g800 in `$G800_EXE` or `~/tools/g800`. `POCKET_PKFORTH`, `POCKET_Z80ASM`, `POCKET_RT850` and `POCKET_G800` override each one; `POCKET_ROMS` gives the ROM image's folder, and `POCKETKIT_HOME` the cache (`~/.pocketkit`).
+In the repository, `pocket` finds the tools in `npm/<platform>/bin/` first, then those the repository's own checks build (`pkforth/pkforth`, `tools/rt850/rt850`), z88dk in `$Z88DK` or `~/tools/z88dk`, and g800 in `$G800_EXE` or `~/tools/g800`. A tool built there earlier stays first, so after a change to pkforth run `python3 scripts/build_native.py pkforth` again (or set `POCKET_PKFORTH`). `POCKET_PKFORTH`, `POCKET_Z80ASM`, `POCKET_RT850` and `POCKET_G800` override each one; `POCKET_ROMS` gives the ROM image's folder, and `POCKETKIT_HOME` the cache (`~/.pocketkit`).
 
 The conformance test checks `pocket` against the kit's Python tools:
 - the 214 assembly examples must give the same bytes as `runex.py`, and pass;

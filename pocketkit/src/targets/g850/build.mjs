@@ -1,7 +1,8 @@
-// Building a program: a .fs file is compiled by pkforth (--target g850), then the assembly is
-// assembled by z88dk-z80asm. Ported from Sharp-PC-G850VS/tools/g850build.py: same files, same bytes.
-// The options come from pocket.json: "pkforth" (then the source's "\ pkforth" lines and the command
-// line's) and "z80asm".
+// Building a program: a .fs file is compiled by pkforth (--target g850), then its assembly is
+// assembled by pkforth too; an .asm file is assembled by z88dk-z80asm. Ported from
+// Sharp-PC-G850VS/tools/g850build.py: same files, same bytes. The options come from pocket.json:
+// "pkforth" (then the source's "\ pkforth" lines and the command line's) and, for .asm sources,
+// "z80asm".
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
@@ -42,6 +43,15 @@ export function compileForth(src, opts, outAsm, cwd) {
     return { ok: r.status === 0, status: r.status, stderr: (r.stderr || "") + (r.stdout || "") };
 }
 
+/** Assemble pkforth's output asm into outBin, with pkforth's own assembler. Throws on errors. */
+export function assembleForth(asm, outBin) {
+    mkdirp(path.dirname(outBin));
+    const r = spawnSync(tool("pkforth"), ["--target", PKFORTH_TARGET, asm, "-o", outBin], { encoding: "utf8" });
+    if (r.error) fail(`pkforth did not run: ${r.error.message}`);
+    if (r.status !== 0) fail(`assembly failed:\n${(r.stdout || "") + (r.stderr || "")}`.trim());
+    return fs.readFileSync(outBin);
+}
+
 /** Assemble src into outBin (z80asm -b); the object file goes in outDir/obj. Throws on errors. */
 export function assemble(src, outBin, incDirs, asmOpts = []) {
     const outDir = path.dirname(outBin);
@@ -72,7 +82,7 @@ export function build(src, { org = 0x100, extra = [], incDirs = [], project = nu
         if (!c.ok) fail(c.stderr.trim());
         asm = base + ".asm";
     } else if (extra.length) fail(`unknown option ${extra[0]} (pkforth's options go with a .fs source)`);
-    const data = assemble(asm, base + ".bin", incDirs, asmOptions(project));
+    const data = forth ? assembleForth(asm, base + ".bin") : assemble(asm, base + ".bin", incDirs, asmOptions(project));
     const end = org + data.length - 1;
     if (end >= LIMIT) fail(`${name} ends at ${hex4(end)}h: beyond the RAM a program can use (${hex4(LIMIT - 1)}h)`);
     fs.writeFileSync(base + ".hex", ihex(data, org));

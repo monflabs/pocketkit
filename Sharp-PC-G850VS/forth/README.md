@@ -6,7 +6,7 @@ The dependency goes one way: these scripts use the pkforth compiler and its test
 
 ## Requirements
 
-- pkforth's own requirements: a C99 compiler, Python 3 and z88dk (see [pkforth/README.md](../../pkforth/README.md)).
+- pkforth's own requirements: a C99 compiler and Python 3 (see [pkforth/README.md](../../pkforth/README.md)); `bfuzz.py` also needs z88dk, for the BASIC side of its comparison.
 - rt850 and the ROM image: `check.py` builds the first and downloads the second.
 
 `python3 Sharp-PC-G850VS/check.py` (or `make check` at the repository root) sets these up (downloads the ROM image if needed, builds rt850 and its snapshots) and runs every script below except `f850.py` and `f850bisect.py` (tools for investigating), `perf.py` (it prints pkforth's tables) and `rt850machine.py` (a module). The fuzzers run with fixed arguments: `fuzz.py 200 1`, `fuzz.py 100 2 --f850`, `ffuzz.py 100 1` and `bfuzz.py 40 1 4`. `--quick` runs only the quick ones (the kit's assembly examples, `run_tests.py` and `examples.py`).

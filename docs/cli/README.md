@@ -81,7 +81,7 @@ The target is the pocket computer a project is for. `pocket new` writes it in `p
 |---|---|
 | `org` | build: the start address (`--org` overrides it) |
 | `pkforth` | build, test, and `pocket pkforth`: pkforth's options. pkforth's `--target` is always the project's (`g850`), so a `--target` here is an error. A source's `\ pkforth` lines come after these, then the options after `--` on the command line |
-| `z80asm` | build and test: options for the assembler, z88dk's z80asm |
+| `z80asm` | build and test of an assembly source: options for its assembler, z88dk's z80asm (pkforth assembles a Forth program itself) |
 | `test.user`, `run.user` | the end of the machine's USER area for `pocket test` (Forth) and `pocket run` (`--user` overrides it) |
 | `serial` | deploy: the port, the baud rate and RTS/CTS flow control (`--port`, `--baud`, `--noflow` override them) |
 | `pocketkit` | the version of `@pocketkit/cli` that made the project |

@@ -29,7 +29,39 @@ export function parseForth(text) {
         else if (k === "pkforth") spec.pkforth.push(...v.split(/\s+/).filter(Boolean));
         else if (k === "error") { spec.error = true; if (v) spec.messages.push(v); }
     }
+    spec.expect = selectExpects(spec.expect);
     return spec;
+}
+
+// The PC-G850's processor, for the qualifiers of pkforth's test files
+const MACHINE = { cells: 16, bigEndian: false, cpu: "z80" };
+
+/**
+ * The expectations that apply to this machine, without their qualifiers, as pkforth/tests/run_tests.py
+ * reads them: "cells=24,32 text ...", "endian=big ...", "cpu=z80,ez80 ..." apply only there, and a
+ * qualified text line that applies replaces the plain one of its row.
+ */
+export function selectExpects(expects, m = MACHINE) {
+    const out = [];
+    for (let v of expects) {
+        let applies = true, qual = false, q;
+        while ((q = /^(cells|endian|cpu)=(\S+)\s+(.*)$/.exec(v))) {
+            const [, key, val, rest] = q;
+            v = rest;
+            qual = true;
+            if (key === "cells") {
+                if (!/^\d+(,\d+)*$/.test(val)) throw new Error("bad qualifier cells=" + val);
+                applies &&= val.split(",").map(Number).includes(m.cells);
+            } else if (key === "cpu") applies &&= val.split(",").includes(m.cpu);
+            else {
+                if (val !== "big" && val !== "little") throw new Error("bad qualifier endian=" + val);
+                applies &&= m.bigEndian === (val === "big");
+            }
+        }
+        if (applies) out.push({ qual, v });
+    }
+    const rows = new Set(out.filter((e) => e.qual && e.v.split(/\s+/)[0] === "text").map((e) => e.v.split(/\s+/)[1]));
+    return out.filter((e) => e.qual || e.v.split(/\s+/)[0] !== "text" || !rows.has(e.v.split(/\s+/)[1])).map((e) => e.v);
 }
 
 export function read(path) { return fs.readFileSync(path, "utf8"); }

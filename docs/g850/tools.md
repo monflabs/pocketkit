@@ -9,7 +9,7 @@ The commands below are run from the `Sharp-PC-G850VS/` folder.
 ## What they need
 
 - **Python 3.**
-- **z88dk's assembler** `z88dk-z80asm`, found in `$Z88DK`, else `~/tools/z88dk`, else the PATH.
+- **z88dk's assembler** `z88dk-z80asm`, found in `$Z88DK`, else `~/tools/z88dk`, else the PATH, for assembly sources (pkforth assembles a Forth program itself).
 - **A C compiler**, for rt850 and pkforth, which the tools build on first use.
 - **The ROM image**, downloaded and checked once by `python3 roms/fetch.py` ([roms/README.md](https://github.com/monflabs/pocketkit/blob/main/Sharp-PC-G850VS/roms/README.md)). It is Sharp's firmware, so it is never in the repository.
 

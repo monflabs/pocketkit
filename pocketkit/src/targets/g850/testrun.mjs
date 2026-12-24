@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fail, hex4, mkdirp } from "../../core/util.mjs";
 import { parseAsm, parseForth } from "./directives.mjs";
-import { assemble, asmOptions, compileForth, forthOptions, stackBytes } from "./build.mjs";
+import { assemble, asmOptions, assembleForth, compileForth, forthOptions, stackBytes } from "./build.mjs";
 import { rt850, file, ensureSnapshots, userSnapshot, lcdRows, dumps } from "./rt850.mjs";
 import { ocr, pixel } from "./screen.mjs";
 
@@ -88,7 +88,7 @@ export function testForth(src, { project, extra = [], userEnd = 0x3fff, incDirs,
         return res;
     }
     if (!c.ok) { res.fails.push("compile failed:\n" + c.stderr.trim()); return res; }
-    const data = assemble(asm, path.join(outDir, name(src) + ".bin"), incDirs, asmOptions(project));
+    const data = assembleForth(asm, path.join(outDir, name(src) + ".bin"));
     res.size = data.length;
     const room = userEnd + 1 - 0x100 - stackBytes(opts);
     if (data.length > room)

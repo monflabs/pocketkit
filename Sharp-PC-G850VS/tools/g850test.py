@@ -14,7 +14,7 @@ with MON USER1FFF done (build/user.ram), and called at 0100h. Its directives are
 comment lines that runex.py's docstring lists: @keys, @setup, @timer, @snapshot, @max, @jump, and
 @expect text/mem/reg/pixel/out/beeps/halt.
 
-Forth (.fs): compiled with pkforth (--target g850, built first if needed), loaded at 0100h into a
+Forth (.fs): compiled and assembled by pkforth (--target g850, built first if needed), loaded at 0100h into a
 machine with MON USERxxxx done (USER3FFF unless --user says otherwise; BASIC keeps the memory above,
 which files, CIRCLE and PAINT need), and called at 0100h. Its directives are the "\\ ..." comment
 lines of docs/pkforth/08-testing-programs.md: "\\ setup keys 2C 28" (rt850 commands run before the call,

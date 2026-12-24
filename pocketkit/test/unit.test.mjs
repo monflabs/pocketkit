@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { ihex, typein, parseIhex } from "../src/core/ihex.mjs";
 import { stackBytes } from "../src/targets/g850/build.mjs";
-import { parseAsm, parseForth } from "../src/targets/g850/directives.mjs";
+import { parseAsm, parseForth, selectExpects } from "../src/targets/g850/directives.mjs";
 import { parseHex, parseNum, VERSION } from "../src/core/util.mjs";
 import { REPO, findTool } from "../src/core/tools.mjs";
 import fs from "node:fs";
@@ -70,4 +70,13 @@ test("pocket new's next steps: the command as the user typed it, and how to inst
     assert.match(npx, /^  npx @pocketkit\/cli setup +#/m);
     assert.match(npx, /npm install -g @pocketkit\/cli/);
     assert.doesNotMatch(g850.nextSteps("hello", "src/main.fs", "npx pocket"), /npm install -g/);
+});
+
+test("expect qualifiers: cells=, endian=, cpu= as pkforth's tests use them, for the PC-G850's Z80", () => {
+    const got = selectExpects([
+        'text 0 "16-bit"', 'cells=24,32 text 0 "wide"', 'cells=16 endian=little text 1 "LE"', 'text 1 "plain"',
+        "cpu=z80 size-max 900", "cpu=ez80 size-max 1100", 'endian=big text 2 "BE"', 'text 2 "two"',
+    ]);
+    assert.deepEqual(got, ['text 0 "16-bit"', 'text 1 "LE"', "size-max 900", 'text 2 "two"']);
+    assert.throws(() => selectExpects(["cells=x text 0 \"a\""]), /bad qualifier cells=x/);
 });

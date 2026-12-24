@@ -5,9 +5,10 @@
     python3 tools/g850build.py examples/forth/loan.fs [--org 0100] [PKFORTH-OPTIONS]
 
 An assembly source is assembled with z88dk; it must start with "org" at the same address
-(default 0100h). A Forth source (.fs) is first compiled by pkforth, with --target g850 and the
-options given (such as --size; --org is passed on too): pkforth, in ../pkforth/, is built first if it is missing or older
-than its sources, so it never needs to be called by its path. Its output is build/NAME.asm.
+(default 0100h). A Forth source (.fs) is compiled and assembled by pkforth, with --target g850
+and the options given (such as --size; --org is passed on too): pkforth, in ../pkforth/, is
+built first if it is missing or older than its sources, so it never needs to be called by its
+path. Its assembly is build/NAME.asm.
 
 Writes, next to each other in build/:
   NAME.bin   the raw code, for an emulator that loads binaries
@@ -15,8 +16,8 @@ Writes, next to each other in build/:
   NAME.txt   the bytes as monitor S/E input, 8 per line, with the D-command checksum
              of every 16-byte block so a typed-in copy can be checked
 and prints the size, the address range and the monitor USER command the program needs (for a
-Forth program, with room for its stacks). Needs z88dk in ~/tools/z88dk; a Forth source also
-needs a C compiler, to build pkforth.
+Forth program, with room for its stacks). An assembly source needs z88dk in ~/tools/z88dk; a
+Forth source needs only a C compiler, to build pkforth.
 """
 import os, subprocess, sys
 
@@ -44,13 +45,13 @@ def pkforth():
 
 
 def compile_forth(src, options, outdir):
-    """Compile a Forth source with pkforth for the PC-G850V(S); returns the assembly file."""
-    asm = os.path.join(outdir, os.path.splitext(os.path.basename(src))[0] + ".asm")
-    r = subprocess.run([pkforth(), "--target", "g850", *options, src, "-o", asm], capture_output=True, text=True)
-    if r.returncode:
-        sys.exit((r.stderr or r.stdout).strip())
-    return asm
-Z88 = os.path.expanduser("~/tools/z88dk")
+    """Compile a Forth source with pkforth for the PC-G850V(S), and assemble it with pkforth;
+    writes NAME.asm and NAME.bin in outdir."""
+    base = os.path.join(outdir, os.path.splitext(os.path.basename(src))[0])
+    for args in ([*options, src, "-o", base + ".asm"], [base + ".asm", "-o", base + ".bin"]):
+        r = subprocess.run([pkforth(), "--target", "g850", *args], capture_output=True, text=True)
+        if r.returncode:
+            sys.exit((r.stderr or r.stdout).strip())
 
 
 def ihex(data, org, reclen=16):
@@ -99,16 +100,17 @@ def main():
     os.makedirs(outdir, exist_ok=True)
     base = os.path.join(outdir, name)
     if forth:
-        src = compile_forth(src, options + ["--org", "%04Xh" % org], outdir)
-    from runex import z88dk
-    z80asm, env = z88dk()
-    r = subprocess.run([z80asm, "-b", "-I" + os.path.join(ROOT, "inc"),
-                        "-o" + base + ".bin", src], capture_output=True, text=True, env=env)
-    if r.returncode:
-        sys.exit(r.stdout + r.stderr)
-    obj = os.path.splitext(src)[0] + ".o"        # the assembler leaves its object next to the source
-    if os.path.exists(obj):
-        os.replace(obj, base + ".o")
+        compile_forth(src, options + ["--org", "%04Xh" % org], outdir)
+    else:
+        from runex import z88dk
+        z80asm, env = z88dk()
+        r = subprocess.run([z80asm, "-b", "-I" + os.path.join(ROOT, "inc"),
+                            "-o" + base + ".bin", src], capture_output=True, text=True, env=env)
+        if r.returncode:
+            sys.exit(r.stdout + r.stderr)
+        obj = os.path.splitext(src)[0] + ".o"    # the assembler leaves its object next to the source
+        if os.path.exists(obj):
+            os.replace(obj, base + ".o")
     data = open(base + ".bin", "rb").read()
     end = org + len(data) - 1
     if end >= 0x7700:

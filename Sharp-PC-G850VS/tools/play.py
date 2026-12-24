@@ -9,8 +9,8 @@ Run it from the Sharp-PC-G850VS/ folder, like the kit's other commands:
     python3 tools/play.py --list       # only the list
     python3 tools/play.py mandel --no-run   # prepare build/play/ without starting g800
 
-A Forth file (.fs) is compiled with pkforth (--target g850), an assembly file (.asm) assembled
-with z88dk. The program is put at 0100h in the memory of a booted PC-G850VS with MON USER3FFF
+A Forth file (.fs) is compiled and assembled by pkforth (--target g850), an assembly file (.asm)
+assembled with z88dk. The program is put at 0100h in the memory of a booted PC-G850VS with MON USER3FFF
 done, and g800 starts with that memory. In g800:
   1. If it asks MEMORY CLEAR O.K.? (Y/N), press N, to keep the memory: Y erases the program
      (then close g800 and run play.py again).
@@ -93,12 +93,14 @@ def build(path):
     os.makedirs(PLAY, exist_ok=True)
     if path.endswith(".fs"):
         rm.machine.build.ensure_pkforth()
-        asm = os.path.join(PLAY, name(path) + ".asm")
-        r = subprocess.run([rm.machine.PKFORTH, "--target", "g850", path, "-o", asm], capture_output=True, text=True)
+        binf = os.path.join(PLAY, name(path) + ".bin")
+        r = subprocess.run([rm.machine.PKFORTH, "--target", "g850", path, "-o", binf], capture_output=True, text=True)
         if r.returncode:
             sys.exit("pkforth failed:\n" + r.stderr)
-        path = asm
-    data = open(runex.assemble(path), "rb").read()
+        path = binf                     # (in PLAY: a Forth program, with its stacks)
+        data = open(binf, "rb").read()
+    else:
+        data = open(runex.assemble(path), "rb").read()
     end = 0x100 + len(data)
     room = USER_END + 1 - (STACKS if path.startswith(PLAY) else 0)
     if end > room:
