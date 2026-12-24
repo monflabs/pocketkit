@@ -44,6 +44,7 @@ rt_uncaught_5:
         STA     (rt_v+1)
         SJP     rt_udiv32
         LDA     (rt_d+1)
+        REC                             ; ADI adds the carry too
         ADI     A,'0'
         PSH     A
         LDA     (rt_uncaught_n)

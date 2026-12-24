@@ -226,7 +226,6 @@ class LH5801Sim(Z80Sim):
     target = "lh5801"
     cpu = "lh5801"
     big_endian = True
-    floats = False
     pad = 0xF000
     max_bin = 0xBE00            # 0100h up to the data stack at C000h
 

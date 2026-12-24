@@ -42,6 +42,9 @@ static const struct { Prim p; const char *rt; } RT[] = {
     { P_UMSLMOD, "rt_umslmod" }, { P_SMREM, "rt_smrem" }, { P_FMMOD, "rt_fmmod" }, { P_MPLUS, "rt_mplus" },
     { P_STOD, "rt_stod" }, { P_DPLUS, "rt_dplus" }, { P_DMINUS, "rt_dminus" }, { P_DNEGATE, "rt_dnegate" },
     { P_DABS, "rt_dabs" }, { P_DTOS, "rt_dtos" }, { P_D2STAR, "rt_d2star" }, { P_D2SLASH, "rt_d2slash" },
+    { P_FPLUS, "rt_fplus" }, { P_FMINUS, "rt_fminus" }, { P_FSTAR, "rt_fstar" }, { P_FSLASH, "rt_fslash" },
+    { P_FTRUNC, "rt_ftrunc" }, { P_FLOOR, "rt_floor" }, { P_FROUND, "rt_fround" }, { P_DTOF, "rt_dtof" },
+    { P_FTOD, "rt_ftod" },
     { P_EQ, "rt_eq" }, { P_NE, "rt_ne" }, { P_LT, "rt_lt" }, { P_GT, "rt_gt" }, { P_ULT, "rt_ult" },
     { P_UGT, "rt_ugt" }, { P_ZEQ, "rt_zeq" }, { P_ZNE, "rt_zne" }, { P_ZLT, "rt_zlt" }, { P_ZGT, "rt_zgt" },
     { P_WITHIN, "rt_within" }, { P_DZEQ, "rt_dzeq" }, { P_DZLT, "rt_dzlt" }, { P_DEQ, "rt_deq" },
@@ -129,6 +132,8 @@ void gen_prim(L *m, Prim p, Loc loc)
     case P_CSTORE: ins(m, "LDX     Y"); pop_tos(m); ins(m, "LDA     YL"); ins(m, "STA     (X)"); pop_tos(m); break;
 
     /* screen */
+    case P_FNEGATE: ins(m, "LDA     YH"); ins(m, "EAI     80h"); ins(m, "STA     YH"); break;    /* the sign bit */
+    case P_FABS: ins(m, "LDA     YH"); ins(m, "ANI     A,7Fh"); ins(m, "STA     YH"); break;
     case P_EMIT: ins(m, "LDA     YL"); call(m, "rt_emit"); pop_tos(m); break;
     case P_CR: ins(m, "LDI     A,10"); call(m, "rt_emit"); break;
     case P_SPACE: ins(m, "LDI     A,32"); call(m, "rt_emit"); break;
