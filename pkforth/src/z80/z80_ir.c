@@ -349,7 +349,10 @@ memory_index:
 }
 
 /* LOOP's test, with the new index in BC: back to the loop's start while it differs from the
- * limit, a number, or the limit's cell in the frame (C_RSTACK) or next to the word */
+ * limit, a number, or the limit's cell in the frame (C_RSTACK) or next to the word. A constant
+ * limit that is an address comes only with the index in BC, which ir_loop tests itself: ir_do
+ * gives up BC only when HL and DE hold the top two items and BC an item below them, and an
+ * address limit is a constant, in no register. */
 static void loop_test_limit(G *g, Ir *x, LoopInfo *li)
 {
     if (li->lim_const) {
