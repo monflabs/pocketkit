@@ -10,9 +10,9 @@ other cell sizes (--cpu eval24, eval32).
     python3 pkforth/check.py --quick    # the test files and the documentation's examples only
 
 Works the same on macOS, Linux and Windows: pkforth and the emulators are built first with any
-C compiler (build.py; lh5801sim is C++, built by the same compiler). Needs Python 3, a C
-compiler and z88dk (the assemblers of the 68000 and the LH5801 are pkforth's own,
-tools/asm68k.py and tools/asm5801.py).
+C compiler (build.py; lh5801sim is C++, built by the same compiler). Needs Python 3 and a C
+compiler: pkforth assembles its programs itself. z88dk, when installed, is the reference
+that tests/asm_check.py compares the Z80 and eZ80 bytes with.
 """
 import os, subprocess, sys, time
 
@@ -26,7 +26,7 @@ QUICK = [["tests/run_tests.py"], ["tests/run_tests.py", "--target", "ez80"], ["t
          ["tests/run_tests.py", "--target", "m68k"], ["tests/run_tests.py", "--target", "ti92p"],
          ["tests/run_tests.py", "--target", "lh5801"], ["tests/run_tests.py", "--target", "pc1500"],
          ["tests/run_tests.py", "--cpu", "eval24"], ["tests/run_tests.py", "--cpu", "eval32"],
-         ["tests/linking.py"], ["tests/doc_examples.py"], ["tools/fmath.py", "--check"]]
+         ["tests/linking.py"], ["tests/asm_check.py"], ["tests/doc_examples.py"], ["tools/fmath.py", "--check"]]
 FULL = QUICK + [["tests/fuzz.py", "300", "1"], ["tests/fuzz.py", "300", "1", "--target", "ez80"],
                 ["tests/fuzz.py", "300", "1", "--target", "m68k"], ["tests/fuzz.py", "300", "1", "--target", "lh5801"],
                 ["tests/ffuzz.py", "100", "1"],

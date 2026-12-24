@@ -1,0 +1,78 @@
+# 14. The assembler
+
+pkforth assembles what it writes. One C engine (`src/asm/`) serves its four processors: the Z80, the eZ80, the 68000 and the LH5801. So pkforth alone turns a Forth program into a binary or a calculator's program file, with no other assembler and no Python.
+
+The output is in each processor's own syntax, the one its maker or its usual assembler defined. Code editors and other toolchains read it, and another assembler gives the same bytes:
+
+| Processor | Syntax | Other assemblers that take it |
+|---|---|---|
+| Z80 | Zilog's mnemonics and directives (`defb`, `defw`, `defm`, `defs`, `org`, `equ`) | z88dk-z80asm (pkforth's tests check it, byte for byte), and Zilog-syntax assemblers in general |
+| eZ80 | Zilog's for the eZ80 in ADL mode (ZDS II): `.assume adl=1`, `dw24` | ZDS II; z88dk-z80asm `-mez80` once `dw24` is written `defp` |
+| 68000 | Motorola's (`dc.b`, `dc.w`, `dc.l`, `ds.b`, `even`, `org`, `equ`, `$` for hexadecimal, `(ADDR).w`) | vasm (`-Fbin -m68000`), Devpac, A68k |
+| LH5801 | Sharp's mnemonics in the syntax of TASM (the Telemark assembler) with Jeff Birt's LH5801 table, `TASM5801.TAB`: `.org`, `.byte`, `.word` after `.msfirst`, `.block`, `.equ` | TASM 3.2 with that table, as Jeff Birt's PC-1500 ROM disassembly is built |
+
+**Not tested with the other assemblers.** Only z88dk runs in pkforth's tests. vasm, Devpac, A68k, ZDS II and TASM have not assembled pkforth's output: the syntax follows their manuals.
+
+## 14.1 Using it
+
+```sh
+pkforth --target z80 prog.fs -o prog.bin       # compile, then assemble
+pkforth --target ti84ce prog.fs -o prog.8xp    # ... and pack for the calculator
+pkforth --target ti92p prog.fs -o prog.9xz
+pkforth --target z80 prog.fs -l prog.lst       # also a listing
+pkforth --target m68k mine.asm -o mine.bin     # assemble a file written by hand
+```
+
+The output's extension chooses what pkforth writes ([chapter 2](02-command-line.md)). It assembles its output even when it writes a `.asm`: an error there is pkforth's own, and is reported as an internal error. A file given to pkforth as `.asm` or `.s` is only assembled, for the processor of `--target`.
+
+The listing has one line per source line: the address, up to 8 of its bytes, the line number and the text.
+
+```text
+000100  CD 0B 01                    9          call    w_main
+```
+
+## 14.2 What it takes
+
+The same engine reads all four syntaxes. What differs:
+
+| | Zilog (Z80, eZ80) | Motorola (68000) | TASM (LH5801) |
+|---|---|---|---|
+| A label | in column 1 with a colon, or indented with a colon | in column 1, with or without a colon | in column 1, with or without a colon |
+| A constant | `NAME equ EXPR`, `NAME: equ EXPR` | `NAME equ EXPR`, `NAME = EXPR` | `NAME .equ EXPR`, `NAME = EXPR` |
+| Here | `$` | `*` | `$` or `*` |
+| Hexadecimal | `0FFh`, `$FF`, `0xFF` | `$FF`, `0FFh` | `$FF`, `0FFh` |
+| Data | `defb`/`db`/`defm`, `defw`/`dw`, `dw24`/`defp`, `defs`/`ds` | `dc.b`, `dc.w`, `dc.l`, `ds.b`, `ds.w`, `ds.l`, `even` | `.byte`/`.db`/`.text`, `.word`/`.dw`, `.block`, `.fill` |
+| Expressions | with C's precedence | with C's precedence | strictly from left to right, as TASM reads them: `(V >> 8)` |
+| A comment | `;` | `;`, or `*` in column 1 | `;` |
+
+Numbers are also binary (`%1010` or `1010b`), and a character in quotes (`'A'`). Strings go in double quotes. Labels are case-sensitive and mnemonics are not. `org` may appear more than once: the binary runs from the lowest address assembled to the highest, with zeros between.
+
+The instructions of each processor:
+- **Z80:** every documented instruction, and those that use IXH, IXL, IYH and IYL.
+- **eZ80:** ADL mode only (24-bit addresses: `jp`, `call`, `ld rr,nn` and `ld (nn)` take 3 bytes), with the eZ80's own instructions: `ld rr,(hl)` and `ld (hl),rr`, `ld rr,(ix+d)` and back, `lea`, `pea`, `mlt`, `tst`, `in0`, `out0`, `ld mb,a`, `slp`, `stmix`, `rsmix`. The mode suffixes (`.lil`, `.sis`...) are not taken, and nor are `ld b,b`, `ld c,c`, `ld d,d` and `ld e,e`, whose opcodes are those suffixes.
+- **68000:** the 68000's instructions and addressing modes, with the sizes `.b`, `.w` and `.l`. Not taken: the 68010's and later, `movep`, `abcd`, `sbcd`, `nbcd`, `chk`, `tas`, `reset`, `move usp`.
+- **LH5801:** every instruction, with `(X)` for memory in ME0 and `#(X)` for ME1. The encodings come from MAME's LH5801 disassembler ([9.9](platforms/lh5801.md#assembling)).
+
+## 14.3 How it assembles
+
+The engine reads the text once into lines, then runs passes over them until no address moves, and then a last pass that writes the bytes and reports the errors. In the passes before the last one, a label may still hold the address of the pass before, so the engine reports no errors there.
+
+Some instructions have two lengths, and each processor chooses:
+- **68000:** an unsized branch (`bra`, `bne`...) starts as a word branch. At the end of each pass, one whose target is within reach of a byte, with a margin of 2, becomes short for good. `.s` and `.w` choose the length themselves.
+- **LH5801:** a branch reaches 255 bytes. A branch whose target is further away becomes the opposite branch over a `JMP` (`BZS far` becomes `BZR $+5` / `JMP far`, and `BCH far` becomes `JMP far`), and the source that pkforth writes holds those two instructions, so that another assembler gives the same bytes.
+- **Z80 and eZ80:** every instruction has one length; pkforth's back end chooses `jr` or `jp` itself ([11.10](11-z80-optimisations.md#1110-assembly-peephole)).
+
+A program that passes the end of the processor's memory (FFFFh for the Z80 and the LH5801, FFFFFFh for the eZ80) is refused as too large.
+
+## 14.4 Relocations
+
+A TI-92 Plus program is loaded anywhere in RAM, so AMS adds the program's address to every 32-bit field that holds an address of the program. The assembler lists those fields: each value carries a count of the program's labels in it, so `lab`, `lab+4` and `lab2-lab+lab` are addresses and `lab2-lab` is a number. A field whose value is neither (`lab*2`) cannot be moved, and a `.9xz` with one is refused. The `.9xz` holds the list as AMS's relocation table ([9.8](platforms/ti92p.md#the-program)).
+
+## 14.5 Testing
+
+`tests/asm_check.py` checks the assembler:
+- the Z80 and the eZ80 against z88dk-z80asm: every instruction form (about 1000 for each), then the test files compiled for `z80`, `g850`, `ez80` and `ti84ce`, must give the same bytes. Without z88dk this part is skipped;
+- the 68000 and the LH5801: instructions whose bytes were checked against the processors' encodings;
+- for each processor, errors that must stay errors (a branch out of reach, a byte out of range, a label defined twice, an instruction at an odd address on the 68000).
+
+The rest of the tests run every program through the assembler: on the four emulators, each binary is pkforth's ([chapter 13](13-testing-the-compiler.md)). When the assembler replaced the earlier ones (z88dk for the Z80 and the eZ80, and Python assemblers and packers for the 68000 and the LH5801), it gave the same bytes as they did for every test program of the time on the Z80, the eZ80 and the 68000 (797 binaries over six targets), and the same `.8xp` and `.9xz` files. On the LH5801 its code is about 1.7% smaller: the earlier assembler took a label not yet defined for address 0 in its first pass, and so made most forward branches long for good.

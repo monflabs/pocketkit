@@ -70,6 +70,7 @@ void asm_result_free(AsmResult *r);
 AVal asm_expr(Asm *a, const char *text);            /* the whole text is one expression */
 void asm_error(Asm *a, const char *fmt, ...);       /* reported in the last pass only */
 int asm_final(Asm *a);                              /* the last pass: values are right */
+const char *asm_cpu_name(Asm *a);
 unsigned long asm_pc(Asm *a);                       /* the address of the statement */
 unsigned long asm_here(Asm *a);                     /* the address of the next byte */
 void asm_byte(Asm *a, int b);

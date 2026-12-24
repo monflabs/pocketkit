@@ -2,7 +2,7 @@
 
 `pkforth` (Pocket Forth) is an optimising ahead-of-time (AOT) compiler. Its goal is to generate code as close as possible to what a programmer would write by hand in Z80 assembly, from a Forth program: no interpreter, no Forth system in memory, values kept in registers. On the PC-G850VS, its programs run 5 to 7 times faster than the same source on Forth850 ([9.3](../docs/pkforth/platforms/g850-performance.md)).
 
-It runs on a Mac, Linux or Windows PC. It compiles a Forth program, using the words and behaviour of [Forth850](https://github.com/Robert-van-Engelen/Forth850), into a single readable Z80 assembly file. z88dk assembles that file, and the result runs as native code with no Forth system in memory: on the PC-G850V(S) (`--target g850`, the default) or on a plain Z80 (`--target z80`).
+It runs on a Mac, Linux or Windows PC. It compiles a Forth program, using the words and behaviour of [Forth850](https://github.com/Robert-van-Engelen/Forth850), into a single readable Z80 assembly file, which it assembles itself (`-o prog.bin`; z88dk assembles the file too). The result runs as native code with no Forth system in memory: on the PC-G850V(S) (`--target g850`, the default) or on a plain Z80 (`--target z80`).
 
 ```forth
 \ hello.fs
@@ -71,7 +71,7 @@ Any C99 compiler works. `build.py` uses `$CC`, else `cc`, `gcc`, `clang` or `cl`
   cc -std=c99 -O2 -Isrc -o pkforth src/*.c src/*/*.c
   ```
 
-To assemble the output you need z88dk's `z88dk-z80asm`. The output includes no file.
+pkforth assembles its output itself (`-o prog.bin`, [chapter 14](../docs/pkforth/14-the-assembler.md)), and the output includes no file, so other assemblers take it too: z88dk's `z88dk-z80asm` for the Z80.
 
 **Calling `pkforth` from any folder.** `pkforth` is a single file that holds its runtime and prelude, so it runs from anywhere. To type `pkforth` instead of its path, put its folder on the PATH, or link it into a folder that is already there:
 ```sh
@@ -90,11 +90,11 @@ On Windows, add the `pkforth` folder to the user's Path (Settings → System →
 | `TMP` `UMD*` `MD*` | Not yet. Their names are reserved and rejected in compiled code |
 | String and extra words: `COMPARE` `SEARCH` `/STRING` `-TRAILING` `>NUMBER` `ROLL` `2ROT` `M*/` `DMAX` … | Done, checked with the Forth 2012 test suite |
 | BASIC's numbers on the PC-G850VS: BASIC's 10-digit decimal arithmetic and functions through the ROM, on a B-stack (`B+` `BSQR` `B.`…), BASIC's variables and arrays (`B@ AB`, `DIM`), and its string functions (`MID$` `S+`…) | Done, compared with BASIC's own `EVAL` by a fuzzer on the PC-G850VS emulator. |
-| Floating point: Forth850's words, computed by its own library (`mathr.asm`, translated for z88dk by `tools/fmath.py`), also at compile time | Done. Compared to the bit with Forth850 by a fuzzer, on the PC-G850VS emulator |
+| Floating point: Forth850's words, computed by its own library (`mathr.asm`, translated to Zilog's syntax by `tools/fmath.py`), also at compile time | Done. Compared to the bit with Forth850 by a fuzzer, on the PC-G850VS emulator |
 | Comparison with Forth850 itself, running on the PC-G850VS emulator | Done, in [`Sharp-PC-G850VS/forth/`](../Sharp-PC-G850VS/forth/README.md) |
-| eZ80 in ADL mode, 24-bit cells: a plain machine (`--target ez80`) and the TI-84 Plus CE (`--target ti84ce`, packed as a `.8xp` by `tools/to8xp.py`) | Done without floating point, tested on pkforth's eZ80 emulator (`tools/ez80sim`) with the test files, the fuzzer and the Forth 2012 suite. The TI-84 Plus CE runs with stand-ins for TI-OS there: untested on a calculator |
-| 68000, 32-bit cells: a plain machine (`--target m68k`) and the TI-92 Plus (`--target ti92p`, relocated by AMS, packed as a `.9xz` by `tools/to9xz.py`), with pkforth's own 68000 assembler (`tools/asm68k.py`) | Done without floating point, tested on pkforth's 68000 emulator (`tools/m68ksim`, around Musashi) with the test files, the fuzzer and the Forth 2012 suite. The TI-92 Plus runs with a loader and stand-ins for AMS there: untested on a calculator |
-| Sharp's LH5801, 16-bit cells stored high byte first: a plain machine (`--target lh5801`) and the PC-1500 / PC-1500A (`--target pc1500`, called from BASIC), with pkforth's own LH5801 assembler (`tools/asm5801.py`) | Done without floating point, tested on pkforth's LH5801 emulator (`tools/lh5801sim`, around MAME's LH5801 core) with the test files, the fuzzer and the Forth 2012 suite. The PC-1500 runs with stand-ins for its ROM there: untested on a PC-1500 |
+| eZ80 in ADL mode, 24-bit cells: a plain machine (`--target ez80`) and the TI-84 Plus CE (`--target ti84ce`, packed as a `.8xp` by pkforth) | Done without floating point, tested on pkforth's eZ80 emulator (`tools/ez80sim`) with the test files, the fuzzer and the Forth 2012 suite. The TI-84 Plus CE runs with stand-ins for TI-OS there: untested on a calculator |
+| 68000, 32-bit cells: a plain machine (`--target m68k`) and the TI-92 Plus (`--target ti92p`, relocated by AMS, packed as a `.9xz` by pkforth), in Motorola's syntax | Done without floating point, tested on pkforth's 68000 emulator (`tools/m68ksim`, around Musashi) with the test files, the fuzzer and the Forth 2012 suite. The TI-92 Plus runs with a loader and stand-ins for AMS there: untested on a calculator |
+| Sharp's LH5801, 16-bit cells stored high byte first: a plain machine (`--target lh5801`) and the PC-1500 / PC-1500A (`--target pc1500`, called from BASIC), in TASM's syntax with Jeff Birt's LH5801 table | Done without floating point, tested on pkforth's LH5801 emulator (`tools/lh5801sim`, around MAME's LH5801 core) with the test files, the fuzzer and the Forth 2012 suite. The PC-1500 runs with stand-ins for its ROM there: untested on a PC-1500 |
 
 ## Layout
 
@@ -122,6 +122,8 @@ pkforth/
     ez80/             eZ80 back end, ADL mode: a pattern for each IR op and a short peephole (ez80_gen.c)
     m68k/             68000 back end, built like the eZ80's (m68k_gen.c)
     lh5801/           LH5801 back end: TOS in Y, most words runtime calls (lh5801_gen.c)
+    asm/              the assembler of all four processors, each in its own syntax (asm.c the engine;
+                      z80asm.c, m68kasm.c, lh5801asm.c), and the .8xp and .9xz packers (pack.c)
     target.h          the interface between the analyser and a back end
     platform.c/.h     the machines (--target): processor, start and exit code, BREAK test, buffers, runtime folder
     fmath.c/.h        floats at compile time: Forth850's library run on the Z80 emulator (z80/z80cpu.h);
@@ -141,18 +143,15 @@ pkforth/
   tools/z80sim.c      the Z80 emulator the tests run on (plain Z80, console on port 1, T-states);
                       its CPU is src/z80/z80cpu.h, which the compiler also uses
   tools/ez80sim.c     the eZ80 emulator (ADL mode, console on port 1; --ti84ce: TI-OS stand-ins)
-  tools/to8xp.py      packs a --target ti84ce program as a .8xp for the calculator
-  tools/asm68k.py     pkforth's 68000 assembler (Motorola syntax; --reloc for a program that moves)
   tools/m68ksim.c     the 68000 emulator (console at FFFF01h; --ti92p: AMS's loader and stand-ins),
                       around Musashi (tools/ext/musashi/, MIT licence, unchanged; m68ksim_conf.h)
-  tools/to9xz.py      packs a --target ti92p program as a .9xz for the calculator
-  tools/asm5801.py    pkforth's LH5801 assembler (Sharp's mnemonics, as MAME's disassembler writes them)
   tools/lh5801sim.cpp the LH5801 emulator (console at F001h in ME1; --pc1500: CALL and ROM stand-ins),
                       around MAME's LH5801 core (tools/ext/mame-lh5801/, BSD-3-Clause, unchanged)
-  tools/fmath.py      makes rt/z80/fmath_*.asm and src/fmath_code.c from mathr.asm (needs z88dk)
+  tools/fmath.py      makes rt/z80/fmath_*.asm and src/fmath_code.c from mathr.asm
   tests/              *.fs tests, run_tests.py, fuzz.py, ffuzz.py (floats), suite.py (Forth 2012 test suite),
                       bench.py and bench/ (benchmarks), portable.py (the same output with char
                       signed and unsigned), doc_examples.py (the examples in ../docs/pkforth/),
+                      asm_check.py (the assembler, against z88dk for the Z80 and the eZ80),
                       machine.py (how the scripts run a program)
 ```
 

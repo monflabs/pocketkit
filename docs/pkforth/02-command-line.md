@@ -1,7 +1,8 @@
 # 2. Command line
 
 ```
-pkforth [options] prog.fs [-o out.asm]
+pkforth [options] prog.fs [-o out.asm|out.bin|out.8xp|out.9xz]
+pkforth [options] prog.asm -o out.bin
 ```
 
 With the `pocket` command, these options go in the project's `pocket.json`, as a list: `"pkforth": ["--dstack", "512", "--size"]`. `pocket build` and `pocket test` pass them to pkforth, followed by the source's own `\ pkforth` lines ([chapter 8](08-testing-programs.md#82-directives)). `--target` is always the project's, so it does not go there. `pocket pkforth -- ARGS` runs pkforth itself with those options and ARGS. Calling pkforth without `pocket` is in [appendix A](A-pkforth-on-its-own.md).
@@ -10,7 +11,9 @@ Options and the file name can come in any order. With no file, or with an option
 
 | Option | Meaning |
 |---|---|
-| `-o FILE` | Output file. The default is the source's name with `.asm` instead of its extension, in the same folder: `pkforth src/prog.fs` writes `src/prog.asm`. |
+| `-o FILE` | Output file, by its extension: `.asm` the assembly, `.bin` the program's bytes, `.8xp` a TI-84 Plus CE program ([9.6](platforms/ti84ce.md)), `.9xz` a TI-92 Plus program ([9.8](platforms/ti92p.md)). pkforth assembles its output itself in every case ([chapter 14](14-the-assembler.md)). The default is the source's name with `.asm` instead of its extension, in the same folder: `pkforth src/prog.fs` writes `src/prog.asm`. |
+| `-l FILE` | Also write a listing of the assembly: each line with its address and its bytes. |
+| `--name NAME` | The program's name on a calculator (`.8xp`: 1 to 8 capitals or digits; `.9xz`: 1 to 8 lower-case letters or digits). The default is the output file's name. |
 | `--entry WORD` | The word to run. The default is `MAIN`; without a `MAIN`, the last colon definition of the program (not of the prelude). The entry word must be a colon definition. |
 | `--target NAME` | The machine to compile for (see [4.8](04-runtime-model.md#48-platforms)). `g850` (the default) is the PC-G850V and PC-G850VS; `z80` is a plain Z80 with a console on I/O port 1, the machine of pkforth's own tests; `ez80` the same with an eZ80 in ADL mode and 24-bit cells; `ti84ce` the TI-84 Plus CE ([9.6](platforms/ti84ce.md)); `m68k` a plain 68000 with 32-bit cells ([9.7](platforms/m68k.md)); `ti92p` the TI-92 Plus ([9.8](platforms/ti92p.md)); `lh5801` a plain LH5801 with 16-bit cells, high byte first ([9.9](platforms/lh5801.md)); `pc1500` the Sharp PC-1500 and PC-1500A ([9.10](platforms/pc1500.md)). Upper or lower case. `--target help` lists the targets. |
 | `--org ADDR` | Load address. The default is the target's, `0100h` for both `g850` and `z80`. |
@@ -28,6 +31,8 @@ Options and the file name can come in any order. With no file, or with an option
 | `--cpu NAME` | With `--run`: run with the cells of another processor instead of the target's: `eval24` (24 bits) or `eval32` (32 bits, high byte first). These test CPUs have no back end; pkforth's tests use them to check the compiler for processors to come ([13](13-testing-the-compiler.md#other-cell-widths)). Without `--run` it is an error. |
 | `--version` | Print the version of pkforth (`pkforth 0.8.0`) and stop. The version is also in the first line of every generated file. |
 
+**Assembling a file.** Given a `.asm` (or `.s`) file, pkforth only assembles it, for the processor of `--target`, into the `-o` file (the default: the source's name with `.bin`). It takes the syntax of pkforth's output for that processor ([chapter 14](14-the-assembler.md)). Its errors are `file:line: message` on stderr, with the exit status 1.
+
 **Numbers** (ADDR, N, LEN) are decimal, or hexadecimal written `0x7B00`, `7B00h` or `$7B00`. A hexadecimal number without one of these marks is read as decimal, as far as it goes: `--dump 7B00 8` reads from address 7.
 
 **`INCLUDE name`** looks for the file in this order:
@@ -42,7 +47,7 @@ Options and the file name can come in any order. With no file, or with an option
 | Status | When |
 |---|---|
 | 0 | the file was written (or, with `--run`, the entry word ran) |
-| 1 | a compile error, a source file that cannot be read, or an uncaught THROW during `--run` |
+| 1 | a compile error, a source file that cannot be read, an assembly error (a program too large for the processor's memory, for one), or an uncaught THROW during `--run` |
 | 2 | a usage error: no source file, an unknown option or `--comments` mode, an unknown target |
 
 For example, with `src/prog.fs` holding `: MAIN 6 7 * . ;`, in a project:

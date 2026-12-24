@@ -8,9 +8,9 @@ pkforth compiles the same Forth for several machines, chosen with `--target`. Ev
 | Plain Z80 with a console on port 1 | `z80` | [9.4 Plain Z80](platforms/z80.md): pkforth's test machine and its emulator, z80sim |
 | Plain eZ80 (ADL mode) with a console on port 1 | `ez80` | [9.5 Plain eZ80](platforms/ez80.md): 24-bit cells, the eZ80 back end and its emulator, ez80sim |
 | TI-84 Plus CE | `ti84ce` | [9.6 TI-84 Plus CE](platforms/ti84ce.md): an eZ80 program for TI-OS, packed as a `.8xp`; untested on a calculator |
-| Plain 68000 with a console byte at FFFF01h | `m68k` | [9.7 Plain 68000](platforms/m68k.md): 32-bit cells, the 68000 back end, its assembler (asm68k) and its emulator (m68ksim) |
+| Plain 68000 with a console byte at FFFF01h | `m68k` | [9.7 Plain 68000](platforms/m68k.md): 32-bit cells, the 68000 back end, its syntax, Motorola's, and its emulator (m68ksim) |
 | TI-92 Plus | `ti92p` | [9.8 TI-92 Plus](platforms/ti92p.md): a 68000 program for AMS, relocated by AMS, packed as a `.9xz`; untested on a calculator |
-| Plain LH5801 with a console byte at F001h (ME1) | `lh5801` | [9.9 Plain LH5801](platforms/lh5801.md): 16-bit cells, high byte first, the LH5801 back end, its assembler (asm5801) and its emulator (lh5801sim) |
+| Plain LH5801 with a console byte at F001h (ME1) | `lh5801` | [9.9 Plain LH5801](platforms/lh5801.md): 16-bit cells, high byte first, the LH5801 back end, its syntax, TASM's, and its emulator (lh5801sim) |
 | Sharp PC-1500, PC-1500A | `pc1500` | [9.10 Sharp PC-1500](platforms/pc1500.md): machine code called from BASIC, the display through the ROM; untested on a PC-1500 |
 
 `pkforth --target help` lists them. The words of [chapter 5](05-words.md) work on every platform; the words on a platform's page work only there.

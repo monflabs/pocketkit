@@ -146,11 +146,14 @@ void asm_error(Asm *a, const char *fmt, ...)
 }
 
 int asm_final(Asm *a) { return a->final; }
+const char *asm_cpu_name(Asm *a) { return a->cpu->name; }
 
 const AsmCpu *asm_cpu_for(const char *cpu)
 {
     if (!strcmp(cpu, "lh5801")) return &asm_cpu_lh5801;
     if (!strcmp(cpu, "m68k")) return &asm_cpu_m68k;
+    if (!strcmp(cpu, "z80")) return &asm_cpu_z80;
+    if (!strcmp(cpu, "ez80")) return &asm_cpu_ez80;
     return NULL;
 }
 
@@ -678,7 +681,7 @@ static void statement(Asm *a, char *s)
         char ops[1024];
         snprintf(ops, sizeof ops, "%s", p);
         trim(ops);
-        if (!strcmp(mn, "=") || !strcmp(mn, "EQU") || !strcmp(mn, ".EQU") || !strcmp(mn, "SET") || !strcmp(mn, ".SET")) {
+        if (!strcmp(mn, "=") || !strcmp(mn, "EQU") || !strcmp(mn, ".EQU") || (a->cpu->dialect != DIALECT_ZILOG && !strcmp(mn, "SET")) || !strcmp(mn, ".SET")) {
             if (!*label) { asm_error(a, "%s needs a name", mn); return; }
             define(a, label, asm_expr(a, ops));
             return;

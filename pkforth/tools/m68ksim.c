@@ -19,7 +19,7 @@
  *
  * Time is counted in 68000 clock cycles, as Musashi counts them.
  *
- * --ti92p runs a TI-92 Plus program (--target ti92p, packed by tools/to9xz.py) as AMS would,
+ * --ti92p runs a TI-92 Plus program (--target ti92p, packed by pkforth -o prog.9xz) as AMS would,
  * with stand-ins for the ROM calls it makes, so that pkforth's code is tested, not AMS:
  *   - the file is checked (signature **TI92P*, type 21h, sizes, checksum, the F3h tag); the
  *     variable goes to 040000h, the program to 040002h, and its relocation table is applied

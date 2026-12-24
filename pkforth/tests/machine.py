@@ -55,8 +55,9 @@ def z80asm():
 
 
 def assemble(asm, incdirs=(), cpu=None):
-    """Assemble asm into a .bin next to it; returns the path of the .bin. cpu: z80asm's -m
-    option (ez80 for the eZ80 in ADL mode)."""
+    """Assemble asm with z88dk-z80asm into a .bin next to it; returns the path of the .bin.
+    cpu: z80asm's -m option (ez80 for the eZ80 in ADL mode). pkforth assembles its own
+    output (pkasm): z88dk is the reference that tests/asm_parity.py compares it with."""
     binf = os.path.splitext(asm)[0] + ".bin"
     r = subprocess.run([z80asm(), "-b", *(["-m" + cpu] if cpu else []), *["-I" + d for d in incdirs], "-o" + binf, asm],
                        capture_output=True, text=True, env=z88dk_env())
@@ -66,6 +67,16 @@ def assemble(asm, incdirs=(), cpu=None):
     if os.path.exists(obj):
         os.remove(obj)
     return binf
+
+
+def pkasm(asm, target, ext=".bin", name=None):
+    """Assemble asm with pkforth's own assembler, for target's processor, into a file next to
+    it (.bin, or .8xp, .9xz); returns its path."""
+    out = os.path.splitext(asm)[0] + ext
+    r = subprocess.run([PKFORTH, "--target", target, asm, "-o", out, *(["--name", name] if name else [])], capture_output=True, text=True)
+    if r.returncode:
+        raise RuntimeError("assembly failed:\n" + r.stdout + r.stderr)
+    return out
 
 
 class Run:
@@ -99,8 +110,8 @@ class Machine:
         raise NotImplementedError
 
     def assemble(self, asm):
-        """the binary of asm (a Z80 machine's, by default: z80asm)"""
-        return assemble(asm)
+        """the binary of asm: pkforth's own assembler, for the machine's processor"""
+        return pkasm(asm, self.target)
 
 
 class Z80Sim(Machine):
@@ -118,9 +129,6 @@ class Z80Sim(Machine):
         """the emulator's program"""
         return Z80SIM
 
-    def assemble(self, asm):
-        """the .bin of asm"""
-        return assemble(asm)
 
     def run(self, asm, dumps=(), setup=(), max_states=None):
         if setup:
@@ -155,7 +163,7 @@ class EZ80Sim(Z80Sim):
     cell_bits = 24
     floats = False
     pad = 0xFB00
-    max_bin = 0xF000            # z80asm puts at most 64 KB in a section
+    max_bin = 0xF000            # the program below PAD
 
     def __init__(self):
         build.ensure_ez80sim()
@@ -163,8 +171,6 @@ class EZ80Sim(Z80Sim):
     def sim(self):
         return EZ80SIM
 
-    def assemble(self, asm):
-        return assemble(asm, cpu="ez80")
 
 
 class TI84CESim(EZ80Sim):
@@ -174,16 +180,6 @@ class TI84CESim(EZ80Sim):
     target = "ti84ce"
     pad = 0xD0EA1F
     sim_args = ("--ti84ce",)
-
-
-def pkasm(asm, target, ext=".bin", name=None):
-    """Assemble asm with pkforth's own assembler, for target's processor, into a file next to
-    it (.bin, or .8xp, .9xz); returns its path."""
-    out = os.path.splitext(asm)[0] + ext
-    r = subprocess.run([PKFORTH, "--target", target, asm, "-o", out, *(["--name", name] if name else [])], capture_output=True, text=True)
-    if r.returncode:
-        raise RuntimeError("assembly failed:\n" + r.stdout + r.stderr)
-    return out
 
 
 class M68kSim(Z80Sim):

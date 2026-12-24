@@ -5,7 +5,7 @@
 ; +3 the previous handler. rt_handler points to the newest frame, 0 when there is none.
 ; THROW takes the TOS back from memory, so the cells the xt changed keep their new values.
 
-rt_handler: defp 0
+rt_handler: dw24 0
 
 ; CATCH: DE = xt, HL = TOS, the rest at IX.
 rt_catch:

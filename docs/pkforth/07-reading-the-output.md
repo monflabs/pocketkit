@@ -21,7 +21,7 @@ The labels follow these patterns:
 | `s_N` | A string literal |
 | `rt_…` | Runtime routines |
 
-The output assembles on its own with `z88dk-z80asm -b file.asm`. For the PC-G850VS, `pocket build` also makes the `.hex` and `.txt` files to load.
+The output assembles on its own: pkforth assembles it when `-o` names a `.bin` ([chapter 14](14-the-assembler.md)), and the Z80's also assembles with `z88dk-z80asm -b file.asm`. Each processor's output is in its maker's syntax, so that its usual tools and editors take it. For the PC-G850VS, `pocket build` also makes the `.hex` and `.txt` files to load.
 
 ## 7.1 Source comments
 

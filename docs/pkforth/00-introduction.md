@@ -127,7 +127,7 @@ The guide has three parts: using pkforth (chapters 1 to 8), the platforms (chapt
     - [Start and end](platforms/m68k.md#start-and-end)
     - [Memory map](platforms/m68k.md#memory-map)
     - [Console](platforms/m68k.md#console)
-    - [asm68k](platforms/m68k.md#asm68k)
+    - [Assembling](platforms/m68k.md#assembling)
     - [m68ksim](platforms/m68k.md#m68ksim)
     - [Tests](platforms/m68k.md#tests)
   - [9.8 TI-92 Plus (`--target ti92p`)](platforms/ti92p.md)
@@ -142,7 +142,7 @@ The guide has three parts: using pkforth (chapters 1 to 8), the platforms (chapt
     - [Start and end](platforms/lh5801.md#start-and-end)
     - [Memory map](platforms/lh5801.md#memory-map)
     - [Console](platforms/lh5801.md#console)
-    - [asm5801](platforms/lh5801.md#asm5801)
+    - [Assembling](platforms/lh5801.md#assembling)
     - [lh5801sim](platforms/lh5801.md#lh5801sim)
     - [Tests](platforms/lh5801.md#tests)
   - [9.10 Sharp PC-1500 (`--target pc1500`)](platforms/pc1500.md)
@@ -194,6 +194,12 @@ The guide has three parts: using pkforth (chapters 1 to 8), the platforms (chapt
   - [12.14 Errors](12-inside-the-compiler.md#1214-errors)
   - [12.15 Extending pkforth](12-inside-the-compiler.md#1215-extending-pkforth)
 - [13. Testing the compiler](13-testing-the-compiler.md)
+- [14. The assembler](14-the-assembler.md)
+  - [14.1 Using it](14-the-assembler.md#141-using-it)
+  - [14.2 What it takes](14-the-assembler.md#142-what-it-takes)
+  - [14.3 How it assembles](14-the-assembler.md#143-how-it-assembles)
+  - [14.4 Relocations](14-the-assembler.md#144-relocations)
+  - [14.5 Testing](14-the-assembler.md#145-testing)
 
 **Appendix**: for contributors and embedders.
 

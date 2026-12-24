@@ -62,7 +62,8 @@ static const Platform z80 = {
  * else. It is the machine of pkforth's own emulator, tools/ez80sim.c, which calls the
  * program at 000100h with its return address on a small stack below it. The data stack
  * (IX) grows down from E00000h, the return stack (SP) from F00000h; PAD and the TIB are below
- * 64 KB, with the program (z80asm puts at most 64 KB in a section). */
+ * 64 KB, with the program (so that z88dk-z80asm, which puts at most 64 KB in a section,
+ * assembles it too). */
 
 static const char *const ez80_start[] = {
     "        ld      sp, 0F00000h            ; the return stack",
@@ -112,7 +113,7 @@ static const char *const ti84ce_exit[] = {
 };
 
 static const Platform ti84ce = {
-    "ti84ce", "TI-84 Plus CE (eZ80, ADL mode, 24-bit cells): TI-OS text output, a .8xp with tools/to8xp.py",
+    "ti84ce", "TI-84 Plus CE (eZ80, ADL mode, 24-bit cells): TI-OS text output, a .8xp with -o prog.8xp",
     &cpu_ez80, NULL, ti84ce_head, 0xD1A87F, 0xD0EA1F, 0xD0EB1F,
     ti84ce_start, ti84ce_exit, NULL
 };
@@ -136,7 +137,7 @@ static const Platform m68k = {
     m68k_start, m68k_exit, NULL
 };
 
-/* ---- the TI-92 Plus under AMS: an ASM program, packed into a .9xz by tools/to9xz.py.
+/* ---- the TI-92 Plus under AMS: an ASM program, packed into a .9xz by pkforth (-o prog.9xz).
  * AMS loads it anywhere in RAM, moves the addresses its relocation table lists, and calls
  * its first byte. From GCC4TI (TIGCC's sources): the program keeps D3-D7/A2-A6
  * (__save_all_regs), the jump table of the ROM calls is at the address in 0000C8h, and the
@@ -161,7 +162,7 @@ static const char *const ti92p_exit[] = {
 };
 
 static const Platform ti92p = {
-    "ti92p", "TI-92 Plus (68000, 32-bit cells), AMS: an ASM program, packed by tools/to9xz.py",
+    "ti92p", "TI-92 Plus (68000, 32-bit cells), AMS: an ASM program, a .9xz with -o prog.9xz",
     &cpu_m68k, NULL, ti92p_head, 0, 0, 0,
     ti92p_start, ti92p_exit, NULL
 };

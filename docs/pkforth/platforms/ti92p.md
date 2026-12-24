@@ -5,9 +5,7 @@ The TI-92 Plus has a 68000 and AMS, the operating system of TI's 68000 calculato
 **Untested on a calculator.** The code pkforth writes for this target runs in pkforth's tests on m68ksim, which loads the program file as AMS would and stands in for the four ROM calls it makes ([below](#testing-without-a-calculator)). AMS itself has not run it.
 
 ```sh
-pkforth/pkforth --target ti92p prog.fs                                 # writes prog.asm
-python3 pkforth/tools/asm68k.py prog.asm -o prog.bin --reloc prog.rel  # at 0, with its relocations
-python3 pkforth/tools/to9xz.py prog.bin prog.rel                       # writes prog.9xz, program prog
+pkforth/pkforth --target ti92p prog.fs -o prog.9xz    # program prog, in folder main
 ```
 
 Send `prog.9xz` with TI Connect or TiLP, then run it from the home screen as `prog()`.
@@ -20,10 +18,10 @@ The facts below come from GCC4TI, the continuation of TIGCC, the C compiler for 
 |---|---|
 | Format | an ASM program (tag F3h): the code, a 0000h, then a relocation table, which AMS reads backwards from the tag. AMS loads the program anywhere in RAM and adds its address to each 32-bit field the table lists |
 | Size | relocations are 2-byte offsets: a program stays under 32 KB |
-| `.9xz` | `tools/to9xz.py prog.bin prog.rel [--name NAME] [--folder main]`: GCC4TI's layout, a variable of type 21h in folder `main` |
+| `.9xz` | `-o prog.9xz` (and `--name NAME`, by default the file's name): GCC4TI's layout, a variable of type 21h in folder `main` |
 | ROM calls | through the jump table whose address is at 0000C8h: entry n holds the address of ROM call n. Arguments go on the stack, the last one first, a `short` as a word; a call may change D0–D2 and A0–A1 |
 
-Since the program moves, its addresses are labels that the relocations fix, and `asm68k.py --reloc` lists the fields. An address the program computes at compile time stays a label plus an offset (`B 1+ CONSTANT X` is `v_b+1`), and pkforth refuses the arithmetic that would turn it into a plain number (`an address cannot be used as a number at compile time`).
+Since the program moves, its addresses are labels that the relocations fix: pkforth's assembler lists each 32-bit field that holds a label's address ([14.4](../14-the-assembler.md#144-relocations)), and the `.9xz` carries the list. An address the program computes at compile time stays a label plus an offset (`B 1+ CONSTANT X` is `v_b+1`), and pkforth refuses the arithmetic that would turn it into a plain number (`an address cannot be used as a number at compile time`).
 
 ## Start and end
 

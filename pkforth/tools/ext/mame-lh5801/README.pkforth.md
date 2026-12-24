@@ -8,5 +8,5 @@ as the file's header says). Copied unchanged from https://github.com/mamedev/mam
 
 pkforth's LH5801 machine, `tools/lh5801sim.cpp`, compiles it inside a small stand-in for the
 MAME classes it uses (memory spaces, registers, the cycle counter). The encodings of
-`tools/asm5801.py` come from the same core's disassembler (`5801dasm.cpp`, same author and
-licence), whose tables are not copied.
+pkforth's LH5801 assembler (`src/asm/lh5801asm.c`) come from the same core's disassembler
+(`5801dasm.cpp`, same author and licence), whose tables are not copied.

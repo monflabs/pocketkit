@@ -5,9 +5,7 @@ The TI-84 Plus CE (and the TI-83 Premium CE) has an eZ80 at 48 MHz and TI-OS, wh
 **Untested on a calculator.** The code pkforth writes for this target runs in pkforth's tests on ez80sim, with stand-ins for the four TI-OS routines it calls ([below](#testing-without-a-calculator)). TI-OS itself has not run it.
 
 ```sh
-pkforth/pkforth --target ti84ce prog.fs           # writes prog.asm
-z88dk-z80asm -mez80 -b prog.asm                   # writes prog.bin
-python3 pkforth/tools/to8xp.py prog.bin PROG      # writes prog.8xp, program PROG
+pkforth/pkforth --target ti84ce prog.fs -o prog.8xp    # program PROG
 ```
 
 Send `prog.8xp` with TI Connect CE or tilp, then run it from the home screen with `Asm(prgmPROG)` (TI-OS 5.3 and earlier) or from a shell such as Cesium.
@@ -19,8 +17,8 @@ The addresses below are those of CE-Programming's include file, `src/include/ti8
 | | |
 |---|---|
 | Load address | `ti.userMem`, D1A881h. The file starts 2 bytes before it, at D1A87Fh, with EFh 7Bh (`ti.tExtTok`, `ti.tAsm84CeCmp`), which mark an eZ80 program |
-| Size | at most 65,230 bytes (what `tools/to8xp.py` accepts, as convbin) |
-| `.8xp` | `tools/to8xp.py prog.bin NAME`: a protected program, in the layout convbin writes |
+| Size | at most 65,230 bytes (what convbin accepts) |
+| `.8xp` | `-o prog.8xp` (and `--name NAME`, by default the file's name in capitals, at most 8 characters): a protected program, in the layout convbin writes |
 
 ## Start and end
 

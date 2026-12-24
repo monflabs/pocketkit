@@ -1,7 +1,7 @@
 /* lh5801_gen.c - code generation for Sharp's LH5801 (the PC-1500's processor): 16-bit cells,
  * high byte first (the LH5801's own order for addresses on its stack and in its
- * instructions). The assembly uses the mnemonics of Sharp's manuals, for pkforth's own
- * assembler, tools/asm5801.py.
+ * instructions). The assembly uses the mnemonics of Sharp's manuals, in the syntax of TASM
+ * with Jeff Birt's LH5801 table, which pkforth's own assembler (src/asm/lh5801asm.c) takes.
  *
  * Runtime model (the conventions of rt/lh5801/):
  *   Y      the top of the data stack (TOS)

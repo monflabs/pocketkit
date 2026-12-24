@@ -32,6 +32,7 @@
     * [11. Z80 optimisations](/pkforth/11-z80-optimisations)
     * [12. Inside the compiler](/pkforth/12-inside-the-compiler)
     * [13. Testing the compiler](/pkforth/13-testing-the-compiler)
+    * [14. The assembler](/pkforth/14-the-assembler)
   * Appendix
     * [A. pkforth on its own](/pkforth/A-pkforth-on-its-own)
   * [Changes (GitHub)](https://github.com/monflabs/pocketkit/blob/main/pkforth/CHANGES.md)
