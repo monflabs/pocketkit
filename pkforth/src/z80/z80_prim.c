@@ -197,7 +197,7 @@ void gen_prim(G *g, Prim p, Loc loc)
     case P_DTOS: ins(g, "pop     de"); ins(g, "call    rt_dtos"); break;
 
     /* floating point: BCDE = TOS float (HL high, (SP) low), BCDE' = the float under it; the
-     * routines of Forth850's library (rt_m_*) return BCDE, with CF set on an error */
+     * routines of the float runtime (fmath_*.asm, rt_m_*) return BCDE; only F>D can fail (CF) */
     case P_FPLUS: case P_FMINUS: case P_FSTAR: case P_FSLASH:
         if (g->b.p->opt_size) {           /* 3 bytes instead of 16 to 20: a shared stub (fop2.asm) */
             ins(g, "call    %s", p == P_FPLUS ? "rt_fplus" : p == P_FMINUS ? "rt_fminus" : p == P_FSTAR ? "rt_fstar" :
@@ -206,10 +206,8 @@ void gen_prim(G *g, Prim p, Loc loc)
         }
         ins(g, "pop     de"); ins(g, "ld      b, h"); ins(g, "ld      c, l");
         ins(g, "exx"); ins(g, "pop     bc"); ins(g, "pop     de"); ins(g, "exx");
-        if (p == P_FSLASH) { ins(g, "ld      a, b"); ins(g, "or      c"); ins(g, "jp      z, rt_fdivzero"); }
         ins(g, "call    %s", p == P_FPLUS ? "rt_m_fadd" : p == P_FMINUS ? "rt_m_fsuby" : p == P_FSTAR ? "rt_m_fmul" :
             "rt_m_fdivy");
-        ins(g, "jp      c, rt_frange");
         ins(g, "push    de"); ins(g, "ld      h, b"); ins(g, "ld      l, c");
         break;
     case P_FTRUNC: case P_FLOOR: case P_FROUND: case P_DTOF: case P_FTOD:
@@ -221,22 +219,11 @@ void gen_prim(G *g, Prim p, Loc loc)
         ins(g, "pop     de"); ins(g, "ld      b, h"); ins(g, "ld      c, l");
         ins(g, "call    %s", p == P_FTRUNC ? "rt_m_ftrunc" : p == P_FLOOR ? "rt_m_ffloor" : p == P_FROUND ?
             "rt_m_fround" : p == P_DTOF ? "rt_m_itof" : "rt_m_ftoi");
-        if (p == P_FLOOR || p == P_FROUND) ins(g, "jp      c, rt_frange");
         if (p == P_FTOD) ins(g, "jp      c, rt_fdrange");
         ins(g, "push    de"); ins(g, "ld      h, b"); ins(g, "ld      l, c");
         break;
-    case P_FNEGATE:                     /* as Forth850's fneg: zero stays zero (no -0) */
-        k = newlab(g);
-        ins(g, "ld      a, h"); ins(g, "or      l"); ins(g, "jr      z, %s__k%d", g->b.wl, k);
-        ins(g, "ld      a, h"); ins(g, "xor     80h"); ins(g, "ld      h, a");
-        klabel(g, k);
-        break;
+    case P_FNEGATE: ins(g, "ld      a, h"); ins(g, "xor     80h"); ins(g, "ld      h, a"); break;
     case P_FABS: ins(g, "res     7, h"); break;
-    case P_TOFLOAT: ins(g, "ld      a, l"); ins(g, "pop     hl"); ins(g, "call    rt_tofloat"); break;
-    case P_REPRESENT:
-        ins(g, "ld      a, l"); ins(g, "pop     hl"); ins(g, "pop     bc"); ins(g, "pop     de");
-        ins(g, "call    rt_represent");
-        break;
     case P_D2STAR:
         ins(g, "pop     de"); ins(g, "ex      de, hl"); ins(g, "add     hl, hl"); ins(g, "ex      de, hl");
         ins(g, "adc     hl, hl"); ins(g, "push    de");

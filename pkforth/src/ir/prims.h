@@ -45,12 +45,12 @@
  PRIM(DNEGATE, "DNEGATE", 2, 2, 1) PRIM(DABS, "DABS", 2, 2, 1) PRIM(DTOS, "D>S", 2, 1, 17) \
  PRIM(UMDSTAR, "UMD*", 3, 2, 1) PRIM(MDSTAR, "MD*", 3, 2, 1) \
  PRIM(D2STAR, "D2*", 2, 2, 1) PRIM(D2SLASH, "D2/", 2, 2, 1) \
- /* floating point: Forth850's library (rt/z80/fmath_*.asm); a float is two cells, high on top */ \
- PRIM(FPLUS, "F+", 4, 2, 17) PRIM(FMINUS, "F-", 4, 2, 17) PRIM(FSTAR, "F*", 4, 2, 17) \
- PRIM(FSLASH, "F/", 4, 2, 17) PRIM(FTRUNC, "FTRUNC", 2, 2, 1) PRIM(FLOOR, "FLOOR", 2, 2, 17) \
- PRIM(FROUND, "FROUND", 2, 2, 17) PRIM(FNEGATE, "FNEGATE", 2, 2, 1) PRIM(FABS, "FABS", 2, 2, 1) \
- PRIM(DTOF, "D>F", 2, 2, 1) PRIM(FTOD, "F>D", 2, 2, 17) PRIM(TOFLOAT, ">FLOAT", 2, -1, 1) \
- PRIM(REPRESENT, "REPRESENT", 4, 3, 1) \
+ /* floating point: IEEE 754 binary32 (src/fmath.c, rt/CPU/fmath*.asm); a float is two cells, \
+  * high on top; >FLOAT, REPRESENT and the comparisons are the prelude's */ \
+ PRIM(FPLUS, "F+", 4, 2, 1) PRIM(FMINUS, "F-", 4, 2, 1) PRIM(FSTAR, "F*", 4, 2, 1) \
+ PRIM(FSLASH, "F/", 4, 2, 1) PRIM(FTRUNC, "FTRUNC", 2, 2, 1) PRIM(FLOOR, "FLOOR", 2, 2, 1) \
+ PRIM(FROUND, "FROUND", 2, 2, 1) PRIM(FNEGATE, "FNEGATE", 2, 2, 1) PRIM(FABS, "FABS", 2, 2, 1) \
+ PRIM(DTOF, "D>F", 2, 2, 1) PRIM(FTOD, "F>D", 2, 2, 17) \
  /* logic and comparison */ \
  PRIM(AND, "AND", 2, 1, 1) PRIM(OR, "OR", 2, 1, 1) PRIM(XOR, "XOR", 2, 1, 1) \
  PRIM(INVERT, "INVERT", 1, 1, 1) PRIM(EQ, "=", 2, 1, 1) PRIM(NE, "<>", 2, 1, 1) \

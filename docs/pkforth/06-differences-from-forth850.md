@@ -17,6 +17,7 @@ The rows marked *tested* were run both ways: in the real Forth850 on the rt850 e
 | `GETKEY`, `KEY` | GETCHR shows the ROM's blinking cursor at BASIC's print position, which can be far from Forth's cursor | GETCHR runs with the ROM's cursor blink off (7965h bit 2); `KEY` shows Forth's cursor with `REVERSE`, as in Forth850 |
 | `TIB` | Holds the line typed at the prompt | Free for the program, but `CIRCLE` and `PAINT` use its first 112 bytes |
 | `HP`, hold area | Part of the system | `HP` is a `VALUE` in the prelude, with its own 40-byte hold area |
+| Floating point | IEEE 754 single precision without infinities, NaNs, -0 or subnormal numbers: an overflow raises -43, a division by zero -42, and a result below 1.2E-38 is 0. `FROUND` rounds halves up. Its library (`mathr.asm`, run on z80sim) gives `F+` and `F-` 1 unit of the last place off in about 1 case in 5 on ordinary operands, and fails near the ends of the range (`-2.237E-14 -9.0E24 F/` gives 2.878077E38) | Complete IEEE 754 single precision ([5.12](05-words.md#512-floating-point)): every result rounded to the nearest, with infinities, NaN, -0 and subnormal numbers, and no exception but -11 from `F>D` and `F>S`. `FROUND` rounds halves to even. `REPRESENT`, `F.` and `>FLOAT` are exact, with at most 9 significant digits (Forth850's `REPRESENT` gives up to 12) |
 | `F.` | Writes the digits at `HERE` | Writes them in a 32-byte buffer of its own, so it uses `PRECISION` between 1 and 32 |
 | Uncaught exception | The prompt shows `<ERR-n>`, or `<BRK>` for -28; nothing for -1, -2 and -56 (*tested* with Forth850's `ERROR`) | Prints `ERROR n` and a new line, and leaves the program; nothing for -1, -2 and -56 ([4.5](04-runtime-model.md#45-execution-tokens-defer-catch)) |
 | Dictionary | In memory at run time | Not present on the machine; `'` gives code addresses |
@@ -24,7 +25,7 @@ The rows marked *tested* were run both ways: in the real Forth850 on the rt850 e
 
 Behaviour that is kept on purpose:
 - `D>S` raises -11 when the double does not fit in -32768 … 65535 (*tested*: `70000. D>S`).
-- Floating point is computed by Forth850's own library (`mathr.asm`), so the results are the same to the bit. This includes `>FLOAT` and `REPRESENT`, the rounding of `FROUND` (halves go up), the floats on the data stack, and a literal read as a double before a float (`1.5` is a double).
+- The floats are IEEE 754 single precision, on the data stack, and a literal is read as a double before a float (`1.5` is a double).
 - Division rounds toward zero: `-7 2 /` is -3 in both (*tested*).
 - EMIT's wrapping and control codes are the same.
 - The keyboard and screen words `KEY` `GETKEY` `INKEY` `KEY?` `KEY-CLEAR` `BEEP` `DRAW` `VIEW` `REVERSE`, and the line editor `EDIT` and `ACCEPT`, ported from Forth850: the same programs with the same keys give the same screen (`Sharp-PC-G850VS/forth/machinecheck.py`).

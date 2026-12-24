@@ -61,7 +61,7 @@ static uint32_t pop_f(Compiler *c)
 }
 static void push_f(Compiler *c, uint32_t f) { push_n(c, float_lo(f)); push_n(c, float_hi(f)); }
 
-/* the 32-bit integers of Forth850's D>F and F>D, as doubles of any width (with 16-bit cells
+/* the 32-bit integers of D>F and F>D, as doubles of any width (with 16-bit cells
  * they are the same bits) */
 static void do_throw(Compiler *c, int n);
 static uint32_t pop_d32(Compiler *c)
@@ -308,45 +308,21 @@ void eval_prim(Compiler *c, Prim p)
     case P_DNEGATE: push_d(c, 0 - (uint64_t)pop_d(c)); break;
     case P_DABS: d = pop_d(c); push_d(c, d < 0 ? 0 - (uint64_t)d : (uint64_t)d); break;
     case P_FPLUS: case P_FMINUS: case P_FSTAR: case P_FSLASH: {
-        uint32_t r2 = pop_f(c), r1 = pop_f(c), r;
-        if (p == P_FSLASH && !(r2 >> 16)) do_throw(c, -42);         /* as Forth850: the high cell is 0 */
-        if (fmath_op2(p == P_FPLUS ? "fadd" : p == P_FMINUS ? "fsuby" : p == P_FSTAR ? "fmul" : "fdivy", r1, r2, &r))
-            do_throw(c, -43);
-        push_f(c, r);
+        uint32_t r2 = pop_f(c), r1 = pop_f(c);
+        push_f(c, p == P_FPLUS ? f32_add(r1, r2) : p == P_FMINUS ? f32_sub(r1, r2) : p == P_FSTAR ? f32_mul(r1, r2) :
+            f32_div(r1, r2));
         break;
     }
-    case P_FTRUNC: case P_FLOOR: case P_FROUND: case P_FNEGATE: case P_FABS: case P_DTOF: {
-        uint32_t r;
-        if (fmath_op1(p == P_FTRUNC ? "ftrunc" : p == P_FLOOR ? "ffloor" : p == P_FROUND ? "fround" :
-                      p == P_FNEGATE ? "fneg" : p == P_FABS ? "fabs" : "itof", p == P_DTOF ? pop_d32(c) : pop_f(c), &r)
-            && p != P_DTOF)
-            do_throw(c, -43);
-        push_f(c, r);
-        break;
-    }
+    case P_FTRUNC: push_f(c, f32_trunc(pop_f(c))); break;
+    case P_FLOOR: push_f(c, f32_floor(pop_f(c))); break;
+    case P_FROUND: push_f(c, f32_round(pop_f(c))); break;
+    case P_FNEGATE: push_f(c, pop_f(c) ^ 0x80000000u); break;
+    case P_FABS: push_f(c, pop_f(c) & 0x7FFFFFFFu); break;
+    case P_DTOF: push_f(c, f32_from_i32((int32_t)pop_d32(c))); break;
     case P_FTOD: {
-        uint32_t r;
-        if (fmath_op1("ftoi", pop_f(c), &r)) do_throw(c, -11);
-        push_d32(c, r);
-        break;
-    }
-    case P_TOFLOAT: {                   /* ( c-addr u -- r true | false ) */
-        char s[256];
-        uint32_t r;
-        int i, len = pop_n(c) & 0xFF;
-        a = ds_pop(c);
-        for (i = 0; i < len; i++) s[i] = (char)eval_cfetch(c, addr_add(c, a, i));
-        if (fmath_atof(s, len, &r)) push_flag(c, 0);
-        else { push_f(c, r); push_flag(c, 1); }
-        break;
-    }
-    case P_REPRESENT: {                 /* ( r c-addr u -- n flag true ) */
-        char s[256];
-        int i, len = pop_n(c) & 0xFF, ex, neg;
-        a = ds_pop(c);
-        fmath_ftoa(pop_f(c), s, len, &ex, &neg);
-        for (i = 0; i < (len ? len : 256); i++) eval_cstore(c, addr_add(c, a, i), (unsigned char)s[i]);
-        push_n(c, ex); push_flag(c, neg); push_flag(c, 1);
+        int32_t r;
+        if (f32_to_i32(pop_f(c), &r)) do_throw(c, -11);
+        push_d32(c, (uint32_t)r);
         break;
     }
     case P_DTOS:

@@ -1,5 +1,5 @@
 ;! provides: rt_floor
-;! needs: rt_m_ffloor rt_frange
+;! needs: rt_m_ffloor
 ; FLOOR in --size mode: HL = the high cell, on the stack: the return address, the low cell.
 rt_floor:
         ld      b, h
@@ -8,7 +8,6 @@ rt_floor:
         pop     de                      ; BCDE = the argument
         push    hl
         call    rt_m_ffloor
-        jp      c, rt_frange
         pop     hl
         push    de
         push    hl

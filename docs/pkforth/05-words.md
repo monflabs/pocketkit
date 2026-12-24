@@ -306,10 +306,10 @@ This chapter lists every word pkforth knows on every target: first a summary in 
 | [`FMAX`](#fmax) | `( r1 r2 -- r3 )` | The greater of the two. |
 | [`FMIN`](#fmin) | `( r1 r2 -- r3 )` | The smaller of the two. |
 | [`FNEGATE`](#fnegate) | `( r1 -- r2 )` | Change the sign. |
-| [`FROUND`](#fround) | `( r1 -- r2 )` | Round to the nearest integer value; halves go up. |
+| [`FROUND`](#fround) | `( r1 -- r2 )` | Round to the nearest integer value; halves to even. |
 | [`FTRUNC`](#ftrunc) | `( r1 -- r2 )` | Round toward zero, to an integer value. |
 | [`PRECISION`](#precision) | `( -- u )` | The number of digits `F.` prints: 7 unless changed with `TO`. |
-| [`REPRESENT`](#represent) | `( r c-addr u -- n flag true )` | The first u digits of r, its decimal exponent and its sign. |
+| [`REPRESENT`](#represent) | `( r c-addr u -- n flag1 flag2 )` | The first u digits of r, its decimal exponent and its sign. |
 | [`S>F`](#s-gt-f) | `( n -- r )` | Convert a single to a float. |
 
 ## 5.2 Stack
@@ -2665,7 +2665,7 @@ Compile another source file here. It is looked for in the including file's folde
 
 ### Exceptions
 
-Codes are Forth850's: -1 `ABORT`, -2 `ABORT"`, -11 result out of range (`D>S`, `F>S`, `F>D`), -28 BREAK pressed (PC-G850VS), -42 floating-point divide by zero, -43 floating-point result out of range (see [5.12](#512-floating-point)), -256 unset `DEFER`. Some PC-G850VS words raise others: see [chapter 9.2](platforms/g850-words.md). An exception that nothing catches ends the program with `ERROR n` (nothing for -1 and -2; `ABORT"` shows its message).
+Codes are Forth850's: -1 `ABORT`, -2 `ABORT"`, -11 result out of range (`D>S`, `F>S`, `F>D`), -28 BREAK pressed (PC-G850VS), -256 unset `DEFER`. The float words raise no exception of their own: they give infinities and NaNs (see [5.12](#512-floating-point)). Some PC-G850VS words raise others: see [chapter 9.2](platforms/g850-words.md). An exception that nothing catches ends the program with `ERROR n` (nothing for -1 and -2; `ABORT"` shows its message).
 
 <a id="catch"></a>
 #### `CATCH` `( ... xt -- ... 0 | ... n )` (C)
@@ -2751,18 +2751,20 @@ Write a byte to an I/O port. (With `--target z80`, port 1 is the console.)
 Prints `Hi`.
 ## 5.12 Floating point
 
-pkforth's floats are Forth850's, computed by Forth850's own library: `mathr.asm` by Robert van Engelen, included in pkforth ([`rt/z80/ext/forth850/`](https://github.com/monflabs/pocketkit/blob/main/pkforth/rt/z80/ext/forth850/README.md), BSD 3-Clause). The results are the same as Forth850's, to the bit.
+pkforth's floats are IEEE 754 single precision (binary32), complete: every operation gives the IEEE result, rounded to the nearest float (ties to even), the same bits on every processor and in the compiler.
 
-- **Format.** IEEE 754 single precision: about 7 significant digits, from about 1.2E-38 to 3.4E38. Results are rounded to the nearest float (ties to even). There are no infinities, NaNs, negative zero or subnormal numbers: a result that is too large raises -43 ("floating-point result out of range"), and one that is too small becomes 0.
-- **On the stack.** A float takes two cells on the data stack, like a double, with the high cell on top. As in Forth850, there is no separate float stack. The double-cell words work on floats: `2DUP` `2DROP` `2SWAP` `2OVER` `2@` `2!` `2VARIABLE` `2CONSTANT` `2LITERAL`.
-- **Literals.** `1E`, `1.5E3`, `-2.5e-3`: see [5.13](#513-number-syntax). `1.5` without an `E` is a double, not a float.
-- **At compile time.** Float literals, and float words on literals, are computed while compiling, by the same machine code run on the compiler's own Z80 emulator. So `1E 3E F/` compiles to its result. An operation that would raise an exception is left in the code, so the exception is raised when the program runs.
-- **Code.** A program includes only the routines of the library that it uses. By default, each float word in the code is inline: 9 to 20 bytes around the call to the library. With `--size`, it is a 3-byte call instead.
+- **Format.** About 7 significant digits, from about 1.2E-38 to 3.4E38, then the subnormal numbers down to 1.4E-45. A result that is too large is an infinity, and one without a value (`0E 0E F/`, infinity minus infinity) is a NaN ("not a number"). Zero has a sign: `0E FNEGATE` is -0, which equals 0. The float words raise no exception, except [`F>D`](#f-gt-d) and [`F>S`](#f-gt-s) (-11) for a float that is not in their range. `F.` prints `inf`, `-inf` and `nan`.
+- **On the stack.** A float takes two cells on the data stack, like a double, with the high cell on top: the high 16 bits of the float, sign-extended to a cell, then the low 16 bits. As in Forth850, there is no separate float stack. The double-cell words work on floats: `2DUP` `2DROP` `2SWAP` `2OVER` `2@` `2!` `2VARIABLE` `2CONSTANT` `2LITERAL`.
+- **Literals.** `1E`, `1.5E3`, `-2.5e-3`: see [5.13](#513-number-syntax). `1.5` without an `E` is a double, not a float. A literal is the float nearest to its value (its first 9 significant digits), as `>FLOAT` gives.
+- **The machine's routines.** `F+` `F-` `F*` `F/` `FTRUNC` `FLOOR` `FROUND` `FNEGATE` `FABS` `D>F` `F>D` are the processor's own code: `rt/z80/fmath_*.asm` for the Z80. The other float words are in Forth, in the prelude (`lib/prelude.fs`), built from them. `>FLOAT` and `REPRESENT` compute with integers as long as needed: their digits are exact.
+- **Processors.** Floats work on the Z80 back end (`--target g850`, `--target z80`). The other back ends refuse the float words for now.
+- **At compile time.** Float literals, and float words on literals, are computed while compiling, by the compiler's own IEEE arithmetic (`src/fmath.c`), which gives the same bits as the machine. So `1E 3E F/` compiles to its result.
+- **Code.** A program includes only the routines that it uses: about 600 bytes on the Z80 for `F+` and `F-`, 1,300 for the four operations, and about 4,500 for a program that prints with `F.`, whose exact conversion is in Forth. By default, each float word in the code is inline: 9 to 20 bytes around the call to its routine. With `--size`, it is a 3-byte call instead.
 
 <a id="f-plus"></a>
 #### `F+` `( r1 r2 -- r3 )`
 
-Add. Raises -43 if the result is too large.
+Add.
 
 ```forth
 : MAIN  1.5E 2.25E F+ F. ;
@@ -2772,7 +2774,7 @@ Prints `3.75`.
 <a id="f-minus"></a>
 #### `F-` `( r1 r2 -- r3 )`
 
-Subtract r2 from r1. Raises -43 if the result is too large.
+Subtract r2 from r1.
 
 ```forth
 : MAIN  1E 0.25E F- F. ;
@@ -2782,32 +2784,32 @@ Prints `.75`.
 <a id="f-star"></a>
 #### `F*` `( r1 r2 -- r3 )`
 
-Multiply. Raises -43 if the result is too large.
+Multiply. A result too large for a float is an infinity.
 
 ```forth
-: MAIN  1.5E -4E F* F.  3E38 3E38 ['] F* CATCH . 2DROP 2DROP ;
+: MAIN  1.5E -4E F* F.  3E38 3E38 F* F. ;
 ```
-Prints `-6. -43`.
+Prints `-6. inf`.
 
 <a id="f-slash"></a>
 #### `F/` `( r1 r2 -- r3 )`
 
-Divide r1 by r2. Raises -42 ("floating-point divide by zero") if r2 is zero, and -43 if the result is too large.
+Divide r1 by r2. Dividing by zero gives an infinity, with the sign of the result, or a NaN for 0 divided by 0.
 
 ```forth
-: MAIN  1E 3E F/ F.  1E 0E ['] F/ CATCH . 2DROP 2DROP ;
+: MAIN  1E 3E F/ F.  -1E 0E F/ F.  0E 0E F/ F. ;
 ```
-Prints `.3333333 -42`.
+Prints `.3333333 -inf nan`.
 
 <a id="fnegate"></a>
 #### `FNEGATE` `( r1 -- r2 )`
 
-Change the sign. Zero stays zero.
+Change the sign. Zero gives -0, which prints as `-0.` and equals 0.
 
 ```forth
-: MAIN  1.5E FNEGATE F. ;
+: MAIN  1.5E FNEGATE F.  0E FNEGATE F. ;
 ```
-Prints `-1.5`.
+Prints `-1.5 -0.`.
 
 <a id="fabs"></a>
 #### `FABS` `( r1 -- r2 )`
@@ -2842,17 +2844,17 @@ Prints `2. -3.`.
 <a id="fround"></a>
 #### `FROUND` `( r1 -- r2 )`
 
-Round to the nearest integer value. As in Forth850, this is `FLOOR` of r1 + 0.5, so halves go up: 2.5 gives 3, and -2.5 gives -2.
+Round to the nearest integer value. Halves go to the even one, as the standard asks: 2.5 gives 2, 3.5 gives 4. (Forth850 rounds halves up.)
 
 ```forth
-: MAIN  2.4E FROUND F.  2.5E FROUND F.  -2.5E FROUND F.  -2.6E FROUND F. ;
+: MAIN  2.4E FROUND F.  2.5E FROUND F.  3.5E FROUND F.  -2.6E FROUND F. ;
 ```
-Prints `2. 3. -2. -3.`.
+Prints `2. 2. 4. -3.`.
 
 <a id="fmax"></a>
 #### `FMAX` `( r1 r2 -- r3 )`
 
-The greater of the two.
+The greater of the two: r2 if r1 < r2, otherwise r1 (so r1 if one of them is a NaN).
 
 ```forth
 : MAIN  1E -2E FMAX F. ;
@@ -2862,7 +2864,7 @@ Prints `1.`.
 <a id="fmin"></a>
 #### `FMIN` `( r1 r2 -- r3 )`
 
-The smaller of the two.
+The smaller of the two: r1 if r1 < r2, otherwise r2.
 
 ```forth
 : MAIN  1E -2E FMIN F. ;
@@ -2872,17 +2874,17 @@ Prints `-2.`.
 <a id="f-eq"></a>
 #### `F=` `( r1 r2 -- flag )`
 
-True if equal. As in Forth850, this is `D=`: floats without negative zero are equal when their bits are.
+True if equal. -0 equals 0, and a NaN equals nothing, not even itself.
 
 ```forth
-: MAIN  1E 2E F/ 0.5E F= . ;
+: MAIN  1E 2E F/ 0.5E F= .  0E 0E FNEGATE F= .  0E 0E F/ 2DUP F= . ;
 ```
-Prints `-1`.
+Prints `-1 -1 0`.
 
 <a id="f-lt"></a>
 #### `F<` `( r1 r2 -- flag )`
 
-True if r1 < r2.
+True if r1 < r2. False when either is a NaN.
 
 ```forth
 : MAIN  -2E 1E F< .  -1E -2E F< . ;
@@ -2892,24 +2894,24 @@ Prints `-1 0`.
 <a id="f0-eq"></a>
 #### `F0=` `( r -- flag )`
 
-True if r is zero.
+True if r is zero (0 or -0).
 
 ```forth
 : MAIN  0E F0= .  1E-50 F0= . ;
 ```
 Prints `-1 -1`.
 
-`1E-50` is too small for a float and is read as 0.
+`1E-50` is too small even for a subnormal float and is read as 0.
 
 <a id="f0-lt"></a>
 #### `F0<` `( r -- flag )`
 
-True if r is negative.
+True if r is negative: false for -0 and a NaN.
 
 ```forth
-: MAIN  -0.5E F0< . ;
+: MAIN  -0.5E F0< .  0E FNEGATE F0< . ;
 ```
-Prints `-1`.
+Prints `-1 0`.
 
 <a id="s-gt-f"></a>
 #### `S>F` `( n -- r )`
@@ -2924,7 +2926,7 @@ Prints `-5.`.
 <a id="d-gt-f"></a>
 #### `D>F` `( d -- r )`
 
-Convert a double to a float, rounded to the nearest float when it has more than 24 bits.
+Convert a double to a float, rounded to the nearest float when it has more than 24 bits. The double must be a 32-bit integer (-2147483648 … 2147483647), whatever the cell width; with wider cells, the bits above are ignored.
 
 ```forth
 : MAIN  100000. D>F F.  123456789. D>F F>D D. ;
@@ -2934,7 +2936,7 @@ Prints `100000. 123456792`.
 <a id="f-gt-s"></a>
 #### `F>S` `( r -- n )`
 
-Convert a float to a single, rounding toward zero. Raises -11 ("result out of range") if it does not fit in -32768 … 65535, as `D>S` does.
+Convert a float to a single, rounding toward zero. Raises -11 ("result out of range") if it does not fit in -32768 … 65535, as `D>S` does, or if r is an infinity or a NaN.
 
 ```forth
 : MAIN  7.9E F>S .  -7.9E F>S .  1E5 ['] F>S CATCH . 2DROP ;
@@ -2944,7 +2946,7 @@ Prints `7 -7 -11`.
 <a id="f-gt-d"></a>
 #### `F>D` `( r -- d )`
 
-Convert a float to a double, rounding toward zero. Raises -11 if it does not fit in a double.
+Convert a float to a double, rounding toward zero. Raises -11 if it is not a 32-bit integer (-2147483648 … 2147483647), or if r is an infinity or a NaN.
 
 ```forth
 : MAIN  1E9 F>D D.  -2.5E F>D D.  1E10 ['] F>D CATCH . 2DROP ;
@@ -2954,7 +2956,7 @@ Prints `1000000000 -2 -11`.
 <a id="gt-float"></a>
 #### `>FLOAT` `( c-addr u -- r true | false )`
 
-Convert the string to a float, in decimal whatever `BASE` is. It accepts the forms of float literals, and also numbers without an exponent (`7`, `1.5`, `.5`). It gives false for anything else, including an empty string, spaces, and a number too large for a float. A number too small becomes 0.
+Convert the string to a float, in decimal whatever `BASE` is. It accepts the forms of float literals, and also numbers without an exponent (`7`, `1.5`, `.5`). The result is the float nearest to the number made of the first 9 significant digits (the others count as zeros), ties to even, so `F.` with 9 digits and `>FLOAT` give back the same float. It gives false for anything else, including an empty string, spaces, `inf`, `nan`, and a number too large for a float. A number too small becomes 0.
 
 ```forth
 : MAIN  S" 1.5" >FLOAT . F.  S" 2.5e-3" >FLOAT . F.  S" 1E39" >FLOAT .  S" abc" >FLOAT . ;
@@ -2962,9 +2964,9 @@ Convert the string to a float, in decimal whatever `BASE` is. It accepts the for
 Prints `-1 1.5 -1 2.5E-3 0 0`.
 
 <a id="represent"></a>
-#### `REPRESENT` `( r c-addr u -- n flag true )`
+#### `REPRESENT` `( r c-addr u -- n flag1 flag2 )`
 
-Write the first u significant digits of r at c-addr (u from 1 to 255). n is the decimal exponent: r = 0.d1d2d3… × 10ⁿ. flag is true if r is negative. The third result is always true. Zero gives digits 0 and n = 1.
+Write the first u significant digits of r at c-addr (u from 1 to 255; 0 counts as 256): r rounded to the nearest, ties to even, at most 9 significant digits, then zeros. n is the decimal exponent: r = 0.d1d2d3… × 10ⁿ. flag1 is true if r is negative (-0 included). Zero gives digits 0, n = 1 and flag2 true. An infinity or a NaN writes `inf` or `nan` then spaces, with n = 0 and flag2 false; otherwise flag2 is true.
 
 ```forth
 CREATE DIGITS 7 ALLOT
@@ -2975,22 +2977,22 @@ Prints `-1 -1 4 1234500`.
 <a id="precision"></a>
 #### `PRECISION` `( -- u )`
 
-The number of significant digits that `F.` prints: a `VALUE`, 7 unless changed with `TO`. `F.` uses it between 1 and 32.
+The number of significant digits that `F.` prints: a `VALUE`, 7 unless changed with `TO`. `F.` uses it between 1 and 32; beyond 9, the digits after the 9th are zeros, which it does not print.
 
 ```forth
 : MAIN  2E 3E F/ F.  3 TO PRECISION 2E 3E F/ F. ;
 ```
-Prints `.6666666 .667`.
+Prints `.6666667 .667`.
 
 <a id="f-dot"></a>
 #### `F.` `( r -- )`
 
-Print r with `PRECISION` significant digits, without trailing zeros, then a space. It uses fixed notation when 0.1 ≤ |r| < 10^`PRECISION`, and scientific notation otherwise. As in Forth850, there is no 0 before the point: 0.5 prints as `.5`.
+Print r with `PRECISION` significant digits, rounded to the nearest, without trailing zeros, then a space. It uses fixed notation when 0.1 ≤ |r| < 10^`PRECISION`, and scientific notation otherwise. As in Forth850, there is no 0 before the point: 0.5 prints as `.5`. An infinity prints as `inf` or `-inf`, and a NaN as `nan`.
 
 ```forth
-: MAIN  0.5E F.  100E F.  1E7 F.  12345678E F.  -2.5E-3 F.  0E F. ;
+: MAIN  0.5E F.  100E F.  1E7 F.  12345678E F.  -2.5E-3 F.  0E F.  1E 0E F/ F. ;
 ```
-Prints `.5 100. 1.E7 1.234568E7 -2.5E-3 0.`.
+Prints `.5 100. 1.E7 1.234568E7 -2.5E-3 0. inf`.
 
 ## 5.13 Number syntax
 

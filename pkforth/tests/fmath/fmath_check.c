@@ -1,0 +1,88 @@
+/* fmath_check.c - src/fmath.c against the host's own IEEE 754 single precision: random
+ * operands of every kind (zeros, subnormal numbers, infinities, NaNs, the normal range), every
+ * operation, the same bits (any NaN for a NaN). Built and run by fmath_check.py.
+ *
+ *   fmath_check [N] [SEED]
+ *
+ * The host must compute in single precision (FLT_EVAL_METHOD 0: SSE, NEON...) with
+ * subnormal numbers; the program checks that it does and gives up (exit 3) otherwise. */
+#include <float.h>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "fmath.h"
+
+static unsigned long long seed = 88172645463325252ULL;
+static uint32_t rnd(void) { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; return (uint32_t)(seed >> 11); }
+static float f(uint32_t u) { float x; memcpy(&x, &u, 4); return x; }
+static uint32_t u(float x) { uint32_t v; memcpy(&v, &x, 4); return v; }
+
+static uint32_t any(void)
+{
+    uint32_t s = (rnd() & 1) << 31;
+    switch (rnd() % 16) {
+    case 0: return s;
+    case 1: return s | 0x7F800000;
+    case 2: return s | 0x7F800000 | (rnd() & 0x7FFFFF) | 1;
+    case 3: case 4: return s | (rnd() & 0x7FFFFF);
+    case 5: return s | (rnd() % 8) << 23 | (rnd() & 0x7FFFFF);
+    case 6: return s | (247u + rnd() % 8) << 23 | (rnd() & 0x7FFFFF);
+    case 7: case 8: return s | (110u + rnd() % 40) << 23 | (rnd() & (rnd() % 2 ? 0x7FFFFF : 0x7F0000));
+    default: return rnd() | s;
+    }
+}
+
+static long bad;
+static void check(const char *what, uint32_t a, uint32_t b, uint32_t got, uint32_t want)
+{
+    if (isnan(f(want)) ? isnan(f(got)) && (got & 0x7FFFFFFF) == 0x7FC00000 : got == want) return;
+    if (bad++ < 20) printf("%s %08X %08X: %08X, the host %08X\n", what, a, b, got, want);
+}
+
+int main(int argc, char **argv)
+{
+    long n = argc > 1 ? atol(argv[1]) : 1000000, k;
+    volatile float x, y, r;
+    if (argc > 2) seed ^= (unsigned long long)atoll(argv[2]) * 2654435761ULL;
+    x = 1e-30f; y = 1e-10f; r = x * y;
+    if (FLT_EVAL_METHOD != 0 || u(r) == 0) { printf("skip  the host has no plain single precision\n"); return 3; }
+    for (k = 0; k < n; k++) {
+        uint32_t a = any(), b = rnd() % 4 ? any() : a ^ (rnd() & 0x8000000F);
+        int32_t i, want;
+        x = f(a); y = f(b);
+        r = x + y; check("F+", a, b, f32_add(a, b), u(r));
+        r = x - y; check("F-", a, b, f32_sub(a, b), u(r));
+        r = x * y; check("F*", a, b, f32_mul(a, b), u(r));
+        r = x / y; check("F/", a, b, f32_div(a, b), u(r));
+        r = truncf(x); check("FTRUNC", a, 0, f32_trunc(a), u(r));
+        r = floorf(x); check("FLOOR", a, 0, f32_floor(a), u(r));
+        r = rintf(x); check("FROUND", a, 0, f32_round(a), u(r));
+        i = (int32_t)rnd();
+        if (k % 3 == 0) i >>= rnd() % 31;
+        r = (float)i; check("D>F", (uint32_t)i, 0, f32_from_i32(i), u(r));
+        if (!isnan(x) && x > -2147483904.0f && x < 2147483648.0f) {     /* in range: (int32_t)x truncates */
+            want = (int32_t)x;
+            if (f32_to_i32(a, &i) || i != want) { if (bad++ < 20) printf("F>D %08X: %d, the host %d\n", a, (int)i, (int)want); }
+        } else if (!f32_to_i32(a, &i) && bad++ < 20) {
+            printf("F>D %08X: %d, out of range for the host\n", a, (int)i);
+        }
+    }
+    for (k = 0; k < n; k++) {                  /* literals: up to 9 digits, any exponent */
+        char t[48];
+        uint32_t got = 0, want;
+        float h;
+        unsigned long m = rnd() % (k % 2 ? 1000000000u : 100000u);
+        int e = (int)(rnd() % 110) - 62, fail;
+        snprintf(t, sizeof t, k % 3 ? "%lue%d" : "-%lu.E%d", m, e);
+        fail = fmath_atof(t, (int)strlen(t), &got);
+        h = strtof(t, NULL);
+        want = u(h);
+        if (isinf(h) ? !fail : fail || got != want) {
+            if (bad++ < 20) printf(">FLOAT %s: %08X%s, the host %08X\n", t, got, fail ? " (refused)" : "", want);
+        }
+    }
+    printf("%s %ld random operands, every operation: %ld differ%s\n", bad ? "FAIL " : "ok   ", n, bad,
+           bad ? "" : " from the host's IEEE arithmetic and strtof");
+    return bad ? 1 : 0;
+}

@@ -146,6 +146,8 @@ def run_one(path, m, out, verbose):
         return [str(e)]
     if res.status == "too-large":           # more than the machine's RAM (the PC-1500's): skipped
         return None
+    if m.max_bin and res.size > m.max_bin:  # it would overwrite the machine's stacks or system area
+        return ["the program, %d bytes, is larger than %s has room for (%d)" % (res.size, m.name, m.max_bin)]
     want_halt = any(e.split()[0] == "halt" for e in expects)
     if want_halt:
         fails = [] if res.status == "halt" else ["program did not end in HALT (%s)" % res.status]

@@ -10,7 +10,7 @@
 | Scratch registers | DE, BC and A are free between words (the BREAK test changes A and the flags) |
 | IX | return addresses ([4.3](#43-how-calls-are-compiled)) |
 | IY | never relied on: pkforth's code does not use it, and lets the ROM change it (one PC-G850VS routine returns a result in it, which is read at once) |
-| The alternate registers | used only by the floating-point code (Forth850's library and the code that calls it), which calls no ROM routine |
+| The alternate registers | used only by the floating-point code (the float runtime and the code that calls it), which calls no ROM routine |
 | Cells | 16 bits, little-endian; true is -1 |
 | BASIC's numbers (`--target g850`) | the B-stack, 8 bytes per number, in memory below the other stacks; `rt_bp` holds the address of the top one ([9.2.10](platforms/g850-words.md#9210-basics-numbers)) |
 
@@ -40,7 +40,7 @@ On the Z80, SP is the only register with cheap one-byte push and pop. IX and IY 
 
 Data-stack traffic is far more frequent than calls, especially after inlining. So the fast stack goes to the data, and the cost of handling return addresses is accepted instead ([4.3](#43-how-calls-are-compiled)). Forth850 makes the same choice, and so does CamelForth on the Z80, which keeps its return stack in IX.
 
-- **IY** is not used, for safety: firmware routines on many Z80 machines expect IY to be left alone, and leaving it untouched means ROM calls never need to save it. The alternate register set is left alone for the same reason, except by the floating-point code: Forth850's library uses it as Forth850 does on the same machine, and the code that passes it two numbers loads one of them there. It calls no ROM routine and keeps IX and IY.
+- **IY** is not used, for safety: firmware routines on many Z80 machines expect IY to be left alone, and leaving it untouched means ROM calls never need to save it. The alternate register set is left alone for the same reason, except by the floating-point code: the float runtime (`rt/z80/fmath_*.asm`) uses it as Forth850's library does on the same machine, and the code that passes it two numbers loads one of them there. It calls no ROM routine and keeps IX and IY.
 - **IX** is free on this machine: the ROM interrupt handler doesn't touch it on its normal path and saves it on the serial path. So IX gets a better job than holding a stack pointer: it holds return addresses.
 - **Interrupts:** the ROM's interrupt handler pushes onto SP. That is safe, because the free part of the data stack is below SP and the data is above it.
 

@@ -22,7 +22,7 @@ tools/embed: tools/embed.c
 	$(CC) $(CFLAGS) -o $@ $<
 
 # the plain Z80 machine the tests run on (--target z80)
-tools/z80sim: tools/z80sim.c src/z80/z80cpu.h
+tools/z80sim: tools/z80sim.c
 	$(CC) $(CFLAGS) -o $@ $<
 
 # the plain eZ80 machine in ADL mode (--target ez80)

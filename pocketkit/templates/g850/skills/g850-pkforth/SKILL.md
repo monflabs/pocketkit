@@ -74,7 +74,7 @@ This exact program passes `pocket test`: it types `12` and RETURN, and checks th
 - **BREAK:** checked on backward branches. It throws -28 and stops the program. `--no-break` removes the checks.
 - **Numbers.**
   - Cells are 16 bits; doubles are written `1.5` or `12.` (a dot makes a **double**, not a float).
-  - **Floats** need an exponent: `1.5E0`. They take two cells on the data stack; `F+ F- F* F/ F. F< FABS FROUND S>F F>S >FLOAT`… They have about 7 digits, and there is **no FSQRT or trig**. `F.` prints `0.5` as `.5`.
+  - **Floats** need an exponent: `1.5E0`. They take two cells on the data stack; `F+ F- F* F/ F. F< FABS FROUND S>F F>S >FLOAT`… They are IEEE single precision (about 7 digits): an overflow or a division by zero gives an infinity (`F.` prints `inf`), not an exception, and `FROUND` rounds halves to even. There is **no FSQRT or trig**. `F.` prints `0.5` as `.5`.
   - **BASIC's decimal numbers** (10 digits, the ROM's math) live on their own B-stack:
     - `B# 2 BSQR B.` prints `1.414213562`;
     - the operators are `B+ B- B* B/`, and the functions `BSIN BCOS BATN BLN BEXP …`;

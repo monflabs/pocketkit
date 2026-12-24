@@ -1,16 +1,14 @@
 /* fmath.h - floating point at compile time.
  *
- * pkforth's floats are Forth850's: IEEE 754 single precision, computed by Forth850's
- * library (rt/z80/fmath_*.asm, from Robert van Engelen's mathr.asm). To give float
- * literals and floating-point words at compile time exactly the results of the program on
- * the machine, the compiler runs that same machine code (src/fmath_code.c, made by
- * tools/fmath.py) on its Z80 emulator (src/z80/z80cpu.h).
+ * pkforth's floats are IEEE 754 single precision (binary32), complete: +-0, subnormal
+ * numbers, +-infinity and NaN, every result rounded to the nearest float, ties to even. Every
+ * processor's runtime (rt/CPU/fmath*.asm) gives the same bits as this C code, which the
+ * compiler uses for float literals and for the float words it computes at compile time.
+ * There is one NaN: 7FC00000h (and its negation); an operation on a NaN gives it.
  *
  * A float is 32 bits in two cells of 16 bits each, whatever the cell width: the high cell
  * (sign, exponent, top of the mantissa) is the one on top of the data stack, as for a
- * double. The low cell holds its 16 bits as they are, the high cell sign-extended, so that
- * the comparisons of doubles (D< D0< D=, which the prelude's F< F0< F= use) order floats as
- * they do on 16-bit cells.
+ * double. The low cell holds its 16 bits as they are, the high cell sign-extended.
  */
 #ifndef FMATH_H
 #define FMATH_H
@@ -22,19 +20,20 @@ static inline int float_lo(uint32_t f) { return (int)(f & 0xFFFF); }
 static inline int float_hi(uint32_t f) { return (int)(f >> 16) - (f >> 31 ? 0x10000 : 0); }
 static inline uint32_t float_make(int64_t hi, int64_t lo) { return ((uint32_t)hi & 0xFFFF) << 16 | ((uint32_t)lo & 0xFFFF); }
 
-typedef struct { const char *name; unsigned addr; } FmathEntry;
+#define F32_NAN 0x7FC00000u
 
-extern const unsigned fmath_org, fmath_size;
-extern const unsigned char fmath_code[];
-extern const FmathEntry fmath_entries[];
+uint32_t f32_add(uint32_t a, uint32_t b);       /* F+ */
+uint32_t f32_sub(uint32_t a, uint32_t b);       /* F-: a - b */
+uint32_t f32_mul(uint32_t a, uint32_t b);       /* F* */
+uint32_t f32_div(uint32_t a, uint32_t b);       /* F/: a / b */
+uint32_t f32_trunc(uint32_t a);                 /* FTRUNC: to an integer value, toward zero */
+uint32_t f32_floor(uint32_t a);                 /* FLOOR: toward minus infinity */
+uint32_t f32_round(uint32_t a);                 /* FROUND: to the nearest, ties to even */
+uint32_t f32_from_i32(int32_t i);               /* D>F */
+int f32_to_i32(uint32_t a, int32_t *r);         /* F>D: toward zero; 1 if NaN, infinite or out of range */
 
-/* Each returns 0, or 1 when the library reports an error (carry set): out of range, or a
- * string that is not a number. */
-int fmath_op2(const char *routine, uint32_t r1, uint32_t r2, uint32_t *r);  /* fadd fsuby fmul fdivy: r1 op r2 */
-int fmath_op1(const char *routine, uint32_t x, uint32_t *r);    /* fneg fabs ftrunc ffloor fround itof ftoi */
-int fmath_atof(const char *s, int len, uint32_t *r);            /* >FLOAT: the low byte of len, as Forth850 */
-/* REPRESENT: (len & 255) digits of x into buf (256 bytes); *exp = the decimal exponent as REPRESENT
- * gives it (the ftoa exponent + 1), *neg = 1 if x is negative */
-void fmath_ftoa(uint32_t x, char *buf, int len, int *exp, int *neg);
+/* >FLOAT, as the prelude's (lib/prelude.fs) to the bit: 0 and *r, or 1 if s is not a number
+ * or too large */
+int fmath_atof(const char *s, int len, uint32_t *r);
 
 #endif

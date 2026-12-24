@@ -3,15 +3,17 @@
 compiler's evaluator (pkforth --run) and as compiled code on a machine (z80sim by default),
 and their results, stored at PAD, must be identical.
 
-    python3 pkforth/tests/ffuzz.py [count] [seed]
+    python3 pkforth/tests/ffuzz.py [count] [seed] [--target ez80]
 
 Each operation is compiled twice: with literal operands ("1.5E 2E F+"), which the optimiser
 computes at compile time, and with its operands in variables ("V3 2@ V4 2@ F+"), computed by
 the program. Every result is stored by REC: the exception code (CATCH), then the result as
-two cells. All three use Forth850's library (rt/z80/fmath_*.asm), so they must agree to the
-bit. As a module, main(machine, check) runs the same programs on another machine, and check
-can compare them with a third engine: Sharp-PC-G850VS/forth/ffuzz.py uses it for rt850 and the
-real Forth850, which must agree too.
+two cells. The compiler computes with src/fmath.c (checked against the host's IEEE arithmetic
+by tests/fmath/fmath_check.py) and the machine with its float runtime (rt/CPU/fmath*.asm): both
+are IEEE 754 binary32, so they must agree to the bit, infinities, NaN and -0 included.
+>FLOAT and REPRESENT are the prelude's, on both (tests/fconv.py checks their digits). As a
+module, main(machine, check) runs the same programs on another machine, and check can
+compare them with a third engine.
 """
 import os, random, sys
 
@@ -26,13 +28,17 @@ NBYTES = 240        # results at PAD
 SPECIAL = ["0E", "1E", "-1E", "0.5E", "2.5E", "-2.5E", "3.5E", "1E10", "65535E", "32767.5E", "-32768E",
            "-32768.5E", "2147483647E", "-2147483648E", "2147483648E", "3.4E38", "-3.4E38", "1.17549435E-38",
            "1.2E-38", "9.999999E-1", "0.1E", "1E-1", "123456789E", "8388607E", "8388608.5E", "16777217E",
-           "1E38", "1E-38", "4.9999999E-1", "5E-1", "-0.5E", "1E7", "9999999E", "9999999.5E"]
+           "1E38", "1E-38", "4.9999999E-1", "5E-1", "-0.5E", "1E7", "9999999E", "9999999.5E",
+           "1E 0E F/", "-1E 0E F/", "0E 0E F/", "0E FNEGATE", "1.4E-45", "-1E-40", "1.1754942E-38", "3.4028235E38",
+           "1E-44 1E10 F*", "8.5E 0E F/ FNEGATE", "2.5E-45", "-1.5E-45"]
 BIN = ["F+", "F-", "F*", "F/"]
 UN = ["FTRUNC", "FLOOR", "FROUND", "FNEGATE", "FABS", "F>D", "F>S S>D", "F0= S>D", "F0< S>D"]
 CMP = ["F< S>D", "F= S>D", "FMAX", "FMIN"]
 STRINGS = ["1.5", "1E", "1e5", "-2.5e-3", "+1E+2", "E5", ".5E1", "1.E3", "abc", "", "-", "1E-", "1E+", "1.5E3x",
            " 1E", "1E ", "12345678901234567890E-10", "0.000001E", "1E39", "1E-46", "-0E", "00001.50000E0", "1.5D3",
-           "3.4028235E38", "3.4028236E38", "1.1754942E-38", "7", "-7.25", "E", ".", "1..5E", "1E1E1"]
+           "3.4028235E38", "3.4028236E38", "1.1754942E-38", "7", "-7.25", "E", ".", "1..5E", "1E1E1",
+           "inf", "nan", "-0", "7E-46", "7.1E-46", "1E-45", "1.17549435E-38", "123456789123456789", "0.1",
+           "9.99999999E-1", "16777217", "33554435"]
 
 
 def flit(rnd):
@@ -48,7 +54,7 @@ def flit(rnd):
     else:
         m, frac = digits, 0
     mag = (dot if frac else nd) - 1                         # log10 of the mantissa
-    e = rnd.randint(-36 - mag, 36 - mag)
+    e = rnd.randint(-36 - mag, 36 - mag) if rnd.random() < 0.9 else rnd.randint(-44 - mag, -37 - mag)
     es = "E" if rnd.random() < 0.8 else "e"
     ex = ("+" + str(e) if e >= 0 and rnd.random() < 0.2 else str(e)) if rnd.random() < 0.9 or e else ""
     return ("-" if rnd.random() < 0.4 else "") + m + es + ex
@@ -118,8 +124,14 @@ def gen_program(rnd):
 
 
 def main(m=None, check=None, out=OUT):
+    argv = sys.argv[1:]
+    if "--target" in argv:              # on another of pkforth's machines
+        i = argv.index("--target")
+        m = machine.for_target(argv[i + 1])
+        del argv[i:i + 2]
+        out = os.path.join(out, m.target)
     m = m or machine.Z80Sim()
-    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    args = [a for a in argv if not a.startswith("--")]
     n = int(args[0]) if len(args) > 0 else 20
     seed = int(args[1]) if len(args) > 1 else 1
     machine.build.ensure_pkforth()

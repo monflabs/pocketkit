@@ -133,7 +133,7 @@ def ensure_pkforth():
 
 
 def ensure_z80sim():
-    if stale(Z80SIM, files("tools/z80sim.c") + files("src/z80/z80cpu.h")):
+    if stale(Z80SIM, files("tools/z80sim.c")):
         compile(os.path.join(HERE, "tools", "z80sim"), files("tools/z80sim.c"))
     return Z80SIM
 

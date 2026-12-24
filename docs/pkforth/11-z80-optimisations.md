@@ -415,7 +415,9 @@ On targets with a BREAK key, a check is compiled on every backward jump: `LOOP`,
 
 ## 11.8 Floating point
 
-A float word compiles to a call of Forth850's routine with the operands in BCDE and BCDE', then a test of the carry for an error: 16 to 20 bytes inline for `F+` `F-` `F*` `F/`, which saves a call and a return on each operation. With `--size`, each one is instead a 3-byte call to a shared stub (`rt/z80/fop2.asm`), which does the same. `F/` tests for a zero divisor inline before the call. Float words on literal floats were already computed at compile time ([10.5](10-optimisations.md#105-constant-folding)).
+A float word compiles to a call of the float runtime's routine (`rt/z80/fmath_*.asm`) with the operands in BCDE and BCDE': 13 bytes inline for `F+` `F-` `F*` `F/`, which saves a call and a return on each operation, and 9 for `FTRUNC` `FLOOR` `FROUND` `D>F` (12 for `F>D`, which tests the carry for -11). `FNEGATE` and `FABS` change the sign bit in H. With `--size`, each one is instead a 3-byte call to a shared stub (`rt/z80/fop2.asm`), which does the same. Float words on literal floats were already computed at compile time ([10.5](10-optimisations.md#105-constant-folding)).
+
+The routines are complete IEEE 754 single precision. When both operands are normal numbers (an exponent from 1 to 254), a fast path adds, multiplies or divides the significands with Forth850's loops, then rounds to the nearest, ties to even; zeros, subnormal numbers, infinities and NaNs go to a slower path (`fmath_fspec.asm`). On ordinary operands, `F+` takes about 800 T-states, `F*` 2,500 and `F/` 3,100, plus about 70 for the code around the call.
 
 ## 11.9 Runtime routines and linking
 

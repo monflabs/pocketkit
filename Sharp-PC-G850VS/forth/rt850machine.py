@@ -4,7 +4,8 @@ pkforth's test scripts (pkforth/tests/) run compiled programs on a "machine" (se
 pkforth/tests/machine.py). This module gives them rt850, the kit's PC-G850VS emulator that runs the
 real ROM, with --target g850: the scripts in this folder run pkforth's tests here.
 
-    m = RT850()                 # from build/user.ram: USER area 0100-1FFF
+    m = RT850()                 # from build/user.ram: USER area 0100-1FFF (a program of more
+                                # than 7300 bytes runs from build/bench.ram, the screen cleared)
     m = RT850(big=True)         # from build/bench.ram: USER area 0100-75FF (made when needed)
     r = m.run("prog.asm", dumps=[(0x7B00, 8)], setup=["brk 1"])
 
@@ -64,15 +65,22 @@ class RT850(machine.Machine):
     def __init__(self, big=False):
         rtbuild.ensure_rt850()
         rtbuild.ensure_snapshots()
+        self.big = big
         self.snap = big_snapshot() if big else os.path.join(BUILD, "user.ram")
         self.name = "rt850"
-        self.max_bin = 0x7300 if big else 7300      # code + data; the stacks need the rest
+        self.max_bin = 0x7300       # code + data; the stacks need the rest (a larger program than
+                                    # 7300 bytes runs from the big snapshot)
 
     def run(self, asm, dumps=(), setup=(), max_states=None):
         binf = machine.pkasm(asm, self.target)      # pkforth's output: pkforth assembles it
+        snap, blank = self.snap, []
+        if not self.big and os.path.getsize(binf) > 7300:   # more than the USER area 0100-1FFF holds
+            # the big snapshot, with the screen blank as in user.ram (mkboot.sh): its own still
+            # shows the boot's messages, which the benchmarks do not read
+            snap, blank = big_snapshot(), ["reg a 20", "reg bc 9000", "reg de 0000", "call BFEE"]
         # 7964h bit 7 is set in the cold-boot snapshot: the ROM's cursor blink (GETCHR, KEY) would
         # show "ALL RESET" instead of the cursor. A machine in use has it clear.
-        cmds = ["load " + self.snap, "w 7964 00"]
+        cmds = ["load " + snap] + blank + ["w 7964 00"]
         for a, n in dumps:                  # cleared first, so that a setup line can fill them
             cmds.append("w %04X %s" % (a, "00" * n))
         cmds += list(setup)

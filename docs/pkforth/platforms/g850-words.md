@@ -808,7 +808,7 @@ The PC-G850's BASIC computes with decimal numbers of 10 digits, from 1E-99 to 9.
 | `B>S` | 1,700–3,200 | |
 | `B>STR` | 13,500 | for 1.234567891 |
 
-Forth's floating-point numbers are faster (`F+` takes about 540 T-states, `F*` about 2,400), but they are binary, with 7 digits.
+Forth's floating-point numbers are faster (`F+` takes about 850 T-states, `F*` about 2,600), but they are binary, with 7 digits.
 
 **BASIC's variables.** `B@` and `B!` take a name as BASIC writes it, and so does `DIM`:
 

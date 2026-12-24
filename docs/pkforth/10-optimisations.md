@@ -132,13 +132,14 @@ Each word can inline at most 200 calls (a guard against blow-up), and the inline
 | literal, call, `BRANCH`, `LEAVE` | 3 |
 | `ROT` `-ROT` `2DUP` `@` `!` `-` `0=` `0<` `0<>` `EMIT` `CR` `SPACE`, `I`, `>R` `R>` `R@` | 4 |
 | `0BRANCH` | 5 |
+| `FNEGATE` | 4 |
 | string literal, BREAK check | 6 |
-| `>FLOAT` `REPRESENT` | 7 |
-| `FNEGATE`, and every other primitive or op | 8 |
+| every other primitive or op | 8 |
+| `FTRUNC` `FLOOR` `FROUND` `D>F` | 9 |
 | `DO` | 10 |
-| `FTRUNC` `FLOOR` `FROUND` `D>F` `F>D` | 11 |
-| `LOOP` `+LOOP`, `F+` `F-` `F*` | 14 |
-| `F/` | 18 |
+| `F>D` | 12 |
+| `F+` `F-` `F*` `F/` | 13 |
+| `LOOP` `+LOOP` | 14 |
 
 **How a body is inlined** (`inline_at()`):
 - its labels and loop numbers are renumbered after the caller's;
@@ -169,7 +170,7 @@ A primitive whose operands are literals is replaced by its result (`fold1()`, `f
 - **Shifts** of 16 or more give 0, as on the machine.
 - **Addresses.** An address is a symbol plus an offset, so `BUF 10 +`, `BUF CELL+`, `X 1+` and `BUF 10 + 3 -` all fold into one constant `BUF+n`. An address plus a number, or minus a number, folds; two addresses are never added, and a number minus an address is not folded.
 
-**Floats.** A float word on literal floats is folded too (`foldf()`): `F+` `F-` `F*` `F/` `FTRUNC` `FLOOR` `FROUND` `FNEGATE` `FABS` `D>F` `F>D`. The result is computed by Forth850's own library, run on the compiler's Z80 emulator ([12.8](12-inside-the-compiler.md#128-floating-point-at-compile-time)), so it is the bit pattern the machine would compute: `1E 3E F/` becomes the two cells of 0.3333333. An operation that would fail (`3E38 10E F*`, `1E 0E F/`, a `FLOOR` or `F>D` out of range) is not folded: it stays, to raise its exception at run time.
+**Floats.** A float word on literal floats is folded too (`foldf()`): `F+` `F-` `F*` `F/` `FTRUNC` `FLOOR` `FROUND` `FNEGATE` `FABS` `D>F` `F>D`. The result is computed by the compiler's IEEE arithmetic ([12.8](12-inside-the-compiler.md#128-floating-point-at-compile-time)), so it is the bit pattern the machine would compute: `1E 3E F/` becomes the two cells of 0.3333333, and `1E 0E F/` those of infinity. Only `F>D` can fail: on a float that is not a 32-bit integer it is not folded, and stays to raise -11 at run time.
 
 ## 10.6 IR rewriting
 

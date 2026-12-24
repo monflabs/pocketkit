@@ -1,5 +1,5 @@
 ;! provides: rt_fround
-;! needs: rt_m_fround rt_frange
+;! needs: rt_m_fround
 ; FROUND in --size mode: HL = the high cell, on the stack: the return address, the low cell.
 rt_fround:
         ld      b, h
@@ -8,7 +8,6 @@ rt_fround:
         pop     de                      ; BCDE = the argument
         push    hl
         call    rt_m_fround
-        jp      c, rt_frange
         pop     hl
         push    de
         push    hl
