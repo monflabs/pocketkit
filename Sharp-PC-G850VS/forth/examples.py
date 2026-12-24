@@ -19,12 +19,13 @@ USER_END = 0x3FFF
 
 
 def user_snapshot(end):
-    """build/userXXXX.ram: booted, then MON USERXXXX (the ROM's USER command, 03:EFDC)."""
+    """build/userXXXX.ram: booted, then MON USERXXXX (the ROM's USER command, 03:EFDC), and the screen
+    cleared as in user.ram (tools/rt850/mkboot.sh). Made again when older than booted.ram or this file."""
     snap = os.path.join(rm.BUILD, "user%04x.ram" % end)
     booted = os.path.join(rm.BUILD, "booted.ram")
-    if not os.path.exists(snap) or os.path.getmtime(snap) < os.path.getmtime(booted):
+    if not os.path.exists(snap) or os.path.getmtime(snap) < max(os.path.getmtime(booted), os.path.getmtime(__file__)):
         rm.rt850(["load " + booted, "bank 3", "reg hl %04X" % (end + 1), "reg de 0100", "call EFDC",
-                  "bank 1", "save " + snap])
+                  "bank 1", "reg a 20", "reg bc 9000", "reg de 0000", "call BFEE", "save " + snap])
     return snap
 
 

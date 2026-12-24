@@ -2,6 +2,7 @@
 // stdin, numbers in hex; see Sharp-PC-G850VS/tools/rt850/README.md), and the RAM snapshots.
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { sha1, exists, mkdirp, fail, hex4, mtime } from "../../core/util.mjs";
 import { home } from "../../core/home.mjs";
@@ -54,14 +55,18 @@ export function ensureSnapshots() {
     return dir;
 }
 
-/** userXXXX.ram: booted, then MON USERXXXX (the ROM's USER command, 03:EFDC). */
+/**
+ * userXXXX.ram: booted, then MON USERXXXX (the ROM's USER command, 03:EFDC), and the screen cleared
+ * as in user.ram. Made again when older than booted.ram or this file.
+ */
 export function userSnapshot(end) {
     const dir = ensureSnapshots();
     if (end === 0x1fff) return path.join(dir, "user.ram");      // what the kit's tests use (mkboot.sh)
     const name = `user${hex4(end).toLowerCase()}.ram`;
     const snap = path.join(dir, name);
-    if (!exists(snap) || mtime(snap) < mtime(path.join(dir, "booted.ram")))
-        rt850(["load booted.ram", "bank 3", `reg hl ${hex4(end + 1)}`, "reg de 0100", "call EFDC", "bank 1", `save ${name}`], dir);
+    if (!exists(snap) || mtime(snap) < Math.max(mtime(path.join(dir, "booted.ram")), mtime(fileURLToPath(import.meta.url))))
+        rt850(["load booted.ram", "bank 3", `reg hl ${hex4(end + 1)}`, "reg de 0100", "call EFDC", "bank 1",
+               "reg a 20", "reg bc 9000", "reg de 0000", "call BFEE", `save ${name}`], dir);
     if (!exists(snap)) fail(`rt850 could not make ${name} (USER${hex4(end)})`);
     return snap;
 }

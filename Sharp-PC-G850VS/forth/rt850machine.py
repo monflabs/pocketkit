@@ -5,7 +5,7 @@ pkforth/tests/machine.py). This module gives them rt850, the kit's PC-G850VS emu
 real ROM, with --target g850: the scripts in this folder run pkforth's tests here.
 
     m = RT850()                 # from build/user.ram: USER area 0100-1FFF (a program of more
-                                # than 7300 bytes runs from build/bench.ram, the screen cleared)
+                                # than 7300 bytes runs from build/bench.ram)
     m = RT850(big=True)         # from build/bench.ram: USER area 0100-75FF (made when needed)
     r = m.run("prog.asm", dumps=[(0x7B00, 8)], setup=["brk 1"])
 
@@ -48,13 +48,15 @@ def rt850(cmds):
 
 
 def big_snapshot():
-    """build/bench.ram: booted, MON USER75FF (0100-75FF for the program)."""
+    """build/bench.ram: booted, MON USER75FF (0100-75FF for the program), the screen cleared as in
+    user.ram (tools/rt850/mkboot.sh). Made again when older than booted.ram or this file."""
     snap = os.path.join(BUILD, "bench.ram")
     booted = os.path.join(BUILD, "booted.ram")
     if not os.path.exists(booted):
         sys.exit("Sharp-PC-G850VS/build/booted.ram is missing: run Sharp-PC-G850VS/tools/rt850/mkboot.sh")
-    if not os.path.exists(snap) or os.path.getmtime(snap) < os.path.getmtime(booted):
-        rt850(["load " + booted, "bank 3", "reg hl 7600", "reg de 0100", "call EFDC", "bank 1", "save " + snap])
+    if not os.path.exists(snap) or os.path.getmtime(snap) < max(os.path.getmtime(booted), os.path.getmtime(__file__)):
+        rt850(["load " + booted, "bank 3", "reg hl 7600", "reg de 0100", "call EFDC", "bank 1",
+               "reg a 20", "reg bc 9000", "reg de 0000", "call BFEE", "save " + snap])
     return snap
 
 
@@ -73,14 +75,12 @@ class RT850(machine.Machine):
 
     def run(self, asm, dumps=(), setup=(), max_states=None):
         binf = machine.pkasm(asm, self.target)      # pkforth's output: pkforth assembles it
-        snap, blank = self.snap, []
+        snap = self.snap
         if not self.big and os.path.getsize(binf) > 7300:   # more than the USER area 0100-1FFF holds
-            # the big snapshot, with the screen blank as in user.ram (mkboot.sh): its own still
-            # shows the boot's messages, which the benchmarks do not read
-            snap, blank = big_snapshot(), ["reg a 20", "reg bc 9000", "reg de 0000", "call BFEE"]
+            snap = big_snapshot()
         # 7964h bit 7 is set in the cold-boot snapshot: the ROM's cursor blink (GETCHR, KEY) would
         # show "ALL RESET" instead of the cursor. A machine in use has it clear.
-        cmds = ["load " + snap] + blank + ["w 7964 00"]
+        cmds = ["load " + snap, "w 7964 00"]
         for a, n in dumps:                  # cleared first, so that a setup line can fill them
             cmds.append("w %04X %s" % (a, "00" * n))
         cmds += list(setup)
