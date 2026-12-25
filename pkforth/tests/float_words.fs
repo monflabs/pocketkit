@@ -1,7 +1,7 @@
 \ The float words of every --float format, on numbers whose results are the same in each (with
 \ float_words2.fs): the arithmetic, the float stack's words, memory (FVARIABLE F, F@ F! FLOAT+),
 \ FCONSTANT and FLITERAL, the comparisons and the conversions. check.py runs them with --float
-\ f32 and f32-stack, and on the PC-G850VS's ROM with --float bcd.
+\ f32, f32-stack, f64 and f64-stack, and on the PC-G850VS's ROM with --float bcd and f64.
 \ floats
 \ expect text 0 "3.75 -.75 3.375 .6 2.5"
 \ expect text 1 "1.25 1. 2. 3. .5 1.5"

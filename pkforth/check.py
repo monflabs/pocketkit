@@ -30,9 +30,13 @@ QUICK = [["tests/run_tests.py"], ["tests/run_tests.py", "--target", "ez80"], ["t
          ["tests/run_tests.py", "--target", "lh5801"], ["tests/run_tests.py", "--target", "pc1500"],
          ["tests/run_tests.py", "--cpu", "eval24"], ["tests/run_tests.py", "--cpu", "eval32"],
          ["tests/run_tests.py", "--float", "f32-stack"], ["tests/run_tests.py", "--float", "f32-stack", "--target", "m68k"],
+         ["tests/run_tests.py", "--float", "f64"], ["tests/run_tests.py", "--float", "f64-stack", "--target", "lh5801"],
+         ["tests/run_tests.py", "--float", "f64", "--cpu", "eval24", "float"],
          ["tests/linking.py"], ["tests/asm_check.py"], ["tests/long_text.py"], ["tests/doc_examples.py"], ["tests/fmath/fmath_check.py"], ["tests/fconv.py"],
          ["tests/fops.py", "200"], ["tests/fops.py", "200", "1", "--target", "m68k"],
-         ["tests/fops.py", "200", "1", "--target", "ez80"], ["tests/fops.py", "100", "1", "--target", "lh5801"]]
+         ["tests/fops.py", "200", "1", "--target", "ez80"], ["tests/fops.py", "100", "1", "--target", "lh5801"],
+         ["tests/f64ops.py", "100", "1"], ["tests/f64ops.py", "100", "1", "--target", "m68k"],
+         ["tests/f64ops.py", "100", "1", "--cpu", "eval24"]]
 FULL = QUICK + [["tests/fuzz.py", "300", "1"], ["tests/fuzz.py", "300", "1", "--target", "ez80"],
                 ["tests/fuzz.py", "300", "1", "--target", "m68k"], ["tests/fuzz.py", "300", "1", "--target", "lh5801"],
                 ["tests/ffuzz.py", "100", "1"], ["tests/ffuzz.py", "100", "1", "--target", "m68k"],
@@ -49,6 +53,15 @@ FULL = QUICK + [["tests/fuzz.py", "300", "1"], ["tests/fuzz.py", "300", "1", "--
                 ["tests/run_tests.py", "--float", "f32-stack", "--target", "ez80"],
                 ["tests/run_tests.py", "--float", "f32-stack", "--target", "lh5801"],
                 ["tests/run_tests.py", "--float", "f32-stack", "--cpu", "eval32"],
+                ["tests/run_tests.py", "--float", "f64-stack"], ["tests/run_tests.py", "--float", "f64", "--target", "ez80"],
+                ["tests/run_tests.py", "--float", "f64", "--target", "m68k"],
+                ["tests/run_tests.py", "--float", "f64", "--target", "lh5801"],
+                ["tests/run_tests.py", "--float", "f64-stack", "--target", "ez80"],
+                ["tests/run_tests.py", "--float", "f64-stack", "--target", "m68k"],
+                ["tests/run_tests.py", "--float", "f64", "--cpu", "eval32"],
+                ["tests/f64ops.py", "1000", "2"], ["tests/f64ops.py", "400", "2", "--target", "ez80"],
+                ["tests/f64ops.py", "400", "2", "--target", "m68k"], ["tests/f64ops.py", "400", "2", "--target", "lh5801"],
+                ["tests/f64ops.py", "300", "3", "--cpu", "eval32"],
                 ["tests/bench.py"], ["tests/portable.py"], ["tests/sanitize.py"], ["tests/ez80check/ez80check.py"]]
 
 

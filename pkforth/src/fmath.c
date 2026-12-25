@@ -212,7 +212,7 @@ int f32_to_i64(uint32_t a, int bits, int64_t *r)
 
 /* n * 10^e correctly rounded (n < 10^9, e in -54..38), as the prelude's >F.MAKE: with big
  * integers, n * 5^e (or n / 5^-e, a quotient of 31 or 32 bits and a sticky bit) * 2^e */
-#define BIGW 8                                  /* 256 bits, 32-bit words, the lowest first */
+#define BIGW 32                                 /* 1024 bits, 32-bit words, the lowest first */
 typedef struct { uint32_t w[BIGW]; } Big;
 
 static void big_mul(Big *a, uint32_t k)
@@ -298,19 +298,23 @@ static uint32_t exact10(uint32_t n, int e)
     return roundpack(0, e - k - 31 + 190, q << 31 | (i < BIGW));
 }
 
-int fmath_atof(const char *s, int len, uint32_t *r)
+/* the forms of >FLOAT: an optional sign, digits with at most one point, then maybe an exponent
+ * (E e D d, an optional sign, digits, at most 999). The first maxd significant digits make n,
+ * the others count as 0s: the number is n * 10^*e. 1 if s is not one. */
+static int parse_dec(const char *s, int len, int maxd, int *neg, uint64_t *n, int *e)
 {
-    int i = 0, neg = 0, nd = 0, sc = 0, pt = 0, dg = 0, ex = 0, eneg = 0;
-    uint32_t n = 0, x;
-    if (i < len && (s[i] == '+' || s[i] == '-')) neg = s[i++] == '-';
-    for (; i < len; i++) {                      /* the significand: its first 9 significant digits */
+    int i = 0, nd = 0, sc = 0, pt = 0, dg = 0, ex = 0, eneg = 0;
+    *neg = 0;
+    *n = 0;
+    if (i < len && (s[i] == '+' || s[i] == '-')) *neg = s[i++] == '-';
+    for (; i < len; i++) {                      /* the significand: its first maxd significant digits */
         char c = s[i];
         if (c == '.' && !pt) { pt = 1; continue; }
         if (c < '0' || c > '9') break;
         dg = 1;
-        if (nd < 9) {
-            n = n * 10 + (uint32_t)(c - '0');
-            if (n) nd++;
+        if (nd < maxd) {
+            *n = *n * 10 + (uint64_t)(c - '0');
+            if (*n) nd++;
             if (pt) sc--;
         } else if (!pt) {
             sc++;
@@ -324,10 +328,98 @@ int fmath_atof(const char *s, int len, uint32_t *r)
             if ((ex = ex * 10 + (s[i] - '0')) > 999) ex = 999;
     }
     if (i != len) return 1;
-    ex = sc + (eneg ? -ex : ex);
-    x = !n || ex < -54 ? 0 : ex > 38 ? INF : exact10(n, ex);
+    *e = sc + (eneg ? -ex : ex);
+    return 0;
+}
+
+int fmath_atof(const char *s, int len, uint32_t *r)
+{
+    int neg, ex;
+    uint64_t n;
+    uint32_t x;
+    if (parse_dec(s, len, 9, &neg, &n, &ex)) return 1;
+    x = !n || ex < -54 ? 0 : ex > 38 ? INF : exact10((uint32_t)n, ex);
     if (neg) x ^= SIGN;
     if ((x & INF) == INF) return 1;             /* too large */
+    *r = x;
+    return 0;
+}
+
+/* ---------------------------------------------------------------- binary64 (--float f64) */
+
+#define D_SIGN (UINT64_C(1) << 63)
+#define D_INF UINT64_C(0x7FF0000000000000)
+
+/* m * 2^(b-1086), m != 0 (bit 63 of m weighs 2^(b-1023)), rounded to the nearest double, ties
+ * to even, as (PACK) in lib/float/f64.fs: an infinity when too large, a subnormal number or
+ * zero when too small */
+static uint64_t roundpack64(uint64_t sign, int b, uint64_t m)
+{
+    uint64_t q, rest, half = 1u << 10;
+    while (!(m >> 63)) { m <<= 1; b--; }
+    if (b >= 2047) return sign | D_INF;
+    if (b < 1) {                                /* below the normal range: shift, keep a sticky bit */
+        int sh = 1 - b;
+        m = sh >= 64 ? 1 : (m >> sh) | ((m & ((UINT64_C(1) << sh) - 1)) != 0);
+        b = 1;
+    }
+    q = m >> 11;
+    rest = m & 0x7FF;
+    if (rest > half || (rest == half && (q & 1))) q++;
+    return sign | (((uint64_t)(b - 1) << 52) + q);
+}
+
+/* n * 10^e correctly rounded (n < 10^19, e in -343..309), as f64.fs's >FLOAT: n * 5^e (or n
+ * / 5^-e, a quotient of 63 or 64 bits and a sticky bit) * 2^e */
+static uint64_t exact10_64(uint64_t n, int e)
+{
+    Big a, b;
+    int i, k;
+    uint64_t q = 0;
+    memset(&a, 0, sizeof a);
+    a.w[0] = (uint32_t)n;
+    a.w[1] = (uint32_t)(n >> 32);
+    if (e >= 0) {
+        uint64_t m;
+        int sh;
+        for (i = 0; i < e; i++) big_mul(&a, 5);
+        sh = big_bits(&a) - 64;                 /* its top 64 bits, and a sticky bit */
+        if (sh <= 0) return roundpack64(0, e + 1086, (uint64_t)a.w[1] << 32 | a.w[0]);
+        m = 0;
+        for (i = BIGW * 32 - 1; i >= 0; i--) {
+            int bit = (int)(a.w[i / 32] >> (i % 32) & 1);
+            if (!bit) continue;
+            if (i >= sh) m |= (uint64_t)1 << (i - sh); else m |= 1;
+        }
+        return roundpack64(0, e + sh + 1086, m);
+    }
+    memset(&b, 0, sizeof b);
+    b.w[0] = 1;
+    for (i = 0; i < -e; i++) big_mul(&b, 5);
+    k = 63 - (big_bits(&a) - big_bits(&b));     /* a * 2^k / b: 63 or 64 bits */
+    if (k >= 0) big_shl(&a, k); else big_shl(&b, -k);
+    big_shl(&b, 64);
+    for (i = 0; i < 65; i++) {                  /* the quotient, bit by bit */
+        q <<= 1;
+        if (big_cmp(&a, &b) >= 0) { big_sub(&a, &b); q |= 1; }
+        if (i < 64) {
+            int j;
+            for (j = 0; j < BIGW - 1; j++) b.w[j] = b.w[j] >> 1 | b.w[j + 1] << 31;
+            b.w[BIGW - 1] >>= 1;
+        }
+    }
+    for (i = 0; i < BIGW && !a.w[i]; i++) ;     /* the remainder: a sticky bit */
+    return roundpack64(0, e - k + 1086, q | (i < BIGW));
+}
+
+int fmath_atod(const char *s, int len, uint64_t *r)
+{
+    int neg, ex;
+    uint64_t n, x;
+    if (parse_dec(s, len, 19, &neg, &n, &ex)) return 1;
+    x = !n || ex < -343 ? 0 : ex > 309 ? D_INF : exact10_64(n, ex);
+    if ((x & D_INF) == D_INF) return 1;         /* too large */
+    if (neg) x ^= D_SIGN;
     *r = x;
     return 0;
 }

@@ -78,6 +78,9 @@ function checkPixel(res, lcd, w) {
 export function testForth(src, { project, extra = [], userEnd = 0x3fff, incDirs, outDir }) {
     const spec = parseForth(fs.readFileSync(src, "utf8"));
     const opts = forthOptions(project, src, extra);
+    const fl = opts.lastIndexOf("--float");
+    if (spec.floats.length && !spec.floats.includes(fl >= 0 ? opts[fl + 1] : "f32"))
+        return { fails: [], screen: [], lcd: [], skipped: true };   // written for other float formats
     const asm = path.join(outDir, name(src) + ".asm");
     const c = compileForth(src, opts, asm, project ? project.root : path.dirname(src));
     const res = { fails: [], screen: [], lcd: [], out: "" };

@@ -154,7 +154,7 @@ A source says in comments what the program must do; `pocket test` runs it and ch
 \ expect text 1 "144"
 ```
 
-`pocket keys "12"` gives the codes `2C 2D`; 28 is RETURN. pkforth's [chapter 8](../pkforth/08-testing-programs.md#82-directives) lists every line: `\ expect text`, `mem`, `pixel`, `out`, `beeps`, `halt` and `size-max`, `\ setup`, `\ pkforth` and `\ error`.
+`pocket keys "12"` gives the codes `2C 2D`; 28 is RETURN. pkforth's [chapter 8](../pkforth/08-testing-programs.md#82-directives) lists every line: `\ expect text`, `mem`, `pixel`, `out`, `beeps`, `halt` and `size-max`, `\ setup`, `\ pkforth`, `\ error` and `\ floats`.
 
 **Assembly**: `; @` then the line:
 

@@ -86,6 +86,8 @@ typedef struct Compiler {
     int eval_depth;
     Sym *fbcd[64];          /* --float bcd: the float stack at compile time (8-byte strings) */
     int nfbcd;
+    int fstk;               /* the IEEE floats are on the float stack (lib/float/float-stack.fs
+                             * is loaded): literals, FCONSTANT, FLITERAL go through (>F) */
 } Compiler;
 
 /* n bytes of the compile-time RAM at machine address a, or NULL when they cross a 64 KB

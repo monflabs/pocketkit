@@ -29,9 +29,12 @@ static void usage(void)
           "  --dstack N       data stack bytes reserved below the top (default 256)\n"
           "  --rstack N       memory return stack bytes, used by recursion and CATCH (default 128)\n"
           "  --float FORMAT   the floating-point numbers: f32 (the default: IEEE 754 single precision,\n"
-          "                   two cells on the data stack), f32-stack (the same on a float stack) or\n"
-          "                   bcd (BASIC's 10-digit numbers on a float stack, --target g850)\n"
-          "  --fstack N       numbers on the float stack of --float f32-stack or bcd (default 16)\n"
+          "                   two cells on the data stack), f32-stack (the same on a float stack),\n"
+          "                   f64 (IEEE 754 double precision, four cells on the data stack),\n"
+          "                   f64-stack (the same on a float stack) or bcd (BASIC's 10-digit\n"
+          "                   numbers on a float stack, --target g850)\n"
+          "  --fstack N       numbers on the float stack of --float f32-stack, f64-stack or bcd\n"
+          "                   (default 16)\n"
           "  --no-break       no BREAK-key checks\n"
           "  --size           smaller code: jr instead of jp where the target is in reach, floating-point\n"
           "                   words called instead of inline, table loops with a variable count not\n"
@@ -193,8 +196,10 @@ int main(int argc, char **argv)
             const char *m = argv[++i];
             if (!strcmp(m, "f32")) prog.fmode = FM_F32;
             else if (!strcmp(m, "f32-stack")) prog.fmode = FM_F32S;
+            else if (!strcmp(m, "f64")) prog.fmode = FM_F64;
+            else if (!strcmp(m, "f64-stack")) prog.fmode = FM_F64S;
             else if (!strcmp(m, "bcd")) prog.fmode = FM_BCD;
-            else { fprintf(stderr, "pkforth: --float %s: f32, f32-stack or bcd\n", m); return 2; }
+            else { fprintf(stderr, "pkforth: --float %s: f32, f32-stack, f64, f64-stack or bcd\n", m); return 2; }
         }
         else if (!strcmp(a, "--no-break")) prog.brk_mode = 0;
         else if (!strcmp(a, "--size")) prog.opt_size = 1;

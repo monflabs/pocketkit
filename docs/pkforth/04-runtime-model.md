@@ -12,7 +12,7 @@
 | IY | never relied on: pkforth's code does not use it, and lets the ROM change it (one PC-G850VS routine returns a result in it, which is read at once) |
 | The alternate registers | used only by the floating-point code (the float runtime and the code that calls it), which calls no ROM routine |
 | Cells | 16 bits, little-endian; true is -1 |
-| Floats | with `--float f32`, two cells on the data stack; with `--float f32-stack`, a float stack in the program's data (`(FSTACK)`, 4 bytes per float); with `--float bcd` (`--target g850`), BASIC's numbers on a float stack, 8 bytes per number, in memory below the other stacks; `rt_bp` holds the address of the top one ([9.2.10](platforms/g850-words.md#9210-basics-numbers)) |
+| Floats | with `--float f32`, two cells on the data stack, and with `--float f64` four; with `--float f32-stack` and `f64-stack`, a float stack in the program's data (`(FSTACK)`, two or four cells per float); with `--float bcd` (`--target g850`), BASIC's numbers on a float stack, 8 bytes per number, in memory below the other stacks; `rt_bp` holds the address of the top one ([9.2.10](platforms/g850-words.md#9210-basics-numbers)) |
 
 At start-up the code at `--org` (`forth_start`, shown for `--target g850`):
 1. saves the SP of BASIC or the monitor in `rt_bsp`;

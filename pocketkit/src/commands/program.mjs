@@ -64,11 +64,12 @@ export function cmdTest(args, opts, extra) {
     const files = args.length ? args.map((a) => source(ctx, a)) : testSources(ctx);
     if (!files.length) fail("nothing to test: give a file, or put test lines in the sources");
     const cols = ctx.t.screenCols;
-    let bad = 0;
+    let bad = 0, skipped = 0;
     for (const f of files) {
         let res;
         try { res = ctx.t.test(f, { project: ctx.p, user: opts.user, extra, outDir: path.join(ctx.buildDir, "test") }); }
         catch (e) { res = { fails: [e.message], screen: [] }; }
+        if (res.skipped) { skipped++; console.log("skip  " + rel(f)); continue; }
         console.log((res.fails.length ? "FAIL  " : "ok    ") + rel(f));
         for (const x of res.fails) console.log("      " + x.replace(/\n/g, "\n      "));
         if (opts.verbose && res.screen.length) {
@@ -81,7 +82,7 @@ export function cmdTest(args, opts, extra) {
         if (opts.art && res.lcd?.length) console.log(ctx.t.art(res.lcd));
         bad += res.fails.length ? 1 : 0;
     }
-    console.log(`${files.length - bad}/${files.length} passed on ${ctx.t.tester}`);
+    console.log(`${files.length - skipped - bad}/${files.length - skipped} passed on ${ctx.t.tester}${skipped ? `, ${skipped} skipped` : ""}`);
     if (bad) process.exitCode = 1;
 }
 

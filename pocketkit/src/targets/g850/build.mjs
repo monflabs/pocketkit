@@ -16,7 +16,7 @@ export const LIMIT = 0x7700;            // the system work area starts here
 export const PKFORTH_TARGET = "g850";   // pkforth's --target for this machine
 
 /** Bytes pkforth puts at the end of the USER area: the stacks, 8 bytes a number of the float stack
- *  of --float bcd (--float f32-stack keeps its own in the program), a spare cell. */
+ *  of --float bcd (f32-stack and f64-stack keep theirs in the program), a spare cell. */
 export function stackBytes(opts) {
     const size = { ...STACKS };
     let bcd = false;

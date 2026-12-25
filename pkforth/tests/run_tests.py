@@ -32,6 +32,8 @@ Directives in the Forth source:
                               line of the same row: write the output of 16-bit cells
                               plainly, and a line for each width where it differs (32767 1+ . is -32768 with 16-bit cells, 32768 wider)
     \\ floats                 the test needs floating point: skipped on a back end without it
+    \\ floats f32 f32-stack   ... and is written for these formats: skipped with the others
+                              (run_tests.py --float, or PKFORTH_OPTS's)
     \\ machine only: REASON    the test checks what only compiled code does (an uncaught THROW,
                               memory past the data space): not run in the evaluator
 
@@ -114,8 +116,9 @@ def run_one(path, m, out, verbose):
                 expects.append((qual, e))
         elif k == "machine" and v.startswith("only:") and m.evaluates:
             return None
-        elif k == "floats" and not v and not m.floats:
-            return None
+        elif k == "floats" and (not v or FORMATS.issuperset(v.split())):
+            if not m.floats or (v and float_format() not in v.split()):
+                return None
         elif k == "setup":
             setup.append(v)
         elif k == "pkforth":
@@ -201,6 +204,15 @@ def check_text(e, lines):
     col = int(w[2]) if w[2].isdigit() else 0
     got = lines[row][col:].rstrip() if row < len(lines) else ""
     return None if got == txt.rstrip() else "line %d: got %r, want %r" % (row, got, txt)
+
+
+FORMATS = {"f32", "f32-stack", "f64", "f64-stack", "bcd"}
+
+
+def float_format():
+    """the --float of PKFORTH_OPTS (run_tests.py --float), f32 by default"""
+    env = os.environ.get("PKFORTH_OPTS", "").split()
+    return env[env.index("--float") + 1] if "--float" in env[:-1] else "f32"
 
 
 def with_env(opts):

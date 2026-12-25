@@ -30,7 +30,7 @@ description: Write, compile, test, emulate and deploy Forth programs for the Sha
    ```sh
    python3 tools/g850build.py path/prog.fs [--size]      # pkforth options after the file
    ```
-   Useful pkforth options (all in `../docs/pkforth/02-command-line.md`): `--size` (smaller, slightly slower code), `--entry WORD` (start at WORD instead of `MAIN`), `--no-break` (no BREAK checks), `--dstack N` / `--rstack N` (bytes, defaults 256 / 128), `--float bcd` (BASIC's 10-digit numbers as the floats), `--fstack N` (floats on the float stack, default 16). The `USER` address printed assumes the default stack sizes. Put the same options in the source as a `\ pkforth …` line so that `g850test.py` uses them too.
+   Useful pkforth options (all in `../docs/pkforth/02-command-line.md`): `--size` (smaller, slightly slower code), `--entry WORD` (start at WORD instead of `MAIN`), `--no-break` (no BREAK checks), `--dstack N` / `--rstack N` (bytes, defaults 256 / 128), `--float bcd` (BASIC's 10-digit numbers as the floats; `--float f64`: IEEE double precision), `--fstack N` (floats on the float stack, default 16). The `USER` address printed assumes the default stack sizes. Put the same options in the source as a `\ pkforth …` line so that `g850test.py` uses them too.
    It writes `build/prog.bin`, `.hex` and `.txt`, in the kit's `build/` folder, which git ignores (so building never changes tracked files), and prints the `USER` end address, including the stacks (386 bytes with the default sizes, 514 with `--float bcd`; it counts the `--dstack`, `--rstack` and `--fstack` you give).
 5. **Run it by hand in g800**, if it is installed: `python3 tools/play.py path/prog.fs` (always with `USER3FFF`, so the program and its stacks must fit in 0100h–3FFFh; it compiles with pkforth's default options; `--no-run` only prepares `build/play/`).
    - **Tell the user:** press **N** if it asks `MEMORY CLEAR O.K.?`, then type `MON` RETURN and `G100` RETURN.
@@ -75,10 +75,11 @@ This exact program passes `g850test.py`: it types `12` and RETURN, and checks th
   - **Floats** need an exponent: `1.5E`. The words: `F+ F- F* F/ F. F< F= FABS FLOOR FROUND S>F F>S >FLOAT FDUP FSWAP FOVER FDROP F@ F! FCONSTANT FVARIABLE`… `F.` prints `0.5` as `.5`. The format is chosen with `--float` (put `\ pkforth --float …` in the source); write the program with the float words only (`FDUP`, not `2DUP`) and it works with each:
     - `f32` (the default): IEEE single precision (about 7 digits), two cells on the data stack. An overflow or a division by zero gives an infinity (`F.` prints `inf`), not an exception. There is **no FSQRT or trig**.
     - `f32-stack`: the same on a float stack of its own.
+    - `f64` and `f64-stack`: IEEE **double precision** (about 16 digits; `F.` prints 16), four cells on the data stack or on a float stack. Complete like `f32`, but in Forth: about 25 times slower (`F+` about 26,000 T-states, `F*` 50,000) and about 4 KB more code.
     - `bcd`: **BASIC's decimal numbers** (10 digits, the ROM's math), on a float stack: `2E FSQRT F.` prints `1.414213562`; BASIC's functions are `FSQRT FSIN FCOS FATAN FLN FEXP F** FSGN …`, plus `VAL STR$ HEX$ DMS$`. An overflow throws -43.
   - **BASIC's variables:** `B! A` and `B@ A` (A–Z need no memory); arrays with `9 DIM C()` or `2 3 DIM M(,)`, run inside a word (it is BASIC's `DIM`: the array is in BASIC's memory, above the USER area), then `5E 1 2 B! M(,)` and `1 2 B@ M(,)` (a number variable needs `--float bcd`; string variables work with every format).
   - **Set the angle unit with `DEGREE`, `RADIAN` or `GRAD` before any trig:** it is the machine's setting, not yours.
-  - **Speed:** `F*` takes about 2,000 T-states with `f32`, and 10,000–24,000 with `bcd`. Use cells, or fixed point with `M*`/`*/`, in inner loops.
+  - **Speed:** `F*` takes about 2,000 T-states with `f32`, 10,000–24,000 with `bcd` and 50,000 with `f64`. Use cells, or fixed point with `M*`/`*/`, in inner loops.
 - **What the program sees:** pkforth's docs (`../docs/pkforth/`) give the full word list:
   - 05-words.md covers every word, with examples;
   - platforms/g850-words.md covers the machine words;

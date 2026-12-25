@@ -43,4 +43,14 @@ uint32_t f32_scale10(uint32_t a, int n, int *up);
  * or too large */
 int fmath_atof(const char *s, int len, uint32_t *r);
 
+/* >FLOAT of --float f64 (IEEE 754 binary64, lib/float/f64.fs): the first 19 significant
+ * digits, the result correctly rounded; 0 and *r, or 1 if s is not a number or too large.
+ * A double is four cells of 16 bits, the highest on top (sign-extended), as a float is two. */
+int fmath_atod(const char *s, int len, uint64_t *r);
+static inline int f64_cell(uint64_t d, int i)  /* cell i (0: the lowest 16 bits) */
+{
+    int v = (int)(d >> 16 * i & 0xFFFF);
+    return i == 3 && v >= 0x8000 ? v - 0x10000 : v;
+}
+
 #endif

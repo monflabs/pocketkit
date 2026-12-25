@@ -873,27 +873,30 @@ void special_run(Compiler *c, Special s, int compiling)
         diag_error(c->loc, "this interpreter word is not available in compiled code");
         break;
     case S_FCONSTANT: {
-        Value hi, lo;
+        Value fc[4];
+        int nc = FMODE_CELLS(p->fmode);
         Def *d;
         if (p->fmode == FM_F32) {   /* 2CONSTANT */
-            hi = ds_pop(c); lo = ds_pop(c);
+            fc[1] = ds_pop(c); fc[0] = ds_pop(c);
             w = word_new(c, parse_new_name(c, "FCONSTANT"), W_2CONST);
-            w->val = lo; w->val2 = hi;
+            w->val = fc[0]; w->val2 = fc[1];
             c->latest = w;
             break;
         }
         /* a definition that pushes the number, which the optimiser inlines */
         if (p->fmode == FM_BCD) v = val_addr(fbcd_pop(c), 0);
-        else { eval_word(c, float_word(c, "(F>)")); hi = ds_pop(c); lo = ds_pop(c); }
+        else {
+            if (c->fstk) eval_word(c, float_word(c, "(F>)"));
+            for (k = nc - 1; k >= 0; k--) fc[k] = ds_pop(c);
+        }
         w = word_new(c, parse_new_name(c, "FCONSTANT"), W_COLON);
         d = w->def = def_new();
         if (p->fmode == FM_BCD) {
             def_emit(d, I_LIT, c->loc)->v = v;
             def_emit(d, I_PRIM, c->loc)->a = P_BLIT;
         } else {
-            def_emit(d, I_LIT, c->loc)->v = lo;
-            def_emit(d, I_LIT, c->loc)->v = hi;
-            def_emit(d, I_CALL, c->loc)->w = float_word(c, "(>F)");
+            for (k = 0; k < nc; k++) def_emit(d, I_LIT, c->loc)->v = fc[k];
+            if (c->fstk) def_emit(d, I_CALL, c->loc)->w = float_word(c, "(>F)");
         }
         def_emit(d, I_EXIT, c->loc);
         c->latest = w;
@@ -903,11 +906,12 @@ void special_run(Compiler *c, Special s, int compiling)
         data_align(c);
         w = word_new(c, parse_new_name(c, "FVARIABLE"), W_CREATE);
         w->val = val_addr(p->dsym, data_here(c));
-        data_allot(c, p->fmode == FM_BCD ? 8 : 2 * cell_bytes());
+        data_allot(c, p->fmode == FM_BCD ? 8 : FMODE_CELLS(p->fmode) * cell_bytes());
         c->latest = c->last_created = w;
         break;
     case S_FLITERAL: case S_FCOMMA: {
-        Value hi, lo;
+        Value fc[4];
+        int nc = FMODE_CELLS(p->fmode);
         if (s == S_FLITERAL) need_compiling(c, "FLITERAL");
         if (p->fmode == FM_BCD) {
             Sym *b = fbcd_pop(c);
@@ -919,11 +923,14 @@ void special_run(Compiler *c, Special s, int compiling)
             }
             break;
         }
-        if (p->fmode == FM_F32S) eval_word(c, float_word(c, "(F>)"));
-        hi = ds_pop(c); lo = ds_pop(c);
-        if (s == S_FCOMMA) { data_comma(c, hi); data_comma(c, lo); break; }   /* as 2! */
-        compile_lit(c, lo); compile_lit(c, hi);
-        if (p->fmode == FM_F32S) compile_ref(c, float_word(c, "(>F)"));
+        if (c->fstk) eval_word(c, float_word(c, "(F>)"));
+        for (k = nc - 1; k >= 0; k--) fc[k] = ds_pop(c);
+        if (s == S_FCOMMA) {        /* as F!: the highest cell first, as 2! */
+            for (k = nc - 1; k >= 0; k--) data_comma(c, fc[k]);
+            break;
+        }
+        for (k = 0; k < nc; k++) compile_lit(c, fc[k]);
+        if (c->fstk) compile_ref(c, float_word(c, "(>F)"));
         break;
     }
     case S_BFETCH: case S_BSTORE: { /* B@ A, B! AB$, i B@ C(), i j B! M(,) ... */
@@ -974,7 +981,7 @@ void special_run(Compiler *c, Special s, int compiling)
 static void do_number(Compiler *c, const char *tok)
 {
     int64_t v;
-    int dbl, isfloat = 0;
+    int dbl;
     if (!parse_number(tok, c->base, &v, &dbl) && c->p->fmode == FM_BCD) {
         /* --float bcd: BASIC's number, on the float stack */
         unsigned char b[8];
@@ -992,29 +999,33 @@ static void do_number(Compiler *c, const char *tok)
     }
     if (!parse_number(tok, c->base, &v, &dbl)) {
         /* as Forth850's NUMBER: not a number in BASE, then maybe a float (>FLOAT, in decimal
-         * whatever BASE is), which is two cells like a double */
+         * whatever BASE is), which is two cells like a double (four with --float f64) */
         uint32_t f;
-        if (fmath_atof(tok, (int)strlen(tok), &f)) { undefined(c->loc, NULL, tok); return; }
-        v = (int64_t)f;
-        dbl = isfloat = 1;
+        uint64_t d;
+        Value fc[4];
+        int k, nc = FMODE_CELLS(c->p->fmode);
+        if (nc == 4 ? fmath_atod(tok, (int)strlen(tok), &d) : fmath_atof(tok, (int)strlen(tok), &f)) {
+            undefined(c->loc, NULL, tok);
+            return;
+        }
+        for (k = 0; k < nc; k++)        /* cells of 16 bits, the highest sign-extended */
+            fc[k] = val_num(nc == 4 ? f64_cell(d, k) : k ? float_hi(f) : float_lo(f));
+        for (k = 0; k < nc; k++) {
+            if (c->state) compile_lit(c, fc[k]); else ds_push(c, fc[k]);
+        }
+        if (c->fstk) {
+            if (c->state) compile_ref(c, float_word(c, "(>F)")); else eval_word(c, float_word(c, "(>F)"));
+        }
+        return;
     }
     {
-        Value lo, hi;
-        if (isfloat) {                  /* Forth850's float: two cells of 16 bits */
-            lo = val_num(float_lo((uint32_t)v));
-            hi = val_num(float_hi((uint32_t)v));
-        } else {
-            lo = val_num(dcell_lo((uint64_t)v));
-            hi = val_num(dcell_hi((uint64_t)v));
-        }
+        Value lo = val_num(dcell_lo((uint64_t)v)), hi = val_num(dcell_hi((uint64_t)v));
         if (c->state) {
             compile_lit(c, lo);
             if (dbl) compile_lit(c, hi);
-            if (isfloat && c->p->fmode == FM_F32S) compile_ref(c, float_word(c, "(>F)"));
         } else {
             ds_push(c, lo);
             if (dbl) ds_push(c, hi);
-            if (isfloat && c->p->fmode == FM_F32S) eval_word(c, float_word(c, "(>F)"));
         }
     }
 }
@@ -1059,33 +1070,35 @@ Sym *fbcd_pop(Compiler *c)
     return c->fbcd[--c->nfbcd];
 }
 
+static void float_file(Compiler *c, const char *file)
+{
+    const EmbeddedFile *f = embedded_file("lib/float", file);
+    if (!f) diag_fatal(c->loc, "internal: lib/float/%s is missing", file);
+    lex_push_text(&c->lx, f->name, f->text);
+    compile_source(c);
+}
+
 /* After lib/prelude.fs, whose float words are --float f32's: the other formats redefine them.
- * f32-stack in Forth, over those of f32 (lib/float/f32-stack.fs); bcd with BASIC's routines,
- * which are primitives under their own names, given here the F names (bcd_alias), and the
- * rest in lib/float/bcd.fs. */
+ * f64 in Forth (lib/float/f64.fs); f32-stack and f64-stack put the numbers of f32 or f64 on a
+ * float stack, with words that call those of the data stack (lib/float/float-stack.fs); bcd
+ * with BASIC's routines, which are primitives under their own names, given here the F names
+ * (bcd_alias), and the rest in lib/float/bcd.fs. */
 void float_mode_start(Compiler *c)
 {
-    const char *file = NULL;
-    const EmbeddedFile *f;
-    int i;
-    switch (c->p->fmode) {
-    case FM_F32: return;
-    case FM_F32S: {
-        Word *w = word_new(c, "(FSTACK#)", W_CONST);
-        w->val = val_num(c->p->fstack);
-        file = "f32-stack.fs";
-        break;
-    }
-    case FM_BCD:
+    int i, m = c->p->fmode;
+    if (m == FM_BCD) {
         for (i = 0; bcd_alias[i].name; i++) {
             Word *w = word_new(c, bcd_alias[i].name, W_PRIM);
             w->prim = bcd_alias[i].p;
         }
-        file = "bcd.fs";
-        break;
+        float_file(c, "bcd.fs");
+        return;
     }
-    f = embedded_file("lib/float", file);
-    if (!f) diag_fatal(c->loc, "internal: lib/float/%s is missing", file);
-    lex_push_text(&c->lx, f->name, f->text);
-    compile_source(c);
+    if (m == FM_F64 || m == FM_F64S) float_file(c, "f64.fs");
+    if (FMODE_STACK(m)) {
+        Word *w = word_new(c, "(FSTACK#)", W_CONST);
+        w->val = val_num(c->p->fstack);
+        float_file(c, "float-stack.fs");
+        c->fstk = 1;
+    }
 }

@@ -125,9 +125,14 @@ typedef struct Word {
 /* --float: the format of the floats and where they live */
 enum {
     FM_F32,     /* IEEE 754 binary32, two cells on the data stack (the default) */
-    FM_F32S,    /* IEEE 754 binary32 on a float stack (lib/float/f32-stack.fs) */
-    FM_BCD      /* BASIC's 10-digit decimal numbers on a float stack, through the ROM (g850) */
+    FM_F32S,    /* IEEE 754 binary32 on a float stack (lib/float/float-stack.fs) */
+    FM_BCD,     /* BASIC's 10-digit decimal numbers on a float stack, through the ROM (g850) */
+    FM_F64,     /* IEEE 754 binary64, four cells on the data stack (lib/float/f64.fs) */
+    FM_F64S     /* IEEE 754 binary64 on a float stack (f64.fs, then float-stack.fs) */
 };
+/* the cells of an IEEE float (2 or 4, of 16 bits each), and whether it is on a float stack */
+#define FMODE_CELLS(m) ((m) == FM_F64 || (m) == FM_F64S ? 4 : 2)
+#define FMODE_STACK(m) ((m) == FM_F32S || (m) == FM_F64S)
 
 /* ---- the whole program ---- */
 typedef struct {

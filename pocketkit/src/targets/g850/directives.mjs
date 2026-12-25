@@ -18,8 +18,10 @@ export function parseAsm(text) {
     return spec;
 }
 
+const FORMATS = ["f32", "f32-stack", "f64", "f64-stack", "bcd"];      // pkforth's --float
+
 export function parseForth(text) {
-    const spec = { expect: [], setup: [], pkforth: [], error: false, messages: [] };
+    const spec = { expect: [], setup: [], pkforth: [], error: false, messages: [], floats: [] };
     for (const line of text.split(/\r?\n/)) {
         const m = /^\s*\\\s+(\w+)\b\s*(.*?)\s*$/.exec(line);
         if (!m) continue;
@@ -28,6 +30,8 @@ export function parseForth(text) {
         else if (k === "setup") spec.setup.push(v);
         else if (k === "pkforth") spec.pkforth.push(...v.split(/\s+/).filter(Boolean));
         else if (k === "error") { spec.error = true; if (v) spec.messages.push(v); }
+        // "\ floats f64 f64-stack": a test written for these float formats (pkforth/tests/run_tests.py)
+        else if (k === "floats" && v && v.split(/\s+/).every((f) => FORMATS.includes(f))) spec.floats = v.split(/\s+/);
     }
     spec.expect = selectExpects(spec.expect);
     return spec;

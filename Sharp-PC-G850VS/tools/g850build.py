@@ -30,7 +30,7 @@ STACKS = {"--dstack": 256, "--rstack": 128, "--fstack": 16}   # pkforth's defaul
 def stack_bytes(options):
     """Bytes pkforth puts at the end of the USER area: the stacks the options ask for, the
     float stack of --float bcd at 8 bytes a number, and the 2-byte spare cell. (--float
-    f32-stack keeps its float stack in the program.)"""
+    f32-stack and f64-stack keep their float stack in the program.)"""
     size = dict(STACKS)
     bcd = False
     for i, a in enumerate(options[:-1]):

@@ -120,7 +120,7 @@ Everything the stages share is in `src/ir/ir.h`.
 - `entry`: the word to run;
 - the data space built at compile time: `dmem` (64 KB), `dsize` (how much is used), and `dreloc`, which holds, for each byte offset, the symbol of an address stored there, or NULL ([12.7](#127-the-compile-time-evaluator));
 - `dsym`, the symbol of the data space (`forth_data`), and `syms`, every symbol;
-- the options: `opt`, `brk_mode` (0: no BREAK checks; 1: on backward branches; 2, also on calls, is planned and not used yet), `opt_size`, `comments`, `org`, `dstack`, `rstack`, `fmode` (the float format of `--float`: `FM_F32`, `FM_F32S`, `FM_BCD`), `fstack` (the numbers on its float stack), and `plat`, the platform.
+- the options: `opt`, `brk_mode` (0: no BREAK checks; 1: on backward branches; 2, also on calls, is planned and not used yet), `opt_size`, `comments`, `org`, `dstack`, `rstack`, `fmode` (the float format of `--float`: `FM_F32`, `FM_F32S`, `FM_F64`, `FM_F64S`, `FM_BCD`; `FMODE_CELLS()` gives the cells of an IEEE float, 2 or 4, and `FMODE_STACK()` whether it is on a float stack), `fstack` (the numbers on its float stack), and `plat`, the platform.
 
 **`Word`** is one dictionary entry:
 
@@ -238,7 +238,7 @@ The back end then generates the word's code without checking anything. [4.8](04-
 - Sources are a stack of `Src` (name, text, position, line, column). `INCLUDE` pushes one, and the end of a source pops back to the file that included it.
 - `lex_word()` returns the next blank-delimited word with its `Loc`. `lex_parse()` returns the text up to a delimiter, after the one blank that ended the previous word (for `."`, `S"`, `(`, `CHAR`…).
 - The lexer does not change case: the dictionary compares names without case.
-- `parse_number()` reads Forth850's integer syntax: an optional `-`, the prefixes `$` `#` `%`, character literals `'c'`, and a `.` anywhere for a double. Floats are read by `fmath_atof()` ([12.8](#128-floating-point-at-compile-time)).
+- `parse_number()` reads Forth850's integer syntax: an optional `-`, the prefixes `$` `#` `%`, character literals `'c'`, and a `.` anywhere for a double. Floats are read by `fmath_atof()`, or `fmath_atod()` with `--float f64` and `f64-stack` ([12.8](#128-floating-point-at-compile-time)).
 
 **Dictionary** (`compile.c`).
 - `word_new()` appends to `Program.words` and links the word at the head of one of 4096 hash chains (`str_hash_ci()`, case-insensitive FNV-1a), so `dict_find()` finds the newest word of a name.
@@ -295,7 +295,7 @@ The back end then generates the word's code without checking anything. [4.8](04-
 
 **Strings.** `."`, `S"`, `C"` and `ABORT"` make a string symbol (`sym_str()`) and compile `I_SLIT`; `C"` adds the length byte. `ABORT"` compiles a test of `(CATCHING)` and `THROW -2`.
 
-**The prelude.** `main()` compiles the files embedded from `lib/` before the user's program, with `c->in_prelude` set, so their words get `from_prelude`. Then it compiles the target's own prelude, `platform_lib()` (`lib/targets/<name>.fs`), if it has one. Last, `float_mode_start()` (`compile.c`) sets up the float format of `--float`: with `f32` nothing more (its words are in `lib/prelude.fs`); with `f32-stack` it compiles `lib/float/f32-stack.fs`, which redefines each float word over the float stack (a word is hidden until its `;`, so the new `F+` calls the prelude's); with `bcd` it gives the primitives of BASIC's numbers their `F` names (the table `bcd_alias`) and compiles `lib/float/bcd.fs` for the rest (`F.`, `>FLOAT`, `REPRESENT`, `F>D`, `STR$`…). A prelude word costs nothing unless the program uses it: like every word, it is emitted only if it is reachable.
+**The prelude.** `main()` compiles the files embedded from `lib/` before the user's program, with `c->in_prelude` set, so their words get `from_prelude`. Then it compiles the target's own prelude, `platform_lib()` (`lib/targets/<name>.fs`), if it has one. Last, `float_mode_start()` (`compile.c`) sets up the float format of `--float`: with `f32` nothing more (its words are in `lib/prelude.fs`); with `f64` it compiles `lib/float/f64.fs`, which redefines every float word for double precision, in Forth; with `f32-stack` and `f64-stack` it then compiles `lib/float/float-stack.fs`, which redefines each float word over the float stack (a word is hidden until its `;`, so the new `F+` calls the one before it), and sets `c->fstk`, from which on float literals, `FCONSTANT` and `FLITERAL` push with `(>F)`; with `bcd` it gives the primitives of BASIC's numbers their `F` names (the table `bcd_alias`) and compiles `lib/float/bcd.fs` for the rest (`F.`, `>FLOAT`, `REPRESENT`, `F>D`, `STR$`…). A prelude word costs nothing unless the program uses it: like every word, it is emitted only if it is reachable.
 
 **BASIC's parsing words** (`--target g850`). `B@`, `B!`, `DIM` and `BERASE` are compiler words (`S_BFETCH`, `S_BSTORE`, `S_DIM`, `S_BERASE` in `special_run()`), because they read the word after them:
 - With `--float bcd`, a float literal is converted at compile time by `bcd_parse()` into the 8 bytes of a BASIC number, kept as a string symbol, and compiled as its address followed by the primitive that pushes it on the float stack.
@@ -337,12 +337,15 @@ pkforth's floats are IEEE 754 single precision, complete ([5.12](05-words.md#512
   - `f32_add()`, `f32_sub()`, `f32_mul()`, `f32_div()`: the exact result with 64-bit integers, then `roundpack()`, which rounds to the nearest (ties to even) and makes the subnormal numbers, the infinities and the zeros. A NaN operand gives the canonical NaN, 7FC00000h, as the runtimes do;
   - `f32_trunc()`, `f32_floor()`, `f32_round()` (ties to even), `f32_from_i64()`, `f32_to_i64()` (a double of the cell width: 32, 48 or 64 bits; false for a float outside it, for `F>D`'s -11);
   - `f32_scale10()`: `F.SCALE` ([5.15](05-words.md#515-internal-names)), the core of `REPRESENT`: \|r\| × 10^n rounded to an integer. A number of 36 bytes, m × 2^(e+n+152), is multiplied or divided by 125 and 5, then rounded at 2^152. Each processor's `rt/CPU/fscale.asm` does the same, the 68000 on words (by 5^6, the most `divu` takes) and the LH5801 on the bytes that can change the result;
-  - `fmath_atof()`: a literal, as the prelude's `>FLOAT` reads it. The first 9 significant digits make n, and n × 10^e is rounded once, with big integers (n × 5^e, or a quotient by 5^-e and a sticky bit, then the power of 2).
+  - `fmath_atof()`: a literal, as the prelude's `>FLOAT` reads it. The first 9 significant digits make n, and n × 10^e is rounded once, with big integers (n × 5^e, or a quotient by 5^-e and a sticky bit, then the power of 2);
+  - `fmath_atod()`: a literal of `--float f64`, as `lib/float/f64.fs`'s `>FLOAT` reads it: the same with the first 19 significant digits, rounded to double precision (`roundpack64()`). `f64_cell()` gives its four cells.
 - **Users:**
   - the lexer: float literals, through `do_number()`;
-  - the evaluator: the float primitives, `F.SCALE` among them. `>FLOAT`, `REPRESENT`, `F.` and the comparisons are Forth in the prelude, which the evaluator runs like the machine;
+  - the evaluator: the float primitives, `F.SCALE` among them. `>FLOAT`, `REPRESENT`, `F.` and the comparisons are Forth in the prelude, which the evaluator runs like the machine. Double precision is all Forth (`lib/float/f64.fs`), run alike;
   - the optimiser: folding, through `foldf()`. Only `F>D` can throw: when it would, it is not folded, so it throws at run time.
-- **Checked** by `tests/fmath/fmath_check.py` against the host's own IEEE arithmetic and `strtof()`, on random operands of every kind, and `f32_scale10()` against Python's exact fractions ([13.2](13-testing-the-compiler.md)).
+- **Checked** by `tests/fmath/fmath_check.py` against the host's own IEEE arithmetic and `strtof()`, on random operands of every kind, and `f32_scale10()` against Python's exact fractions ([13.2](13-testing-the-compiler.md)); `fmath_atod()` by `tests/f64ops.py`, with Python's exact fractions.
+
+**Double precision** (`--float f64`, `lib/float/f64.fs`) is Forth, the same on every processor: a float's four cells are taken apart into a record of 16-bit limbs (the significand M, normalized with its top bit set, its exponent, sign and kind), the operation works on the limbs, and `(PACK)` rounds to the nearest (ties to even) and makes the subnormal numbers, the infinities and the zeros, as `roundpack64()` does. `(L+)`, `(L-)` and `(L*+)` add, subtract and multiply 16-bit limbs whatever the cell width (a constant test of `(C16)`, which the optimiser removes, picks the code). `F/` and the decimal conversions divide by limbs (Knuth's algorithm D, `(KD)`); `>FLOAT` and `REPRESENT` work on big integers of up to 72 limbs.
 
 ## 12.9 The analyser
 

@@ -41,7 +41,7 @@ Load the program at 0100h and start it with `G100` in the monitor, or with `CALL
   - Same number syntax, 16-bit arithmetic, `/` rounding toward zero, and the same error codes for CATCH/THROW.
   - EMIT behaves like Forth850's terminal: the cursor, wrapping, scrolling and control codes are the same.
   - BREAK raises THROW -28.
-  - Floating point is IEEE 754 single precision, complete, on every processor, on the data stack as in Forth850 (`--float f32`) or on a float stack (`--float f32-stack`); on the PC-G850VS, `--float bcd` makes BASIC's numbers the floats.
+  - Floating point is IEEE 754 single precision, complete, on every processor, on the data stack as in Forth850 (`--float f32`) or on a float stack (`--float f32-stack`); or double precision, complete too, with `--float f64` and `f64-stack`; on the PC-G850VS, `--float bcd` makes BASIC's numbers the floats.
 - **Code outside definitions runs at compile time.**
   - It runs in a Forth evaluator built into the compiler.
   - `CONSTANT`s, tables built with `CREATE ,` and `ALLOT`, `DOES>` and your own `IMMEDIATE` words all work.
@@ -90,7 +90,7 @@ On Windows, add the `pkforth` folder to the user's Path (Settings → System →
 | `TMP` `UMD*` `MD*` | Not yet. Their names are reserved and rejected in compiled code |
 | String and extra words: `COMPARE` `SEARCH` `/STRING` `-TRAILING` `>NUMBER` `ROLL` `2ROT` `M*/` `DMAX` … | Done, checked with the Forth 2012 test suite |
 | BASIC's numbers on the PC-G850VS: with `--float bcd`, the floats are BASIC's 10-digit decimal numbers, computed through the ROM, on a float stack, with BASIC's functions (`F+` `FSQRT` `STR$`…), BASIC's variables and arrays (`B@ AB`, `DIM`), and its string functions (`MID$` `S+`…) | Done, compared with BASIC's own `EVAL` by a fuzzer on the PC-G850VS emulator. |
-| Floating point: Forth850's words and the standard's float-stack words (`FDUP` `FCONSTANT` `F@`…), in three formats (`--float f32`, `f32-stack`, `bcd`); IEEE 754 single precision complete (infinities, NaN, -0, subnormal numbers, rounding to the nearest), with exact decimal conversions; computed at compile time by `src/fmath.c` | Done on every processor: `src/fmath.c` checked against the host's IEEE arithmetic, `>FLOAT` and `REPRESENT` against Python's exact conversions, each runtime (Z80, eZ80, 68000, LH5801) against IEEE 754 operation by operation (`tests/fops.py`) and against `src/fmath.c` by a fuzzer |
+| Floating point: Forth850's words and the standard's float-stack words (`FDUP` `FCONSTANT` `F@`…), in five formats (`--float f32`, `f32-stack`, `f64`, `f64-stack`, `bcd`); IEEE 754 single and double precision complete (infinities, NaN, -0, subnormal numbers, rounding to the nearest), with exact decimal conversions; single precision computed at compile time by `src/fmath.c`, double precision in Forth (`lib/float/f64.fs`) | Done on every processor: `src/fmath.c` checked against the host's IEEE arithmetic, `>FLOAT` and `REPRESENT` against Python's exact conversions, each runtime (Z80, eZ80, 68000, LH5801) against IEEE 754 operation by operation (`tests/fops.py`) and against `src/fmath.c` by a fuzzer; double precision against Python's binary64 word by word on each processor (`tests/f64ops.py`) |
 | Comparison with Forth850 itself, running on the PC-G850VS emulator | Done, in [`Sharp-PC-G850VS/forth/`](../Sharp-PC-G850VS/forth/README.md) |
 | eZ80 in ADL mode, 24-bit cells: a plain machine (`--target ez80`) and the TI-84 Plus CE (`--target ti84ce`, packed as a `.8xp` by pkforth) | Done, tested on pkforth's eZ80 emulator (`tools/ez80sim`) with the test files, the fuzzer and the Forth 2012 suite. The TI-84 Plus CE runs with stand-ins for TI-OS there: untested on a calculator |
 | 68000, 32-bit cells: a plain machine (`--target m68k`) and the TI-92 Plus (`--target ti92p`, relocated by AMS, packed as a `.9xz` by pkforth), in Motorola's syntax | Done, tested on pkforth's 68000 emulator (`tools/m68ksim`, around Musashi) with the test files, the fuzzer and the Forth 2012 suite. The TI-92 Plus runs with a loader and stand-ins for AMS there: untested on a calculator |
@@ -143,6 +143,8 @@ pkforth/
                       targets/pc1500/ (the display through the ROM)
   lib/prelude.fs      Forth850 words that are written in Forth (. U. .R <# # #S #> SPACES ...)
   lib/targets/g850.fs the PC-G850VS machine words written in Forth (KEY LINE OPEN-FILE MID$ ...)
+  lib/float/          the float words of the other --float formats: f64.fs (double precision),
+                      float-stack.fs (f32-stack, f64-stack), bcd.fs (BASIC's numbers)
   tools/embed.c       build-time tool that embeds rt/ and lib/ in the binary
   tools/z80sim.c      the Z80 emulator the tests run on (plain Z80, console on port 1, T-states)
   tools/ez80sim.c     the eZ80 emulator (ADL mode, console on port 1; --ti84ce: TI-OS stand-ins)
@@ -150,7 +152,7 @@ pkforth/
                       around Musashi (tools/ext/musashi/, MIT licence, unchanged; m68ksim_conf.h)
   tools/lh5801sim.cpp the LH5801 emulator (console at F001h in ME1; --pc1500: CALL and ROM stand-ins),
                       around MAME's LH5801 core (tools/ext/mame-lh5801/, BSD-3-Clause, unchanged)
-  tests/              *.fs tests, run_tests.py, fuzz.py, ffuzz.py and fops.py (floats), suite.py (Forth 2012 test suite),
+  tests/              *.fs tests, run_tests.py, fuzz.py, ffuzz.py, fops.py and f64ops.py (floats), suite.py (Forth 2012 test suite),
                       bench.py and bench/ (benchmarks), portable.py (the same output with char
                       signed and unsigned), doc_examples.py (the examples in ../docs/pkforth/),
                       asm_check.py (the assembler, against z88dk for the Z80 and the eZ80),
@@ -173,6 +175,7 @@ python3 pkforth/tests/portable.py         # the compiler's output does not depen
 python3 pkforth/tests/doc_examples.py     # every example in docs/pkforth/ prints what the documentation says
 python3 pkforth/tests/fmath/fmath_check.py  # src/fmath.c against the host's IEEE arithmetic and strtof
 python3 pkforth/tests/fconv.py            # REPRESENT, >FLOAT and the float comparisons against Python's
+python3 pkforth/tests/f64ops.py 100 1      # --float f64 word by word against Python's binary64 (--target T, --cpu eval32)
 python3 pkforth/tests/fconv.py --target lh5801  # the same on a machine
 ```
 

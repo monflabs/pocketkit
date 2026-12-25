@@ -25,7 +25,7 @@ The rows marked *tested* were run both ways: in the real Forth850 on the rt850 e
 
 Behaviour that is kept on purpose:
 - `D>S` raises -11 when the double does not fit in -32768 … 65535 (*tested*: `70000. D>S`).
-- By default (`--float f32`), the floats are IEEE 754 single precision, on the data stack, and a literal is read as a double before a float (`1.5` is a double). `--float f32-stack` puts them on a float stack of their own, and `--float bcd` makes them BASIC's numbers ([5.12](05-words.md#512-floating-point)).
+- By default (`--float f32`), the floats are IEEE 754 single precision, on the data stack, and a literal is read as a double before a float (`1.5` is a double). `--float f32-stack` puts them on a float stack of their own, `--float f64` and `f64-stack` make them IEEE 754 double precision, and `--float bcd` makes them BASIC's numbers ([5.12](05-words.md#512-floating-point)).
 - Division rounds toward zero: `-7 2 /` is -3 in both (*tested*).
 - EMIT's wrapping and control codes are the same.
 - The keyboard and screen words `KEY` `GETKEY` `INKEY` `KEY?` `KEY-CLEAR` `BEEP` `DRAW` `VIEW` `REVERSE`, and the line editor `EDIT` and `ACCEPT`, ported from Forth850: the same programs with the same keys give the same screen (`Sharp-PC-G850VS/forth/machinecheck.py`).
