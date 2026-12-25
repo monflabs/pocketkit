@@ -174,6 +174,7 @@ python3 pkforth/tests/portable.py         # the compiler's output does not depen
 python3 pkforth/tests/doc_examples.py     # every example in docs/pkforth/ prints what the documentation says
 python3 pkforth/tests/fmath/fmath_check.py  # src/fmath.c against the host's IEEE arithmetic and strtof
 python3 pkforth/tests/fconv.py            # REPRESENT, >FLOAT and the float comparisons against Python's
+python3 pkforth/tests/fconv.py --target lh5801  # the same on a machine
 ```
 
 Or all of them: `python3 pkforth/check.py` (`--quick` for the test files, the documentation's examples and the float checks only), or `make -C pkforth check` (`make -C pkforth test` for `--quick`). They need Python 3 and z88dk; the Makefile builds `tools/z80sim`. The Forth 2012 suite files are in the repository ([`tests/ext/forth2012-test-suite/`](tests/ext/forth2012-test-suite/README.md)), so nothing is downloaded.

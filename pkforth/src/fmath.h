@@ -34,6 +34,11 @@ uint32_t f32_from_i64(int64_t i);               /* D>F, rounded to the nearest *
  * width); 1 if NaN, infinite or out of range */
 int f32_to_i64(uint32_t a, int bits, int64_t *r);
 
+/* F.SCALE ( r n -- ud flag ), for REPRESENT: |a| * 10^n rounded to the nearest, ties to even
+ * (*up: it was rounded up); 2^32 or more gives 2^32-1 and *up 0. The runtimes (rt/CPU/fscale.asm)
+ * do the same steps on the same 36-byte number, described in fmath.c. */
+uint32_t f32_scale10(uint32_t a, int n, int *up);
+
 /* >FLOAT, as the prelude's (lib/prelude.fs) to the bit: 0 and *r, or 1 if s is not a number
  * or too large */
 int fmath_atof(const char *s, int len, uint32_t *r);

@@ -222,6 +222,7 @@ void gen_prim(G *g, Prim p, Loc loc)
         if (p == P_FTOD) ins(g, "jp      c, rt_fdrange");
         ins(g, "push    de"); ins(g, "ld      h, b"); ins(g, "ld      l, c");
         break;
+    case P_FSCALE: ins(g, "call    rt_fscale"); break;    /* fscale.asm: the float in place */
     case P_FNEGATE: ins(g, "ld      a, h"); ins(g, "xor     80h"); ins(g, "ld      h, a"); break;
     case P_FABS: ins(g, "res     7, h"); break;
     case P_D2STAR:

@@ -264,6 +264,7 @@ void gen_prim(E *e, Prim p, Loc loc)
     case P_FROUND: call(e, "rt_fround"); break;
     case P_DTOF: call(e, "rt_dtof"); break;
     case P_FTOD: call(e, "rt_ftod"); break;
+    case P_FSCALE: call(e, "rt_fscale"); break;
     case P_FNEGATE: case P_FABS:                /* the high cell's bit 15, and its sign extension */
         ins(e, "ld      a, h");
         ins(e, p == P_FNEGATE ? "xor     80h" : "and     7Fh");

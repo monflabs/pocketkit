@@ -315,6 +315,13 @@ void eval_prim(Compiler *c, Prim p)
         push_d(c, (uint64_t)r);
         break;
     }
+    case P_FSCALE: {
+        int up;
+        n = pop_n(c);
+        push_d(c, f32_scale10(pop_f(c), (int)(n < -999 ? -999 : n > 999 ? 999 : n), &up));
+        push_flag(c, up);
+        break;
+    }
     case P_DTOS:
         d = pop_d(c);
         if (d < cell_min() || d > ucell_max()) do_throw(c, -11);

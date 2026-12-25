@@ -2,15 +2,16 @@
 """Check the prelude's float words, the decimal conversions REPRESENT and >FLOAT and the
 comparisons, against Python's exact conversions and IEEE comparisons.
 
-    python3 pkforth/tests/fconv.py [count] [seed]
+    python3 pkforth/tests/fconv.py [count] [seed] [--target T]
 
-The prelude computes both with big integers (lib/prelude.fs), so its digits must be exact:
+The prelude computes >FLOAT with big integers (lib/prelude.fs), REPRESENT with the primitive
+F.SCALE (src/fmath.c, rt/CPU/fscale.asm), so their digits must be exact:
 REPRESENT gives |r| rounded to d = min(u, 9) significant digits, ties to even, as Python's
 '%.*e' of the same binary32 value; >FLOAT gives the float nearest to the number made of the
 first 9 significant digits, ties to even, as Python's float32 rounding of that exact decimal.
 F= F< F0= F0< FMAX FMIN follow IEEE 754 (a NaN is unordered, -0 equals 0), on special values
-and random ones. The program runs in the compiler's evaluator (pkforth --run), which is checked against every
-machine by tests/ffuzz.py.
+and random ones. The program runs in the compiler's evaluator (pkforth --run), or with --target
+on that target's emulator.
 """
 import os, random, struct, subprocess, sys
 from fractions import Fraction
@@ -102,7 +103,13 @@ def rand_string(rnd):
 
 
 def main():
-    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    argv = sys.argv[1:]
+    target = None
+    if "--target" in argv:
+        i = argv.index("--target")
+        target = argv[i + 1]
+        del argv[i:i + 2]
+    args = [a for a in argv if not a.startswith("--")]
     n = int(args[0]) if args else 300
     rnd = random.Random(int(args[1]) if len(args) > 1 else 1)
     machine.build.ensure_pkforth()
@@ -125,13 +132,32 @@ def main():
     lines.append(";")
     lines.insert(3, ": .C ( r1 r2 -- ) 2OVER 2OVER F= . 2OVER 2OVER F< . 2OVER F0= . 2OVER F0< . "
                     "2OVER 2OVER FMAX . . FMIN . . CR ;")
-    src = os.path.join(OUT, "fconv.fs")
+    src = os.path.join(OUT, "fconv%s.fs" % ("-" + target if target else ""))
     open(src, "w").write("\n".join(lines) + "\n")
-    r = subprocess.run([machine.PKFORTH, "--run", src], capture_output=True, text=True)
-    out = r.stdout.splitlines()
-    if r.returncode or len(out) < 2 * n + len(pairs):
-        print("FAIL  fconv: the program failed\n" + r.stdout[-2000:] + r.stderr)
+    where, cell_bits = "the evaluator", 16
+    if target:
+        m = machine.for_target(target)
+        where, cell_bits = m.name, m.cell_bits
+        asm = src[:-3] + ".asm"
+        r = subprocess.run([machine.PKFORTH, "--target", m.target, "--no-break", "-o", asm, src],
+                           capture_output=True, text=True)
+        if r.returncode:
+            print("FAIL  fconv: " + r.stderr.strip())
+            return 1
+        res = m.run(asm)
+        if res.status == "too-large":
+            print("FAIL  fconv: the program is too large for %s (its 576 comparisons)" % m.name)
+            return 1
+        out, failed = [ln.strip() for ln in res.lines], res.status != "returned"
+    else:
+        r = subprocess.run([machine.PKFORTH, "--run", src], capture_output=True, text=True)
+        out, failed = r.stdout.splitlines(), r.returncode
+    if failed or len(out) < 2 * n + len(pairs):
+        print("FAIL  fconv: the program failed on %s\n" % where + "\n".join(out)[-2000:] + (r.stderr if not target else ""))
         return 1
+    def signed(b):          # a float's cells as . prints them: the high one, then the low one
+        lo = b & 0xFFFF
+        return "%d %d" % ((b >> 16) - (0x10000 if b >> 31 else 0), lo - (0x10000 if lo & 0x8000 and cell_bits == 16 else 0))
     bad = 0
     for (bits, u), line in zip(cases, out):
         digits, ex = represent(bits & 0x7FFFFFFF, u)
@@ -141,12 +167,10 @@ def main():
         bad += line.strip() != want
     for t, line in zip(strings, out[n:]):
         b = tofloat(t)
-        want = "no" if b is None else "%d %d" % ((b >> 16) - (0x10000 if b >> 31 else 0), (b & 0xFFFF) - (0x10000 if b & 0x8000 else 0))
+        want = "no" if b is None else signed(b)
         if line.strip() != want and bad < 20:
             print(">FLOAT %s: %r, want %r" % (t, line.strip(), want))
         bad += line.strip() != want
-    def signed(b):
-        return "%d %d" % ((b >> 16) - (0x10000 if b >> 31 else 0), (b & 0xFFFF) - (0x10000 if b & 0x8000 else 0))
     for (a, b), line in zip(pairs, out[2 * n:]):
         x, y = f32(a), f32(b)
         lt = x < y
@@ -154,8 +178,8 @@ def main():
         if line.strip() != want and bad < 20:
             print("compare %08X %08X: %r, want %r" % (a, b, line.strip(), want))
         bad += line.strip() != want
-    print("%s %d REPRESENT, %d >FLOAT, %d comparisons: %d differ from Python's" %
-          ("ok   " if not bad else "FAIL ", n, n, len(pairs), bad))
+    print("%s %d REPRESENT, %d >FLOAT, %d comparisons on %s: %d differ from Python's" %
+          ("ok   " if not bad else "FAIL ", n, n, len(pairs), where, bad))
     return 1 if bad else 0
 
 

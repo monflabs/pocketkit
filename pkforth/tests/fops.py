@@ -3,7 +3,8 @@
 special (zeros, subnormal numbers, infinities, NaN, the edges of the ranges), run through
 F+ F- F* F/ FTRUNC FLOOR FROUND D>F F>D compiled for the machine, and their results compared,
 to the bit, with IEEE 754 binary32 as Python computes it (in binary64, then rounded to
-binary32: exact for these operations).
+binary32: exact for these operations); and F.SCALE, REPRESENT's primitive, with Python's
+exact fractions.
 
     python3 pkforth/tests/fops.py [count] [seed] [--target m68k]
 
@@ -11,6 +12,7 @@ The program prints each result's cells in hex. The operands are cells in a table
 bit pattern can be one, NaN with any payload included; a NaN result must be 7FC00000.
 """
 import math, os, random, struct, subprocess, sys
+from fractions import Fraction
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -93,6 +95,22 @@ def ftod(a, dbits):
     return n if -(1 << (dbits - 1)) <= n < 1 << (dbits - 1) else None
 
 
+def fscale(a, n):
+    """F.SCALE ( r n -- ud flag ): |r| * 10^n rounded to the nearest, ties to even, and whether
+    it was rounded up; 2^32 or more gives 2^32-1 and false. The exponent field 255 (an infinity,
+    a NaN) is read as the others: what src/fmath.c and the runtimes do"""
+    e, m = a >> 23 & 255, a & 0x7FFFFF
+    if e:
+        m |= 0x800000
+    else:
+        e = 1
+    v = Fraction(m) * Fraction(2) ** (e - 150) * Fraction(10) ** max(-64, min(64, n))
+    fl = v.numerator // v.denominator
+    fr = v - fl
+    q = fl + (fr > Fraction(1, 2) or (fr == Fraction(1, 2) and fl & 1))
+    return (2 ** 32 - 1, 0) if q >= 2 ** 32 else (q, int(q > fl))
+
+
 def gen(rnd, n, cell_bits, ops):
     """the program for the operations ops, n of each, and the expected lines"""
     cmask = (1 << cell_bits) - 1
@@ -124,6 +142,19 @@ def gen(rnd, n, cell_bits, ops):
             a, b = any_float(rnd), any_float(rnd)
             if op in BIN and rnd.random() < 0.2:
                 b = a ^ rnd.choice([0, SIGN, 1, SIGN | 1])
+            if op == "F.SCALE":                       # b: n, mostly where REPRESENT takes it
+                k = rnd.random()
+                e10 = round(((a >> 23 & 255) - 127) * 0.30103)
+                nn = (8 - e10 + rnd.randint(-2, 2) if k < 0.7 else rnd.randint(-70, 70) if k < 0.95 else
+                      rnd.choice([-1000, 1000, -(1 << cell_bits - 1), (1 << cell_bits - 1) - 1, -65, 65, -64, 64]))
+                if rnd.random() < 0.1:                # a half, exactly: ties
+                    a = rnd.randint(1, 2 ** 24 - 1) | 1
+                    a = bits(float(a) / 2)
+                    nn = 0
+                table += fcells(a) + [nn & cmask, 0]
+                q, up = fscale(a, nn)
+                want.append("%X %X %X" % (q & cmask, q >> cell_bits, (-up) & cmask))
+                continue
             if op == "F>D" and rnd.random() < 0.5:   # near the double's range
                 a = (rnd.getrandbits(1) << 31) | rnd.randint(150, 127 + 2 * cell_bits + 1) << 23 | rnd.getrandbits(23)
             table += fcells(a) + fcells(b)
@@ -139,6 +170,7 @@ def gen(rnd, n, cell_bits, ops):
             else:
                 want.append(show(integral(op, a)))
         body = {"F>D": "R@ 2@ ['] F>D CATCH ?DUP IF NIP NIP . ELSE SWAP U. U. THEN",
+                "F.SCALE": "R@ 2@ R@ 2 CELLS + @ F.SCALE >R SWAP U. U. R> U.",
                 "D>F": "R@ 2@ D>F P"}.get(op, "R@ 2@ R@ 2 CELLS + 2@ %s P" % op if op in BIN else "R@ 2@ %s P" % op)
         words.append(": T%d %X %X DO I 4 * CELLS TAB + >R %s CR R> DROP LOOP ;" % (len(words), start + n, start, body))
     rows = [" ".join("%X ," % c for c in table[i:i + 16]) for i in range(0, len(table), 16)]
@@ -161,11 +193,11 @@ def main():
     rnd = random.Random(seed)
     os.makedirs(OUT, exist_ok=True)
     bad = total = 0
-    for op in BIN + UN + ["D>F"]:           # a program for each: the table fits any data space
+    for op in BIN + UN + ["D>F", "F.SCALE"]:           # a program for each: the table fits any data space
         src, want = gen(rnd, n, m.cell_bits, [op])
         total += len(want)
         name = "%s-%s" % (target, {"F+": "fplus", "F-": "fminus", "F*": "fstar", "F/": "fslash", "F>D": "ftod",
-                                   "D>F": "dtof"}.get(op, op.lower()))
+                                   "D>F": "dtof", "F.SCALE": "fscale"}.get(op, op.lower()))
         fs = os.path.join(OUT, name + ".fs")
         with open(fs, "w") as fp:
             fp.write(src)

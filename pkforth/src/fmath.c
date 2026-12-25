@@ -130,6 +130,64 @@ uint32_t f32_trunc(uint32_t a) { return to_integral(a, 0); }
 uint32_t f32_floor(uint32_t a) { return to_integral(a, 1); }
 uint32_t f32_round(uint32_t a) { return to_integral(a, 2); }
 
+/* F.SCALE. With |a| = m * 2^e2 (m < 2^24), and n kept between -64 and 64 (which changes no
+ * result): if n >= 0 and e2 + n >= 32, the result is at least 2^32. Otherwise B, an integer of
+ * 36 bytes, is m * 2^(e2+n+152) (if e2+n+152 < 0, |a| * 10^n < 1/2: 0), then times 5^n (by 125,
+ * then 5; 2^32 * 2^152 or more after a step: 2^32 or more), or divided by 5^-n (by 125, then 5;
+ * a remainder sets the sticky bit). B / 2^152 is then the result: bytes 19 to 22 the integer,
+ * byte 18 and below (and the sticky bit) the fraction. */
+#define SC_N 36
+#define SC_P 19                                 /* the integer's first byte: 2^152 */
+
+static int sc_top(const uint8_t *b)              /* a byte at 2^184 or above is not 0 */
+{
+    int i;
+    for (i = SC_P + 4; i < SC_N; i++) if (b[i]) return 1;
+    return 0;
+}
+
+uint32_t f32_scale10(uint32_t a, int n, int *up)
+{
+    uint8_t b[SC_N];
+    uint32_t m = a & 0x7FFFFF, q, x;
+    int field = (int)(a >> 23 & 0xFF), e2, s, i, k, sticky = 0, rest;
+    *up = 0;
+    if (field) m |= 0x800000; else field = 1;
+    if (!m) return 0;
+    e2 = field - 150;
+    if (n > 64) n = 64;
+    if (n < -64) n = -64;
+    if (n >= 0 && e2 + n >= 32) return 0xFFFFFFFFu;
+    s = e2 + n + 152;
+    if (s < 0) return 0;
+    memset(b, 0, sizeof b);
+    x = m << (s & 7);
+    for (i = 0; i < 4; i++) b[(s >> 3) + i] = (uint8_t)(x >> 8 * i);
+    for (k = n < 0 ? -n : n; k; ) {
+        int d = k >= 3 ? 125 : 5;
+        k -= k >= 3 ? 3 : 1;
+        if (n > 0) {
+            unsigned c = 0;
+            for (i = 0; i < SC_N; i++) { c += b[i] * (unsigned)d; b[i] = (uint8_t)c; c >>= 8; }
+            if (sc_top(b)) return 0xFFFFFFFFu;
+        } else {
+            unsigned r = 0;
+            for (i = SC_N - 1; i >= 0; i--) { r = r << 8 | b[i]; b[i] = (uint8_t)(r / d); r %= d; }
+            if (r) sticky = 1;
+        }
+    }
+    if (sc_top(b)) return 0xFFFFFFFFu;
+    q = (uint32_t)b[SC_P] | (uint32_t)b[SC_P + 1] << 8 | (uint32_t)b[SC_P + 2] << 16 | (uint32_t)b[SC_P + 3] << 24;
+    rest = sticky | (b[SC_P - 1] & 0x7F);
+    for (i = 0; i < SC_P - 1; i++) rest |= b[i];
+    if (b[SC_P - 1] & 0x80 && (rest || q & 1)) {
+        if (q == 0xFFFFFFFFu) return q;
+        q++;
+        *up = 1;
+    }
+    return q;
+}
+
 uint32_t f32_from_i64(int64_t i)
 {
     if (!i) return 0;

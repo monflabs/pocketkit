@@ -2756,10 +2756,10 @@ pkforth's floats are IEEE 754 single precision (binary32), complete: every opera
 - **Format.** About 7 significant digits, from about 1.2E-38 to 3.4E38, then the subnormal numbers down to 1.4E-45. A result that is too large is an infinity, and one without a value (`0E 0E F/`, infinity minus infinity) is a NaN ("not a number"). Zero has a sign: `0E FNEGATE` is -0, which equals 0. The float words raise no exception, except [`F>D`](#f-gt-d) and [`F>S`](#f-gt-s) (-11) for a float that is not in their range. `F.` prints `inf`, `-inf` and `nan`.
 - **On the stack.** A float takes two cells on the data stack, like a double, with the high cell on top: the high 16 bits of the float, sign-extended to a cell, then the low 16 bits. As in Forth850, there is no separate float stack. The double-cell words work on floats: `2DUP` `2DROP` `2SWAP` `2OVER` `2@` `2!` `2VARIABLE` `2CONSTANT` `2LITERAL`.
 - **Literals.** `1E`, `1.5E3`, `-2.5e-3`: see [5.13](#513-number-syntax). `1.5` without an `E` is a double, not a float. A literal is the float nearest to its value (its first 9 significant digits), as `>FLOAT` gives.
-- **The machine's routines.** `F+` `F-` `F*` `F/` `FTRUNC` `FLOOR` `FROUND` `FNEGATE` `FABS` `D>F` `F>D` are the processor's own code: `rt/z80/fmath_*.asm` for the Z80. The other float words are in Forth, in the prelude (`lib/prelude.fs`), built from them. `>FLOAT` and `REPRESENT` compute with integers as long as needed: their digits are exact.
+- **The machine's routines.** `F+` `F-` `F*` `F/` `FTRUNC` `FLOOR` `FROUND` `FNEGATE` `FABS` `D>F` `F>D` are the processor's own code: `rt/z80/fmath_*.asm` for the Z80. So is `F.SCALE` ([5.15](#515-internal-names)), the core of `REPRESENT` and `F.`. The other float words are in Forth, in the prelude (`lib/prelude.fs`), built from them. `>FLOAT` and `REPRESENT` compute with integers as long as needed: their digits are exact.
 - **Processors.** Floats work on every back end, with the same bits: the Z80 and the eZ80 (whose runtime is the Z80's, in ADL mode), the 68000 and the LH5801 each have their float runtime in assembly (`rt/CPU/`). The words of [5.12](#512-floating-point) that are not primitives (`>FLOAT`, `REPRESENT`, `F.`, the comparisons) are Forth in the prelude, the same on every processor.
 - **At compile time.** Float literals, and float words on literals, are computed while compiling, by the compiler's own IEEE arithmetic (`src/fmath.c`), which gives the same bits as the machine. So `1E 3E F/` compiles to its result.
-- **Code.** A program includes only the routines that it uses: about 600 bytes on the Z80 for `F+` and `F-`, 1,300 for the four operations, and about 4,500 for a program that prints with `F.`, whose exact conversion is in Forth. By default, each float word in the code is inline: 9 to 20 bytes around the call to its routine. With `--size`, it is a 3-byte call instead.
+- **Code.** A program includes only the routines that it uses: about 600 bytes on the Z80 for `F+` and `F-`, 1,300 for the four operations, and about 2,400 for a program that prints with `F.` (`>FLOAT`, whose exact conversion is in Forth, adds about 3,000). By default, each float word in the code is inline: 9 to 20 bytes around the call to its routine. With `--size`, it is a 3-byte call instead.
 
 <a id="f-plus"></a>
 #### `F+` `( r1 r2 -- r3 )`
@@ -3030,6 +3030,7 @@ The prelude and the compiler use these names for their own work. A program can s
 
 - `HP` and `HOLD-AREA`: the pointer and the 40-byte buffer of pictured numbers (`<#` … `#>`).
 - `F.DIGITS` and `F.PRECISION`: the 32-byte digit buffer of `F.`, and `PRECISION` limited to 1 … 32.
+- `F.SCALE` `( r n -- ud flag )`: \|r\| × 10^n rounded to the nearest integer (ties to even), and true if it was rounded up; 2^32 or more gives 2^32 − 1 and false. The exact scaling of `REPRESENT`, a primitive: the processor's code (`rt/CPU/fscale.asm`) and, at compile time, `f32_scale10()` in `src/fmath.c`.
 - `(CMATCH)` `( c char -- flag )`: the character test of `TRIM`, `-TRIM` and `CHOP`.
 - `(CATCHING)` `( -- x )`: not zero while a `CATCH` is active; `ABORT"` uses it to decide whether to show its message.
 

@@ -103,11 +103,11 @@
 : S>F ( n -- r ) S>D D>F ;
 : F>S ( r -- n ) F>D D>S ;
 
-\ Exact decimal conversions, for >FLOAT and REPRESENT: unsigned integers of BN# bytes, the
+\ Exact decimal conversions, for >FLOAT (REPRESENT's are F.SCALE's): unsigned integers of BN# bytes, the
 \ lowest byte first, so that they are the same whatever the cell width. Every operation
 \ works on the first BN.L bytes. A / B gives Q and the remainder in A.
 28 CONSTANT BN#
-VARIABLE BN.L  VARIABLE BN.E2  VARIABLE BN.STK  VARIABLE BN.N  VARIABLE BN.C  VARIABLE BN.W  VARIABLE BN.UP
+VARIABLE BN.L  VARIABLE BN.STK  VARIABLE BN.N  VARIABLE BN.C  VARIABLE BN.W
 CREATE BN.A BN# ALLOT  CREATE BN.B BN# ALLOT  CREATE BN.Q BN# ALLOT
 : BN.SET ( u a -- ) DUP BN# ERASE C! ; \ u < 256
 : BN0= ( a -- flag ) TRUE BN.L @ 0 DO OVER I + C@ IF DROP FALSE THEN LOOP NIP ;
@@ -150,39 +150,17 @@ CREATE BN.A BN# ALLOT  CREATE BN.B BN# ALLOT  CREATE BN.Q BN# ALLOT
     BN.A I BN.N @ + + DUP C@ 8 LSHIFT SWAP 1- C@ OR 0 BN.B BN.N @ 1- + C@ UM/MOD NIP 255 MIN
     I OVER BN.MSUB IF BEGIN 1- I BN.MADD UNTIL THEN BN.Q I + C!
   -1 +LOOP TRUE ;
-: BN.ROUND ( -- flag ) \ Q := A/B rounded to the nearest, ties to even (BN.UP: rounded up);
-  \ false as BN.DIV
-  BN.DIV DUP IF
-    BN.A BN2* BN.B BN.A BN< IF 1 ELSE BN.A BN.B BN< IF 0 ELSE BN.Q C@ 1 AND THEN THEN
-    DUP BN.UP ! IF BN.Q 1 BN+S THEN
-  THEN ;
 : BN.POW5 ( a n -- ) \ a := a*5^n
   3 /MOD 0 ?DO OVER 125 BN*S LOOP 0 ?DO DUP 5 BN*S LOOP DROP ;
 : BN.RSHB ( n -- ) \ Q := Q/256^n; a non-zero byte dropped sets BN.STK
   BN.L @ MIN DUP 0 ?DO BN.Q I + C@ IF TRUE BN.STK ! THEN LOOP
   BN.Q OVER + BN.Q BN.L @ 3 PICK - MOVE BN.Q BN.L @ + OVER - SWAP ERASE ;
-: BN.RSH ( j -- ) \ Q := Q/2^j, j > 0, rounded to the nearest, ties to even (BN.UP: rounded
-  \ up); BN.STK: bits under Q
+: BN.RSH ( j -- ) \ Q := Q/2^j, j > 0, rounded to the nearest, ties to even; BN.STK: bits
+  \ under Q
   1- 8 /MOD BN.RSHB
   0 SWAP 1+ 0 DO BN.STK @ OR BN.STK ! BN.Q C@ 1 AND BN.Q BN2/ LOOP
-  IF BN.STK @ BN.Q C@ 1 AND OR ELSE FALSE THEN DUP BN.UP ! IF BN.Q 1 BN+S THEN ;
+  IF BN.STK @ BN.Q C@ 1 AND OR ELSE FALSE THEN IF BN.Q 1 BN+S THEN ;
 : BN.BYTES ( bits -- ) 8 / 3 + BN# 4 - MIN BN.L ! ; \ BN.L for numbers of up to bits
-: BN.QUOT ( s e2 -- flag ) \ Q := A * 2^e2 * 10^s rounded to the nearest, ties to even;
-  \ false if Q has more than 32 bits
-  OVER + SWAP DUP 0< IF ( t s )
-    NEGATE 2DUP 7 3 */ SWAP NEGATE 0 MAX + 32 + OVER 0 MAX 24 + MAX BN.BYTES
-    1 BN.B BN.SET BN.B SWAP BN.POW5
-    DUP 0< IF NEGATE BN.B ELSE BN.A THEN SWAP BN.SHL BN.ROUND
-  ELSE
-    2DUP 7 3 */ SWAP 0 MAX + 24 + BN.BYTES
-    BN.A SWAP BN.POW5 BN.A BN.Q BN# MOVE FALSE BN.STK ! FALSE BN.UP !
-    DUP 0< IF NEGATE BN.RSH ELSE BN.Q SWAP BN.SHL THEN
-    BN.Q BN.BITS 33 <
-  THEN ;
-: BN.FLOAT ( r -- ) \ A := the significand of |r|, BN.E2 := its exponent: |r| = A * 2^BN.E2
-  0 BN.A BN.SET
-  DUP $7F80 AND 7 RSHIFT ?DUP IF 150 - BN.E2 ! $7F AND $80 OR ELSE -149 BN.E2 ! $7F AND THEN
-  BN.A 2 + C! DUP 255 AND BN.A C! 8 RSHIFT 255 AND BN.A 1+ C! ;
 
 \ >FLOAT: an optional sign, decimal digits with at most one point (at least one digit), then
 \ optionally an exponent: E, e, D or d, an optional sign and digits (maybe none). The first
@@ -244,15 +222,15 @@ VARIABLE RP.A  VARIABLE RP.U  VARIABLE RP.D  VARIABLE RP.E
   DUP 7 RSHIFT 255 AND ?DUP IF 127 - SWAP $7F AND DUP DUP 128 SWAP - * 373 / + ROT DROP
   ELSE $7F AND ?DUP IF NIP F.BITS 16 + ELSE F.BITS THEN 150 - 0 THEN
   77 * 7 RSHIFT SWAP 77 * + 32768 + 8 RSHIFT 128 - ;
-: BN.UD ( -- ud ) 0. 4 0 DO 8 0 DO D2* LOOP BN.Q 3 I - + C@ 0 D+ LOOP ; \ Q < 2^32
 : D10* ( d -- d*10 ) D2* 2DUP D2* D2* D+ ;
 : RP.DIGITS ( ud -- ud k ) \ the number of its decimal digits, at most 10
   1. 10 0 DO 2OVER 2OVER DU< IF 2DROP I UNLOOP EXIT THEN D10* LOOP 2DROP 10 ;
 : D10^ ( u -- ud ) 1. ROT 0 ?DO D10* LOOP ;
 : RP.TRY ( r -- r ud true | r false ) \ |r| * 10^(d-1-RP.E) rounded, if it has d digits before
-  \ rounding (then 10^d is 10^(d-1) and RP.E one more); otherwise false, with RP.E moved
-  2DUP BN.FLOAT RP.D @ 1- RP.E @ - BN.E2 @ BN.QUOT 0= IF 1 RP.E +! FALSE EXIT THEN
-  BN.UD 2DUP BN.UP @ IF 1. D- THEN RP.DIGITS NIP NIP RP.D @ - ?DUP IF RP.E +! 2DROP FALSE EXIT THEN
+  \ rounding (then 10^d is 10^(d-1) and RP.E one more); otherwise false, with RP.E moved.
+  \ F.SCALE (a primitive: rt/CPU/fscale.asm) gives at most 2^32-1, 10 digits
+  2DUP RP.D @ 1- RP.E @ - F.SCALE >R 2DUP R> IF 1. D- THEN
+  RP.DIGITS NIP NIP RP.D @ - ?DUP IF RP.E +! 2DROP FALSE EXIT THEN
   2DUP RP.D @ D10^ D= IF 2DROP RP.D @ 1- D10^ 1 RP.E +! THEN TRUE ;
 : REPRESENT ( r c-addr u -- n flag1 flag2 )
   1- 255 AND 1+ RP.U ! RP.A !

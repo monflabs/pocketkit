@@ -137,7 +137,7 @@ static int has_sp(const char *t)
 static int rt_pops(const char *t)
 {
     static const char *r[] = { "rt_fplus", "rt_fminus", "rt_fstar", "rt_fslash", "rt_ftrunc", "rt_floor",
-                               "rt_fround", "rt_dtof", "rt_ftod" };
+                               "rt_fround", "rt_dtof", "rt_ftod", "rt_fscale" };
     size_t i;
     if (strncmp(t, "call", 4)) return 0;
     t += 4;

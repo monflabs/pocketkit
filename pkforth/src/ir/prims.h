@@ -50,7 +50,7 @@
  PRIM(FPLUS, "F+", 4, 2, 1) PRIM(FMINUS, "F-", 4, 2, 1) PRIM(FSTAR, "F*", 4, 2, 1) \
  PRIM(FSLASH, "F/", 4, 2, 1) PRIM(FTRUNC, "FTRUNC", 2, 2, 1) PRIM(FLOOR, "FLOOR", 2, 2, 1) \
  PRIM(FROUND, "FROUND", 2, 2, 1) PRIM(FNEGATE, "FNEGATE", 2, 2, 1) PRIM(FABS, "FABS", 2, 2, 1) \
- PRIM(DTOF, "D>F", 2, 2, 1) PRIM(FTOD, "F>D", 2, 2, 17) \
+ PRIM(DTOF, "D>F", 2, 2, 1) PRIM(FTOD, "F>D", 2, 2, 17) PRIM(FSCALE, "F.SCALE", 3, 3, 1) \
  /* logic and comparison */ \
  PRIM(AND, "AND", 2, 1, 1) PRIM(OR, "OR", 2, 1, 1) PRIM(XOR, "XOR", 2, 1, 1) \
  PRIM(INVERT, "INVERT", 1, 1, 1) PRIM(EQ, "=", 2, 1, 1) PRIM(NE, "<>", 2, 1, 1) \

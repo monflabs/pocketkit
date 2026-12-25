@@ -337,12 +337,13 @@ pkforth's floats are IEEE 754 single precision, complete ([5.12](05-words.md#512
 - **`src/fmath.c`** is IEEE arithmetic with integers only, whatever the host's floats are:
   - `f32_add()`, `f32_sub()`, `f32_mul()`, `f32_div()`: the exact result with 64-bit integers, then `roundpack()`, which rounds to the nearest (ties to even) and makes the subnormal numbers, the infinities and the zeros. A NaN operand gives the canonical NaN, 7FC00000h, as the runtimes do;
   - `f32_trunc()`, `f32_floor()`, `f32_round()` (ties to even), `f32_from_i64()`, `f32_to_i64()` (a double of the cell width: 32, 48 or 64 bits; false for a float outside it, for `F>D`'s -11);
+  - `f32_scale10()`: `F.SCALE` ([5.15](05-words.md#515-internal-names)), the core of `REPRESENT`: \|r\| × 10^n rounded to an integer. A number of 36 bytes, m × 2^(e+n+152), is multiplied or divided by 125 and 5, then rounded at 2^152. Each processor's `rt/CPU/fscale.asm` does the same, the 68000 on words (by 5^6, the most `divu` takes) and the LH5801 on the bytes that can change the result;
   - `fmath_atof()`: a literal, as the prelude's `>FLOAT` reads it. The first 9 significant digits make n, and n × 10^e is rounded once, with big integers (n × 5^e, or a quotient by 5^-e and a sticky bit, then the power of 2).
 - **Users:**
   - the lexer: float literals, through `do_number()`;
-  - the evaluator: the float primitives. `>FLOAT`, `REPRESENT`, `F.` and the comparisons are Forth in the prelude, which the evaluator runs like the machine;
+  - the evaluator: the float primitives, `F.SCALE` among them. `>FLOAT`, `REPRESENT`, `F.` and the comparisons are Forth in the prelude, which the evaluator runs like the machine;
   - the optimiser: folding, through `foldf()`. Only `F>D` can throw: when it would, it is not folded, so it throws at run time.
-- **Checked** by `tests/fmath/fmath_check.py` against the host's own IEEE arithmetic and `strtof()`, on random operands of every kind ([13.2](13-testing-the-compiler.md)).
+- **Checked** by `tests/fmath/fmath_check.py` against the host's own IEEE arithmetic and `strtof()`, on random operands of every kind, and `f32_scale10()` against Python's exact fractions ([13.2](13-testing-the-compiler.md)).
 
 ## 12.9 The analyser
 

@@ -39,6 +39,8 @@ FULL = QUICK + [["tests/fuzz.py", "300", "1"], ["tests/fuzz.py", "300", "1", "--
                 ["tests/ffuzz.py", "100", "1", "--target", "lh5801"],
                 ["tests/fops.py", "400", "2"], ["tests/fops.py", "400", "2", "--target", "m68k"],
                 ["tests/fops.py", "400", "2", "--target", "ez80"], ["tests/fops.py", "400", "2", "--target", "lh5801"],
+                ["tests/fconv.py", "300", "2", "--target", "z80"], ["tests/fconv.py", "300", "2", "--target", "m68k"],
+                ["tests/fconv.py", "300", "2", "--target", "ez80"], ["tests/fconv.py", "300", "2", "--target", "lh5801"],
                 ["tests/suite.py"], ["tests/suite.py", "--no-opt"], ["tests/suite.py", "--target", "ez80"],
                 ["tests/suite.py", "--target", "m68k"], ["tests/suite.py", "--target", "ti92p"],
                 ["tests/suite.py", "--target", "lh5801"], ["tests/suite.py", "--target", "pc1500"],

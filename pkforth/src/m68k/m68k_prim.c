@@ -218,6 +218,7 @@ void gen_prim(M *m, Prim p, Loc loc)
     case P_FROUND: call(m, "rt_fround"); break;
     case P_DTOF: call(m, "rt_dtof"); break;
     case P_FTOD: call(m, "rt_ftod"); break;
+    case P_FSCALE: call(m, "rt_fscale"); break;
     case P_FNEGATE: ins(m, "eor.l   #$FFFF8000,d7"); break;    /* the high cell is sign-extended */
     case P_FABS: ins(m, "and.l   #$7FFF,d7"); break;
 

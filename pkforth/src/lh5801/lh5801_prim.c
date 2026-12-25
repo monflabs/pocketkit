@@ -44,7 +44,7 @@ static const struct { Prim p; const char *rt; } RT[] = {
     { P_DABS, "rt_dabs" }, { P_DTOS, "rt_dtos" }, { P_D2STAR, "rt_d2star" }, { P_D2SLASH, "rt_d2slash" },
     { P_FPLUS, "rt_fplus" }, { P_FMINUS, "rt_fminus" }, { P_FSTAR, "rt_fstar" }, { P_FSLASH, "rt_fslash" },
     { P_FTRUNC, "rt_ftrunc" }, { P_FLOOR, "rt_floor" }, { P_FROUND, "rt_fround" }, { P_DTOF, "rt_dtof" },
-    { P_FTOD, "rt_ftod" },
+    { P_FTOD, "rt_ftod" }, { P_FSCALE, "rt_fscale" },
     { P_EQ, "rt_eq" }, { P_NE, "rt_ne" }, { P_LT, "rt_lt" }, { P_GT, "rt_gt" }, { P_ULT, "rt_ult" },
     { P_UGT, "rt_ugt" }, { P_ZEQ, "rt_zeq" }, { P_ZNE, "rt_zne" }, { P_ZLT, "rt_zlt" }, { P_ZGT, "rt_zgt" },
     { P_WITHIN, "rt_within" }, { P_DZEQ, "rt_dzeq" }, { P_DZLT, "rt_dzlt" }, { P_DEQ, "rt_deq" },
