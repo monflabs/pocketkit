@@ -12,7 +12,7 @@ Memory:
              source takes (HERE after loading it, minus HERE with an empty source)
   pkforth    the program file (code, data, the runtime routines it uses), and the USER area
              it needs: the file plus --dstack (256) and, if it has a memory return stack
-             (rt_rp), --rstack (128), and if it uses BASIC's numbers (rt_bp), --bstack (16 x 8)
+             (rt_rp), --rstack (128), and with --float bcd (rt_bp), --fstack (16 x 8)
 """
 import os, re, sys
 
@@ -22,7 +22,7 @@ import rt850machine as rm  # noqa: E402
 import f850  # noqa: E402
 
 CONFIGS = [("default", []), ("--size", ["--size"]), ("--no-opt", ["--no-opt"])]
-DSTACK, RSTACK, BSTACK = 256, 128, 16 * 8
+DSTACK, RSTACK, FSTACK = 256, 128, 16 * 8
 F850_IMAGE = os.path.getsize(os.path.join(HERE, "ext", "forth850", "forth850-full.bin"))
 
 
@@ -43,7 +43,7 @@ def pkforth(bench, m, nm, src, opts, out):
     r = bench.compile_run(m, nm, src, "BENCH DROP", opts, out)
     asm = open(os.path.join(out, nm + ".asm")).read()
     user = r.size + DSTACK + (RSTACK if re.search(r"^rt_rp:", asm, re.M) else 0) \
-        + (BSTACK if re.search(r"^rt_bp:", asm, re.M) else 0)
+        + (FSTACK if re.search(r"^rt_bp:", asm, re.M) else 0)
     return r.states - t0, r.size, user
 
 

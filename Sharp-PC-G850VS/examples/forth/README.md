@@ -14,15 +14,15 @@ The comment at the top of each file says what the program does, how to use it, a
 | [`monitor.fs`](monitor.fs) | A memory monitor: dump, change, search and checksum memory, in hexadecimal | A command line cut into words, `BASE`, `C@` `C!`, `COMPARE` |
 | [`stats.fs`](stats.fs) | Two-variable statistics: means, least-squares line, correlation; then predictions (to calibrate a sensor, for example) | Floating point (`F+` `F*` `F/`, `>FLOAT`, `F.`), a square root by Newton's method |
 | [`resistor.fs`](resistor.fs) | Standard E24 resistors: the nearest value, the best pair in series and in parallel, the best divider for two voltages | A table of floats, a binary search, a search over pairs |
-| [`loan.fs`](loan.fs) | The monthly payment of a loan and its amortization table, exact to the cent | BASIC's decimal numbers (`B+` `B*` `B^` `BINT`), `VAL`, BASIC's variables as registers |
+| [`loan.fs`](loan.fs) | The monthly payment of a loan and its amortization table, exact to the cent | BASIC's decimal numbers as the floats (`--float bcd`: `F+` `F*` `F**` `FLOOR`), `VAL`, BASIC's variables as registers |
 | [`fuel.fs`](fuel.fs) | A car's fuel logbook in a file: consumption, cost per 100 km, mean price | The file words (`OPEN-FILE` `READ-LINE` `WRITE-LINE`…), `CATCH`/`THROW`, decimal sums of money |
-| [`sun.fs`](sun.fs) | Sunrise, sunset and day length at a place and date, and a graph of the day length over the year | BASIC's trigonometry in degrees (`BSIN` `BCOS` `BACS`), `LINE` and `GPATTERN` |
+| [`sun.fs`](sun.fs) | Sunrise, sunset and day length at a place and date, and a graph of the day length over the year | BASIC's trigonometry in degrees (`--float bcd`: `FSIN` `FCOS` `FACOS`), `LINE` and `GPATTERN` |
 | [`pie.fs`](pie.fs) | A pie chart of a budget, with its legend | `CIRCLE`, `LINE`, `BOX`, `PAINT` and its patterns, BASIC's arrays (`DIM`, `B!` with an index) |
 | [`mandel.fs`](mandel.fs) | A Mandelbrot set explorer: move and zoom with the keys | Fixed-point arithmetic with `M*` and shifts, `PSET`, `BOXF`, `VALUE`/`TO`, a key loop |
 | [`life.fs`](life.fs) | Conway's Game of Life on the whole screen: Gosper's glider gun, or a random soup | The screen as data (`DRAW`), 8 cells computed at once with `AND` `OR` `XOR` |
 | [`sieve.fs`](sieve.fs) | The primes below 1000, by the sieve of Eratosthenes: [`../basic/sieve.bas`](../basic/sieve.bas) line for line, with the same screens, to compare the two (0.19 s here, 30.6 s in BASIC) | A byte table (`CREATE ALLOT`, `C@` `C!`, `FILL`), nested `DO` loops with `?DO`, `+LOOP` and `J`, `AT-XY` |
 | [`sieve-f.fs`](sieve-f.fs) | The same sieve with every number a float (1.1 s) | Floats on the data stack (`2VARIABLE`, `F+` `F*` `F<` `F0=`, `F>S`), a table of floats, `BEGIN` `WHILE` `REPEAT` |
-| [`sieve-b.fs`](sieve-b.fs) | The same sieve with BASIC's numbers, variables and array: `sieve.bas` compiled (17.3 s) | BASIC's numbers (`B#` `B+` `B*` `B/` `BINT` `BSQR` `B<=`), its variables and arrays (`BCLEAR` `DIM` `B@` `B!`) |
+| [`sieve-b.fs`](sieve-b.fs) | The same sieve with BASIC's numbers, variables and array: `sieve.bas` compiled (17.3 s) | BASIC's numbers (`--float bcd`: `F+` `F*` `F/` `FLOOR` `FSQRT` `F<=`), its variables and arrays (`BCLEAR` `DIM` `B@` `B!`) |
 | [`morse.fs`](morse.fs) | Sends text in Morse code with the buzzer, and trains you to read it | `SOUND`, timing loops, a table built at compile time, bits |
 
 ## Build and run one

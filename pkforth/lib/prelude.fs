@@ -88,7 +88,22 @@
 \ infinities and NaN. A float is two cells like a double (the high cell on top). F+ F- F* F/
 \ FTRUNC FLOOR FROUND FNEGATE FABS D>F F>D are primitives (rt/CPU/fmath*.asm, src/fmath.c
 \ at compile time, the same bits); the rest is here, from them, so that every processor
-\ gives the same results.
+\ gives the same results. These are the words of --float f32; the other formats redefine
+\ every float word in lib/float/ (and FCONSTANT FVARIABLE FLITERAL F, are the compiler's).
+: FDUP ( r -- r r ) 2DUP ;
+: FDROP ( r -- ) 2DROP ;
+: FSWAP ( r1 r2 -- r2 r1 ) 2SWAP ;
+: FOVER ( r1 r2 -- r1 r2 r1 ) 2OVER ;
+: FROT ( r1 r2 r3 -- r2 r3 r1 ) 2ROT ;
+: FNIP ( r1 r2 -- r2 ) 2SWAP 2DROP ;
+: FTUCK ( r1 r2 -- r2 r1 r2 ) 2SWAP 2OVER ;
+: FDEPTH ( -- +n ) DEPTH 2/ ;
+: F@ ( a-addr -- r ) 2@ ;
+: F! ( r a-addr -- ) 2! ;
+: FLOATS ( n1 -- n2 ) 2* CELLS ;
+: FLOAT+ ( a-addr1 -- a-addr2 ) [ 2 CELLS ] LITERAL + ;
+: FALIGN ( -- ) ALIGN ;
+: FALIGNED ( addr -- a-addr ) ALIGNED ;
 : F.NAN? ( r -- flag ) $7FFF AND DUP $7F80 = IF DROP 0<> ELSE NIP $7F80 > THEN ;
 : F.FINITE? ( r -- flag ) NIP $7F80 AND $7F80 <> ;
 : F0= ( r -- flag ) $7FFF AND OR 0= ;
@@ -98,6 +113,10 @@
 : F= ( r1 r2 -- flag ) F.UNORDERED IF 2DROP 2DROP FALSE EXIT THEN F.KEY 2SWAP F.KEY D= ;
 : F0< ( r -- flag ) 2DUP F.NAN? IF 2DROP FALSE EXIT THEN F.KEY D0< ;
 : F< ( r1 r2 -- flag ) F.UNORDERED IF 2DROP 2DROP FALSE EXIT THEN F.KEY 2SWAP F.KEY 2SWAP D< ;
+: F> ( r1 r2 -- flag ) 2SWAP F< ;
+: F<= ( r1 r2 -- flag ) 2OVER 2OVER F< >R F= R> OR ;
+: F>= ( r1 r2 -- flag ) 2SWAP F<= ;
+: F<> ( r1 r2 -- flag ) F= 0= ;
 : FMAX ( r1 r2 -- r3 ) 2OVER 2OVER F< IF 2SWAP THEN 2DROP ;
 : FMIN ( r1 r2 -- r3 ) 2OVER 2OVER F< INVERT IF 2SWAP THEN 2DROP ;
 : S>F ( n -- r ) S>D D>F ;
@@ -248,16 +267,17 @@ VARIABLE RP.A  VARIABLE RP.U  VARIABLE RP.D  VARIABLE RP.E
   RP.E @ 1+ R> TRUE ;
 
 7 VALUE PRECISION
+: SET-PRECISION ( u -- ) TO PRECISION ;
 \ F. writes the digits in a 32-byte buffer of its own (Forth850: at HERE), so it uses
-\ PRECISION between 1 and 32
+\ PRECISION between 1 and 32. F.OUT prints what REPRESENT gives, in every float format.
 CREATE F.DIGITS 32 ALLOT
 : F.PRECISION ( -- u ) PRECISION 1 MAX 32 MIN ;
-: F. ( r -- )
-  2DUP F.FINITE? 0= IF
-    DUP 0< IF '-' EMIT THEN F.NAN? IF ." nan " ELSE ." inf " THEN EXIT THEN
-  F.DIGITS F.PRECISION REPRESENT DROP IF '-' EMIT THEN
+: F.OUT ( n flag1 flag2 -- )
+  0= IF IF '-' EMIT THEN DROP F.DIGITS C@ 'n' = IF ." nan " ELSE ." inf " THEN EXIT THEN
+  IF '-' EMIT THEN
   DUP 0 F.PRECISION 1+ WITHIN IF
     F.DIGITS OVER TYPE '.' EMIT
     F.DIGITS OVER + F.PRECISION ROT - '0' -TRIM TYPE SPACE EXIT
   THEN
   F.DIGITS C@ EMIT '.' F.DIGITS C! F.DIGITS F.PRECISION '0' -TRIM TYPE 'E' EMIT 1- . ;
+: F. ( r -- ) F.DIGITS F.PRECISION REPRESENT F.OUT ;

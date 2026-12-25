@@ -1,7 +1,8 @@
-;! provides: rt_b_lit rt_b_dup rt_b_drop rt_b_swap rt_b_over rt_b_add rt_b_sub rt_b_mul rt_b_div rt_b_pow rt_b_mod rt_b_negate rt_b_abs rt_b_int rt_b_sgn rt_b_pi rt_b_eq rt_b_ne rt_b_lt rt_b_gt rt_b_le rt_b_ge rt_b_zeq rt_b_zlt rt_b_froms rt_b_tos rt_b_fetch rt_b_store rt_b_sfetch rt_b_sstore rt_b_fn rt_b_done rt_b_round rt_b_ix rt_b_err rt_b_mismatch
+;! provides: rt_b_lit rt_b_dup rt_b_drop rt_b_swap rt_b_over rt_b_add rt_b_sub rt_b_mul rt_b_div rt_b_pow rt_b_mod rt_b_negate rt_b_abs rt_b_int rt_b_sgn rt_b_pi rt_b_eq rt_b_ne rt_b_lt rt_b_gt rt_b_le rt_b_ge rt_b_zeq rt_b_zlt rt_b_froms rt_b_tos rt_b_fetch rt_b_store rt_b_fstore rt_b_depth rt_b_sfetch rt_b_sstore rt_b_fn rt_b_done rt_b_round rt_b_ix rt_b_err rt_b_mismatch
 ;! needs: rt_throw rt_bp
 ; BASIC's numbers: 10-digit BCD, 8 bytes, computed by the ROM of the PC-G850VS (kit chapter 5).
-; They live on the B-stack, apart from the data stack: rt_bp is the address of the top number,
+; They are the floats of --float bcd, on the float stack (the B-stack below), apart from the data
+; stack: rt_bp is the address of the top number,
 ; and the stack grows up (the start code sets rt_bp when the program uses it, src/z80/z80_gen.c).
 ; The ROM's work registers X (7F10h) and Y (7F18h) are only used inside one routine.
 ; The operators go through APPLYOP, BASIC's own "apply" step, so that every result is BASIC's,
@@ -27,7 +28,7 @@ V_SGN   equ     02D674h
 
 ; ---- the stack
 
-; (B#) ( addr -- ) B: ( -- r ): push the 8 bytes at HL (a literal)
+; (B#) ( addr -- ) B: ( -- r ): push the 8 bytes at HL (a literal, F@)
 rt_b_lit:
         ld      de, (rt_bp)
         ex      de, hl
@@ -493,8 +494,31 @@ rt_b_digit2:
 rt_b_dig:
         defs    5
 
-; B>S ( -- n ) B: ( r -- ): truncated toward zero, -32768..32767, else THROW -11
+; (B>S), F>S of --float bcd ( -- n ) B: ( r -- ): truncated toward zero, -32768..65535 (32768 and
+; above as their unsigned cell), else THROW -11
 rt_b_tos:
+        call    rt_b_tos1
+        ret     nc
+        ld      a, (ERRCODE)
+        cp      33h                     ; out of range: 32768 to 65535 give INT(r) - 65536, as
+        jr      nz, rt_b_err1           ; F>S does with --float f32 (the unsigned cells)
+        ld      hl, (rt_bp)
+        ld      de, 8
+        add     hl, de
+        ld      (rt_bp), hl             ; r again
+        call    rt_b_int
+        ld      hl, rt_b_65536
+        call    rt_b_lit
+        call    rt_b_sub
+        call    rt_b_tos1
+        jr      c, rt_b_err1            ; below -32768, or 98304 and above
+        bit     7, h
+        ret     nz                      ; 32768 to 65535
+        ld      a, 33h                  ; 65536 to 98303
+        ld      (ERRCODE), a
+rt_b_err1:
+        jp      rt_b_err
+rt_b_tos1:                              ; HL = r, dropped; Cy = 1 if the ROM failed
         ld      (rt_b_ix), ix
         call    rt_b_tox
         ld      hl, (rt_bp)
@@ -503,10 +527,9 @@ rt_b_tos:
         ld      (rt_bp), hl
         call    FTOSINT
         ld      ix, (rt_b_ix)
-        jr      c, rt_b_err1
         ret
-rt_b_err1:
-        jp      rt_b_err
+rt_b_65536:
+        defb    00h, 40h, 65h, 53h, 60h, 00h, 00h, 00h
 
 ; ---- BASIC's fixed variables A-Z and A$-Z$ (8 bytes each)
 
@@ -518,6 +541,32 @@ rt_b_fetch:
 rt_b_mismatch:
         ld      hl, -1144
         jp      rt_throw
+
+; (BDEPTH) ( -- n ): FDEPTH of --float bcd, from rt_b0, the empty stack's rt_bp (z80_gen.c)
+rt_b_depth:
+        ld      hl, (rt_bp)
+        ld      de, (rt_b0)
+        or      a
+        sbc     hl, de
+        srl     h
+        rr      l
+        srl     h
+        rr      l
+        srl     h
+        rr      l
+        ret
+
+; (BF!) ( addr -- ) B: ( r -- ): F! of --float bcd, the 8 bytes as they are
+rt_b_fstore:
+        push    hl
+        ld      hl, (rt_bp)
+        push    hl
+        call    rt_b_drop
+        pop     hl
+        pop     de
+        ld      bc, 8
+        ldir
+        ret
 
 ; (B!) ( addr -- ) B: ( r -- ): the number rounded to 10 digits, as BASIC stores it
 rt_b_store:

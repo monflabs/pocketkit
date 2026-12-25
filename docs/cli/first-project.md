@@ -274,7 +274,7 @@ pocket build
 main: 2216 bytes, 0100h-09A7h
 wrote build/main.bin, build/main.hex, build/main.txt, build/main.asm
 on the machine: MON, then USER0BFF (or larger), then load, then G100
-(this includes 514 bytes for pkforth's stacks; a program that uses files, CIRCLE or PAINT also needs BASIC's free memory above the USER area)
+(this includes 386 bytes for pkforth's stacks; a program that uses files, CIRCLE or PAINT also needs BASIC's free memory above the USER area)
 ```
 
 The program goes at 0100h in the machine's RAM, in the **USER area**, which the monitor's `USER` command reserves. `USER0BFF` reserves 0100h to 0BFFh: the 2216 bytes of the program, plus the stacks the Forth program uses.
@@ -435,7 +435,7 @@ pocket build mandel
 mandel: 2534 bytes, 0100h-0AE5h
 wrote build/mandel.bin, build/mandel.hex, build/mandel.txt, build/mandel.asm
 on the machine: MON, then USER0CFF (or larger), then load, then G100
-(this includes 514 bytes for pkforth's stacks; a program that uses files, CIRCLE or PAINT also needs BASIC's free memory above the USER area)
+(this includes 386 bytes for pkforth's stacks; a program that uses files, CIRCLE or PAINT also needs BASIC's free memory above the USER area)
 ```
 
 Then, as in [step 8](#8-send-it-to-the-machine): `MON`, `USER0CFF`, `R` on the machine, and `pocket deploy mandel --port PORT` on the computer. `USER3FFF` works for every Forth application, and leaves the memory above it free for those that need it: `fuel` keeps its file on the RAM disk, and `pie` uses `CIRCLE` and `PAINT`. It is what `pocket test` and `pocket run` use.

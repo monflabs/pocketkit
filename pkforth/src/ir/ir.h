@@ -122,6 +122,13 @@ typedef struct Word {
     int fx_throw;           /* stackfx.c: can throw (itself or a word it calls) */
 } Word;
 
+/* --float: the format of the floats and where they live */
+enum {
+    FM_F32,     /* IEEE 754 binary32, two cells on the data stack (the default) */
+    FM_F32S,    /* IEEE 754 binary32 on a float stack (lib/float/f32-stack.fs) */
+    FM_BCD      /* BASIC's 10-digit decimal numbers on a float stack, through the ROM (g850) */
+};
+
 /* ---- the whole program ---- */
 typedef struct {
     VEC(Word *) words;      /* every word ever defined, in definition order */
@@ -140,7 +147,8 @@ typedef struct {
     int comments;           /* source comments in the asm: 0 none, 1 lines, 2 lines + Forth code per snippet */
     int org;
     int dstack, rstack;
-    int bstack;             /* numbers on the B-stack (BASIC's BCD numbers, --target g850) */
+    int fmode;              /* --float: FM_F32, FM_F32S or FM_BCD */
+    int fstack;             /* --fstack: numbers on the float stack (--float f32-stack or bcd) */
     const struct Platform *plat;    /* --target (platform.h) */
     int listing;
 } Program;

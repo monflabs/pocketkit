@@ -110,70 +110,47 @@ The examples compile with `--target g850`; those that say what they print are ru
 
 **[9.2.10 BASIC's numbers](#9210-basics-numbers)**
 
+The `F` words, `DEGREE`, `RADIAN` and `GRAD`, and `B@` `B!` of a number need `--float bcd`, which also makes BASIC's numbers the floats of [5.12](../05-words.md#512-floating-point).
+
 | Word | Stack | Description |
 |---|---|---|
-| [`B!`](#b-store) (G) | `( "name" -- ) ( B: r -- )  or  ( c-addr u "name$" -- )`, with indexes for an array element | Write the BASIC variable or array element that follows. |
-| [`B#`](#b-num) (G) | `( "number" -- ) ( B: -- r )` | Push the number that follows, as BASIC reads it. |
-| [`B*`](#b-star) (G) | `( B: r1 r2 -- r3 )` | r1 × r2. |
-| [`B+`](#b-plus) (G) | `( B: r1 r2 -- r3 )` | r1 + r2. |
-| [`B-`](#b-minus) (G) | `( B: r1 r2 -- r3 )` | r1 − r2. |
-| [`B.`](#b-dot) (G) | `( B: r -- )` | Print r as BASIC prints it, then a space. |
-| [`B/`](#b-slash) (G) | `( B: r1 r2 -- r3 )` | r1 / r2. |
-| [`B0<`](#b0-lt) (G) | `( -- flag ) ( B: r -- )` | True if r is negative. |
-| [`B0=`](#b0-eq) (G) | `( -- flag ) ( B: r -- )` | True if r is 0. |
-| [`B<`](#b-lt) (G) | `( -- flag ) ( B: r1 r2 -- )` | True if r1 < r2. |
-| [`B<=`](#b-lt-eq) (G) | `( -- flag ) ( B: r1 r2 -- )` | True if r1 ≤ r2. |
-| [`B<>`](#b-lt-gt) (G) | `( -- flag ) ( B: r1 r2 -- )` | True if r1 ≠ r2. |
-| [`B=`](#b-eq) (G) | `( -- flag ) ( B: r1 r2 -- )` | True if r1 = r2. |
-| [`B>`](#b-gt) (G) | `( -- flag ) ( B: r1 r2 -- )` | True if r1 > r2. |
-| [`B>=`](#b-gt-eq) (G) | `( -- flag ) ( B: r1 r2 -- )` | True if r1 ≥ r2. |
-| [`B>S`](#b-gt-s) (G) | `( -- n ) ( B: r -- )` | r as an integer, truncated toward zero. |
-| [`B>STR`](#b-gt-str) (G) | `( -- c-addr u ) ( B: r -- )` | The text that `B.` prints, without the space (BASIC's `STR$`). |
-| [`B@`](#b-fetch) (G) | `( "name" -- ) ( B: -- r )  or  ( "name$" -- c-addr u )`, with indexes for an array element | Read the BASIC variable or array element that follows. |
-| [`BABS`](#babs) (G) | `( B: r -- \|r\| )` | The absolute value (BASIC's `ABS`). |
-| [`BACS`](#bacs) (G) | `( B: r1 -- r2 )` | The arc cosine (`ACS`). |
-| [`BAHC`](#bahc) (G) | `( B: r1 -- r2 )` | The inverse hyperbolic cosine (`AHC`). |
-| [`BAHS`](#bahs) (G) | `( B: r1 -- r2 )` | The inverse hyperbolic sine (`AHS`). |
-| [`BAHT`](#baht) (G) | `( B: r1 -- r2 )` | The inverse hyperbolic tangent (`AHT`). |
-| [`BASN`](#basn) (G) | `( B: r1 -- r2 )` | The arc sine, in the angle unit (`ASN`). |
-| [`BATN`](#batn) (G) | `( B: r1 -- r2 )` | The arc tangent (`ATN`). |
+| [`B!`](#b-store) (G) | `( "name" -- ) ( F: r -- )  or  ( c-addr u "name$" -- )`, with indexes for an array element | Write the BASIC variable or array element that follows. |
+| [`B@`](#b-fetch) (G) | `( "name" -- ) ( F: -- r )  or  ( "name$" -- c-addr u )`, with indexes for an array element | Read the BASIC variable or array element that follows. |
 | [`BCLEAR`](#bclear) (G) | `( -- )` | Clear BASIC's variables and delete its arrays (BASIC's `CLEAR`). |
-| [`BCOS`](#bcos) (G) | `( B: r1 -- r2 )` | The cosine (`COS`). |
-| [`BCUB`](#bcub) (G) | `( B: r1 -- r2 )` | r³ (`CUB`). |
-| [`BCUR`](#bcur) (G) | `( B: r1 -- r2 )` | ∛r (`CUR`). |
-| [`BDEG`](#bdeg) (G) | `( B: r1 -- r2 )` | Degrees, minutes and seconds written dd.mmss, as decimal degrees (`DEG`). |
-| [`BDMS`](#bdms) (G) | `( B: r1 -- r2 )` | Decimal degrees as degrees, minutes and seconds (`DMS`). |
-| [`BDROP`](#bdrop) (G) | `( B: r -- )` | Drop the top number. |
-| [`BDUP`](#bdup) (G) | `( B: r -- r r )` | Duplicate the top number. |
 | [`BERASE`](#berase) (G) | `( "name()" -- )` | Delete a BASIC array (BASIC's `ERASE`). |
-| [`BEXP`](#bexp) (G) | `( B: r1 -- r2 )` | eʳ (`EXP`). |
-| [`BFACT`](#bfact) (G) | `( B: r1 -- r2 )` | r! (`FACT`). |
-| [`BHCS`](#bhcs) (G) | `( B: r1 -- r2 )` | The hyperbolic cosine (`HCS`). |
-| [`BHSN`](#bhsn) (G) | `( B: r1 -- r2 )` | The hyperbolic sine (`HSN`). |
-| [`BHTN`](#bhtn) (G) | `( B: r1 -- r2 )` | The hyperbolic tangent (`HTN`). |
-| [`BINT`](#bint) (G) | `( B: r1 -- r2 )` | The largest integer not above r1 (BASIC's `INT`). |
-| [`BLN`](#bln) (G) | `( B: r1 -- r2 )` | The natural logarithm (`LN`). |
-| [`BLOG`](#blog) (G) | `( B: r1 -- r2 )` | The base-10 logarithm (`LOG`). |
-| [`BMOD`](#bmod) (G) | `( B: r1 r2 -- r3 )` | The remainder of r1 / r2, with the sign of r1 (BASIC's `MOD`). |
-| [`BNEGATE`](#bnegate) (G) | `( B: r -- −r )` | Change the sign. |
-| [`BOVER`](#bover) (G) | `( B: r1 r2 -- r1 r2 r1 )` | Copy the second number on top. |
-| [`BPI`](#bpi) (G) | `( B: -- π )` | π, with BASIC's 12 digits (BASIC's `PI`). |
-| [`BRCP`](#brcp) (G) | `( B: r1 -- r2 )` | 1 / r (`RCP`). |
-| [`BRND`](#brnd) (G) | `( B: r1 -- r2 )` | A random number (`RND`): between 0 and 1 for r < 1, an integer from 1 to r otherwise. |
-| [`BSGN`](#bsgn) (G) | `( B: r -- -1\|0\|1 )` | The sign: −1, 0 or 1 (BASIC's `SGN`). |
-| [`BSIN`](#bsin) (G) | `( B: r1 -- r2 )` | The sine, in the angle unit (`SIN`). |
-| [`BSQR`](#bsqr) (G) | `( B: r1 -- r2 )` | √r (`SQR`). |
-| [`BSQU`](#bsqu) (G) | `( B: r1 -- r2 )` | r² (`SQU`). |
-| [`BSWAP`](#bswap) (G) | `( B: r1 r2 -- r2 r1 )` | Exchange the top two numbers. |
-| [`BTAN`](#btan) (G) | `( B: r1 -- r2 )` | The tangent (`TAN`). |
-| [`BTEN`](#bten) (G) | `( B: r1 -- r2 )` | 10ʳ (`TEN`). |
-| [`B^`](#b-caret) (G) | `( B: r1 r2 -- r3 )` | r1 to the power r2 (BASIC's `^`). |
 | [`DEGREE`](#degree) (G) | `( -- )` | Angles in degrees, for the trigonometric functions (BASIC's `DEGREE`). |
 | [`DIM`](#dim) (G) | `( n "name()" -- )  or  ( n m "name(,)" -- )` | Create a BASIC array (BASIC's `DIM`). |
+| [`F**`](#f-star-star) (G) | `( F: r1 r2 -- r3 )` | r1 to the power r2 (BASIC's `^`). |
+| [`FACOS`](#facos) (G) | `( F: r1 -- r2 )` | The arc cosine (`ACS`). |
+| [`FACOSH`](#facosh) (G) | `( F: r1 -- r2 )` | The inverse hyperbolic cosine (`AHC`). |
+| [`FALOG`](#falog) (G) | `( F: r1 -- r2 )` | 10ʳ (`TEN`). |
+| [`FASIN`](#fasin) (G) | `( F: r1 -- r2 )` | The arc sine, in the angle unit (`ASN`). |
+| [`FASINH`](#fasinh) (G) | `( F: r1 -- r2 )` | The inverse hyperbolic sine (`AHS`). |
+| [`FATAN`](#fatan) (G) | `( F: r1 -- r2 )` | The arc tangent (`ATN`). |
+| [`FATANH`](#fatanh) (G) | `( F: r1 -- r2 )` | The inverse hyperbolic tangent (`AHT`). |
+| [`FCOS`](#fcos) (G) | `( F: r1 -- r2 )` | The cosine (`COS`). |
+| [`FCOSH`](#fcosh) (G) | `( F: r1 -- r2 )` | The hyperbolic cosine (`HCS`). |
+| [`FCUB`](#fcub) (G) | `( F: r1 -- r2 )` | r³ (`CUB`). |
+| [`FCUR`](#fcur) (G) | `( F: r1 -- r2 )` | ∛r (`CUR`). |
+| [`FDEG`](#fdeg) (G) | `( F: r1 -- r2 )` | Degrees, minutes and seconds written dd.mmss, as decimal degrees (`DEG`). |
+| [`FDMS`](#fdms) (G) | `( F: r1 -- r2 )` | Decimal degrees as degrees, minutes and seconds (`DMS`). |
+| [`FEXP`](#fexp) (G) | `( F: r1 -- r2 )` | eʳ (`EXP`). |
+| [`FFACT`](#ffact) (G) | `( F: r1 -- r2 )` | r! (`FACT`). |
+| [`FLN`](#fln) (G) | `( F: r1 -- r2 )` | The natural logarithm (`LN`). |
+| [`FLOG`](#flog) (G) | `( F: r1 -- r2 )` | The base-10 logarithm (`LOG`). |
+| [`FMOD`](#fmod) (G) | `( F: r1 r2 -- r3 )` | The remainder of r1 / r2, with the sign of r1 (BASIC's `MOD`). |
+| [`FPI`](#fpi) (G) | `( F: -- π )` | π, with BASIC's 12 digits (BASIC's `PI`). |
+| [`FRCP`](#frcp) (G) | `( F: r1 -- r2 )` | 1 / r (`RCP`). |
+| [`FRND`](#frnd) (G) | `( F: r1 -- r2 )` | A random number (`RND`): between 0 and 1 for r < 1, an integer from 1 to r otherwise. |
+| [`FSGN`](#fsgn) (G) | `( F: r1 -- r2 )` | The sign: −1, 0 or 1 (BASIC's `SGN`). |
+| [`FSIN`](#fsin) (G) | `( F: r1 -- r2 )` | The sine, in the angle unit (`SIN`). |
+| [`FSINH`](#fsinh) (G) | `( F: r1 -- r2 )` | The hyperbolic sine (`HSN`). |
+| [`FSQRT`](#fsqrt) (G) | `( F: r1 -- r2 )` | √r (`SQR`). |
+| [`FSQU`](#fsqu) (G) | `( F: r1 -- r2 )` | r² (`SQU`). |
+| [`FTAN`](#ftan) (G) | `( F: r1 -- r2 )` | The tangent (`TAN`). |
+| [`FTANH`](#ftanh) (G) | `( F: r1 -- r2 )` | The hyperbolic tangent (`HTN`). |
 | [`GRAD`](#grad) (G) | `( -- )` | Angles in grads (BASIC's `GRAD`). |
 | [`RADIAN`](#radian) (G) | `( -- )` | Angles in radians (BASIC's `RADIAN`). |
-| [`S>B`](#s-gt-b) (G) | `( n -- ) ( B: -- r )` | The integer n as a BASIC number. |
-| [`STR>B`](#str-gt-b) (G) | `( c-addr u -- ) ( B: -- r )` | The number in the string c-addr u (BASIC's `VAL`). |
 
 **[9.2.11 BASIC's strings](#9211-basics-strings)**
 
@@ -181,16 +158,16 @@ The examples compile with `--target g850`; those that say what they print are ru
 |---|---|---|
 | [`ASC`](#asc) (G) | `( c-addr u -- char )` | Its first character, 0 for the empty string. |
 | [`CHR$`](#chr-dollar) (G) | `( char -- c-addr u )` | A string of one character. |
-| [`DMS$`](#dms-dollar) (G) | `( -- c-addr u ) ( B: r -- )` | Decimal degrees as degrees, minutes and seconds. |
-| [`HEX$`](#hex-dollar) (G) | `( -- c-addr u ) ( B: r -- )` | The integer part of r in hexadecimal. |
+| [`DMS$`](#dms-dollar) (G) | `( -- c-addr u ) ( F: r -- )` | Decimal degrees as degrees, minutes and seconds. |
+| [`HEX$`](#hex-dollar) (G) | `( -- c-addr u ) ( F: r -- )` | The integer part of r in hexadecimal. |
 | [`INKEY$`](#inkey-dollar) (G) | `( -- c-addr u )` | The character of the key held down, or the empty string. |
 | [`LEFT$`](#left-dollar) (G) | `( c-addr u n -- c-addr u' )` | Its first n characters. |
 | [`LEN`](#len) (G) | `( c-addr u -- u )` | The length of a string. |
 | [`MID$`](#mid-dollar) (G) | `( c-addr u n m -- c-addr' u' )` | m characters from the n-th. |
 | [`RIGHT$`](#right-dollar) (G) | `( c-addr u n -- c-addr' u' )` | Its last n characters. |
 | [`S+`](#s-plus) (G) | `( c-addr1 u1 c-addr2 u2 -- c-addr3 u3 )` | The two strings joined (BASIC's `+`). |
-| [`STR$`](#str-dollar) (G) | `( -- c-addr u ) ( B: r -- )` | r as text, as BASIC prints it. |
-| [`VAL`](#val) (G) | `( c-addr u -- ) ( B: -- r )` | `STR>B` under its BASIC name. |
+| [`STR$`](#str-dollar) (G) | `( -- c-addr u ) ( F: r -- )` | r as text, as BASIC prints it. |
+| [`VAL`](#val) (G) | `( c-addr u -- ) ( F: -- r )` | The number at the start of the string (BASIC's `VAL`). |
 
 ## 9.2.2 Cursor
 
@@ -767,22 +744,44 @@ End the line.
 
 ## 9.2.10 BASIC's numbers
 
-The PC-G850's BASIC computes with decimal numbers of 10 digits, from 1E-99 to 9.999999999E99, which it keeps in 8 bytes (BCD). These words compute with the same numbers and the same routines of the ROM, so the results are BASIC's to the last digit, and they read and write BASIC's variables and arrays ([BASIC's string functions](#9211-basics-strings) are in 5.1.11). They are not Forth's floating-point numbers ([5.12](../05-words.md#512-floating-point)), which are binary and Forth850's: use these to exchange values with BASIC, or to get BASIC's results and its scientific functions.
+The PC-G850's BASIC computes with decimal numbers of 10 digits, from 1E-99 to 9.999999999E99, which it keeps in 8 bytes (BCD). With **`--float bcd`** ([2](../02-command-line.md)), these are pkforth's floats: the float words of [5.12](../05-words.md#512-floating-point) (`F+` `F*` `F<` `F.` `FDUP` `FCONSTANT` `>FLOAT`…) compute with BASIC's numbers, by the same routines of the ROM, so the results are BASIC's to the last digit. The words of this section add BASIC's functions under Forth's names (`FSQRT` is BASIC's `SQR`, `FSIN` its `SIN`), and read and write BASIC's variables and arrays ([BASIC's string functions](#9211-basics-strings) are in 9.2.11).
 
-**The names are BASIC's, with a `B` in front**: `BSQR` is BASIC's `SQR`, `BSIN` its `SIN`, `B+` its `+`. The `B` keeps them apart from Forth's words of the same name (`ABS`, `MOD`, `+`) and says which stack they work on. The statements `DEGREE`, `RADIAN` and `GRAD`, which clash with nothing, keep their names.
+Without `--float bcd`, the floats are IEEE binary floats ([5.12](../05-words.md#512-floating-point)), and the words of this section that compute with numbers are not available: the compiler says so ("FSIN is only available with --float bcd"). `B@` and `B!` of BASIC's strings, `DIM`, `BERASE` and `BCLEAR` work with every format. Put `\ pkforth --float bcd` in the source so that the kit's tools use the option too.
 
-**The B-stack.** BASIC's numbers live on a stack of their own, the B-stack, as floating-point numbers do on the float stack of other Forths; the stack comments show it as `B:`. `B# 2 BSQR` leaves √2 on the B-stack and nothing on the data stack, and the data stack is not touched (`S>B` and the comparisons move values between the two). The B-stack holds 16 numbers, 128 bytes; `--bstack N` changes that ([2](../02-command-line.md)). Only a program that uses these words has one, placed below the other stacks ([9.1](g850.md#memory-map)), and nothing checks its depth at run time.
+<!-- pkforth: --float bcd -->
 
-**As BASIC computes.** The operators go through the ROM's own routine for them, the one BASIC's evaluator uses, so a series of operations gives what the same expression gives in BASIC, with the 12 digits BASIC keeps between operations: `B# 1 B# 3 B/ B# 3 B* B# 1 B-` gives 0, as `1/3*3-1` does in BASIC. A number is rounded to 10 digits when it is stored in a variable, printed, or compared. `Sharp-PC-G850VS/forth/bfuzz.py` checks this on thousands of random expressions against BASIC's `EVAL` ([Testing](g850.md#testing)). The one difference it found is in BASIC: the flag that marks a number made by `DMS` can spread to the result of a sum in BASIC, or not, depending on the order of the ROM's internal calls; pkforth gives the same digits, but its sum may not carry the flag. Another comes from BASIC's evaluator, which keeps the exponent of a zero written with one: in BASIC `COS 0E30` is an error (the cosine of a number with exponent 30), while `B# 0E30` is 0 and `B# 0E30 BCOS` is 1.
+- **The float stack.** BASIC's numbers live on a stack of their own, 8 bytes each, as floats do with `--float f32-stack`; the stack comments show it as `F:`. `2E FSQRT` leaves √2 on the float stack and nothing on the data stack (`S>F`, `F>S` and the comparisons move values between the two). It holds 16 numbers, 128 bytes; `--fstack N` changes that. Only a program that uses floats has one, placed below the other stacks ([9.1](g850.md#memory-map)), and nothing checks its depth at run time.
+- **Literals.** `1.5E`, `-2E-3`, `1.5E3`, and `1.5D3` as BASIC also writes it. A literal is converted when the program is compiled, so it costs only a copy at run time. As in BASIC, the digits after the tenth are dropped, not rounded (`1.2345678905E` is 1.234567890), and a number smaller than 1E-99 is 0. A number larger than 9.999999999E99 is a compile error. `FCONSTANT`, `FVARIABLE`, `FLITERAL` and `F,` take 8 bytes; `FLOATS` is `8 *`.
+- **At compile time.** The float words compute only in compiled code: outside a definition, the evaluator handles literals, `FCONSTANT`, `FDUP` `FDROP` `FSWAP` `FOVER` `F@` and `F!`, and any other float word is a compile error.
+- **Printing.** `F.` prints as it does with every format ([5.12](../05-words.md#512-floating-point)), with 10 digits ([`PRECISION`](../05-words.md#precision) is 10): `1024E F.` prints `1024.`. [`STR$`](#str-dollar) gives the text that BASIC's `PRINT` and `STR$` show (`1024`), and is about 5 times faster than `F.`.
+
+**BASIC's functions** and their names in pkforth:
+
+| BASIC | pkforth | BASIC | pkforth | BASIC | pkforth |
+|---|---|---|---|---|---|
+| `+` `-` `*` `/` | `F+` `F-` `F*` `F/` | `SQR` | [`FSQRT`](#fsqrt) | `SIN` `COS` `TAN` | [`FSIN`](#fsin) [`FCOS`](#fcos) [`FTAN`](#ftan) |
+| `^` | [`F**`](#f-star-star) | `CUR` | [`FCUR`](#fcur) | `ASN` `ACS` `ATN` | [`FASIN`](#fasin) [`FACOS`](#facos) [`FATAN`](#fatan) |
+| `MOD` | [`FMOD`](#fmod) | `SQU` `CUB` | [`FSQU`](#fsqu) [`FCUB`](#fcub) | `HSN` `HCS` `HTN` | [`FSINH`](#fsinh) [`FCOSH`](#fcosh) [`FTANH`](#ftanh) |
+| `-` (sign) | `FNEGATE` | `RCP` | [`FRCP`](#frcp) | `AHS` `AHC` `AHT` | [`FASINH`](#fasinh) [`FACOSH`](#facosh) [`FATANH`](#fatanh) |
+| `ABS` | `FABS` | `EXP` `TEN` | [`FEXP`](#fexp) [`FALOG`](#falog) | `DEG` `DMS` | [`FDEG`](#fdeg) [`FDMS`](#fdms) |
+| `INT` | `FLOOR` | `LN` `LOG` | [`FLN`](#fln) [`FLOG`](#flog) | `DEGREE` `RADIAN` `GRAD` | [`DEGREE`](#degree) [`RADIAN`](#radian) [`GRAD`](#grad) |
+| `SGN` | [`FSGN`](#fsgn) | `FACT` | [`FFACT`](#ffact) | `RND` | [`FRND`](#frnd) |
+| `PI` | [`FPI`](#fpi) | `=` `<>` `<` `>` `<=` `>=` | `F=` `F<>` `F<` `F>` `F<=` `F>=` | `VAL` `STR$` `HEX$` `DMS$` | [`VAL`](#val) [`STR$`](#str-dollar) [`HEX$`](#hex-dollar) [`DMS$`](#dms-dollar) |
+
+`FSQRT`, the trigonometric, hyperbolic and logarithmic functions, `F**` and `FALOG` have the names of the Forth standard; `FSGN`, `FPI`, `FMOD`, `FCUR`, `FSQU`, `FCUB`, `FRCP`, `FFACT`, `FDEG`, `FDMS` and `FRND` are pkforth's, for BASIC's functions that the standard does not have.
+
+**As BASIC computes.** The operators go through the ROM's own routine for them, the one BASIC's evaluator uses, so a series of operations gives what the same expression gives in BASIC, with the 12 digits BASIC keeps between operations: `1E 3E F/ 3E F* 1E F-` gives 0, as `1/3*3-1` does in BASIC. A number is rounded to 10 digits when it is stored in a variable, printed, or compared. `Sharp-PC-G850VS/forth/bfuzz.py` checks this on thousands of random expressions against BASIC's `EVAL` ([Testing](g850.md#testing)). The one difference it found is in BASIC: the flag that marks a number made by `DMS` can spread to the result of a sum in BASIC, or not, depending on the order of the ROM's internal calls; pkforth gives the same digits, but its sum may not carry the flag. Another comes from BASIC's evaluator, which keeps the exponent of a zero written with one: in BASIC `COS 0E30` is an error (the cosine of a number with exponent 30), while `0E30` is 0 and `0E30 FCOS` is 1.
+
+The words of 5.12 that are not BASIC's work as the standard says: `FTRUNC` and `FROUND` (halves to even), `FMAX`, `FMIN`, `D>F`, `F>D`, `REPRESENT` (which rounds halves up, as BASIC prints) and `>FLOAT` (which reads up to 10 digits, as BASIC). `F>S` and `F>D` truncate toward zero; `FLOOR` is BASIC's `INT`.
 
 **Errors** of the ROM are thrown:
 
 | BASIC's error | THROW |
 |---|---|
-| 20h overflow (`B# 9E99 BSQU`) | -43 |
+| 20h overflow (`9E99 FSQU`) | -43 |
 | 21h division by zero | -42 |
-| 22h illegal argument (`B# -1 BSQR`) | -46 |
-| 33h out of range (`B>S` of 40000) | -11 |
+| 22h illegal argument (`-1E FSQRT`) | -46 |
+| 33h out of range (`F>S` of 40000) | -11 |
 | 90h type mismatch (`B@ A` when A holds a string) | -1144 |
 | 30h `DIM` of an array that exists | -1048 |
 | 31h an array that was not created with `DIM` | -1049 |
@@ -791,24 +790,25 @@ The PC-G850's BASIC computes with decimal numbers of 10 digits, from 1E-99 to 9.
 | 60h not enough memory for a variable or an array | -1096 |
 | any other, e | -(1000 + e) |
 
-**Speed.** Each word copies its numbers between the B-stack and the ROM's work registers, then calls the ROM, and the ROM's decimal arithmetic takes most of the time. T-states on rt850 (at 8 MHz, 8,000 is 1 ms), measured with several numbers of up to 10 digits, each as the difference between a program with the word and the same program without it; the time depends on the digits:
+**Speed.** Each word copies its numbers between the float stack and the ROM's work registers, then calls the ROM, and the ROM's decimal arithmetic takes most of the time. T-states on rt850 (at 8 MHz, 8,000 is 1 ms), measured with several numbers of up to 10 digits, each as the difference between a program with the word and the same program without it; the time depends on the digits:
 
 | Word | T-states | Note |
 |---|---|---|
-| `B#`, `B@ A` | 290–310 | a copy of 8 bytes |
+| a literal, `B@ A` | 290–310 | a copy of 8 bytes |
 | `B@ AB` | 1,200 | found in BASIC's table by its name |
-| `BDROP` | 100 | |
-| `B+` `B-` | 4,700–9,000 | |
-| `B*` | 10,000–24,000 | |
-| `B/` | 26,000–37,000 | |
-| `BSQR` | 31,000–53,000 | |
-| `BSIN` | 236,000–283,000 | |
-| `B<` and the other comparisons | 620 | pkforth's own code, not the ROM's |
-| `S>B` | 600–2,300 | pkforth's own code, not the ROM's |
-| `B>S` | 1,700–3,200 | |
-| `B>STR` | 13,500 | for 1.234567891 |
+| `FDROP` | 100 | |
+| `F+` `F-` | 4,700–9,000 | |
+| `F*` | 10,000–24,000 | |
+| `F/` | 26,000–37,000 | |
+| `FSQRT` | 31,000–53,000 | |
+| `FSIN` | 236,000–283,000 | |
+| `F<` and the other comparisons | 620 | pkforth's own code, not the ROM's |
+| `S>F` | 600–2,300 | pkforth's own code, not the ROM's |
+| `F>S` | 5,400 | for 1234.5 |
+| `STR$` | 14,100 | for 1.234567891 |
+| `F.` | 73,000 | for 1.234567891, with the printing |
 
-Forth's floating-point numbers are faster (`F+` takes about 850 T-states, `F*` about 2,600), but they are binary, with 7 digits.
+IEEE floats (`--float f32`) are faster (`F+` takes about 750 T-states, `F*` about 2,000), but they are binary, with 7 digits.
 
 **BASIC's variables.** `B@` and `B!` take a name as BASIC writes it, and so does `DIM`:
 
@@ -818,62 +818,49 @@ Forth's floating-point numbers are faster (`F+` takes about 850 T-states, `F*` a
 | `AB`, `X1`, `AB$` | two-character names (a letter, then a letter or a digit); a string has room for 16 characters | BASIC's variable table, below 7700h |
 | `C()`, `M(,)`, `S$()` | an element of an array made by `DIM`, with 1 or 2 indexes on the data stack | the same table |
 
-A fixed variable is a copy from a fixed address. The others are found in BASIC's table by their name each time, as BASIC finds them: the table moves when an entry is added or deleted. `B!` creates a two-character variable that does not exist, as BASIC does on its first assignment; `B@` reads one that does not exist as 0 or the empty string, without creating it. BASIC's table and pkforth's program are in different memory, so they do not overlap, but the table shares the free memory with BASIC's program: a variable or an array that does not fit throws -1096.
+A fixed variable is a copy from a fixed address. The others are found in BASIC's table by their name each time, as BASIC finds them: the table moves when an entry is added or deleted. `B!` creates a two-character variable that does not exist, as BASIC does on its first assignment; `B@` reads one that does not exist as 0 or the empty string, without creating it. BASIC's table and pkforth's program are in different memory, so they do not overlap, but the table shares the free memory with BASIC's program: a variable or an array that does not fit throws -1096. A number variable needs `--float bcd`; a string variable does not.
 
 **Not supported:** BASIC's two-character names that are also keywords (`IF`, `TO`…), which BASIC itself cannot use.
 
-| BASIC | pkforth |
+| BASIC | pkforth (`--float bcd`) |
 |---|---|
-| `A=1.5` | `B# 1.5 B! A` |
-| `B=A*2+1` | `B@ A B# 2 B* B# 1 B+ B! B` |
+| `A=1.5` | `1.5E B! A` |
+| `B=A*2+1` | `B@ A 2E F* 1E F+ B! B` |
 | `C$="HI"` | `S" HI" B! C$` |
-| `PRINT SQR A` | `B@ A BSQR B.` |
-| `IF A<B THEN …` | `B@ A B@ B B< IF … THEN` |
-| `N=VAL X$` | `B@ X$ STR>B B! N` |
-| `X$=STR$ X` (7 characters at most) | `B@ X B>STR B! X$` |
-| `I=INT X` | `B@ X BINT B! I` |
-| a Forth integer n into A | `n S>B B! A` |
-| `AB=AB+1` | `B@ AB B# 1 B+ B! AB` |
+| `PRINT SQR A` | `B@ A FSQRT STR$ TYPE` |
+| `IF A<B THEN …` | `B@ A B@ B F< IF … THEN` |
+| `N=VAL X$` | `B@ X$ VAL B! N` |
+| `X$=STR$ X` (7 characters at most) | `B@ X STR$ B! X$` |
+| `I=INT X` | `B@ X FLOOR B! I` |
+| a Forth integer n into A | `n S>F B! A` |
+| `AB=AB+1` | `B@ AB 1E F+ B! AB` |
 | `DIM C(9),M(2,3),S$(4)*20` | `9 DIM C()  2 3 DIM M(,)  4 DIM S$()*20` |
 | `C(I)=M(1,2)` (I a Forth integer) | `1 2 B@ M(,) I B! C()` |
 | `S$(2)=AB$` | `B@ AB$ 2 B! S$()` |
 | `ERASE C` | `BERASE C()` |
 | `CLEAR` | `BCLEAR` |
 
-<a id="b-num"></a>
-### `B#` `( "number" -- ) ( B: -- r )` (G)
-
-Push the number that follows, read as BASIC reads a number: digits with an optional point, an optional `E` exponent, and here an optional sign (`B# -1.5E-3`). It is converted when the program is compiled, so it costs nothing at run time but the copy. As in BASIC, the digits after the tenth are dropped, not rounded (`B# 1.2345678905` is 1.234567890), and a number smaller than 1E-99 is 0. A number larger than 9.999999999E99 is a compile error. Only inside a definition.
-
-```forth
-: MAIN  B# 1.5 B# 2.25 B* B. ;
-```
-
-Prints `3.375`.
-
 <a id="b-fetch"></a>
-### `B@` `( "name" -- ) ( B: -- r )  or  ( "name$" -- c-addr u )` (G)
+### `B@` `( "name" -- ) ( F: -- r )  or  ( "name$" -- c-addr u )` (G)
 
-Read the BASIC variable named after the word ([BASIC's variables](#9210-basics-numbers)). `B@ A` and `B@ AB` push the number in A or AB on the B-stack; `B@ A$` and `B@ AB$` give the text as a string on the data stack: the address of its characters in the variable, and their number. An array element takes its indexes first, from the data stack, as integers: `3 B@ C()` reads C(3), `1 2 B@ M(,)` reads M(1,2), `3 B@ S$()` gives the string S$(3).
+Read the BASIC variable named after the word ([BASIC's variables](#9210-basics-numbers)). `B@ A` and `B@ AB` push the number in A or AB on the float stack (with `--float bcd` only); `B@ A$` and `B@ AB$` give the text as a string on the data stack: the address of its characters in the variable, and their number. An array element takes its indexes first, from the data stack, as integers: `3 B@ C()` reads C(3), `1 2 B@ M(,)` reads M(1,2), `3 B@ S$()` gives the string S$(3).
 
 The name is resolved when the program is compiled: `A` to `Z` are a copy from a fixed address; the others are looked up in BASIC's table at run time. A two-character variable that does not exist is 0, or the empty string; a fixed one that was never set (all zero, after `CLEAR`) too. A fixed variable that holds the other type throws -1144 (BASIC's error 90h, type mismatch). An array that does not exist throws -1049, an index above its `DIM` -1050, an index outside 0–255 -11. Only inside a definition.
 
 ```forth
-: MAIN  B# 12.5 B! A  B@ A B# 2 B* B. ;
+: MAIN  12.5E B! A  B@ A 2E F* F. ;
 ```
-
-Prints `25`.
+Prints `25.`.
 
 <a id="b-store"></a>
-### `B!` `( "name" -- ) ( B: r -- )  or  ( c-addr u "name$" -- )` (G)
+### `B!` `( "name" -- ) ( F: r -- )  or  ( c-addr u "name$" -- )` (G)
 
-Write the BASIC variable named after the word, with the same names as `B@`. A number is rounded to 10 digits, as BASIC stores it. A string is cut to the room the variable has: 7 characters for `A$` to `Z$`, 16 for `AB$`, and for an array element the length given to `DIM` (16 by default). An array element takes its indexes after the value: `B# 7 3 B! C()` sets C(3) = 7, `S" HI" 1 B! S$()` sets S$(1). A two-character variable that does not exist is created. A BASIC program that runs after the Forth program reads these values, and a value that BASIC set before is there for `B@`: this is how the two exchange values.
+Write the BASIC variable named after the word, with the same names as `B@`. A number is rounded to 10 digits, as BASIC stores it. A string is cut to the room the variable has: 7 characters for `A$` to `Z$`, 16 for `AB$`, and for an array element the length given to `DIM` (16 by default). An array element takes its indexes after the value: `7E 3 B! C()` sets C(3) = 7, `S" HI" 1 B! S$()` sets S$(1). A two-character variable that does not exist is created. A BASIC program that runs after the Forth program reads these values, and a value that BASIC set before is there for `B@`: this is how the two exchange values.
 
 ```forth
-: MAIN  S" HELLO" B! C$  B@ C$ TYPE  B# 2 B! XY  B@ XY B@ XY B* B. ;
+: MAIN  S" HELLO" B! C$  B@ C$ TYPE  2E B! XY  B@ XY B@ XY F* F. ;
 ```
-
-Prints `HELLO4`.
+Prints `HELLO4.`.
 
 <a id="dim"></a>
 ### `DIM` `( n "name()" -- )  or  ( n m "name(,)" -- )` (G)
@@ -881,10 +868,9 @@ Prints `HELLO4`.
 Create the BASIC array named after the word, with indexes 0 to n (and 0 to m), as BASIC's `DIM` does: `9 DIM C()` is `DIM C(9)`, `2 3 DIM M(,)` is `DIM M(2,3)`. A string array can take the length of its strings after `*` (1 to 255, 16 by default): `4 DIM S$()*20` is `DIM S$(4)*20`. The new array is all 0, or empty strings. It runs BASIC's own `DIM`, so the array is BASIC's: a BASIC program that runs after can use it. An array that exists already throws -1048 (BASIC's error 30h); a size outside 0–255 throws -11; an array that does not fit in the free memory throws -1096.
 
 ```forth
-: MAIN  2 3 DIM M(,)  B# 5 1 2 B! M(,)  1 2 B@ M(,) B. ;
+: MAIN  2 3 DIM M(,)  5E 1 2 B! M(,)  1 2 B@ M(,) F. ;
 ```
-
-Prints `5`.
+Prints `5.`.
 
 <a id="berase"></a>
 ### `BERASE` `( "name()" -- )` (G)
@@ -894,7 +880,6 @@ Delete the BASIC array named after the word and free its memory, as BASIC's `ERA
 ```forth
 : MAIN  3 DIM C()  BERASE C()  5 DIM C()  ." OK" ;
 ```
-
 Prints `OK`.
 
 <a id="bclear"></a>
@@ -903,339 +888,238 @@ Prints `OK`.
 BASIC's `CLEAR`: the variables `A` to `Z` and `A$` to `Z$` become 0, and the two-character variables and the arrays are deleted.
 
 ```forth
-: MAIN  B# 3 B! A  9 DIM C()  BCLEAR  B@ A B.  9 DIM C()  ." OK" ;
+: MAIN  3E B! A  9 DIM C()  BCLEAR  B@ A F.  9 DIM C()  ." OK" ;
 ```
+Prints `0. OK`.
 
-Prints `0 OK`.
+<a id="f-star-star"></a>
+### `F**` `( F: r1 r2 -- r3 )` (G)
 
-<a id="bdup"></a>
-### `BDUP` `( B: r -- r r )` (G)
-
-Duplicate the top number.
-
-<a id="bdrop"></a>
-### `BDROP` `( B: r -- )` (G)
-
-Drop the top number.
-
-<a id="bswap"></a>
-### `BSWAP` `( B: r1 r2 -- r2 r1 )` (G)
-
-Exchange the top two numbers.
+r1 to the power r2 (BASIC's `^`). With `--float bcd` only.
 
 ```forth
-: MAIN  B# 2 B# 3 BSWAP B- B.  B# 3 BDUP B* B.  B# 1 B# 2 BDROP B. ;
+: MAIN  2E 10E F** F.  2E 0.5E F** F. ;
 ```
+Prints `1024. 1.414213562`.
 
-Prints `1 9 1`.
+<a id="fmod"></a>
+### `FMOD` `( F: r1 r2 -- r3 )` (G)
 
-<a id="bover"></a>
-### `BOVER` `( B: r1 r2 -- r1 r2 r1 )` (G)
-
-Copy the second number on top.
+The remainder of r1 / r2, with the sign of r1 (BASIC's `MOD`). With `--float bcd` only.
 
 ```forth
-: MAIN  B# 2 B# 5 BOVER B- B* B. ;
+: MAIN  -17E 5E FMOD F. ;
 ```
+Prints `-2.`.
 
-Prints `6`.
+<a id="fsgn"></a>
+### `FSGN` `( F: r1 -- r2 )` (G)
 
-<a id="b-plus"></a>
-### `B+` `( B: r1 r2 -- r3 )` (G)
-
-r1 + r2.
-
-<a id="b-minus"></a>
-### `B-` `( B: r1 r2 -- r3 )` (G)
-
-r1 − r2.
-
-<a id="b-star"></a>
-### `B*` `( B: r1 r2 -- r3 )` (G)
-
-r1 × r2.
+The sign: −1, 0 or 1 (BASIC's `SGN`). With `--float bcd` only.
 
 ```forth
-: MAIN  B# 1.5 B# 2.25 B+ B.  B# 1 B# 0.75 B- B.  B# 1.5 B# 4 B* B. ;
+: MAIN  -0.1E FSGN F.  0E FSGN F.  7E FSGN F. ;
 ```
+Prints `-1. 0. 1.`.
 
-Prints `3.75 0.25 6`.
+<a id="fpi"></a>
+### `FPI` `( F: -- π )` (G)
 
-<a id="b-slash"></a>
-### `B/` `( B: r1 r2 -- r3 )` (G)
-
-r1 / r2. Division by zero throws -42.
+π, with BASIC's 12 digits (BASIC's `PI`). With `--float bcd` only.
 
 ```forth
-: MAIN  B# 1 B# 3 B/ B# 3 B* B# 1 B- B. ;
+: MAIN  FPI F. ;
 ```
-
-Prints `0`.
-
-<a id="b-caret"></a>
-### `B^` `( B: r1 r2 -- r3 )` (G)
-
-r1 to the power r2 (BASIC's `^`).
-
-```forth
-: MAIN  B# 2 B# 10 B^ B.  B# 2 B# 0.5 B^ B. ;
-```
-
-Prints `1024 1.414213562`.
-
-<a id="bmod"></a>
-### `BMOD` `( B: r1 r2 -- r3 )` (G)
-
-The remainder of r1 / r2, with the sign of r1 (BASIC's `MOD`).
-
-```forth
-: MAIN  B# -17 B# 5 BMOD B. ;
-```
-
-Prints `-2`.
-
-<a id="bnegate"></a>
-### `BNEGATE` `( B: r -- −r )` (G)
-
-Change the sign.
-
-<a id="babs"></a>
-### `BABS` `( B: r -- |r| )` (G)
-
-The absolute value (BASIC's `ABS`).
-
-<a id="bint"></a>
-### `BINT` `( B: r1 -- r2 )` (G)
-
-The largest integer not above r1 (BASIC's `INT`).
-
-```forth
-: MAIN  B# -2.5 BINT B.  B# 2.7 BINT B. ;
-```
-
-Prints `-3 2`.
-
-<a id="bsgn"></a>
-### `BSGN` `( B: r -- -1|0|1 )` (G)
-
-The sign: −1, 0 or 1 (BASIC's `SGN`).
-
-```forth
-: MAIN  B# 2.5 BNEGATE B.  B# -4 BABS B.  B# -0.1 BSGN B.  B# 0 BSGN B. ;
-```
-
-Prints `-2.5 4 -1 0`.
-
-<a id="bpi"></a>
-### `BPI` `( B: -- π )` (G)
-
-π, with BASIC's 12 digits (BASIC's `PI`).
-
-```forth
-: MAIN  BPI B. ;
-```
-
 Prints `3.141592654`.
 
-<a id="bsqr"></a>
-### `BSQR` `( B: r1 -- r2 )` (G)
+<a id="fsqrt"></a>
+### `FSQRT` `( F: r1 -- r2 )` (G)
 
-√r (`SQR`). An argument outside the function's domain (`B# -1 BSQR`) throws -46; a result too large, -43.
+√r (`SQR`). An argument outside the function's domain (`-1E FSQRT`) throws -46; a result too large, -43. Each function of this section is available with `--float bcd` only.
 
 ```forth
-: MAIN  B# 2 BSQR B.  B# 27 BCUR B. ;
+: MAIN  2E FSQRT F.  27E FCUR F. ;
 ```
+Prints `1.414213562 3.`.
 
-Prints `1.414213562 3`.
-
-<a id="bcur"></a>
-### `BCUR` `( B: r1 -- r2 )` (G)
+<a id="fcur"></a>
+### `FCUR` `( F: r1 -- r2 )` (G)
 
 ∛r (`CUR`).
 
-<a id="bsqu"></a>
-### `BSQU` `( B: r1 -- r2 )` (G)
+<a id="fsqu"></a>
+### `FSQU` `( F: r1 -- r2 )` (G)
 
 r² (`SQU`).
 
-<a id="bcub"></a>
-### `BCUB` `( B: r1 -- r2 )` (G)
+<a id="fcub"></a>
+### `FCUB` `( F: r1 -- r2 )` (G)
 
 r³ (`CUB`).
 
-<a id="brcp"></a>
-### `BRCP` `( B: r1 -- r2 )` (G)
+<a id="frcp"></a>
+### `FRCP` `( F: r1 -- r2 )` (G)
 
 1 / r (`RCP`).
 
 ```forth
-: MAIN  B# 3 BSQU B.  B# 2 BCUB B.  B# 8 BRCP B. ;
+: MAIN  3E FSQU F.  2E FCUB F.  8E FRCP F. ;
 ```
+Prints `9. 8. .125`.
 
-Prints `9 8 0.125`.
-
-<a id="bexp"></a>
-### `BEXP` `( B: r1 -- r2 )` (G)
+<a id="fexp"></a>
+### `FEXP` `( F: r1 -- r2 )` (G)
 
 eʳ (`EXP`).
 
-<a id="bten"></a>
-### `BTEN` `( B: r1 -- r2 )` (G)
+<a id="falog"></a>
+### `FALOG` `( F: r1 -- r2 )` (G)
 
 10ʳ (`TEN`).
 
-<a id="bln"></a>
-### `BLN` `( B: r1 -- r2 )` (G)
+<a id="fln"></a>
+### `FLN` `( F: r1 -- r2 )` (G)
 
 The natural logarithm (`LN`).
 
 ```forth
-: MAIN  B# 2 BTEN B.  B# 1 BEXP BLN B. ;
+: MAIN  2E FALOG F.  1E FEXP FLN F. ;
 ```
+Prints `100. 1.`.
 
-Prints `100 1`.
-
-<a id="blog"></a>
-### `BLOG` `( B: r1 -- r2 )` (G)
+<a id="flog"></a>
+### `FLOG` `( F: r1 -- r2 )` (G)
 
 The base-10 logarithm (`LOG`).
 
 ```forth
-: MAIN  B# 1 BEXP B.  B# 1000 BLOG B. ;
+: MAIN  1E FEXP F.  1000E FLOG F. ;
 ```
+Prints `2.718281828 3.`.
 
-Prints `2.718281828 3`.
-
-<a id="bfact"></a>
-### `BFACT` `( B: r1 -- r2 )` (G)
+<a id="ffact"></a>
+### `FFACT` `( F: r1 -- r2 )` (G)
 
 r! (`FACT`).
 
 ```forth
-: MAIN  B# 10 BFACT B. ;
+: MAIN  10E FFACT F. ;
 ```
+Prints `3628800.`.
 
-Prints `3628800`.
-
-<a id="bsin"></a>
-### `BSIN` `( B: r1 -- r2 )` (G)
+<a id="fsin"></a>
+### `FSIN` `( F: r1 -- r2 )` (G)
 
 The sine, in the angle unit (`SIN`).
 
-<a id="bcos"></a>
-### `BCOS` `( B: r1 -- r2 )` (G)
+<a id="fcos"></a>
+### `FCOS` `( F: r1 -- r2 )` (G)
 
 The cosine (`COS`).
 
-<a id="btan"></a>
-### `BTAN` `( B: r1 -- r2 )` (G)
+<a id="ftan"></a>
+### `FTAN` `( F: r1 -- r2 )` (G)
 
 The tangent (`TAN`).
 
-<a id="basn"></a>
-### `BASN` `( B: r1 -- r2 )` (G)
+<a id="fasin"></a>
+### `FASIN` `( F: r1 -- r2 )` (G)
 
 The arc sine, in the angle unit (`ASN`).
 
-<a id="bacs"></a>
-### `BACS` `( B: r1 -- r2 )` (G)
+<a id="facos"></a>
+### `FACOS` `( F: r1 -- r2 )` (G)
 
 The arc cosine (`ACS`).
 
 ```forth
-: MAIN  DEGREE B# 60 BCOS B.  B# 45 BTAN B.  B# 0.5 BASN B.  B# 0.5 BACS B. ;
+: MAIN  DEGREE 60E FCOS F.  45E FTAN F.  0.5E FASIN F.  0.5E FACOS F. ;
 ```
+Prints `.5 1. 30. 60.`.
 
-Prints `0.5 1 30 60`.
-
-<a id="batn"></a>
-### `BATN` `( B: r1 -- r2 )` (G)
+<a id="fatan"></a>
+### `FATAN` `( F: r1 -- r2 )` (G)
 
 The arc tangent (`ATN`).
 
 ```forth
-: MAIN  DEGREE B# 30 BSIN B.  B# 1 BATN B. ;
+: MAIN  DEGREE 30E FSIN F.  1E FATAN F. ;
 ```
+Prints `.5 45.`.
 
-Prints `0.5 45`.
-
-<a id="bhsn"></a>
-### `BHSN` `( B: r1 -- r2 )` (G)
+<a id="fsinh"></a>
+### `FSINH` `( F: r1 -- r2 )` (G)
 
 The hyperbolic sine (`HSN`).
 
-<a id="bhcs"></a>
-### `BHCS` `( B: r1 -- r2 )` (G)
+<a id="fcosh"></a>
+### `FCOSH` `( F: r1 -- r2 )` (G)
 
 The hyperbolic cosine (`HCS`).
 
-<a id="bhtn"></a>
-### `BHTN` `( B: r1 -- r2 )` (G)
+<a id="ftanh"></a>
+### `FTANH` `( F: r1 -- r2 )` (G)
 
 The hyperbolic tangent (`HTN`).
 
-<a id="bahs"></a>
-### `BAHS` `( B: r1 -- r2 )` (G)
+<a id="fasinh"></a>
+### `FASINH` `( F: r1 -- r2 )` (G)
 
 The inverse hyperbolic sine (`AHS`).
 
-<a id="bahc"></a>
-### `BAHC` `( B: r1 -- r2 )` (G)
+<a id="facosh"></a>
+### `FACOSH` `( F: r1 -- r2 )` (G)
 
 The inverse hyperbolic cosine (`AHC`).
 
 ```forth
-: MAIN  B# 0 BHCS B.  B# 0 BHTN B.  B# 0 BAHS B.  B# 1 BAHC B.  B# 0 BAHT B. ;
+: MAIN  0E FCOSH F.  0E FTANH F.  0E FASINH F.  1E FACOSH F.  0E FATANH F. ;
 ```
+Prints `1. 0. 0. 0. 0.`.
 
-Prints `1 0 0 0 0`.
-
-<a id="baht"></a>
-### `BAHT` `( B: r1 -- r2 )` (G)
+<a id="fatanh"></a>
+### `FATANH` `( F: r1 -- r2 )` (G)
 
 The inverse hyperbolic tangent (`AHT`).
 
 ```forth
-: MAIN  B# 1 BHSN B. ;
+: MAIN  1E FSINH F. ;
 ```
-
 Prints `1.175201194`.
 
-<a id="bdeg"></a>
-### `BDEG` `( B: r1 -- r2 )` (G)
+<a id="fdeg"></a>
+### `FDEG` `( F: r1 -- r2 )` (G)
 
 Degrees, minutes and seconds written dd.mmss, as decimal degrees (`DEG`).
 
 ```forth
-: MAIN  B# 30.5230 BDEG B. ;
+: MAIN  30.5230E FDEG F. ;
 ```
-
 Prints `30.875`.
 
-<a id="bdms"></a>
-### `BDMS` `( B: r1 -- r2 )` (G)
+<a id="fdms"></a>
+### `FDMS` `( F: r1 -- r2 )` (G)
 
-Decimal degrees as degrees, minutes and seconds (`DMS`). As in BASIC, the number keeps its value and is only marked: `B.`, `B>STR` and `STR$` then show it as degrees, minutes and seconds, 30.875 as `30°52'30"` (with the machine's characters DFh for ° and F8h for the seconds). A sum drops the mark ([BASIC's numbers](#9210-basics-numbers) says more).
+Decimal degrees as degrees, minutes and seconds (`DMS`). As in BASIC, the number keeps its value and is only marked: `STR$` then shows it as degrees, minutes and seconds, 30.875 as `30°52'30"` (with the machine's characters DFh for ° and F8h for the seconds). A sum drops the mark ([BASIC's numbers](#9210-basics-numbers) says more). `F.` prints its value.
 
 ```forth
-: MAIN  B# 30.875 BDMS B>STR NIP .  B# 30.875 BDMS B# 0 B+ B. ;
+: MAIN  30.875E FDMS STR$ NIP .  30.875E FDMS 0E F+ STR$ TYPE ;
 ```
+Prints `9 30.875`: the text `30°52'30"` has 9 characters; after `F+` the number shows as decimal degrees again.
 
-Prints `9 30.875`: the text `30°52'30"` has 9 characters; after `B+` the number shows as decimal degrees again.
-
-<a id="brnd"></a>
-### `BRND` `( B: r1 -- r2 )` (G)
+<a id="frnd"></a>
+### `FRND` `( F: r1 -- r2 )` (G)
 
 A random number (`RND`): between 0 and 1 for r < 1, an integer from 1 to r otherwise.
 
 ```forth
-: MAIN  B# 6 BRND B>S . ;
+: MAIN  6E FRND F>S . ;
 ```
 
 <a id="degree"></a>
 ### `DEGREE` `( -- )` (G)
 
-Angles in degrees from now on, for `BSIN` `BCOS` `BTAN` `BASN` `BACS` `BATN` (BASIC's `DEGREE` statement). The unit is the machine's own setting, shared with BASIC and the calculator, and it stays after the program ends.
+Angles in degrees from now on, for `FSIN` `FCOS` `FTAN` `FASIN` `FACOS` `FATAN` (BASIC's `DEGREE` statement). The unit is the machine's own setting, shared with BASIC and the calculator, and it stays after the program ends. With `--float bcd` only.
 
 <a id="radian"></a>
 ### `RADIAN` `( -- )` (G)
@@ -1243,10 +1127,9 @@ Angles in degrees from now on, for `BSIN` `BCOS` `BTAN` `BASN` `BACS` `BATN` (BA
 Angles in radians (BASIC's `RADIAN`).
 
 ```forth
-: MAIN  RADIAN BPI B# 2 B/ BSIN B.  DEGREE B# 90 BSIN B. ;
+: MAIN  RADIAN FPI 2E F/ FSIN F.  DEGREE 90E FSIN F. ;
 ```
-
-Prints `1 1`.
+Prints `1. 1.`.
 
 <a id="grad"></a>
 ### `GRAD` `( -- )` (G)
@@ -1254,130 +1137,22 @@ Prints `1 1`.
 Angles in grads (BASIC's `GRAD`).
 
 ```forth
-: MAIN  GRAD B# 1 BATN B.  DEGREE ;
+: MAIN  GRAD 1E FATAN F.  DEGREE ;
 ```
-
-Prints `50`.
-
-<a id="b-eq"></a>
-### `B=` `( -- flag ) ( B: r1 r2 -- )` (G)
-
-True if r1 = r2. As in BASIC, both numbers are first rounded to 10 digits, so `BPI B# 3.141592654 B=` is true.
-
-<a id="b-lt-gt"></a>
-### `B<>` `( -- flag ) ( B: r1 r2 -- )` (G)
-
-True if r1 ≠ r2.
-
-<a id="b-lt"></a>
-### `B<` `( -- flag ) ( B: r1 r2 -- )` (G)
-
-True if r1 < r2.
-
-```forth
-: MAIN  B# 1 B# 3 B/ B# .3333333333 B= .  B# 1 B# 2 B< . ;
-```
-
-Prints `-1 -1`.
-
-<a id="b-gt"></a>
-### `B>` `( -- flag ) ( B: r1 r2 -- )` (G)
-
-True if r1 > r2.
-
-<a id="b-lt-eq"></a>
-### `B<=` `( -- flag ) ( B: r1 r2 -- )` (G)
-
-True if r1 ≤ r2.
-
-<a id="b-gt-eq"></a>
-### `B>=` `( -- flag ) ( B: r1 r2 -- )` (G)
-
-True if r1 ≥ r2.
-
-<a id="b0-eq"></a>
-### `B0=` `( -- flag ) ( B: r -- )` (G)
-
-True if r is 0.
-
-<a id="b0-lt"></a>
-### `B0<` `( -- flag ) ( B: r -- )` (G)
-
-True if r is negative.
-
-```forth
-: MAIN  B# 1 B# 2 B<> .  B# 1 B# 2 B> .  B# 2 B# 2 B<= .  B# 1 B# 2 B>= .  B# 0 B0= .  B# -3 B0< . ;
-```
-
-Prints `-1 0 -1 0 -1 -1`.
-
-<a id="s-gt-b"></a>
-### `S>B` `( n -- ) ( B: -- r )` (G)
-
-The integer n as a BASIC number. It is converted by pkforth's own code, about 11 times faster than the ROM's routine.
-
-```forth
-: MAIN  -1234 S>B B# 2 B* B>S . ;
-```
-
-Prints `-2468`.
-
-<a id="b-gt-s"></a>
-### `B>S` `( -- n ) ( B: r -- )` (G)
-
-r as an integer, truncated toward zero (−2.7 gives −2; `BINT` rounds down). Outside −32768 to 32767 it throws -11.
-
-```forth
-: MAIN  B# -2.7 B>S .  B# 2.7 B>S . ;
-```
-
-Prints `-2 2`.
-
-<a id="b-dot"></a>
-### `B.` `( B: r -- )` (G)
-
-Print r as BASIC prints it (rounded to 10 digits, the exponent form for very large or very small numbers), then a space, as `.` does.
-
-```forth
-: MAIN  B# 1E20 B.  B# -1.5E-20 B.  B# 0.0125 B. ;
-```
-
-Prints `1.E 20 -1.5E-20 0.0125`: the exponent form is BASIC's, with a space for a positive exponent.
-
-<a id="b-gt-str"></a>
-### `B>STR` `( -- c-addr u ) ( B: r -- )` (G)
-
-The text that `B.` prints, without the space (BASIC's `STR$`). It is in BASIC's string buffer, at 7E00h, until the next `B>STR`, `B.`, `STR>B`, `HEX$`, `DMS$` or `INKEY$`: copy it to keep it, or use `STR$`.
-
-```forth
-: MAIN  B# 2 B# 3 B/ B>STR TYPE ;
-```
-
-Prints `0.666666666`: as on BASIC's screen, at most 10 digits are shown, and the 0 before the point is one of them.
-
-<a id="str-gt-b"></a>
-### `STR>B` `( c-addr u -- ) ( B: -- r )` (G)
-
-The number at the start of the string c-addr u, as BASIC's `VAL`: `"12.5"` is 12.5, `"&H1F"` is 31, and text that is not a number is 0. A string longer than 255 characters throws -24.
-
-```forth
-: MAIN  S" &H1F" STR>B S" 12.5" STR>B B+ B. ;
-```
-
-Prints `43.5`.
+Prints `50.`.
 
 ## 9.2.11 BASIC's strings
 
-BASIC's string functions, with BASIC's names, on Forth's strings: a string is an address and a length on the data stack, `( c-addr u )`, as `S"` gives one. They take the same arguments as in BASIC, in the same order, and give the same results: `Sharp-PC-G850VS/forth/bfuzz.py` checks them against BASIC's `EVAL` on random expressions ([Testing](g850.md#testing)). With `B@` and `B!` ([9.2.10](#9210-basics-numbers)) they read and write BASIC's string variables.
+BASIC's string functions, with BASIC's names, on Forth's strings: a string is an address and a length on the data stack, `( c-addr u )`, as `S"` gives one. They take the same arguments as in BASIC, in the same order, and give the same results: `Sharp-PC-G850VS/forth/bfuzz.py` checks them against BASIC's `EVAL` on random expressions ([Testing](g850.md#testing)). With `B@` and `B!` ([9.2.10](#9210-basics-numbers)) they read and write BASIC's string variables. `STR$`, `HEX$`, `DMS$` and `VAL`, which take or give a number, need `--float bcd`; the others work with every float format.
 
 - **No copy.** `LEFT$`, `RIGHT$` and `MID$` give a part of the string itself: they only change the address and the length.
 - **New strings.** `CHR$` gives a character of a table of the 256 characters, which does not change. `S+`, `STR$`, `HEX$`, `DMS$` and `INKEY$` write their result into a ring of 1024 bytes: it stays valid while the results made after it total less than 512 characters. To keep a string longer, store it in a variable with `B!`, or copy it with `MOVE`. When its first string is the last result of `S+`, `S+` adds the second one to it in place, as BASIC joins strings in its buffer, so a chain `S+ S+ S+` takes the room of its result only.
 - **Errors**, as BASIC's: a count or a position outside 0–255 throws -11 (BASIC's error 33h), a `MID$` position of 0 too, and a result longer than 255 characters throws -1085 (55h).
-- **Differences**, both from BASIC's bugs. BASIC's `DMS$` does not keep its text in BASIC's string buffer, so the next string of the same expression overwrites it: `DMS$ 12.5+"AB"` is `AB°30'` in BASIC, and `12°30'AB` with pkforth. In BASIC, a `STR$` that chose the exponent form makes the next `STR$` of the same statement use it too : `STR$ 1E-20+STR$ 25` is `1.E-202.5E 01` in BASIC. pkforth's `STR$` does not depend on the one before: `B# 1E-20 STR$ B# 25 STR$ S+` is `1.E-2025`.
+- **Differences**, both from BASIC's bugs. BASIC's `DMS$` does not keep its text in BASIC's string buffer, so the next string of the same expression overwrites it: `DMS$ 12.5+"AB"` is `AB°30'` in BASIC, and `12°30'AB` with pkforth. In BASIC, a `STR$` that chose the exponent form makes the next `STR$` of the same statement use it too : `STR$ 1E-20+STR$ 25` is `1.E-202.5E 01` in BASIC. pkforth's `STR$` does not depend on the one before: `1E-20 STR$ 25E STR$ S+` is `1.E-2025`.
 
 | BASIC | pkforth |
 |---|---|
-| `L=LEN A$` | `B@ A$ LEN S>B B! L` |
+| `L=LEN A$` | `B@ A$ LEN S>F B! L` |
 | `B$=LEFT$(A$,3)` | `B@ A$ 3 LEFT$ B! B$` |
 | `B$=MID$(A$,2,3)` | `B@ A$ 2 3 MID$ B! B$` |
 | `C$=A$+"!"+B$` | `B@ A$ S" !" S+ B@ B$ S+ B! C$` |
@@ -1463,34 +1238,34 @@ The two strings joined, BASIC's `+` on strings. The result is in a ring of 1024 
 Prints `PC-G850VS`.
 
 <a id="str-dollar"></a>
-### `STR$` `( -- c-addr u ) ( B: r -- )` (G)
+### `STR$` `( -- c-addr u ) ( F: r -- )` (G)
 
-BASIC's `STR$`: the text of [`B>STR`](#b-gt-str), copied into the ring of `S+`, so that it is not overwritten by the next `STR$`, `HEX$` or `DMS$` (see above).
+BASIC's `STR$`: r as BASIC's `PRINT` shows it (rounded to 10 digits, the exponent form for very large or very small numbers, with a space for a positive exponent: `1.E 20`), in the ring of `S+` (see above). A number marked by [`FDMS`](#fdms) shows as degrees, minutes and seconds. With `--float bcd` only.
 
 ```forth
-: MAIN  B# 1.5 B# 2 B* STR$ S" !" S+ TYPE ;
+: MAIN  1.5E 2E F* STR$ S" !" S+ TYPE ;
 ```
 
 Prints `3!`.
 
 <a id="hex-dollar"></a>
-### `HEX$` `( -- c-addr u ) ( B: r -- )` (G)
+### `HEX$` `( -- c-addr u ) ( F: r -- )` (G)
 
-BASIC's `HEX$`: the integer part of r (truncated) in hexadecimal, without leading zeros. A negative number has 10 digits, the two's complement on 40 bits, as in BASIC (`-1` is `FFFFFFFFFF`). r must be between -9999999999 and 9999999999, else -11 is thrown (BASIC's error 33h). The text is in the ring of `S+`.
+BASIC's `HEX$`: the integer part of r (truncated) in hexadecimal, without leading zeros. A negative number has 10 digits, the two's complement on 40 bits, as in BASIC (`-1` is `FFFFFFFFFF`). r must be between -9999999999 and 9999999999, else -11 is thrown (BASIC's error 33h). The text is in the ring of `S+`. With `--float bcd` only.
 
 ```forth
-: MAIN  B# 255 HEX$ TYPE SPACE B# -1 HEX$ TYPE ;
+: MAIN  255E HEX$ TYPE SPACE -1E HEX$ TYPE ;
 ```
 
 Prints `FF FFFFFFFFFF`.
 
 <a id="dms-dollar"></a>
-### `DMS$` `( -- c-addr u ) ( B: r -- )` (G)
+### `DMS$` `( -- c-addr u ) ( F: r -- )` (G)
 
-BASIC's `DMS$`: r in decimal degrees as degrees, minutes and seconds, with the machine's signs for them (character DFh for °, `'` for minutes, F8h for seconds): 12.5 is `12°30'`. r must be between -10000 and 10000 (excluded), else -11 is thrown. The text is in the ring of `S+`.
+BASIC's `DMS$`: r in decimal degrees as degrees, minutes and seconds, with the machine's signs for them (character DFh for °, `'` for minutes, F8h for seconds): 12.5 is `12°30'`. r must be between -10000 and 10000 (excluded), else -11 is thrown. The text is in the ring of `S+`. With `--float bcd` only.
 
 ```forth
-: MAIN  B# 12.5 DMS$ NIP . ;
+: MAIN  12.5E DMS$ NIP . ;
 ```
 
 Prints `6`.
@@ -1507,12 +1282,15 @@ BASIC's `INKEY$`: the character of the key held down, or the empty string when t
 Prints `0` when no key is down.
 
 <a id="val"></a>
-### `VAL` `( c-addr u -- ) ( B: -- r )` (G)
+### `VAL` `( c-addr u -- ) ( F: -- r )` (G)
 
-BASIC's `VAL`: the same as [`STR>B`](#str-gt-b).
+BASIC's `VAL`: the number at the start of the string, as BASIC reads it: `"12.5"` is 12.5, `"&H1F"` is 31, and text that is not a number is 0. A string longer than 255 characters throws -24. Unlike [`>FLOAT`](../05-words.md#gt-float), it always gives a number. With `--float bcd` only.
 
 ```forth
-: MAIN  S" 2.5" VAL B# 2 B* B. ;
+: MAIN  S" 2.5" VAL 2E F*  S" &H1F" VAL F+ F. ;
 ```
 
-Prints `5`.
+Prints `36.`.
+
+
+<!-- pkforth: -->

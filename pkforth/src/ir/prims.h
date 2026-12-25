@@ -85,29 +85,30 @@
  PRIM(SIOOPEN, "SIO-OPEN", 0, 1, 8) PRIM(SIOCLOSE, "SIO-CLOSE", 0, 1, 8) PRIM(SIOEMIT, "SIO-EMIT", 1, 1, 8) \
  PRIM(SIOKEY, "SIO-KEY", 0, 2, 8) PRIM(SIOKEYQ, "SIO-KEY?", 0, 1, 8) \
  PRIM(PRTOPEN, "PRT-OPEN", 0, 1, 8) PRIM(PRTEMIT, "PRT-EMIT", 1, 1, 8) PRIM(PRTCR, "PRT-CR", 0, 1, 8) \
- /* BASIC's numbers (B-stack, rt/z80/targets/g850/bcd*.asm); B@ B! B# are parsing words of the front end */ \
- PRIM(BDUP, "BDUP", 0, 0, 8) PRIM(BDROP, "BDROP", 0, 0, 8) PRIM(BSWAP, "BSWAP", 0, 0, 8) \
- PRIM(BOVER, "BOVER", 0, 0, 8) PRIM(BPLUS, "B+", 0, 0, 24) PRIM(BMINUS, "B-", 0, 0, 24) \
- PRIM(BSTAR, "B*", 0, 0, 24) PRIM(BSLASH, "B/", 0, 0, 24) PRIM(BPOW, "B^", 0, 0, 24) \
- PRIM(BMOD, "BMOD", 0, 0, 24) PRIM(BNEGATE, "BNEGATE", 0, 0, 8) PRIM(BABS, "BABS", 0, 0, 8) \
- PRIM(BINT, "BINT", 0, 0, 24) PRIM(BSGN, "BSGN", 0, 0, 24) PRIM(BPI, "BPI", 0, 0, 8) \
- PRIM(BSQR, "BSQR", 0, 0, 24) PRIM(BSIN, "BSIN", 0, 0, 24) PRIM(BCOS, "BCOS", 0, 0, 24) \
- PRIM(BTAN, "BTAN", 0, 0, 24) PRIM(BASN, "BASN", 0, 0, 24) PRIM(BACS, "BACS", 0, 0, 24) \
- PRIM(BATN, "BATN", 0, 0, 24) PRIM(BLN, "BLN", 0, 0, 24) PRIM(BLOG, "BLOG", 0, 0, 24) \
- PRIM(BEXP, "BEXP", 0, 0, 24) PRIM(BTEN, "BTEN", 0, 0, 24) PRIM(BCUR, "BCUR", 0, 0, 24) \
- PRIM(BSQU, "BSQU", 0, 0, 24) PRIM(BCUB, "BCUB", 0, 0, 24) PRIM(BRCP, "BRCP", 0, 0, 24) \
- PRIM(BFACT, "BFACT", 0, 0, 24) PRIM(BRND, "BRND", 0, 0, 24) PRIM(BDEG, "BDEG", 0, 0, 24) \
- PRIM(BDMS, "BDMS", 0, 0, 24) PRIM(BHSN, "BHSN", 0, 0, 24) PRIM(BHCS, "BHCS", 0, 0, 24) \
- PRIM(BHTN, "BHTN", 0, 0, 24) PRIM(BAHS, "BAHS", 0, 0, 24) PRIM(BAHC, "BAHC", 0, 0, 24) \
- PRIM(BAHT, "BAHT", 0, 0, 24) PRIM(DEGREE, "DEGREE", 0, 0, 8) PRIM(RADIAN, "RADIAN", 0, 0, 8) \
- PRIM(GRAD, "GRAD", 0, 0, 8) PRIM(BEQ, "B=", 0, 1, 8) PRIM(BNE, "B<>", 0, 1, 8) \
- PRIM(BLT, "B<", 0, 1, 8) PRIM(BGT, "B>", 0, 1, 8) PRIM(BLE, "B<=", 0, 1, 8) \
- PRIM(BGE, "B>=", 0, 1, 8) PRIM(BZEQ, "B0=", 0, 1, 8) PRIM(BZLT, "B0<", 0, 1, 8) \
- PRIM(STOB, "S>B", 1, 0, 8) PRIM(BTOS, "B>S", 0, 1, 24) PRIM(BDOT, "B.", 0, 0, 24) \
- PRIM(BTOSTR, "B>STR", 0, 2, 24) PRIM(STRTOB, "STR>B", 2, 0, 24) PRIM(BHEXS, "(HEX$)", 0, 2, 24) \
+ /* BASIC's numbers (rt/z80/targets/g850/bcd*.asm): the float stack of --float bcd, whose F words \
+  * name them (float_alias in src/front/compile.c); B@ B! are parsing words of the front end */ \
+ PRIM(BDUP, "(BDUP)", 0, 0, 8) PRIM(BDROP, "(BDROP)", 0, 0, 8) PRIM(BSWAP, "(BSWAP)", 0, 0, 8) \
+ PRIM(BOVER, "(BOVER)", 0, 0, 8) PRIM(BPLUS, "(B+)", 0, 0, 24) PRIM(BMINUS, "(B-)", 0, 0, 24) \
+ PRIM(BSTAR, "(B*)", 0, 0, 24) PRIM(BSLASH, "(B/)", 0, 0, 24) PRIM(BPOW, "(B^)", 0, 0, 24) \
+ PRIM(BMOD, "(BMOD)", 0, 0, 24) PRIM(BNEGATE, "(BNEGATE)", 0, 0, 8) PRIM(BABS, "(BABS)", 0, 0, 8) \
+ PRIM(BINT, "(BINT)", 0, 0, 24) PRIM(BSGN, "(BSGN)", 0, 0, 24) PRIM(BPI, "(BPI)", 0, 0, 8) \
+ PRIM(BSQR, "(BSQR)", 0, 0, 24) PRIM(BSIN, "(BSIN)", 0, 0, 24) PRIM(BCOS, "(BCOS)", 0, 0, 24) \
+ PRIM(BTAN, "(BTAN)", 0, 0, 24) PRIM(BASN, "(BASN)", 0, 0, 24) PRIM(BACS, "(BACS)", 0, 0, 24) \
+ PRIM(BATN, "(BATN)", 0, 0, 24) PRIM(BLN, "(BLN)", 0, 0, 24) PRIM(BLOG, "(BLOG)", 0, 0, 24) \
+ PRIM(BEXP, "(BEXP)", 0, 0, 24) PRIM(BTEN, "(BTEN)", 0, 0, 24) PRIM(BCUR, "(BCUR)", 0, 0, 24) \
+ PRIM(BSQU, "(BSQU)", 0, 0, 24) PRIM(BCUB, "(BCUB)", 0, 0, 24) PRIM(BRCP, "(BRCP)", 0, 0, 24) \
+ PRIM(BFACT, "(BFACT)", 0, 0, 24) PRIM(BRND, "(BRND)", 0, 0, 24) PRIM(BDEG, "(BDEG)", 0, 0, 24) \
+ PRIM(BDMS, "(BDMS)", 0, 0, 24) PRIM(BHSN, "(BHSN)", 0, 0, 24) PRIM(BHCS, "(BHCS)", 0, 0, 24) \
+ PRIM(BHTN, "(BHTN)", 0, 0, 24) PRIM(BAHS, "(BAHS)", 0, 0, 24) PRIM(BAHC, "(BAHC)", 0, 0, 24) \
+ PRIM(BAHT, "(BAHT)", 0, 0, 24) PRIM(DEGREE, "(DEGREE)", 0, 0, 8) PRIM(RADIAN, "(RADIAN)", 0, 0, 8) \
+ PRIM(GRAD, "(GRAD)", 0, 0, 8) PRIM(BEQ, "(B=)", 0, 1, 8) PRIM(BNE, "(B<>)", 0, 1, 8) \
+ PRIM(BLT, "(B<)", 0, 1, 8) PRIM(BGT, "(B>)", 0, 1, 8) PRIM(BLE, "(B<=)", 0, 1, 8) \
+ PRIM(BGE, "(B>=)", 0, 1, 8) PRIM(BZEQ, "(B0=)", 0, 1, 8) PRIM(BZLT, "(B0<)", 0, 1, 8) \
+ PRIM(STOB, "(S>B)", 1, 0, 8) PRIM(BTOS, "(B>S)", 0, 1, 24) PRIM(BDOT, "(B.)", 0, 0, 24) \
+ PRIM(BTOSTR, "(B>STR)", 0, 2, 24) PRIM(STRTOB, "(STR>B)", 2, 0, 24) PRIM(BHEXS, "(HEX$)", 0, 2, 24) \
  PRIM(BDMSS, "(DMS$)", 0, 2, 24) PRIM(INKEYS, "(INKEY$)", 0, 2, 8) PRIM(BLIT, "(B#)", 1, 0, 8) \
  PRIM(BFETCH, "(B@)", 1, 0, 24) PRIM(BSTORE, "(B!)", 1, 0, 8) PRIM(BSFETCH, "(B$@)", 1, 2, 24) \
- PRIM(BSSTORE, "(B$!)", 3, 0, 8) \
+ PRIM(BSSTORE, "(B$!)", 3, 0, 8) PRIM(BFSTORE, "(BF!)", 1, 0, 8) PRIM(BDEPTH, "(BDEPTH)", 0, 1, 8) \
  PRIM(BVREAD, "(BVR)", 1, 1, 8) PRIM(BVWRITE, "(BVW)", 1, 1, 24) PRIM(BARR1, "(BA1)", 2, 1, 24) PRIM(BARR2, "(BA2)", 3, 1, 24) PRIM(BSFETCHN, "(B$@N)", 1, 2, 8) \
  PRIM(BSSTOREN, "(B$!N)", 3, 0, 8) PRIM(BDIM, "(DIM)", 3, 0, 24) PRIM(BERASE, "(BERASE)", 1, 0, 24) PRIM(BCLEAR, "BCLEAR", 0, 0, 24) \
  /* system */ \
@@ -179,7 +180,7 @@ extern const PrimInfo prim_info[P__COUNT];
  MCALL(BTOSTR, "rt_b_tostr") MCALL(STRTOB, "rt_b_val") MCALL(BHEXS, "rt_b_hexs") \
  MCALL(BDMSS, "rt_b_dmss") MCALL(INKEYS, "rt_inkeys") MCALL(BLIT, "rt_b_lit") \
  MCALL(BFETCH, "rt_b_fetch") MCALL(BSTORE, "rt_b_store") MCALL(BSFETCH, "rt_b_sfetch") \
- MCALL(BSSTORE, "rt_b_sstore") \
+ MCALL(BSSTORE, "rt_b_sstore") MCALL(BFSTORE, "rt_b_fstore") MCALL(BDEPTH, "rt_b_depth") \
  MCALL(BVREAD, "rt_bv_read") MCALL(BVWRITE, "rt_bv_write") MCALL(BARR1, "rt_ba1") MCALL(BARR2, "rt_ba2") MCALL(BSFETCHN, "rt_b_sfetchn") \
  MCALL(BSSTOREN, "rt_b_sstoren") MCALL(BDIM, "rt_b_dim") MCALL(BERASE, "rt_b_erase") MCALL(BCLEAR, "rt_b_clear")
 

@@ -456,7 +456,7 @@ static int falls_through(const char *s, const char *e)
 
 /* ---------------------------------------------------------------- program */
 
-static const char *const z80_builtin[] = { "rt_exit", "rt_bsp", "rt_sp0", "rt_rp", "rt_bp", NULL };
+static const char *const z80_builtin[] = { "rt_exit", "rt_bsp", "rt_sp0", "rt_rp", "rt_bp", "rt_b0", NULL };
 static const AsmSyntax z80_syntax = { "defb", "defw", "defm", z80_builtin, falls_through, NULL, 0 };
 
 static int z80_generate(Program *p, Analysis *an, Buf *out)
@@ -511,10 +511,11 @@ static int z80_generate(Program *p, Analysis *an, Buf *out)
         buf_puts(&head, "        add     hl, sp\n");
         buf_puts(&head, "        ld      (rt_rp), hl             ; return stack below the data stack\n");
     }
-    if (strstr(g.b.o.s, "rt_bp")) {       /* BASIC's numbers: the B-stack below the other stacks */
-        buf_printf(&head, "        ld      hl, %d\n", -(p->dstack + (an->uses_rstack ? p->rstack : 0) + 8 * p->bstack + 8));
+    if (strstr(g.b.o.s, "rt_bp")) {       /* BASIC's numbers (--float bcd): their stack below the others */
+        buf_printf(&head, "        ld      hl, %d\n", -(p->dstack + (an->uses_rstack ? p->rstack : 0) + 8 * p->fstack + 8));
         buf_puts(&head, "        add     hl, sp\n");
-        buf_printf(&head, "        ld      (rt_bp), hl             ; B-stack: %d numbers, rt_bp = the top one\n", p->bstack);
+        buf_printf(&head, "        ld      (rt_bp), hl             ; float stack: %d numbers, rt_bp = the top one\n", p->fstack);
+        if (strstr(g.b.o.s, "rt_b0")) buf_puts(&head, "        ld      (rt_b0), hl             ; the empty float stack, for FDEPTH\n");
     }
     buf_printf(&head, "        call    %s\n", word_label(&g, p->entry));
     buf_puts(&head, "rt_exit:\n");
@@ -525,6 +526,7 @@ static int z80_generate(Program *p, Analysis *an, Buf *out)
     buf_puts(&head, "rt_sp0: defw    0\n");
     if (an->uses_rstack || strstr(g.b.o.s, "rt_rp")) buf_puts(&head, "rt_rp:  defw    0\n");
     if (strstr(g.b.o.s, "rt_bp")) buf_puts(&head, "rt_bp:  defw    0\n");
+    if (strstr(g.b.o.s, "rt_b0")) buf_puts(&head, "rt_b0:  defw    0\n");
 
     buf_puts(out, head.s);
     buf_puts(out, g.b.o.s ? g.b.o.s : "");

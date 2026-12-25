@@ -44,7 +44,7 @@ test("pocket.json's pkforth and z80asm options reach the tools", { skip: !haveTo
     fs.writeFileSync(path.join(root, "src", "a.asm"), "    org 0100h\n    defb ANSWER\n    ret\n");
     let r = pocket(["build"], root);
     assert.equal(r.status, 0, r.out);
-    assert.match(r.out, /this includes 770 bytes for pkforth's stacks/);     // 512 + 128 + 8*16 + 2
+    assert.match(r.out, /this includes 642 bytes for pkforth's stacks/);     // 512 + 128 + 2 (no float stack without --float bcd)
     r = pocket(["build", "a"], root);
     assert.equal(r.status, 0, r.out);
     assert.deepEqual([...fs.readFileSync(path.join(root, "build", "a.bin"))], [42, 0xc9]);

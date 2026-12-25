@@ -290,27 +290,50 @@ This chapter lists every word pkforth knows on every target: first a summary in 
 |---|---|---|
 | [`>FLOAT`](#gt-float) | `( c-addr u -- r true \| false )` | Convert a string to a float. |
 | [`D>F`](#d-gt-f) | `( d -- r )` | Convert a double to a float. |
+| [`F!`](#f-store) | `( r a-addr -- )` | Store a float. |
 | [`F*`](#f-star) | `( r1 r2 -- r3 )` | Multiply. |
 | [`F+`](#f-plus) | `( r1 r2 -- r3 )` | Add. |
+| [`F,`](#f-comma) (T) | `( r -- )` | Store a float at `HERE`. |
 | [`F-`](#f-minus) | `( r1 r2 -- r3 )` | Subtract r2 from r1. |
 | [`F.`](#f-dot) | `( r -- )` | Print a float and a space. |
 | [`F/`](#f-slash) | `( r1 r2 -- r3 )` | Divide r1 by r2. |
 | [`F0<`](#f0-lt) | `( r -- flag )` | True if r is negative. |
 | [`F0=`](#f0-eq) | `( r -- flag )` | True if r is zero. |
 | [`F<`](#f-lt) | `( r1 r2 -- flag )` | True if r1 < r2. |
+| [`F<=`](#f-lt-eq) | `( r1 r2 -- flag )` | True if r1 ≤ r2. |
+| [`F<>`](#f-lt-gt) | `( r1 r2 -- flag )` | True if r1 ≠ r2. |
 | [`F=`](#f-eq) | `( r1 r2 -- flag )` | True if equal. |
+| [`F>`](#f-gt) | `( r1 r2 -- flag )` | True if r1 > r2. |
+| [`F>=`](#f-gt-eq) | `( r1 r2 -- flag )` | True if r1 ≥ r2. |
 | [`F>D`](#f-gt-d) | `( r -- d )` | Convert a float to a double, rounding toward zero. |
 | [`F>S`](#f-gt-s) | `( r -- n )` | Convert a float to a single, rounding toward zero. |
+| [`F@`](#f-fetch) | `( a-addr -- r )` | Fetch a float. |
 | [`FABS`](#fabs) | `( r1 -- r2 )` | The absolute value. |
+| [`FALIGN`](#falign) | `( -- )` | Nothing: floats need no alignment. |
+| [`FALIGNED`](#faligned) | `( addr -- a-addr )` | The address itself. |
+| [`FCONSTANT`](#fconstant) (T) | `( r "name" -- )` | Define a float constant. |
+| [`FDEPTH`](#fdepth) | `( -- +n )` | The number of floats on the float stack. |
+| [`FDROP`](#fdrop) | `( r -- )` | Drop the top float. |
+| [`FDUP`](#fdup) | `( r -- r r )` | Duplicate the top float. |
+| [`FLITERAL`](#fliteral) (C) | `( r -- )` | Compile a float literal. |
+| [`FLOAT+`](#float-plus) | `( a-addr1 -- a-addr2 )` | The address of the next float. |
+| [`FLOATS`](#floats) | `( n1 -- n2 )` | The size of n1 floats. |
 | [`FLOOR`](#floor) | `( r1 -- r2 )` | Round down, to an integer value. |
 | [`FMAX`](#fmax) | `( r1 r2 -- r3 )` | The greater of the two. |
 | [`FMIN`](#fmin) | `( r1 r2 -- r3 )` | The smaller of the two. |
 | [`FNEGATE`](#fnegate) | `( r1 -- r2 )` | Change the sign. |
+| [`FNIP`](#fnip) | `( r1 r2 -- r2 )` | Drop the second float. |
+| [`FOVER`](#fover) | `( r1 r2 -- r1 r2 r1 )` | Copy the second float on top. |
+| [`FROT`](#frot) | `( r1 r2 r3 -- r2 r3 r1 )` | Rotate the third float to the top. |
 | [`FROUND`](#fround) | `( r1 -- r2 )` | Round to the nearest integer value; halves to even. |
+| [`FSWAP`](#fswap) | `( r1 r2 -- r2 r1 )` | Exchange the top two floats. |
 | [`FTRUNC`](#ftrunc) | `( r1 -- r2 )` | Round toward zero, to an integer value. |
-| [`PRECISION`](#precision) | `( -- u )` | The number of digits `F.` prints: 7 unless changed with `TO`. |
+| [`FTUCK`](#ftuck) | `( r1 r2 -- r2 r1 r2 )` | Copy the top float below the second. |
+| [`FVARIABLE`](#fvariable) (T) | `( "name" -- )` | Define a float variable. |
+| [`PRECISION`](#precision) | `( -- u )` | The number of digits `F.` prints: 7 (10 with `--float bcd`) unless changed. |
 | [`REPRESENT`](#represent) | `( r c-addr u -- n flag1 flag2 )` | The first u digits of r, its decimal exponent and its sign. |
 | [`S>F`](#s-gt-f) | `( n -- r )` | Convert a single to a float. |
+| [`SET-PRECISION`](#set-precision) | `( u -- )` | Set `PRECISION`. |
 
 ## 5.2 Stack
 
@@ -2665,7 +2688,7 @@ Compile another source file here. It is looked for in the including file's folde
 
 ### Exceptions
 
-Codes are Forth850's: -1 `ABORT`, -2 `ABORT"`, -11 result out of range (`D>S`, `F>S`, `F>D`), -28 BREAK pressed (PC-G850VS), -256 unset `DEFER`. The float words raise no exception of their own: they give infinities and NaNs (see [5.12](#512-floating-point)). Some PC-G850VS words raise others: see [chapter 9.2](platforms/g850-words.md). An exception that nothing catches ends the program with `ERROR n` (nothing for -1 and -2; `ABORT"` shows its message).
+Codes are Forth850's: -1 `ABORT`, -2 `ABORT"`, -11 result out of range (`D>S`, `F>S`, `F>D`), -28 BREAK pressed (PC-G850VS), -256 unset `DEFER`. With the IEEE formats, the float words raise no exception of their own: they give infinities and NaNs (see [5.12](#512-floating-point)); with `--float bcd`, they raise BASIC's errors ([9.2.10](platforms/g850-words.md#9210-basics-numbers)). Some PC-G850VS words raise others: see [chapter 9.2](platforms/g850-words.md). An exception that nothing catches ends the program with `ERROR n` (nothing for -1 and -2; `ABORT"` shows its message).
 
 <a id="catch"></a>
 #### `CATCH` `( ... xt -- ... 0 | ... n )` (C)
@@ -2751,15 +2774,147 @@ Write a byte to an I/O port. (With `--target z80`, port 1 is the console.)
 Prints `Hi`.
 ## 5.12 Floating point
 
-pkforth's floats are IEEE 754 single precision (binary32), complete: every operation gives the IEEE result, rounded to the nearest float (ties to even), the same bits on every processor and in the compiler.
+pkforth has three float formats, chosen with `--float` ([2](02-command-line.md)). The float words of this section work with each, and give the same results where the formats can represent them:
 
-- **Format.** About 7 significant digits, from about 1.2E-38 to 3.4E38, then the subnormal numbers down to 1.4E-45. A result that is too large is an infinity, and one without a value (`0E 0E F/`, infinity minus infinity) is a NaN ("not a number"). Zero has a sign: `0E FNEGATE` is -0, which equals 0. The float words raise no exception, except [`F>D`](#f-gt-d) and [`F>S`](#f-gt-s) (-11) for a float that is not in their range. `F.` prints `inf`, `-inf` and `nan`.
-- **On the stack.** A float takes two cells on the data stack, like a double, with the high cell on top: the high 16 bits of the float, sign-extended to a cell, then the low 16 bits. As in Forth850, there is no separate float stack. The double-cell words work on floats: `2DUP` `2DROP` `2SWAP` `2OVER` `2@` `2!` `2VARIABLE` `2CONSTANT` `2LITERAL`.
-- **Literals.** `1E`, `1.5E3`, `-2.5e-3`: see [5.13](#513-number-syntax). `1.5` without an `E` is a double, not a float. A literal is the float nearest to its value (its first 9 significant digits), as `>FLOAT` gives.
-- **The machine's routines.** `F+` `F-` `F*` `F/` `FTRUNC` `FLOOR` `FROUND` `FNEGATE` `FABS` `D>F` `F>D` are the processor's own code: `rt/z80/fmath_*.asm` for the Z80. So is `F.SCALE` ([5.15](#515-internal-names)), the core of `REPRESENT` and `F.`. The other float words are in Forth, in the prelude (`lib/prelude.fs`), built from them. `>FLOAT` and `REPRESENT` compute with integers as long as needed: their digits are exact.
-- **Processors.** Floats work on every back end, with the same bits: the Z80 and the eZ80 (whose runtime is the Z80's, in ADL mode), the 68000 and the LH5801 each have their float runtime in assembly (`rt/CPU/`). The words of [5.12](#512-floating-point) that are not primitives (`>FLOAT`, `REPRESENT`, `F.`, the comparisons) are Forth in the prelude, the same on every processor.
-- **At compile time.** Float literals, and float words on literals, are computed while compiling, by the compiler's own IEEE arithmetic (`src/fmath.c`), which gives the same bits as the machine. So `1E 3E F/` compiles to its result.
-- **Code.** A program includes only the routines that it uses: about 600 bytes on the Z80 for `F+` and `F-`, 1,300 for the four operations, and about 2,400 for a program that prints with `F.` (`>FLOAT`, whose exact conversion is in Forth, adds about 3,000). By default, each float word in the code is inline: 9 to 20 bytes around the call to its routine. With `--size`, it is a 3-byte call instead.
+| `--float` | Format | Where the floats are |
+|---|---|---|
+| `f32` (the default) | IEEE 754 single precision (binary32) | two cells on the data stack |
+| `f32-stack` | the same | a float stack of their own, 4 bytes each |
+| `bcd` (`--target g850` only) | the PC-G850's BASIC numbers, 10 decimal digits ([9.2.10](platforms/g850-words.md#9210-basics-numbers)) | a float stack of their own, 8 bytes each |
+
+- **The float stack.** With `f32-stack` and `bcd`, floats have a stack of their own, as in most Forths: `1E 2E F+` leaves nothing on the data stack. It holds 16 floats; `--fstack N` changes that. Nothing checks its depth at run time. The stack comments show it as `F:` where the two stacks meet: `F>S` is `( -- n ) ( F: r -- )`. Elsewhere, `r` is a float, on the data stack or on the float stack according to the format. A program that uses the float words only (`FDUP` and not `2DUP`, `F@` and not `2@`, `FCONSTANT` and not `2CONSTANT`) works with each format.
+- **On the data stack.** With `f32`, a float takes two cells on the data stack, like a double, with the high cell on top: the high 16 bits of the float, sign-extended to a cell, then the low 16 bits. As in Forth850, there is no separate float stack. The double-cell words then work on floats too: `2DUP` `2DROP` `2SWAP` `2OVER` `2@` `2!` `2VARIABLE` `2CONSTANT` `2LITERAL`.
+- **IEEE.** With `f32` and `f32-stack`, every operation gives the IEEE result, rounded to the nearest float (ties to even), the same bits on every processor and in the compiler. About 7 significant digits, from about 1.2E-38 to 3.4E38, then the subnormal numbers down to 1.4E-45. A result that is too large is an infinity, and one without a value (`0E 0E F/`, infinity minus infinity) is a NaN ("not a number"). Zero has a sign: `0E FNEGATE` is -0, which equals 0. The float words raise no exception, except [`F>D`](#f-gt-d) and [`F>S`](#f-gt-s) (-11) for a float that is not in their range. `F.` prints `inf`, `-inf` and `nan`.
+- **BASIC's numbers.** With `bcd`, the floats are BASIC's, computed by the ROM's routines: 10 digits, from 1E-99 to 9.999999999E99, with neither infinities, NaNs nor -0; an overflow throws -43, a division by zero -42 ([9.2.10](platforms/g850-words.md#9210-basics-numbers)). BASIC's functions are there too (`FSQRT` `FSIN` `FLN` `F**`…), and `PRECISION` is 10.
+- **Literals.** `1E`, `1.5E3`, `-2.5e-3`: see [5.13](#513-number-syntax). `1.5` without an `E` is a double, not a float. An IEEE literal is the float nearest to its value (its first 9 significant digits), as `>FLOAT` gives.
+- **The machine's routines.** With the IEEE formats, `F+` `F-` `F*` `F/` `FTRUNC` `FLOOR` `FROUND` `FNEGATE` `FABS` `D>F` `F>D` are the processor's own code: `rt/z80/fmath_*.asm` for the Z80. So is `F.SCALE` ([5.15](#515-internal-names)), the core of `REPRESENT` and `F.`. The other float words are in Forth, in the prelude (`lib/prelude.fs`), built from them; `lib/float/f32-stack.fs` and `lib/float/bcd.fs` give the words of the other two formats. `>FLOAT` and `REPRESENT` compute with integers as long as needed: their digits are exact.
+- **Processors.** IEEE floats work on every back end, with the same bits: the Z80 and the eZ80 (whose runtime is the Z80's, in ADL mode), the 68000 and the LH5801 each have their float runtime in assembly (`rt/CPU/`). The words of [5.12](#512-floating-point) that are not primitives (`>FLOAT`, `REPRESENT`, `F.`, the comparisons) are Forth in the prelude, the same on every processor.
+- **At compile time.** Float literals, and float words on literals, are computed while compiling, by the compiler's own IEEE arithmetic (`src/fmath.c`), which gives the same bits as the machine. So `1E 3E F/` compiles to its result. With `bcd`, only literals, `FCONSTANT` and the float stack's words are computed while compiling.
+- **Code.** A program includes only the routines that it uses: about 600 bytes on the Z80 for `F+` and `F-`, 1,300 for the four operations, and about 2,400 for a program that prints with `F.` (`>FLOAT`, whose exact conversion is in Forth, adds about 3,000). By default, each float word in the code is inline: 9 to 20 bytes around the call to its routine. With `--size`, it is a 3-byte call instead. `f32-stack` adds the float stack's words, in Forth.
+
+<a id="fdup"></a>
+#### `FDUP` `( r -- r r )`
+
+Duplicate the top float.
+
+<a id="fdrop"></a>
+#### `FDROP` `( r -- )`
+
+Drop the top float.
+
+<a id="fswap"></a>
+#### `FSWAP` `( r1 r2 -- r2 r1 )`
+
+Exchange the top two floats.
+
+<a id="fover"></a>
+#### `FOVER` `( r1 r2 -- r1 r2 r1 )`
+
+Copy the second float on top.
+
+```forth
+: MAIN  1E 2E FSWAP F. F.  3E FDUP F* F.  1E 2E FOVER F- F* F.  4E 5E FDROP F. ;
+```
+Prints `1. 2. 9. 1. 4.`.
+
+<a id="frot"></a>
+#### `FROT` `( r1 r2 r3 -- r2 r3 r1 )`
+
+Rotate the third float to the top.
+
+<a id="fnip"></a>
+#### `FNIP` `( r1 r2 -- r2 )`
+
+Drop the second float.
+
+<a id="ftuck"></a>
+#### `FTUCK` `( r1 r2 -- r2 r1 r2 )`
+
+Copy the top float below the second.
+
+```forth
+: MAIN  1E 2E 3E FROT F. F. F.  1E 2E FNIP F.  1E 2E FTUCK F. F. F. ;
+```
+Prints `1. 3. 2. 2. 2. 1. 2.`.
+
+<a id="fdepth"></a>
+#### `FDEPTH` `( -- +n )`
+
+The number of floats on the float stack. With `--float f32`, which has none, the number of cells on the data stack divided by 2.
+
+```forth
+: MAIN  1E 2E FDEPTH . FDROP FDROP ;
+```
+Prints `2`.
+
+<a id="f-fetch"></a>
+#### `F@` `( a-addr -- r )`
+
+The float stored at a-addr.
+
+<a id="f-store"></a>
+#### `F!` `( r a-addr -- )`
+
+Store r at a-addr.
+
+<a id="floats"></a>
+#### `FLOATS` `( n1 -- n2 )`
+
+The size of n1 floats in bytes: 4 per float, 8 with `--float bcd`.
+
+<a id="float-plus"></a>
+#### `FLOAT+` `( a-addr1 -- a-addr2 )`
+
+The address of the next float: `1 FLOATS +`.
+
+<a id="faligned"></a>
+#### `FALIGNED` `( addr -- a-addr )`
+
+The address itself: floats need no alignment.
+
+<a id="falign"></a>
+#### `FALIGN` `( -- )`
+
+Nothing: floats need no alignment.
+
+```forth
+CREATE T  3 FLOATS ALLOT
+: MAIN  1.5E T F!  2.5E T FLOAT+ F!  T F@ T FLOAT+ F@ F+ F. ;
+```
+Prints `4.`.
+
+<a id="fconstant"></a>
+#### `FCONSTANT` `( r "name" -- )` (T)
+
+Define name, which pushes r. With `--float f32`, the same as `2CONSTANT`.
+
+<a id="fvariable"></a>
+#### `FVARIABLE` `( "name" -- )` (T)
+
+Define name, which pushes the address of room for one float, set to 0.
+
+<a id="f-comma"></a>
+#### `F,` `( r -- )` (T)
+
+Reserve the room of a float at `HERE`, and store r in it.
+
+```forth
+3E FCONSTANT THREE
+FVARIABLE V
+CREATE PAIR  1E F, 2E F,
+: MAIN  THREE V F!  V F@ PAIR FLOAT+ F@ F* F. ;
+```
+Prints `6.`.
+
+<a id="fliteral"></a>
+#### `FLITERAL` `( r -- ) ( run time: -- r )` (C)
+
+Compile r as a literal in the definition being compiled, as `LITERAL` does for a cell.
+
+```forth
+: MAIN  [ 1E 4E F/ ] FLITERAL F. ;
+```
+Prints `.25`.
 
 <a id="f-plus"></a>
 #### `F+` `( r1 r2 -- r3 )`
@@ -2891,6 +3046,31 @@ True if r1 < r2. False when either is a NaN.
 ```
 Prints `-1 0`.
 
+<a id="f-lt-gt"></a>
+#### `F<>` `( r1 r2 -- flag )`
+
+True if r1 ≠ r2. True when either is a NaN.
+
+<a id="f-gt"></a>
+#### `F>` `( r1 r2 -- flag )`
+
+True if r1 > r2.
+
+<a id="f-lt-eq"></a>
+#### `F<=` `( r1 r2 -- flag )`
+
+True if r1 ≤ r2.
+
+<a id="f-gt-eq"></a>
+#### `F>=` `( r1 r2 -- flag )`
+
+True if r1 ≥ r2. `F>`, `F<=` and `F>=` are false when either is a NaN.
+
+```forth
+: MAIN  1E 2E F<> .  1E 2E F> .  2E 2E F<= .  1E 2E F>= . ;
+```
+Prints `-1 0 -1 0`.
+
 <a id="f0-eq"></a>
 #### `F0=` `( r -- flag )`
 
@@ -2983,6 +3163,16 @@ The number of significant digits that `F.` prints: a `VALUE`, 7 unless changed w
 : MAIN  2E 3E F/ F.  3 TO PRECISION 2E 3E F/ F. ;
 ```
 Prints `.6666667 .667`.
+
+<a id="set-precision"></a>
+#### `SET-PRECISION` `( u -- )`
+
+Set `PRECISION`: `u TO PRECISION`.
+
+```forth
+: MAIN  4 SET-PRECISION  2E 3E F/ F. ;
+```
+Prints `.6667`.
 
 <a id="f-dot"></a>
 #### `F.` `( r -- )`

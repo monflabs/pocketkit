@@ -5,8 +5,9 @@
     python3 tools/g850build.py examples/forth/loan.fs [--org 0100] [PKFORTH-OPTIONS]
 
 An assembly source is assembled with z88dk; it must start with "org" at the same address
-(default 0100h). A Forth source (.fs) is compiled and assembled by pkforth, with --target g850
-and the options given (such as --size; --org is passed on too): pkforth, in ../pkforth/, is
+(default 0100h). A Forth source (.fs) is compiled and assembled by pkforth, with --target g850,
+the options of the source's "\ pkforth" lines (such as "\ pkforth --float bcd"), then those
+given (such as --size; --org is passed on too): pkforth, in ../pkforth/, is
 built first if it is missing or older than its sources, so it never needs to be called by its
 path. Its assembly is build/NAME.asm.
 
@@ -23,18 +24,32 @@ import os, subprocess, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PKFORTH_DIR = os.path.join(os.path.dirname(ROOT), "pkforth")
-STACKS = {"--dstack": 256, "--rstack": 128, "--bstack": 16}   # pkforth's defaults (bstack in numbers)
+STACKS = {"--dstack": 256, "--rstack": 128, "--fstack": 16}   # pkforth's defaults (fstack in numbers)
 
 
 def stack_bytes(options):
     """Bytes pkforth puts at the end of the USER area: the stacks the options ask for, the
-    B-stack at 8 bytes a number, and the 2-byte spare cell."""
+    float stack of --float bcd at 8 bytes a number, and the 2-byte spare cell. (--float
+    f32-stack keeps its float stack in the program.)"""
     size = dict(STACKS)
+    bcd = False
     for i, a in enumerate(options[:-1]):
         if a in size:
             v = options[i + 1]
             size[a] = int(v[2:], 16) if v.lower().startswith("0x") else int(v[:-1], 16) if v.lower().endswith("h") else int(v)
-    return size["--dstack"] + size["--rstack"] + 8 * size["--bstack"] + 2
+        elif a == "--float":
+            bcd = options[i + 1] == "bcd"
+    return size["--dstack"] + size["--rstack"] + (8 * size["--fstack"] if bcd else 0) + 2
+
+
+def source_options(src):
+    """The pkforth options of a Forth source's "\\ pkforth OPTIONS" lines."""
+    opts = []
+    with open(src, encoding="latin-1") as f:
+        for line in f:
+            if line.startswith("\\ pkforth "):
+                opts += line.split()[2:]
+    return opts
 
 
 def pkforth():
@@ -93,6 +108,8 @@ def main():
     src = sources[0]
     forth = src.lower().endswith(".fs")
     options = [a for a in args if a != src]
+    if forth:
+        options = source_options(src) + options
     if options and not forth:
         sys.exit("unknown option %s (pkforth's options go with a .fs source)" % options[0])
     name = os.path.splitext(os.path.basename(src))[0]

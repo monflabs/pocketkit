@@ -86,7 +86,7 @@ All four show the same screens: a title, `MULTIPLES OF n` while they cross out, 
 | Program | Language | Its numbers | Its flags |
 |---|---|---|---|
 | [`basic/sieve.bas`](https://github.com/monflabs/pocketkit/blob/main/Sharp-PC-G850VS/examples/basic/sieve.bas) | BASIC, interpreted by the ROM | BASIC's: 10-digit decimal (BCD), 8 bytes | the array `F(9,99)`, 8 bytes each |
-| [`forth/sieve-b.fs`](https://github.com/monflabs/pocketkit/blob/main/Sharp-PC-G850VS/examples/forth/sieve-b.fs) | pkforth | BASIC's, in BASIC's variables, by the ROM's arithmetic (`B+`, `B*`…) | the same array `F(9,99)` |
+| [`forth/sieve-b.fs`](https://github.com/monflabs/pocketkit/blob/main/Sharp-PC-G850VS/examples/forth/sieve-b.fs) | pkforth | BASIC's, in BASIC's variables, by the ROM's arithmetic (`--float bcd`: `F+`, `F*`…) | the same array `F(9,99)` |
 | [`forth/sieve-f.fs`](https://github.com/monflabs/pocketkit/blob/main/Sharp-PC-G850VS/examples/forth/sieve-f.fs) | pkforth | floats: IEEE single precision, 4 bytes ([5.12](../05-words.md#512-floating-point)) | a table of 1000 floats |
 | [`forth/sieve.fs`](https://github.com/monflabs/pocketkit/blob/main/Sharp-PC-G850VS/examples/forth/sieve.fs) | pkforth | 16-bit integers | a table of 1000 bytes |
 
@@ -97,13 +97,13 @@ All four show the same screens: a title, `MULTIPLES OF n` while they cross out, 
 | Program | The whole program | The sieve alone, nothing on the screen | Faster than BASIC (sieve alone) |
 |---|---|---|---|
 | `sieve.bas`, BASIC | 245,104,027 T (30.64 s) | 243,557,838 T (30.44 s) | 1× |
-| `sieve-b.fs`, BASIC's numbers | 138,286,664 T (17.29 s) | 137,268,907 T (17.16 s) | **1.8×** |
+| `sieve-b.fs`, BASIC's numbers | 138,397,154 T (17.30 s) | 137,371,261 T (17.17 s) | **1.8×** |
 | `sieve-f.fs`, floats | 8,905,073 T (1.113 s) | 7,966,117 T (0.996 s) | **31×** |
 | `sieve.fs`, integers | 1,483,759 T (0.185 s) | 552,913 T (0.069 s) | **440×** |
 
 What each step costs, from the sieve-alone times:
 - **The interpreter: 44 % of BASIC's time.** `sieve.bas` and `sieve-b.fs` do the same arithmetic on the same variables; the 13.3 s between them is the ROM reading each line again each time it runs it: its keywords, its expressions, its line numbers for `NEXT`.
-- **BASIC's decimal numbers: 17 times slower than floats.** `sieve-b.fs` takes 17.2 s where `sieve-f.fs` takes 1.0 s. Each `B` word copies its numbers to the ROM's registers and back and calls the ROM's 10-digit BCD arithmetic ([9.2.10](g850-words.md#9210-basics-numbers)); the variables `I`, `J`… are a copy of 8 bytes from a fixed address, but each read or write of `F(,)` finds the array in BASIC's table by its name, and the flags pay BASIC's row and column. That last part cannot be avoided with BASIC's numbers: BASIC's variables and arrays are the only place to keep them.
+- **BASIC's decimal numbers: 17 times slower than floats.** `sieve-b.fs` takes 17.2 s where `sieve-f.fs` takes 1.0 s. Each float word copies its numbers to the ROM's registers and back and calls the ROM's 10-digit BCD arithmetic ([9.2.10](g850-words.md#9210-basics-numbers)); the variables `I`, `J`… are a copy of 8 bytes from a fixed address, but each read or write of `F(,)` finds the array in BASIC's table by its name, and the flags pay BASIC's row and column. That last part cannot be avoided with BASIC's numbers: BASIC's variables and arrays are the only place to keep them.
 - **Floats: 14 times slower than integers.** `sieve-f.fs` takes 1.0 s, `sieve.fs` 0.069 s. A float add or compare is a call to the float library, on 4 bytes, where an integer one is a few Z80 instructions on a register; and the loops are `BEGIN … WHILE … REPEAT` on float variables in memory, where `sieve.fs`'s `DO` loop keeps its integer index in a register.
 - **The screen** costs about the same in all four, 0.1 to 0.2 s for these few lines, because all of them call the ROM's routines to print. In `sieve.fs` that is 63 % of the run: a program that prints a lot gains less than its computation does.
 
@@ -112,7 +112,7 @@ What each step costs, from the sieve-alone times:
 | Program | Program | Data | To reserve |
 |---|---|---|---|
 | `sieve.bas` | 404 bytes | the array: 8,007 bytes (7 for its name, 8 per element: the PC-G850VS manual, 5.2.4) | nothing: BASIC is in ROM; about 8.4 KB of BASIC's memory |
-| `sieve-b.fs` | 2,258-byte file | the same array, in BASIC's memory above the USER area | `USER0BFF` (2.8 KB), plus the 8 KB array |
+| `sieve-b.fs` | 3,431-byte file, with the 1 KB ring of `STR$` | the same array, in BASIC's memory above the USER area | `USER10FF` (4 KB), plus the 8 KB array |
 | `sieve-f.fs` | 6,918-byte file, with its table of 1000 floats (4,000 bytes) | in the file | `USER1EFF` (7.7 KB) |
 | `sieve.fs` | 2,269-byte file, with its table of 1000 bytes | in the file | `USER0BFF` (2.8 KB) |
 

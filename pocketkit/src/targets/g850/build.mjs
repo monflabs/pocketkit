@@ -11,15 +11,20 @@ import { fail, mkdirp, parseNum, hex4 } from "../../core/util.mjs";
 import { ihex, typein } from "../../core/ihex.mjs";
 import { parseForth } from "./directives.mjs";
 
-export const STACKS = { "--dstack": 256, "--rstack": 128, "--bstack": 16 };   // pkforth's defaults (bstack in numbers)
+export const STACKS = { "--dstack": 256, "--rstack": 128, "--fstack": 16 };   // pkforth's defaults (fstack in numbers)
 export const LIMIT = 0x7700;            // the system work area starts here
 export const PKFORTH_TARGET = "g850";   // pkforth's --target for this machine
 
-/** Bytes pkforth puts at the end of the USER area: the stacks, 8 bytes a B-stack number, a spare cell. */
+/** Bytes pkforth puts at the end of the USER area: the stacks, 8 bytes a number of the float stack
+ *  of --float bcd (--float f32-stack keeps its own in the program), a spare cell. */
 export function stackBytes(opts) {
     const size = { ...STACKS };
-    for (let i = 0; i < opts.length - 1; i++) if (opts[i] in size) size[opts[i]] = parseNum(opts[i + 1]);
-    return size["--dstack"] + size["--rstack"] + 8 * size["--bstack"] + 2;
+    let bcd = false;
+    for (let i = 0; i < opts.length - 1; i++) {
+        if (opts[i] in size) size[opts[i]] = parseNum(opts[i + 1]);
+        else if (opts[i] === "--float") bcd = opts[i + 1] === "bcd";
+    }
+    return size["--dstack"] + size["--rstack"] + (bcd ? 8 * size["--fstack"] : 0) + 2;
 }
 
 export function isForth(src) { return /\.(fs|fth|4th|f)$/i.test(src); }

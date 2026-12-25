@@ -167,11 +167,11 @@ static void walk_word(Walk *k, Word *w)
                 diag_error(x->loc, "%s is only available at compile time (outside definitions)", prim_info[x->a].name);
             if ((prim_info[x->a].flags & PF_MACHINE) && !platform_provides(k->p->plat, prim_needs((Prim)x->a))) {
                 char buf[200];
-                /* the primitives that a parsing word (B@ B! B# DIM BERASE) compiles carry its
+                /* the primitives that a parsing word (B@ B! DIM BERASE) compiles carry its
                  * name in b (compile.c), and its error is given once */
-                static const char *parsing[] = { NULL, "B@", "B!", "B#", "DIM", "BERASE" };
+                static const char *parsing[] = { NULL, "B@", "B!", "DIM", "BERASE" };
                 static Loc last;
-                const char *nm = x->b > 0 && x->b < 6 ? parsing[x->b] : prim_info[x->a].name;
+                const char *nm = x->b > 0 && x->b < 5 ? parsing[x->b] : prim_info[x->a].name;
                 if (!(x->b > 0 && x->loc.file == last.file && x->loc.line == last.line && x->loc.col == last.col))
                     diag_error(x->loc, "%s is only available with %s", nm,
                                platforms_providing(prim_needs((Prim)x->a), buf, sizeof buf));

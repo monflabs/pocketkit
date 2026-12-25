@@ -15,6 +15,9 @@ or, for several lines, by "Prints:" and a ```text block. The program is compiled
 --target z80 and run on z80sim; its output, without trailing spaces and blank lines, must be
 exactly that. Blocks without such a line are not run.
 
+pkforth's options for an example: a "\\ pkforth OPTIONS" line in it, or, for all the examples
+that follow in the page, a line "<!-- pkforth: OPTIONS -->" (an empty one ends them).
+
 Examples of the PC-G850VS pages (platforms/g850-words.md and platforms/g850.md), and any
 in a heading marked (G), are
 skipped here: Sharp-PC-G850VS/forth/doc_examples.py compiles them with --target g850 and runs
@@ -38,6 +41,8 @@ import machine  # noqa: E402
 BLOCK = re.compile(r"^```forth\n((?:(?!```).)*?)^```\n", re.M | re.S)
 PRINTS = re.compile(r"\s*Prints(?: `([^`\n]*)`\.?|:\n+```text\n(.*?)^```)", re.M | re.S)
 HEADING = re.compile(r"^#+ .*$", re.M)
+OPTIONS = re.compile(r"^<!-- pkforth:(.*?)-->$", re.M)
+SRC_OPTIONS = re.compile(r"^\\ pkforth (.*)$", re.M)
 
 
 def pages():
@@ -63,7 +68,11 @@ def blocks(text, g850=False):
         p = PRINTS.match(text, m.end())
         want = None if not p else p.group(1) if p.group(1) is not None else p.group(2)
         heads = HEADING.findall(text, 0, m.start())
-        yield (text[:m.start()].count("\n") + 1, m.group(1), want,
+        opts = OPTIONS.findall(text, 0, m.start())
+        src = m.group(1)
+        if opts and opts[-1].strip():
+            src = "\\ pkforth %s\n" % opts[-1].strip() + src
+        yield (text[:m.start()].count("\n") + 1, src, want,
                g850 or (bool(heads) and heads[-1].endswith("(G)")))
 
 
@@ -85,7 +94,8 @@ def run(src, name, m, out=OUT, execute=True):
     """compile with m's target and run on m: (screen or output text, error)"""
     fs, asm = os.path.join(out, name + ".fs"), os.path.join(out, name + ".asm")
     open(fs, "w").write(src)
-    r = subprocess.run([machine.PKFORTH, "--target", m.target, fs, "-o", asm], capture_output=True, text=True)
+    opts = [o for line in SRC_OPTIONS.findall(src) for o in line.split()]
+    r = subprocess.run([machine.PKFORTH, "--target", m.target] + opts + [fs, "-o", asm], capture_output=True, text=True)
     if r.returncode:
         return None, "does not compile: " + r.stderr.strip()
     if not execute:

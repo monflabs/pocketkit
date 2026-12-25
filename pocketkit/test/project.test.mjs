@@ -21,7 +21,7 @@ test("a Forth project from new to build", { skip: !haveTools && "the native tool
     assert.equal(r.status, 0, r.out);
     assert.match(r.out, /\|144 +\|/);
     r = pocket(["build"], root);
-    assert.match(r.out, /USER0BFF/);
+    assert.match(r.out, /USER0AFF/);                // 0967h + 386 bytes of stacks
     assert.ok(fs.readFileSync(path.join(root, "build", "main.hex"), "utf8").endsWith(":00000001FF\r\n"));
     r = pocket(["add", "hi", "--asm"], root);
     assert.equal(r.status, 0, r.out);

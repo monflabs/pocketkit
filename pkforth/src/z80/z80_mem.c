@@ -162,6 +162,8 @@ int v_type(G *g)
     }
     if (top(0)->kind == IT_REG && top(0)->r == R_DE && top(1)->kind == IT_REG && top(1)->r == R_BC) {
         ins(g, "push    de"); ins(g, "ld      d, b"); ins(g, "ld      e, c"); ins(g, "pop     bc");
+        top(0)->r = R_BC;                       /* the length is in BC now, the address in DE */
+        top(1)->r = R_DE;
     } else {
         if (top(1)->kind == IT_REG && top(1)->r == R_BC) {   /* addr first, out of BC */
             if (!to_reg(g, 1, R_DE)) return 0;

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """pkforth's BASIC numbers and strings against BASIC itself, on rt850: random expressions,
-written once in Forth with the B-words and the string words and once as BASIC text.
+written once in Forth with the float words of --float bcd and the string words and once as BASIC text.
 
 Numbers: operators, functions and comparisons. pkforth's program computes each expression and
 stores it in a variable A-Z with B! (rounded to 10 digits as BASIC stores it); BASIC's EVAL
@@ -28,10 +28,16 @@ import rt850machine as rm  # noqa: E402
 import runex  # noqa: E402
 
 OUT = os.path.join(rm.OUT, "bfuzz")
+# BASIC's functions and their names under --float bcd
+FWORD = {"SQR": "FSQRT", "SIN": "FSIN", "COS": "FCOS", "TAN": "FTAN", "ASN": "FASIN", "ACS": "FACOS",
+         "ATN": "FATAN", "LN": "FLN", "LOG": "FLOG", "EXP": "FEXP", "TEN": "FALOG", "CUR": "FCUR",
+         "SQU": "FSQU", "CUB": "FCUB", "RCP": "FRCP", "FACT": "FFACT", "ABS": "FABS", "SGN": "FSGN",
+         "INT": "FLOOR", "HSN": "FSINH", "HCS": "FCOSH", "HTN": "FTANH", "AHS": "FASINH", "AHC": "FACOSH",
+         "AHT": "FATANH", "DEG": "FDEG"}
 FN1 = ["SQR", "SIN", "COS", "TAN", "ASN", "ACS", "ATN", "LN", "LOG", "EXP", "TEN", "CUR", "SQU", "CUB",
        "RCP", "FACT", "ABS", "SGN", "INT", "HSN", "HCS", "HTN", "AHS", "AHC", "AHT", "DEG"]
-OPS = [("+", "B+"), ("-", "B-"), ("*", "B*"), ("/", "B/"), ("^", "B^"), (" MOD ", "BMOD")]
-CMP = [("=", "B="), ("<>", "B<>"), ("<", "B<"), (">", "B>"), ("<=", "B<="), (">=", "B>=")]
+OPS = [("+", "F+"), ("-", "F-"), ("*", "F*"), ("/", "F/"), ("^", "F**"), (" MOD ", "FMOD")]
+CMP = [("=", "F="), ("<>", "F<>"), ("<", "F<"), (">", "F>"), ("<=", "F<="), (">=", "F>=")]
 ERR = {0x20: -43, 0x21: -42, 0x22: -46, 0x33: -11}      # bcd.asm, rt_b_err
 SLEN = 80                                               # a string result: length, characters
 SARR = 0x6000                                           # pkforth's string results
@@ -49,23 +55,28 @@ def literal(r):
     return d
 
 
+def flit(d):
+    """BASIC's literal as a float literal of --float bcd (an exponent is needed: 12E, 1.5E3)"""
+    return d if "E" in d.upper() else d + "E"
+
+
 def expression(r, depth):
     """(BASIC text, Forth code)"""
     t = r.random()
     if depth == 0 or t < .25:
         d = literal(r)
-        return ("(-%s)" % d, "B# -%s" % d) if r.random() < .3 else (d, "B# " + d)
+        return ("(-%s)" % d, "-%s" % flit(d)) if r.random() < .3 else (d, flit(d))
     if t < .5:
         f = r.choice(FN1)
         b, fo = expression(r, depth - 1)
-        return "%s (%s)" % (f, b), "%s B%s" % (fo, f)
+        return "%s (%s)" % (f, b), "%s %s" % (fo, FWORD[f])
     if t < .55:
         b, fo = expression(r, depth - 1)
-        return "-(%s)" % b, fo + " BNEGATE"
+        return "-(%s)" % b, fo + " FNEGATE"
     o, w = r.choice(CMP if t < .6 else OPS)
     a, fa = expression(r, depth - 1)
     b, fb = expression(r, depth - 1)
-    return "((%s)%s(%s))" % (a, o, b), "%s %s %s%s" % (fa, fb, w, " S>B" if t < .6 else "")
+    return "((%s)%s(%s))" % (a, o, b), "%s %s %s%s" % (fa, fb, w, " S>F" if t < .6 else "")
 
 
 def string_literal(r):
@@ -103,12 +114,12 @@ def string_expression(r, depth, top=False):
     if t < .55 and not STR_USED[0]:
         STR_USED[0] = True
         d = literal(r)
-        return "STR$ %s" % d, "B# %s STR$" % d
+        return "STR$ %s" % d, "%s STR$" % flit(d)
     if t < .6:
         d = literal(r)
         d = ("-" + d) if r.random() < .3 else d
         f = r.choice(["HEX$", "DMS$"]) if top else "HEX$"
-        return "%s (%s)" % (f, d), "B# %s %s" % (d, f)
+        return "%s (%s)" % (f, d), "%s %s" % (flit(d), f)
     a, fa = string_expression(r, depth - 1)
     n, fn = argument(r, depth - 1)
     if t < .7:
@@ -126,7 +137,7 @@ def run_forth(m, exprs):
     src.append(";")
     fs = os.path.join(OUT, "bfuzz.fs")
     open(fs, "w").write("\n".join(src) + "\n")
-    p = subprocess.run([rm.machine.build.PKFORTH, "--target", "g850", fs, "-o", fs[:-3] + ".asm"],
+    p = subprocess.run([rm.machine.build.PKFORTH, "--target", "g850", "--float", "bcd", fs, "-o", fs[:-3] + ".asm"],
                        capture_output=True, text=True)
     if p.returncode:
         raise RuntimeError(p.stderr)
@@ -144,7 +155,7 @@ def run_forth_strings(m, exprs):
     src.append(";")
     fs = os.path.join(OUT, "sfuzz.fs")
     open(fs, "w").write("\n".join(src) + "\n")
-    p = subprocess.run([rm.machine.build.PKFORTH, "--target", "g850", fs, "-o", fs[:-3] + ".asm"],
+    p = subprocess.run([rm.machine.build.PKFORTH, "--target", "g850", "--float", "bcd", fs, "-o", fs[:-3] + ".asm"],
                        capture_output=True, text=True)
     if p.returncode:
         raise RuntimeError(p.stderr)
@@ -325,7 +336,7 @@ def main(rounds=10, seed=1, depth=3):
                 if bad <= 10:
                     print("DIFF  %s\n      %s\n      pkforth %s THROW %d\n      BASIC   %s error %02Xh"
                           % (exprs[i][0], exprs[i][1], fv[i].hex(" "), fe[i], v.hex(" "), e))
-    print(("ok    " if not bad else "FAIL  ") + "%d expressions, pkforth's B-words against BASIC's EVAL (seed %d, depth %d)%s"
+    print(("ok    " if not bad else "FAIL  ") + "%d expressions, pkforth's float words (--float bcd) against BASIC's EVAL (seed %d, depth %d)%s"
           % (n, seed, depth, "" if not bad else ": %d differ" % bad))
     sn = sbad = 0
     for _ in range(rounds):

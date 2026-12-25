@@ -38,8 +38,8 @@ pocket build src/squares.fs
 ```text
 squares: 848 bytes, 0100h-044Fh
 wrote build/squares.bin, build/squares.hex, build/squares.txt, build/squares.asm
-on the machine: MON, then USER06FF (or larger), then load, then G100
-(this includes 514 bytes for pkforth's stacks; a program that uses files, CIRCLE or PAINT also needs BASIC's free memory above the USER area)
+on the machine: MON, then USER05FF (or larger), then load, then G100
+(this includes 386 bytes for pkforth's stacks; a program that uses files, CIRCLE or PAINT also needs BASIC's free memory above the USER area)
 ```
 
 The assembly pkforth wrote is `build/squares.asm` ([chapter 7](07-reading-the-output.md)): each line of Forth appears as a comment above its code.

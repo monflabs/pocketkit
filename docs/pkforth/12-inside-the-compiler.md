@@ -16,7 +16,7 @@ source ──► front end ──────► IR ──► analyser ──►
 
 `main()` (`src/main.c`) runs them in this order:
 
-1. **Options.** It reads the command line into the `Program` ([12.4](#124-the-program-representation)): the platform (`--target`), `--org`, the stack sizes (`--dstack`, `--rstack`, `--bstack`), `--no-break`, `--size`, `--no-opt`, the comment mode, and `-I` directories for `INCLUDE`. Then it selects the platform's processor (`cpu_select()`, [12.3](#123-foundations)), which sets the cell size, and allocates the memory that depends on it (`compiler_start()`).
+1. **Options.** It reads the command line into the `Program` ([12.4](#124-the-program-representation)): the platform (`--target`), `--org`, the stack sizes (`--dstack`, `--rstack`, `--fstack`), the float format (`--float`), `--no-break`, `--size`, `--no-opt`, the comment mode, and `-I` directories for `INCLUDE`. Then it selects the platform's processor (`cpu_select()`, [12.3](#123-foundations)), which sets the cell size, and allocates the memory that depends on it (`compiler_start()`).
 2. **Front end.** It compiles the prelude (the files of `lib/`, embedded in the program) with `c->in_prelude` set, then the user's file. Code outside definitions runs at once in the evaluator. Every definition becomes IR.
 3. **Entry word.** It picks the word to run: `--entry`, else `MAIN`, else the last colon definition that is not from the prelude and not a `DOES>` body.
 4. **`--run`** stops here: the evaluator runs the entry word on the host, printing to stdout. The tests use it to compare the evaluator with the compiled code.
@@ -120,7 +120,7 @@ Everything the stages share is in `src/ir/ir.h`.
 - `entry`: the word to run;
 - the data space built at compile time: `dmem` (64 KB), `dsize` (how much is used), and `dreloc`, which holds, for each byte offset, the symbol of an address stored there, or NULL ([12.7](#127-the-compile-time-evaluator));
 - `dsym`, the symbol of the data space (`forth_data`), and `syms`, every symbol;
-- the options: `opt`, `brk_mode` (0: no BREAK checks; 1: on backward branches; 2, also on calls, is planned and not used yet), `opt_size`, `comments`, `org`, `dstack`, `rstack`, `bstack` (the numbers of the B-stack of [BASIC's numbers](platforms/g850-words.md#9210-basics-numbers)), and `plat`, the platform.
+- the options: `opt`, `brk_mode` (0: no BREAK checks; 1: on backward branches; 2, also on calls, is planned and not used yet), `opt_size`, `comments`, `org`, `dstack`, `rstack`, `fmode` (the float format of `--float`: `FM_F32`, `FM_F32S`, `FM_BCD`), `fstack` (the numbers on its float stack), and `plat`, the platform.
 
 **`Word`** is one dictionary entry:
 
@@ -295,10 +295,10 @@ The back end then generates the word's code without checking anything. [4.8](04-
 
 **Strings.** `."`, `S"`, `C"` and `ABORT"` make a string symbol (`sym_str()`) and compile `I_SLIT`; `C"` adds the length byte. `ABORT"` compiles a test of `(CATCHING)` and `THROW -2`.
 
-**The prelude.** `main()` compiles the files embedded from `lib/` before the user's program, with `c->in_prelude` set, so their words get `from_prelude`. Then it compiles the target's own prelude, `platform_lib()` (`lib/targets/<name>.fs`), if it has one. A prelude word costs nothing unless the program uses it: like every word, it is emitted only if it is reachable.
+**The prelude.** `main()` compiles the files embedded from `lib/` before the user's program, with `c->in_prelude` set, so their words get `from_prelude`. Then it compiles the target's own prelude, `platform_lib()` (`lib/targets/<name>.fs`), if it has one. Last, `float_mode_start()` (`compile.c`) sets up the float format of `--float`: with `f32` nothing more (its words are in `lib/prelude.fs`); with `f32-stack` it compiles `lib/float/f32-stack.fs`, which redefines each float word over the float stack (a word is hidden until its `;`, so the new `F+` calls the prelude's); with `bcd` it gives the primitives of BASIC's numbers their `F` names (the table `bcd_alias`) and compiles `lib/float/bcd.fs` for the rest (`F.`, `>FLOAT`, `REPRESENT`, `F>D`, `STR$`…). A prelude word costs nothing unless the program uses it: like every word, it is emitted only if it is reachable.
 
-**BASIC's parsing words** (`--target g850`). `B#`, `B@`, `B!`, `DIM` and `BERASE` are compiler words (`S_BLIT`, `S_BFETCH`, `S_BSTORE`, `S_DIM`, `S_BERASE` in `special_run()`), because they read the word after them:
-- `B#` converts its number at compile time with `bcd_parse()` into the 8 bytes of a BASIC number, kept as a string symbol, and compiles it as a literal followed by the primitive `(B#)`.
+**BASIC's parsing words** (`--target g850`). `B@`, `B!`, `DIM` and `BERASE` are compiler words (`S_BFETCH`, `S_BSTORE`, `S_DIM`, `S_BERASE` in `special_run()`), because they read the word after them:
+- With `--float bcd`, a float literal is converted at compile time by `bcd_parse()` into the 8 bytes of a BASIC number, kept as a string symbol, and compiled as its address followed by the primitive that pushes it on the float stack.
 - `basic_name()` reads a BASIC name (`A`, `AB$`, `C()`, `M(,)`, `S$()*20`). A fixed variable `A` to `Z` becomes its address (78C8h − 8 × n); another name is compiled as its two name bytes, for the primitives that find it in BASIC's table at run time (`(BVR)`, `(BVW)`, `(BA1)`, `(BA2)`).
 - `emit_bprim()` puts the number of the parsing word in the `b` field of the `I_PRIM`, so that the analyser's error names `B@` rather than the internal primitive.
 
@@ -432,7 +432,7 @@ Every back end uses it; the engine's code is the Z80's, with its instructions re
 
 It writes the header last but prints it first. The header holds:
 - the banner and `org`;
-- `forth_start`: it saves the caller's SP in `rt_bsp`, runs the platform's start lines, sets `rt_sp0` (and `rt_rp` if the return stack is used, and `rt_bp`, the B-stack below the other stacks, if the code uses BASIC's numbers), then calls the entry word;
+- `forth_start`: it saves the caller's SP in `rt_bsp`, runs the platform's start lines, sets `rt_sp0` (and `rt_rp` if the return stack is used, and `rt_bp`, the float stack of `--float bcd` below the other stacks, if the code uses it), then calls the entry word;
 - `rt_exit`: it restores SP, runs the platform's exit lines, and returns.
 
 There are no sections: the data and the cells are `defb`/`defw` after the code.

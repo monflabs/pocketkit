@@ -29,6 +29,7 @@ QUICK = [["tests/run_tests.py"], ["tests/run_tests.py", "--target", "ez80"], ["t
          ["tests/run_tests.py", "--target", "m68k"], ["tests/run_tests.py", "--target", "ti92p"],
          ["tests/run_tests.py", "--target", "lh5801"], ["tests/run_tests.py", "--target", "pc1500"],
          ["tests/run_tests.py", "--cpu", "eval24"], ["tests/run_tests.py", "--cpu", "eval32"],
+         ["tests/run_tests.py", "--float", "f32-stack"], ["tests/run_tests.py", "--float", "f32-stack", "--target", "m68k"],
          ["tests/linking.py"], ["tests/asm_check.py"], ["tests/long_text.py"], ["tests/doc_examples.py"], ["tests/fmath/fmath_check.py"], ["tests/fconv.py"],
          ["tests/fops.py", "200"], ["tests/fops.py", "200", "1", "--target", "m68k"],
          ["tests/fops.py", "200", "1", "--target", "ez80"], ["tests/fops.py", "100", "1", "--target", "lh5801"]]
@@ -45,6 +46,9 @@ FULL = QUICK + [["tests/fuzz.py", "300", "1"], ["tests/fuzz.py", "300", "1", "--
                 ["tests/suite.py", "--target", "m68k"], ["tests/suite.py", "--target", "ti92p"],
                 ["tests/suite.py", "--target", "lh5801"], ["tests/suite.py", "--target", "pc1500"],
                 ["tests/suite.py", "--cpu", "eval24"], ["tests/suite.py", "--cpu", "eval32"],
+                ["tests/run_tests.py", "--float", "f32-stack", "--target", "ez80"],
+                ["tests/run_tests.py", "--float", "f32-stack", "--target", "lh5801"],
+                ["tests/run_tests.py", "--float", "f32-stack", "--cpu", "eval32"],
                 ["tests/bench.py"], ["tests/portable.py"], ["tests/sanitize.py"], ["tests/ez80check/ez80check.py"]]
 
 

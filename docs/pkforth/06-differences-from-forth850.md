@@ -13,7 +13,7 @@ The rows marked *tested* were run both ways: in the real Forth850 on the rt850 e
 | `R@` inside `DO … LOOP` | Returns loop data: the index and limit are on the return stack (`7 >R 5 0 DO R@ . LEAVE LOOP R> DROP` prints 32763) (*tested*) | Returns the value pushed with `>R` before the loop (prints 7) (*tested*). The standard leaves this undefined; don't rely on either |
 | `0<>`, `0>`, `D2*`, `D2/`, `ALIGN`, `ALIGNED` | Not present: `<ERR-13>`, an undefined word (*tested*) | Present (*tested*) |
 | Graphics, sound, files, serial port, printer, `WAITSEC`, `BATTERY?`, `POWER-OFF`, `PIN!` `PIN@` | Not present | Machine words of the PC-G850VS ([chapter 9.2](platforms/g850-words.md)): BASIC's graphics engine with BASIC's names, the Forth 2012 File-Access words on the RAM disk |
-| BASIC's numbers, variables and strings (`B+` `BSQR` `B.` `B@ AB` `DIM` `MID$` `S+`…) | Not present | BASIC's 10-digit decimal numbers, computed by the ROM, on a B-stack, BASIC's variables and arrays, and its string functions on Forth strings ([9.2.10](platforms/g850-words.md#9210-basics-numbers), [9.2.11](platforms/g850-words.md#9211-basics-strings)) |
+| BASIC's numbers, variables and strings (`FSQRT` `STR$` `B@ AB` `DIM` `MID$` `S+`…) | Not present | With `--float bcd`, the floats are BASIC's 10-digit decimal numbers, computed by the ROM, on a float stack; BASIC's variables and arrays, and its string functions on Forth strings ([9.2.10](platforms/g850-words.md#9210-basics-numbers), [9.2.11](platforms/g850-words.md#9211-basics-strings)) |
 | `GETKEY`, `KEY` | GETCHR shows the ROM's blinking cursor at BASIC's print position, which can be far from Forth's cursor | GETCHR runs with the ROM's cursor blink off (7965h bit 2); `KEY` shows Forth's cursor with `REVERSE`, as in Forth850 |
 | `TIB` | Holds the line typed at the prompt | Free for the program, but `CIRCLE` and `PAINT` use its first 112 bytes |
 | `HP`, hold area | Part of the system | `HP` is a `VALUE` in the prelude, with its own 40-byte hold area |
@@ -25,7 +25,7 @@ The rows marked *tested* were run both ways: in the real Forth850 on the rt850 e
 
 Behaviour that is kept on purpose:
 - `D>S` raises -11 when the double does not fit in -32768 … 65535 (*tested*: `70000. D>S`).
-- The floats are IEEE 754 single precision, on the data stack, and a literal is read as a double before a float (`1.5` is a double).
+- By default (`--float f32`), the floats are IEEE 754 single precision, on the data stack, and a literal is read as a double before a float (`1.5` is a double). `--float f32-stack` puts them on a float stack of their own, and `--float bcd` makes them BASIC's numbers ([5.12](05-words.md#512-floating-point)).
 - Division rounds toward zero: `-7 2 /` is -3 in both (*tested*).
 - EMIT's wrapping and control codes are the same.
 - The keyboard and screen words `KEY` `GETKEY` `INKEY` `KEY?` `KEY-CLEAR` `BEEP` `DRAW` `VIEW` `REVERSE`, and the line editor `EDIT` and `ACCEPT`, ported from Forth850: the same programs with the same keys give the same screen (`Sharp-PC-G850VS/forth/machinecheck.py`).

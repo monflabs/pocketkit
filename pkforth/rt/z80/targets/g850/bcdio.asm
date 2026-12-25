@@ -8,8 +8,8 @@ V_STR   equ     02F4BCh
 V_VAL   equ     02F35Dh
 EVALARGC equ    79F2h                   ; the number of arguments, for APPLYOP
 
-; B>STR ( -- c-addr u ) B: ( r -- ): the text BASIC prints, in its string buffer at 7E00h
-; (valid until the next B>STR, B. or STR>B)
+; (B>STR) ( -- c-addr u ) B: ( r -- ): the text BASIC prints, in its string buffer at 7E00h
+; (valid until the next (B>STR), (B.) or (STR>B); STR$ copies it, lib/float/bcd.fs)
 rt_b_tostr:
         ld      (rt_b_ix), ix
         ld      hl, (rt_bp)
@@ -47,7 +47,7 @@ rt_b_dot:
         ld      a, ' '
         jp      rt_emit
 
-; STR>B ( c-addr u -- ) B: ( -- r ): BASIC's VAL ("12.5" 12.5, "&H1F" 31, "AB" 0)
+; (STR>B), VAL ( c-addr u -- ) B: ( -- r ): BASIC's VAL ("12.5" 12.5, "&H1F" 31, "AB" 0)
 rt_b_val:
         ld      a, h
         or      a
@@ -68,7 +68,7 @@ rt_b_val1:
         jp      rt_b_lit
 
 ; HEX$ DMS$ ( -- c-addr u ) B: ( r -- ): BASIC's HEX$ and DMS$, through APPLYOP with their
-; tokens; the text is in BASIC's string buffer, as for B>STR
+; tokens; the text is in BASIC's string buffer, as for (B>STR)
 rt_b_hexs:
         ld      a, 0F2h                 ; TK_HEX
         jr      rt_b_strfn

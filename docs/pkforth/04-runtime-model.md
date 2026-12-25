@@ -12,14 +12,14 @@
 | IY | never relied on: pkforth's code does not use it, and lets the ROM change it (one PC-G850VS routine returns a result in it, which is read at once) |
 | The alternate registers | used only by the floating-point code (the float runtime and the code that calls it), which calls no ROM routine |
 | Cells | 16 bits, little-endian; true is -1 |
-| BASIC's numbers (`--target g850`) | the B-stack, 8 bytes per number, in memory below the other stacks; `rt_bp` holds the address of the top one ([9.2.10](platforms/g850-words.md#9210-basics-numbers)) |
+| Floats | with `--float f32`, two cells on the data stack; with `--float f32-stack`, a float stack in the program's data (`(FSTACK)`, 4 bytes per float); with `--float bcd` (`--target g850`), BASIC's numbers on a float stack, 8 bytes per number, in memory below the other stacks; `rt_bp` holds the address of the top one ([9.2.10](platforms/g850-words.md#9210-basics-numbers)) |
 
 At start-up the code at `--org` (`forth_start`, shown for `--target g850`):
 1. saves the SP of BASIC or the monitor in `rt_bsp`;
 2. sets SP to the top of the user area (the word at 7FFEh; `--target z80`: 0, so the stack starts at FFFFh);
 3. pushes a spare 0 cell under the empty stack and keeps that SP in `rt_sp0` (for `DEPTH` and `CLEAR`);
 4. sets the memory return stack `rt_rp` to `--dstack` bytes below that, if the program needs one (a recursive word or `CATCH`);
-5. sets the B-stack pointer `rt_bp` below the return stack (or below the data stack, when there is no return stack), if the program uses BASIC's numbers;
+5. sets the float stack pointer `rt_bp` of `--float bcd` below the return stack (or below the data stack, when there is no return stack), if the program uses floats;
 6. calls the entry word.
 
 On exit (`rt_exit`: the entry word returned, `BYE`, or an uncaught THROW) it puts SP back from `rt_bsp`, fills 7D00h–7DFFh with 0Dh (`--target g850` only, as Forth850 does when it quits) and returns.

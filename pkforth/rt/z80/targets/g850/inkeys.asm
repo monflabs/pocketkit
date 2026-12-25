@@ -2,7 +2,7 @@
 ; INKEY$ ( -- c-addr u ): BASIC's INKEY$: the character of the key held down, or the empty
 ; string; it does not wait. BASIC's EVAL runs the tokenised text "INKEY$" (INKEY$ is not
 ; dispatched by APPLYOP). The text is in BASIC's string buffer (7E00h), until the next
-; INKEY$, B>STR, B., HEX$ or DMS$. Keeps IX.
+; INKEY$, STR$, HEX$ or DMS$. Keeps IX.
 
 rt_inkeys:
         push    ix

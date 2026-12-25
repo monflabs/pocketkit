@@ -2,6 +2,7 @@
 \ F>D's exception (-11), >FLOAT and REPRESENT. The operands come from variables, so the
 \ results are computed at run time.
 \ floats
+\ pkforth --float f32
 \ expect text 0 "-1 1.5 0 0 inf -inf nan"
 \ expect text 1 "-11 -11 -0. 0 -1 0 0 -1"
 \ expect text 2 "-1 0 1 1500000"

@@ -7,12 +7,14 @@
                                                   # (eval24: 24 bits; z80: 16)
     python3 pkforth/tests/run_tests.py --target ez80  # on another of pkforth's machines
                                                   # (z80: z80sim, the default; ez80: ez80sim)
+    python3 pkforth/tests/run_tests.py --float f32-stack  # with that float format (as
+                                                  # PKFORTH_OPTS=--float f32-stack)
 
 Directives in the Forth source:
     \\ expect text 0 "HELLO"   output line 0 (on a machine with a screen: screen row 0) is HELLO
     \\ expect text 0 10 "HI"   the same, from column 10 (the columns before hold graphics)
     \\ expect mem FB00 0102    memory at FB00h holds these bytes after the run
-    \\ pkforth --size          extra compiler options
+    \\ pkforth --size          extra compiler options (a --float here wins over PKFORTH_OPTS's)
     \\ expect pixel X Y V     LCD pixel (X, Y) is V (machines with an LCD)
     \\ expect out PORT        port PORT (hex) was written (machines that count port writes)
     \\ expect beeps           the speaker sounded (rt850)
@@ -127,7 +129,7 @@ def run_one(path, m, out, verbose):
         return run_eval(path, m, expects, opts, want_error, verbose)
     os.makedirs(out, exist_ok=True)
     asm = os.path.join(out, name + ".asm")
-    opts = ["--target", m.target] + opts + os.environ.get("PKFORTH_OPTS", "").split()   # e.g. PKFORTH_OPTS=--size
+    opts = ["--target", m.target] + with_env(opts)
     r = subprocess.run([machine.PKFORTH, *opts, path, "-o", asm], capture_output=True, text=True)
     if want_error:
         if not r.returncode:
@@ -201,12 +203,22 @@ def check_text(e, lines):
     return None if got == txt.rstrip() else "line %d: got %r, want %r" % (row, got, txt)
 
 
+def with_env(opts):
+    """A test's options, then PKFORTH_OPTS's (e.g. PKFORTH_OPTS=--size); the test's own --float
+    wins."""
+    env = os.environ.get("PKFORTH_OPTS", "").split()
+    if "--float" in opts and "--float" in env:
+        i = env.index("--float")
+        del env[i:i + 2]
+    return opts + env
+
+
 def run_eval(path, m, expects, opts, want_error, verbose):
     """A test in the evaluator: only its output lines are checked; None if nothing to check."""
     texts = [e for e in expects if e.split()[0] == "text"]
     if want_error or not texts:
         return None
-    res = m.run_source(path, opts)
+    res = m.run_source(path, with_env(opts))
     if res.status != "returned":
         return ["the evaluator " + res.status]
     fails = [f for f in (check_text(e, res.lines) for e in texts) if f]
@@ -225,6 +237,10 @@ def main(m=None, dirs=None, out=None):
     if "--target" in argv:              # on pkforth's own machine for that target
         i = argv.index("--target")
         m = machine.for_target(argv[i + 1])
+        del argv[i:i + 2]
+    if "--float" in argv:               # every test with that float format, unless it has its own
+        i = argv.index("--float")
+        os.environ["PKFORTH_OPTS"] = (os.environ.get("PKFORTH_OPTS", "") + " --float " + argv[i + 1]).strip()
         del argv[i:i + 2]
     m = m or machine.Z80Sim()
     dirs = dirs or [HERE]

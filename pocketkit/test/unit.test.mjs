@@ -21,9 +21,10 @@ test("type-in listing: 8 bytes a line, D checksum per 16-byte block", () => {
 });
 
 test("stack bytes: pkforth's defaults and options", () => {
-    assert.equal(stackBytes([]), 514);
-    assert.equal(stackBytes(["--dstack", "0x200", "--bstack", "4"]), 512 + 128 + 32 + 2);
-    assert.equal(stackBytes(["--rstack", "80h"]), 256 + 128 + 128 + 2);
+    assert.equal(stackBytes([]), 386);
+    assert.equal(stackBytes(["--dstack", "0x200", "--float", "bcd", "--fstack", "4"]), 512 + 128 + 32 + 2);
+    assert.equal(stackBytes(["--float", "f32-stack", "--fstack", "4"]), 256 + 128 + 2);
+    assert.equal(stackBytes(["--rstack", "80h", "--float", "bcd"]), 256 + 128 + 128 + 2);
 });
 
 test("numbers", () => {

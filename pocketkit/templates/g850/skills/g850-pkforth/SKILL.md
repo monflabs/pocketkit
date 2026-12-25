@@ -27,13 +27,14 @@ Paths below are relative to the project folder (the one with `pocket.json`); pkf
    - **Iterate** until `ok`. Compile errors come as `file:line:col: error: …`.
 4. **Build the transfer files:** `pocket build src/prog.fs`.
    - **Output:** `build/prog.bin`, `.hex` and `.txt`.
-   - **It prints** the `USER` end address, including the stacks (514 bytes with the default sizes).
+   - **It prints** the `USER` end address, including the stacks (386 bytes with the default sizes, 514 with `--float bcd`).
    - **pkforth options:** in `pocket.json` (`"pkforth": ["--size"]`, for every file), in the source as a `\ pkforth --size` line, or after the file name. `pocket build` and `pocket test` use the same options. Useful ones (`.pocket/docs/pkforth/02-command-line.md`):
      - `--size`: smaller, slightly slower code;
      - `--entry WORD`: start at WORD instead of `MAIN`;
      - `--no-break`: no BREAK checks;
      - `--dstack N` / `--rstack N`: bytes, defaults 256 / 128;
-     - `--bstack N`: numbers on the B-stack, default 16.
+     - `--float bcd`: BASIC's 10-digit numbers as the floats; `--float f32-stack`: IEEE floats on a float stack;
+     - `--fstack N`: floats on the float stack, default 16.
 5. **Run it by hand in g800:** `pocket run src/prog.fs`.
    - **Tell the user:** press **N** if it asks `MEMORY CLEAR O.K.?`, then type `MON` RETURN and `G100` RETURN.
    - **You can't see g800's window:** only `pocket test` results count as tested.
@@ -59,7 +60,7 @@ CREATE BUF 8 ALLOT                       \ data: built at compile time
 
 This exact program passes `pocket test`: it types `12` and RETURN, and checks that `144` is printed.
 
-`>NUMBER` reads a 16-bit integer only. To read a decimal number such as `17.5`, or a large one, read it onto the B-stack with BASIC's `VAL`: `BUF 16 ACCEPT BUF SWAP VAL` (as the `loan` example does). For output, `B.` prints like BASIC's PRINT, and `B>STR ( B: r -- ) ( -- c-addr u )` gives the digits with no leading space.
+`>NUMBER` reads a 16-bit integer only. To read a decimal number such as `17.5`, or a large one, read it as a float: `BUF 16 ACCEPT BUF SWAP >FLOAT` (`( c-addr u -- r true | false )`), or with `--float bcd` BASIC's `VAL` (`BUF SWAP VAL`, as the `loan` example does). For output, `F.` prints a float; with `--float bcd`, `STR$ ( F: r -- ) ( -- c-addr u )` gives the text of BASIC's PRINT, with no leading space.
 
 ## 4. How pkforth differs from an interactive Forth
 
@@ -74,14 +75,13 @@ This exact program passes `pocket test`: it types `12` and RETURN, and checks th
 - **BREAK:** checked on backward branches. It throws -28 and stops the program. `--no-break` removes the checks.
 - **Numbers.**
   - Cells are 16 bits; doubles are written `1.5` or `12.` (a dot makes a **double**, not a float).
-  - **Floats** need an exponent: `1.5E0`. They take two cells on the data stack; `F+ F- F* F/ F. F< FABS FROUND S>F F>S >FLOAT`… They are IEEE single precision (about 7 digits): an overflow or a division by zero gives an infinity (`F.` prints `inf`), not an exception, and `FROUND` rounds halves to even. There is **no FSQRT or trig**. `F.` prints `0.5` as `.5`.
-  - **BASIC's decimal numbers** (10 digits, the ROM's math) live on their own B-stack:
-    - `B# 2 BSQR B.` prints `1.414213562`;
-    - the operators are `B+ B- B* B/`, and the functions `BSIN BCOS BATN BLN BEXP …`;
-    - `S>B` and `B>S` convert to and from cells.
-  - **BASIC's variables:** `B! A` and `B@ A` (A–Z need no memory); arrays with `9 DIM C()` or `2 3 DIM M(,)`, run inside a word (it is BASIC's `DIM`: the array is in BASIC's memory, above the USER area), then `B# 5 1 2 B! M(,)` and `1 2 B@ M(,)`.
+  - **Floats** need an exponent: `1.5E`. The words: `F+ F- F* F/ F. F< F= FABS FLOOR FROUND S>F F>S >FLOAT FDUP FSWAP FOVER FDROP F@ F! FCONSTANT FVARIABLE`… `F.` prints `0.5` as `.5`. The format is chosen with `--float` (put `\ pkforth --float …` in the source); write the program with the float words only (`FDUP`, not `2DUP`) and it works with each:
+    - `f32` (the default): IEEE single precision (about 7 digits), two cells on the data stack. An overflow or a division by zero gives an infinity (`F.` prints `inf`), not an exception. There is **no FSQRT or trig**.
+    - `f32-stack`: the same on a float stack of its own.
+    - `bcd`: **BASIC's decimal numbers** (10 digits, the ROM's math), on a float stack: `2E FSQRT F.` prints `1.414213562`; BASIC's functions are `FSQRT FSIN FCOS FATAN FLN FEXP F** FSGN …`, plus `VAL STR$ HEX$ DMS$`. An overflow throws -43.
+  - **BASIC's variables:** `B! A` and `B@ A` (A–Z need no memory); arrays with `9 DIM C()` or `2 3 DIM M(,)`, run inside a word (it is BASIC's `DIM`: the array is in BASIC's memory, above the USER area), then `5E 1 2 B! M(,)` and `1 2 B@ M(,)` (a number variable needs `--float bcd`; string variables work with every format).
   - **Set the angle unit with `DEGREE`, `RADIAN` or `GRAD` before any trig:** it is the machine's setting, not yours.
-  - **Speed:** `B*` takes about 10,000–24,000 T-states and `F*` about 2,400. Use cells, or fixed point with `M*`/`*/`, in inner loops.
+  - **Speed:** `F*` takes about 2,000 T-states with `f32`, and 10,000–24,000 with `bcd`. Use cells, or fixed point with `M*`/`*/`, in inner loops.
 - **What the program sees:** pkforth's docs (`.pocket/docs/pkforth/`) give the full word list:
   - 05-words.md covers every word, with examples;
   - platforms/g850-words.md covers the machine words;
@@ -112,7 +112,7 @@ This exact program passes `pocket test`: it types `12` and RETURN, and checks th
   - An ior of 0 means success. At most two files are open, and they need memory above the USER area.
 - **Serial port and printer:** `SIO-…`, `PRT-…`. rt850 can't emulate them, so only their error paths can be tested.
 - **Memory.**
-  - Program and stacks share the USER area: the data stack (256 bytes) and, when needed, the return stack (128) and the B-stack (16 numbers × 8) sit at its end.
+  - Program and stacks share the USER area: the data stack (256 bytes) and, when needed, the return stack (128) and the float stack of `--float bcd` (16 numbers × 8) sit at its end.
   - `PAD` (7B00h) and `TIB` (7C00h) are used by the serial port, `CIRCLE` and `PAINT`.
 - **Quick logic checks on the PC:** `pocket pkforth -- --run src/prog.fs` runs the entry word in the compiler's own evaluator and prints its output. A machine word stops it with `… is a machine word: it runs only in compiled code`.
 

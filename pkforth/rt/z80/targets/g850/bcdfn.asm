@@ -1,6 +1,6 @@
 ;! provides: rt_b_sqr rt_b_sin rt_b_cos rt_b_tan rt_b_asn rt_b_acs rt_b_atn rt_b_ln rt_b_log rt_b_exp rt_b_ten rt_b_cur rt_b_squ rt_b_cub rt_b_rcp rt_b_fact rt_b_rnd rt_b_deg rt_b_dms rt_b_hsn rt_b_hcs rt_b_htn rt_b_ahs rt_b_ahc rt_b_aht rt_b_degree rt_b_radian rt_b_grad
 ;! needs: rt_b_fn
-; BASIC's functions of one number, on the top of the B-stack (bcd.asm): far calls to the ROM's
+; BASIC's functions of one number, on the top of the B-stack, the float stack of --float bcd (bcd.asm): far calls to the ROM's
 ; banks 13h and 02h, with BASIC's results (12 digits, unrounded, as BASIC uses them), and the
 ; angle unit of the trigonometric functions (DEGREE RADIAN GRAD, as BASIC's statements).
 

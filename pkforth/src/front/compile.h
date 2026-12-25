@@ -27,8 +27,9 @@
  SP(COMPILECOMMA, "COMPILE,", 0) SP(SLITERAL, "SLITERAL", 1) SP(ABORT, "ABORT", 0) \
  SP(DEFERSTORE, "DEFER!", 0) SP(DEFERFETCH, "DEFER@", 0) SP(BCOMPILE, "[COMPILE]", 1) \
  SP(TOBODY, ">BODY", 0) SP(UNSUPPORTED, "EVALUATE", 0) \
- SP(BLIT, "B#", 1) SP(BFETCH, "B@", 1) SP(BSTORE, "B!", 1) SP(DIM, "DIM", 1) \
- SP(BERASE, "BERASE", 1)
+ SP(BFETCH, "B@", 1) SP(BSTORE, "B!", 1) SP(DIM, "DIM", 1) SP(BERASE, "BERASE", 1) \
+ SP(FCONSTANT, "FCONSTANT", 0) SP(FVARIABLE, "FVARIABLE", 0) SP(FLITERAL, "FLITERAL", 1) \
+ SP(FCOMMA, "F,", 0)
 
 typedef enum {
 #define SP(id, name, imm) S_##id,
@@ -83,6 +84,8 @@ typedef struct Compiler {
                                when first used (hram_at) */
     int nhram;
     int eval_depth;
+    Sym *fbcd[64];          /* --float bcd: the float stack at compile time (8-byte strings) */
+    int nfbcd;
 } Compiler;
 
 /* n bytes of the compile-time RAM at machine address a, or NULL when they cross a 64 KB
@@ -96,6 +99,10 @@ Word *dict_find(Compiler *c, const char *name);
 void compile_ref(Compiler *c, Word *w);     /* append a reference to w to the current definition */
 void compile_lit(Compiler *c, Value v);
 void special_run(Compiler *c, Special s, int compiling);
+void float_mode_start(Compiler *c);         /* after lib/: the F words of --float */
+Word *float_word(Compiler *c, const char *name);  /* an internal word of lib/float/, such as (>F) */
+void fbcd_push(Compiler *c, Sym *s);        /* --float bcd at compile time */
+Sym *fbcd_pop(Compiler *c);
 
 /* eval.c */
 extern FILE *eval_out;                      /* EMIT at compile time (default stderr) */

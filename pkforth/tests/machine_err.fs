@@ -14,12 +14,9 @@
 \ error SIO-KEY is only available with --target g850
 \ error PRT-OPEN is only available with --target g850
 \ error POINT is only available with --target g850
-\ error B# is only available with --target g850
-\ error S>B is only available with --target g850
-\ error B. is only available with --target g850
 \ error B@ is only available with --target g850
 \ error B! is only available with --target g850
 : PART2  1 2 3 SOUND PIN@ CLOSE-FILE SIO-KEY PRT-OPEN 1 2 POINT ;
-: PART3  B# 1.5 3 S>B B+ B. B@ A B! B$ ;
-: UNUSED  B# 2 B. ;   \ not reached: not checked
+: PART3  1.5E 3 S>F F+ F. B@ A$ TYPE S" X" B! B$ ;
+: UNUSED  2E F. ;   \ not reached: not checked
 : MAIN  1 2 AT-XY GETKEY INKEY + DROP PAD 3 DRAW 2 REVERSE BEEP PART2 PART3 ;

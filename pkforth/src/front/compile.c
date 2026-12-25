@@ -213,14 +213,41 @@ void compile_ref(Compiler *c, Word *w)
 
 /* ---------------------------------------------------------------- helpers */
 
-/* the word read by parse_name_word, parse_new_name, CHAR and B#: valid until the next */
+/* the word read by parse_name_word, parse_new_name and CHAR: valid until the next */
 static Buf tokbuf;
 
 /* "undefined word X", or "X is only available with --target g850" for a word of another
  * target's prelude */
+static const struct { const char *name; Prim p; } bcd_alias[] = {
+    { "F+", P_BPLUS }, { "F-", P_BMINUS }, { "F*", P_BSTAR }, { "F/", P_BSLASH }, { "F**", P_BPOW },
+    { "FMOD", P_BMOD }, { "FNEGATE", P_BNEGATE }, { "FABS", P_BABS }, { "FLOOR", P_BINT },
+    { "FSGN", P_BSGN }, { "FPI", P_BPI }, { "FSQRT", P_BSQR }, { "FSIN", P_BSIN }, { "FCOS", P_BCOS },
+    { "FTAN", P_BTAN }, { "FASIN", P_BASN }, { "FACOS", P_BACS }, { "FATAN", P_BATN }, { "FLN", P_BLN },
+    { "FLOG", P_BLOG }, { "FEXP", P_BEXP }, { "FALOG", P_BTEN }, { "FCUR", P_BCUR }, { "FSQU", P_BSQU },
+    { "FCUB", P_BCUB }, { "FRCP", P_BRCP }, { "FFACT", P_BFACT }, { "FRND", P_BRND }, { "FDEG", P_BDEG },
+    { "FDMS", P_BDMS }, { "FSINH", P_BHSN }, { "FCOSH", P_BHCS }, { "FTANH", P_BHTN },
+    { "FASINH", P_BAHS }, { "FACOSH", P_BAHC }, { "FATANH", P_BAHT }, { "DEGREE", P_DEGREE },
+    { "RADIAN", P_RADIAN }, { "GRAD", P_GRAD }, { "F=", P_BEQ }, { "F<>", P_BNE }, { "F<", P_BLT },
+    { "F>", P_BGT }, { "F<=", P_BLE }, { "F>=", P_BGE }, { "F0=", P_BZEQ }, { "F0<", P_BZLT },
+    { "S>F", P_STOB }, { "F>S", P_BTOS }, { "FDUP", P_BDUP }, { "FDROP", P_BDROP }, { "FSWAP", P_BSWAP },
+    { "FOVER", P_BOVER }, { "F@", P_BLIT }, { "F!", P_BFSTORE }, { "FDEPTH", P_BDEPTH }, { NULL, P__COUNT }
+};
+
 static void undefined(Loc l, const char *what, const char *name)
 {
     char buf[200];
+    int i;
+    static const char *bcd_only[] = { "STR$", "HEX$", "DMS$", "VAL", NULL };     /* lib/float/bcd.fs */
+    for (i = 0; bcd_only[i]; i++)
+        if (str_ieq(bcd_only[i], name)) {
+            diag_error(l, "%s is only available with --float bcd (--target g850)", name);
+            return;
+        }
+    for (i = 0; bcd_alias[i].name; i++)
+        if (str_ieq(bcd_alias[i].name, name)) {
+            diag_error(l, "%s is only available with --float bcd (--target g850)", name);
+            return;
+        }
     if (platforms_defining(name, buf, sizeof buf)) diag_error(l, "%s is only available with %s", name, buf);
     else if (what) diag_error(l, "%s: undefined word %s", what, name);
     else diag_error(l, "undefined word %s", name);
@@ -325,9 +352,10 @@ static Value parse_string_value(Compiler *c, char delim, int *len)
 
 /* ---------------------------------------------------------------- BASIC's numbers and variables */
 
-/* A decimal number as BASIC reads it, into its 8-byte BCD form: digits with an optional
- * point and E exponent, and here an optional sign. As BASIC, the digits after the tenth are
- * dropped (not rounded), and a number below 1E-99 is 0. NULL, or why it is not a number. */
+/* A float literal of --float bcd, into BASIC's 8-byte BCD form: an optional sign, digits
+ * with an optional point, then an optional exponent (E, e, D or d, an optional sign, digits
+ * or none), as >FLOAT. As BASIC reads a number, the digits after the tenth are dropped (not
+ * rounded), and a number below 1E-99 is 0. NULL, or why it is not a number. */
 static const char *bcd_parse(const char *t, unsigned char out[8])
 {
     char dig[64];
@@ -341,12 +369,10 @@ static const char *bcd_parse(const char *t, unsigned char out[8])
     }
     if (!any) return "digits expected";
     if (dp < 0) dp = nd;
-    if (*t == 'E' || *t == 'e') {
-        int ed = 0;
+    if (*t == 'E' || *t == 'e' || *t == 'D' || *t == 'd') {
         t++;
         if (*t == '-' || *t == '+') exneg = *t++ == '-';
-        for (; isdigit((unsigned char)*t); t++, ed++) if (ex < 1000) ex = ex * 10 + (*t - '0');
-        if (!ed) return "exponent digits expected";
+        for (; isdigit((unsigned char)*t); t++) if (ex < 1000) ex = ex * 10 + (*t - '0');
     }
     if (*t) return "not a number";
     for (lz = 0; lz < nd && !dig[lz]; lz++) ;
@@ -421,7 +447,7 @@ bad:
 
 /* a primitive of a parsing word: b names the word for the errors of other targets (callgraph.c) */
 static void emit_bprim(Compiler *c, Prim p, int word) { Ir *x = emit(c, I_PRIM); x->a = p; x->b = word; }
-enum { BW_FETCH = 1, BW_STORE, BW_LIT, BW_DIM, BW_ERASE };
+enum { BW_FETCH = 1, BW_STORE, BW_DIM, BW_ERASE };
 
 /* DIM and BERASE: the name as text, for BASIC's handlers: length, characters, string length */
 static Value bname_text(Compiler *c, const BName *b)
@@ -846,14 +872,58 @@ void special_run(Compiler *c, Special s, int compiling)
     case S_UNSUPPORTED:
         diag_error(c->loc, "this interpreter word is not available in compiled code");
         break;
-    case S_BLIT: {                  /* B# 1.5E3: a BASIC number, converted now */
-        unsigned char b[8];
-        const char *err;
-        need_compiling(c, "B#");
-        if (!lex_word(&c->lx, &tokbuf, NULL)) diag_fatal(c->loc, "B#: a number expected");
-        if ((err = bcd_parse(tokbuf.s, b)) != NULL) diag_fatal(c->loc, "B# %s: %s", tokbuf.s, err);
-        compile_lit(c, val_addr(sym_str(c->p, b, 8), 0));
-        emit_bprim(c, P_BLIT, BW_LIT);
+    case S_FCONSTANT: {
+        Value hi, lo;
+        Def *d;
+        if (p->fmode == FM_F32) {   /* 2CONSTANT */
+            hi = ds_pop(c); lo = ds_pop(c);
+            w = word_new(c, parse_new_name(c, "FCONSTANT"), W_2CONST);
+            w->val = lo; w->val2 = hi;
+            c->latest = w;
+            break;
+        }
+        /* a definition that pushes the number, which the optimiser inlines */
+        if (p->fmode == FM_BCD) v = val_addr(fbcd_pop(c), 0);
+        else { eval_word(c, float_word(c, "(F>)")); hi = ds_pop(c); lo = ds_pop(c); }
+        w = word_new(c, parse_new_name(c, "FCONSTANT"), W_COLON);
+        d = w->def = def_new();
+        if (p->fmode == FM_BCD) {
+            def_emit(d, I_LIT, c->loc)->v = v;
+            def_emit(d, I_PRIM, c->loc)->a = P_BLIT;
+        } else {
+            def_emit(d, I_LIT, c->loc)->v = lo;
+            def_emit(d, I_LIT, c->loc)->v = hi;
+            def_emit(d, I_CALL, c->loc)->w = float_word(c, "(>F)");
+        }
+        def_emit(d, I_EXIT, c->loc);
+        c->latest = w;
+        break;
+    }
+    case S_FVARIABLE:
+        data_align(c);
+        w = word_new(c, parse_new_name(c, "FVARIABLE"), W_CREATE);
+        w->val = val_addr(p->dsym, data_here(c));
+        data_allot(c, p->fmode == FM_BCD ? 8 : 2 * cell_bytes());
+        c->latest = c->last_created = w;
+        break;
+    case S_FLITERAL: case S_FCOMMA: {
+        Value hi, lo;
+        if (s == S_FLITERAL) need_compiling(c, "FLITERAL");
+        if (p->fmode == FM_BCD) {
+            Sym *b = fbcd_pop(c);
+            if (s == S_FLITERAL) { compile_lit(c, val_addr(b, 0)); emit_prim(c, P_BLIT); }
+            else {
+                int here = data_here(c);
+                data_allot(c, 8);
+                for (k = 0; k < 8; k++) eval_cstore(c, val_addr(p->dsym, here + k), b->bytes[k]);
+            }
+            break;
+        }
+        if (p->fmode == FM_F32S) eval_word(c, float_word(c, "(F>)"));
+        hi = ds_pop(c); lo = ds_pop(c);
+        if (s == S_FCOMMA) { data_comma(c, hi); data_comma(c, lo); break; }   /* as 2! */
+        compile_lit(c, lo); compile_lit(c, hi);
+        if (p->fmode == FM_F32S) compile_ref(c, float_word(c, "(>F)"));
         break;
     }
     case S_BFETCH: case S_BSTORE: { /* B@ A, B! AB$, i B@ C(), i j B! M(,) ... */
@@ -862,6 +932,8 @@ void special_run(Compiler *c, Special s, int compiling)
         need_compiling(c, special_info[s].name);
         b = basic_name(c, special_info[s].name);
         if (b.len) diag_fatal(c->loc, "%s: a string length is only for DIM", special_info[s].name);
+        if (!b.str && p->fmode != FM_BCD && platform_provides(p->plat, "rt_b_add"))
+            diag_error(c->loc, "%s %s: BASIC's numbers are the floats of --float bcd", special_info[s].name, b.text);
         if (b.fixed) {
             compile_lit(c, val_num(b.addr));
             emit_bprim(c, fetch ? (b.str ? P_BSFETCH : P_BFETCH) : (b.str ? P_BSSTORE : P_BSTORE), k);
@@ -903,6 +975,21 @@ static void do_number(Compiler *c, const char *tok)
 {
     int64_t v;
     int dbl, isfloat = 0;
+    if (!parse_number(tok, c->base, &v, &dbl) && c->p->fmode == FM_BCD) {
+        /* --float bcd: BASIC's number, on the float stack */
+        unsigned char b[8];
+        const char *err;
+        uint32_t f;
+        if (fmath_atof(tok, (int)strlen(tok), &f) && !strpbrk(tok, "EeDd")) { undefined(c->loc, NULL, tok); return; }
+        if ((err = bcd_parse(tok, b)) != NULL) {
+            if (strcmp(err, "out of range (more than 9.999999999E99)")) undefined(c->loc, NULL, tok);
+            else diag_error(c->loc, "%s: %s", tok, err);
+            return;
+        }
+        if (c->state) { compile_lit(c, val_addr(sym_str(c->p, b, 8), 0)); emit_prim(c, P_BLIT); }
+        else fbcd_push(c, sym_str(c->p, b, 8));
+        return;
+    }
     if (!parse_number(tok, c->base, &v, &dbl)) {
         /* as Forth850's NUMBER: not a number in BASE, then maybe a float (>FLOAT, in decimal
          * whatever BASE is), which is two cells like a double */
@@ -923,9 +1010,11 @@ static void do_number(Compiler *c, const char *tok)
         if (c->state) {
             compile_lit(c, lo);
             if (dbl) compile_lit(c, hi);
+            if (isfloat && c->p->fmode == FM_F32S) compile_ref(c, float_word(c, "(>F)"));
         } else {
             ds_push(c, lo);
             if (dbl) ds_push(c, hi);
+            if (isfloat && c->p->fmode == FM_F32S) eval_word(c, float_word(c, "(>F)"));
         }
     }
 }
@@ -947,4 +1036,56 @@ void compile_source(Compiler *c)
     }
     buf_free(&tokb);
     if (c->state) diag_error(c->loc, "end of input inside a definition");
+}
+
+/* ---------------------------------------------------------------- --float */
+
+Word *float_word(Compiler *c, const char *name)
+{
+    Word *w = dict_find(c, name);
+    if (!w) diag_fatal(c->loc, "internal: %s is not defined (lib/float/)", name);
+    return w;
+}
+
+void fbcd_push(Compiler *c, Sym *s)
+{
+    if (c->nfbcd == 64) diag_fatal(c->loc, "float stack overflow at compile time");
+    c->fbcd[c->nfbcd++] = s;
+}
+
+Sym *fbcd_pop(Compiler *c)
+{
+    if (!c->nfbcd) diag_fatal(c->loc, "float stack underflow at compile time");
+    return c->fbcd[--c->nfbcd];
+}
+
+/* After lib/prelude.fs, whose float words are --float f32's: the other formats redefine them.
+ * f32-stack in Forth, over those of f32 (lib/float/f32-stack.fs); bcd with BASIC's routines,
+ * which are primitives under their own names, given here the F names (bcd_alias), and the
+ * rest in lib/float/bcd.fs. */
+void float_mode_start(Compiler *c)
+{
+    const char *file = NULL;
+    const EmbeddedFile *f;
+    int i;
+    switch (c->p->fmode) {
+    case FM_F32: return;
+    case FM_F32S: {
+        Word *w = word_new(c, "(FSTACK#)", W_CONST);
+        w->val = val_num(c->p->fstack);
+        file = "f32-stack.fs";
+        break;
+    }
+    case FM_BCD:
+        for (i = 0; bcd_alias[i].name; i++) {
+            Word *w = word_new(c, bcd_alias[i].name, W_PRIM);
+            w->prim = bcd_alias[i].p;
+        }
+        file = "bcd.fs";
+        break;
+    }
+    f = embedded_file("lib/float", file);
+    if (!f) diag_fatal(c->loc, "internal: lib/float/%s is missing", file);
+    lex_push_text(&c->lx, f->name, f->text);
+    compile_source(c);
 }

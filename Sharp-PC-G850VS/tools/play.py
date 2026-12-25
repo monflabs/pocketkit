@@ -94,7 +94,8 @@ def build(path):
     if path.endswith(".fs"):
         rm.machine.build.ensure_pkforth()
         binf = os.path.join(PLAY, name(path) + ".bin")
-        r = subprocess.run([rm.machine.PKFORTH, "--target", "g850", path, "-o", binf], capture_output=True, text=True)
+        r = subprocess.run([rm.machine.PKFORTH, "--target", "g850", *g850build.source_options(path), path, "-o", binf],
+                           capture_output=True, text=True)
         if r.returncode:
             sys.exit("pkforth failed:\n" + r.stderr)
         path = binf                     # (in PLAY: a Forth program, with its stacks)

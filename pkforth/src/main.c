@@ -28,8 +28,10 @@ static void usage(void)
           "  --org ADDR       load address (default: the machine's, 0100h for g850; 0x.., ..h or $.. for hex)\n"
           "  --dstack N       data stack bytes reserved below the top (default 256)\n"
           "  --rstack N       memory return stack bytes, used by recursion and CATCH (default 128)\n"
-          "  --bstack N       numbers on the B-stack of BASIC's numbers (default 16, 8 bytes each);\n"
-          "                   only programs that use BASIC's numbers have one\n"
+          "  --float FORMAT   the floating-point numbers: f32 (the default: IEEE 754 single precision,\n"
+          "                   two cells on the data stack), f32-stack (the same on a float stack) or\n"
+          "                   bcd (BASIC's 10-digit numbers on a float stack, --target g850)\n"
+          "  --fstack N       numbers on the float stack of --float f32-stack or bcd (default 16)\n"
           "  --no-break       no BREAK-key checks\n"
           "  --size           smaller code: jr instead of jp where the target is in reach, floating-point\n"
           "                   words called instead of inline, table loops with a variable count not\n"
@@ -158,7 +160,7 @@ int main(int argc, char **argv)
     prog.plat = platforms[0];
     prog.dstack = 256;
     prog.rstack = 128;
-    prog.bstack = 16;
+    prog.fstack = 16;
     prog.brk_mode = 1;
     prog.opt = 1;
     prog.comments = 1;
@@ -186,7 +188,14 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--org") && i + 1 < argc) prog.org = parse_int(argv[++i]);
         else if (!strcmp(a, "--dstack") && i + 1 < argc) prog.dstack = parse_int(argv[++i]);
         else if (!strcmp(a, "--rstack") && i + 1 < argc) prog.rstack = parse_int(argv[++i]);
-        else if (!strcmp(a, "--bstack") && i + 1 < argc) prog.bstack = parse_int(argv[++i]);
+        else if (!strcmp(a, "--fstack") && i + 1 < argc) prog.fstack = parse_int(argv[++i]);
+        else if (!strcmp(a, "--float") && i + 1 < argc) {
+            const char *m = argv[++i];
+            if (!strcmp(m, "f32")) prog.fmode = FM_F32;
+            else if (!strcmp(m, "f32-stack")) prog.fmode = FM_F32S;
+            else if (!strcmp(m, "bcd")) prog.fmode = FM_BCD;
+            else { fprintf(stderr, "pkforth: --float %s: f32, f32-stack or bcd\n", m); return 2; }
+        }
         else if (!strcmp(a, "--no-break")) prog.brk_mode = 0;
         else if (!strcmp(a, "--size")) prog.opt_size = 1;
         else if (!strcmp(a, "--no-opt")) prog.opt = 0;
@@ -233,6 +242,12 @@ int main(int argc, char **argv)
         free(text);
         return rc;
     }
+    if (prog.fmode == FM_BCD && !platform_provides(prog.plat, "rt_b_add")) {
+        char buf[200];
+        fprintf(stderr, "pkforth: --float bcd is only available with %s\n", platforms_providing("rt_b_add", buf, sizeof buf));
+        return 2;
+    }
+    if (prog.fstack < 1 || prog.fstack > 1000) { fprintf(stderr, "pkforth: --fstack: 1 to 1000 numbers\n"); return 2; }
     compiler_start(c);
     if (prog.org < 0) prog.org = prog.plat->org;
     if (!prog.plat->brk) prog.brk_mode = 0;
@@ -256,6 +271,7 @@ int main(int argc, char **argv)
             lex_push_text(&c->lx, own->name, own->text);
             compile_source(c);
         }
+        float_mode_start(c);                                /* the float words of --float */
     }
     c->in_prelude = 0;
     c->latest = NULL;

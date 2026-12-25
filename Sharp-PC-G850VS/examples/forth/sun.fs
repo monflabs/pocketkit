@@ -7,8 +7,9 @@
 \ The times are within a few minutes: the declination and the equation of time come from short
 \ formulas, and the sun is up when its centre is 0.833 degrees below the horizon (refraction
 \ and the sun's radius). Summer time is not applied; add 1 to the time zone for it.
-\ Shows: BASIC's decimal numbers and its scientific functions in degrees (DEGREE, BSIN, BCOS,
-\ BACS), BASIC's variables as named registers, and the graphics words (LINE, GPATTERN).
+\ Shows: BASIC's decimal numbers and its scientific functions in degrees (--float bcd: DEGREE,
+\ FSIN, FCOS, FACOS), BASIC's variables as named registers, and the graphics words (LINE, GPATTERN).
+\ pkforth --float bcd
 \
 \ The test: Paris (48.85 N, 2.35 E, UTC+1) on 8 December.
 \ setup keys 34 3D 25 3D 35 28 2D 25 2E 35 28 2C 28 2C 2D 3F 24 3D 28 28 28
@@ -24,7 +25,7 @@
 
 CREATE BUF 24 ALLOT
 
-: ASK ( c-addr u -- ) ( B: -- r )  TYPE BUF 12 ACCEPT CR  BUF SWAP VAL ;
+: ASK ( c-addr u -- ) ( F: -- r )  TYPE BUF 12 ACCEPT CR  BUF SWAP VAL ;
 : NUM ( c-addr u -- c-addr' u' n )  0 0 2SWAP >NUMBER 2SWAP D>S ;
 : .2 ( n -- )  0 <# # # #> TYPE ;
 
@@ -37,45 +38,45 @@ CREATE STARTS  0 , 31 , 59 , 90 , 120 , 151 , 181 , 212 , 243 , 273 , 304 , 334 
 \ The sun on day n: D and C, the sine and cosine of its declination, in BASIC's variables.
 \ Leaves the cosine of its hour angle at sunrise. S and K are the sine and cosine of the
 \ latitude, A the sine of -0.833 degrees.
-: SUN ( n -- ) ( B: -- r )
-  10 + S>B B# 0.98630137 B* BCOS B# -23.44 B*
-  BDUP BSIN B! D  BCOS B! C
-  B@ A  B@ S B@ D B* B-  B@ K B@ C B* B/ ;
+: SUN ( n -- ) ( F: -- r )
+  10 + S>F 0.98630137E F* FCOS -23.44E F*
+  FDUP FSIN B! D  FCOS B! C
+  B@ A  B@ S B@ D F* F-  B@ K B@ C F* F/ ;
 
 \ The equation of time on day n, in minutes: how far the sun is ahead of the mean sun
-: EQUATION-OF-TIME ( n -- ) ( B: -- minutes )
-  81 - S>B B# 0.98630137 B* B! G
-  B@ G B# 2 B* BSIN B# 9.87 B*  B@ G BCOS B# 7.53 B* B-  B@ G BSIN B# 1.5 B* B- ;
+: EQUATION-OF-TIME ( n -- ) ( F: -- minutes )
+  81 - S>F 0.98630137E F* B! G
+  B@ G 2E F* FSIN 9.87E F*  B@ G FCOS 7.53E F* F-  B@ G FSIN 1.5E F* F- ;
 
 \ The hour angle of sunrise in degrees: 0 in a polar night, 180 in a polar day
-: HOUR-ANGLE ( B: cos -- angle )
-  BDUP B# 1 B> IF BDROP B# 0 EXIT THEN
-  BDUP B# -1 B< IF BDROP B# 180 EXIT THEN
-  BACS ;
+: HOUR-ANGLE ( F: cos -- angle )
+  FDUP 1E F> IF FDROP 0E EXIT THEN
+  FDUP -1E F< IF FDROP 180E EXIT THEN
+  FACOS ;
 
 \ Print hours as HH:MM, rounded to the minute
-: .TIME ( B: hours -- )
-  B# 60 B* B# 0.5 B+ BINT B>S  1440 + 1440 MOD  60 /MOD .2 ." :" .2 ;
+: .TIME ( F: hours -- )
+  60E F* 0.5E F+ FLOOR F>S  1440 + 1440 MOD  60 /MOD .2 ." :" .2 ;
 
 : ONE-DAY ( n -- )
   DUP EQUATION-OF-TIME B! E
-  SUN HOUR-ANGLE B# 15 B/ B! H                     \ H: half the day, in hours
-  B# 12  B@ L B# 15 B/ B-  B@ Z B+  B@ E B# 60 B/ B-  B! O ;  \ O: solar noon, local time
-: .RISE-SET  ." RISE " B@ O B@ H B- .TIME  ."  SET " B@ O B@ H B+ .TIME ;
-: .DAY  ." DAY " B@ H B# 2 B* .TIME ;
+  SUN HOUR-ANGLE 15E F/ B! H                     \ H: half the day, in hours
+  12E  B@ L 15E F/ F-  B@ Z F+  B@ E 60E F/ F-  B! O ;  \ O: solar noon, local time
+: .RISE-SET  ." RISE " B@ O B@ H F- .TIME  ."  SET " B@ O B@ H F+ .TIME ;
+: .DAY  ." DAY " B@ H 2E F* .TIME ;
 
 \ The graph: x 0-143 for the year, y 47 (0 h) to 0 (24 h)
-: Y ( B: hours -- ) ( -- y )  B# 47 B* B# 24 B/ B# 0.5 B+ BINT B>S 47 SWAP - ;
+: Y ( F: hours -- ) ( -- y )  47E F* 24E F/ 0.5E F+ FLOOR F>S 47 SWAP - ;
 : X ( n -- x )  144 365 */ ;
 VARIABLE LAST-Y
 : GRID
   $8888 GPATTERN
-  4 1 DO  I 6 * S>B Y  >R 0 R@ 143 R> LINE  LOOP
+  4 1 DO  I 6 * S>F Y  >R 0 R@ 143 R> LINE  LOOP
   $FFFF GPATTERN
   12 0 DO  I CELLS STARTS + @ X  DUP 47 SWAP 44 LINE  LOOP ;
 : CURVE
   146 0 DO
-    I 365 144 */ 1+ SUN HOUR-ANGLE B# 7.5 B/ Y
+    I 365 144 */ 1+ SUN HOUR-ANGLE 7.5E F/ Y
     I IF I 2 - LAST-Y @ I 3 PICK LINE THEN  LAST-Y !
   2 +LOOP ;
 : GRAPH ( n -- )
@@ -84,8 +85,8 @@ VARIABLE LAST-Y
   0 0 AT-XY .RISE-SET ;
 
 : MAIN
-  PAGE DEGREE  B# -0.833 BSIN B! A
-  S" LATITUDE? " ASK  BDUP BSIN B! S  BCOS B! K
+  PAGE DEGREE  -0.833E FSIN B! A
+  S" LATITUDE? " ASK  FDUP FSIN B! S  FCOS B! K
   S" LONGITUDE? " ASK B! L
   S" TIME ZONE? " ASK B! Z
   ASK-DATE  DUP ONE-DAY  .RISE-SET CR .DAY

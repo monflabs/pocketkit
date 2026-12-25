@@ -173,16 +173,51 @@ static void host_emit(int ch)
 
 /* ---------------------------------------------------------------- primitives */
 
+/* the name the program used for the primitive that eval_word runs (an F word of --float bcd
+ * names a primitive of BASIC's numbers) */
+static const char *prim_as;
+
 static void too_early(Compiler *c, Prim p)
 {
+    const char *nm = prim_as ? prim_as : prim_info[p].name;
     if (prim_info[p].flags & PF_MACHINE) {
         char buf[200];
         if (!platform_provides(c->p->plat, prim_needs(p)))
-            diag_fatal(c->loc, "%s is only available with %s", prim_info[p].name,
+            diag_fatal(c->loc, "%s is only available with %s", nm,
                        platforms_providing(prim_needs(p), buf, sizeof buf));
-        diag_fatal(c->loc, "%s is a machine word: it runs only in compiled code, not at compile time", prim_info[p].name);
+        if (c->p->fmode == FM_BCD && p >= P_BDUP && p <= P_BCLEAR)
+            diag_fatal(c->loc, "%s: with --float bcd, the float words compute only in compiled code (BASIC's routines)", nm);
+        diag_fatal(c->loc, "%s is a machine word: it runs only in compiled code, not at compile time", nm);
     }
-    diag_fatal(c->loc, "%s is not available at compile time (it needs the machine)", prim_info[p].name);
+    diag_fatal(c->loc, "%s is not available at compile time (it needs the machine)", nm);
+}
+
+/* --float bcd at compile time: the float stack's own words, on numbers that are 8-byte
+ * strings (c->fbcd); the arithmetic needs the ROM. 1 if p is one of them. */
+static int eval_bcd(Compiler *c, Prim p)
+{
+    Sym *a, *b;
+    Value addr;
+    unsigned char t[8];
+    int i;
+    switch (p) {
+    case P_BLIT:                    /* a literal, or F@ */
+        addr = ds_pop(c);
+        if (addr.sym && addr.sym->kind == SYM_STR && addr.n == 0 && addr.sym->len == 8) { fbcd_push(c, addr.sym); return 1; }
+        for (i = 0; i < 8; i++) t[i] = (unsigned char)eval_cfetch(c, addr_add(c, addr, i));
+        fbcd_push(c, sym_str(c->p, t, 8));
+        return 1;
+    case P_BFSTORE:                 /* F! */
+        addr = ds_pop(c);
+        a = fbcd_pop(c);
+        for (i = 0; i < 8; i++) eval_cstore(c, addr_add(c, addr, i), a->bytes[i]);
+        return 1;
+    case P_BDUP: a = fbcd_pop(c); fbcd_push(c, a); fbcd_push(c, a); return 1;
+    case P_BDROP: fbcd_pop(c); return 1;
+    case P_BSWAP: a = fbcd_pop(c); b = fbcd_pop(c); fbcd_push(c, a); fbcd_push(c, b); return 1;
+    case P_BOVER: a = fbcd_pop(c); b = fbcd_pop(c); fbcd_push(c, b); fbcd_push(c, a); fbcd_push(c, b); return 1;
+    default: return 0;
+    }
 }
 
 void eval_prim(Compiler *c, Prim p)
@@ -461,6 +496,7 @@ void eval_prim(Compiler *c, Prim p)
         diag_fatal(c->loc, "%s outside a definition", prim_info[p].name);
         break;
     default:
+        if (c->p->fmode == FM_BCD && eval_bcd(c, p)) break;
         too_early(c, p);
     }
 }
@@ -550,7 +586,9 @@ void eval_word(Compiler *c, Word *w)
     switch (w->kind) {
     case W_PRIM:
         if (prim_info[w->prim].flags & PF_RSTACK) diag_fatal(c->loc, "%s outside a definition", w->name);
+        if (prim_info[w->prim].flags & PF_MACHINE) prim_as = w->name;
         eval_prim(c, w->prim);
+        prim_as = NULL;
         break;
     case W_COLON:
         if (!w->def) diag_fatal(c->loc, "%s is not finished yet", w->name);

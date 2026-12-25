@@ -8,7 +8,8 @@
 \ The file is text, a fill-up per line as "km,litres,price".
 \ Shows: the File-Access words (OPEN-FILE, CREATE-FILE, WRITE-LINE, READ-LINE, CLOSE-FILE,
 \ DELETE-FILE) and their iors, CATCH and THROW to leave an action on an error, and BASIC's
-\ decimal numbers for exact sums of money.
+\ decimal numbers (--float bcd) for exact sums of money.
+\ pkforth --float bcd
 \
 \ The test logs 3 fill-ups, then asks for the report.
 \ setup keys 2C 2C 2D 24 24 24 28 34 35 25 2D 28 3C 3D 25 2C 24 28 2C 2C 2D 36 35 24 28 34 2C 25 3D 28 3C 2E 25 2C 35 28 2C 2C 2E 2E 2C 24 28 34 2E 25 35 28 3C 34 25 34 24 28 2D 02
@@ -31,14 +32,14 @@ VARIABLE FILL-UPS
 : CLOSE-LOG  FID @ CLOSE-FILE ?IOR ;
 
 \ 10^n, to round a number to n decimals
-: SCALE ( n -- ) ( B: -- r )  B# 10 S>B B^ ;
-: ROUND ( n -- ) ( B: r1 -- r2 )  DUP SCALE B* B# 0.5 B+ BINT SCALE B/ ;
+: SCALE ( n -- ) ( F: -- r )  10E S>F F** ;
+: ROUND ( n -- ) ( F: r1 -- r2 )  DUP SCALE F* 0.5E F+ FLOOR SCALE F/ ;
 
 \ Print a number with n decimals, right-aligned in width characters
-: .DEC ( width n -- ) ( B: r -- )
+: .DEC ( width n -- ) ( F: r -- )
   DUP >R ROUND
-  BDUP BINT B>STR  ROT OVER - R@ - 1- SPACES TYPE ." ."
-  BDUP BINT B-  R@ SCALE B* B# 0.5 B+ BINT B>S
+  FDUP FLOOR STR$  ROT OVER - R@ - 1- SPACES TYPE ." ."
+  FDUP FLOOR F-  R@ SCALE F* 0.5E F+ FLOOR F>S
   0 <# R> 0 ?DO # LOOP #> TYPE ;
 
 \ 1: add a fill-up at the end of the file, which is created the first time
@@ -53,29 +54,29 @@ VARIABLE FILL-UPS
   LINE #LINE @ FID @ WRITE-LINE ?IOR  CLOSE-LOG ;
 
 \ The next number of a line, up to a comma or the end
-: FIELD ( c-addr u -- c-addr' u' ) ( B: -- r )
+: FIELD ( c-addr u -- c-addr' u' ) ( F: -- r )
   2DUP S" ," SEARCH 0= IF 2DROP 2DUP + 0 2SWAP VAL EXIT THEN
   2SWAP 2 PICK - VAL  1 /STRING ;
 
 \ 2: read the log into BASIC's variables: F and O the first and last odometer readings, A and
 \ T the litres and money of all the fill-ups, L and C those of all but the first
 : READ-LOG
-  0 FILL-UPS !  B# 0 B! L  B# 0 B! C  B# 0 B! T  B# 0 B! A
+  0 FILL-UPS !  0E B! L  0E B! C  0E B! T  0E B! A
   R/O OPEN-LOG
   BEGIN BUF 40 FID @ READ-LINE ?IOR WHILE
     BUF SWAP FIELD B! K  FIELD B! V  FIELD 2DROP B! P
-    B@ V B@ A B+ B! A   B@ P B@ T B+ B! T
-    FILL-UPS @ IF  B@ V B@ L B+ B! L  B@ P B@ C B+ B! C  ELSE  B@ K B! F  THEN
+    B@ V B@ A F+ B! A   B@ P B@ T F+ B! T
+    FILL-UPS @ IF  B@ V B@ L F+ B! L  B@ P B@ C F+ B! C  ELSE  B@ K B! F  THEN
     B@ K B! O  1 FILL-UPS +!
   REPEAT DROP CLOSE-LOG ;
 
 : REPORT
   READ-LOG
   FILL-UPS @ 2 < IF ." 2 FILL-UPS AT LEAST" CR EXIT THEN
-  FILL-UPS @ . ." FILL-UPS  " B@ O B@ F B- B>STR TYPE ."  KM" CR
-  B@ L B@ O B@ F B- B/ B# 100 B*  6 2 .DEC ."  L/100 KM" CR
-  B@ C B@ O B@ F B- B/ B# 100 B*  6 2 .DEC ."  PER 100 KM" CR
-  B@ T B@ A B/  6 3 .DEC ."  PER LITRE" CR
+  FILL-UPS @ . ." FILL-UPS  " B@ O B@ F F- STR$ TYPE ."  KM" CR
+  B@ L B@ O B@ F F- F/ 100E F*  6 2 .DEC ."  L/100 KM" CR
+  B@ C B@ O B@ F F- F/ 100E F*  6 2 .DEC ."  PER 100 KM" CR
+  B@ T B@ A F/  6 3 .DEC ."  PER LITRE" CR
   B@ T  6 2 .DEC ."  SPENT" CR ;
 
 \ 3: the fill-ups, as they are in the file

@@ -1,7 +1,7 @@
 # pkforth (Pocket Forth) - Forth850-compatible compiler to Z80 assembly.
 # Plain C99 + standard library. Without make:
 #   cc -std=c99 -O2 -o tools/embed tools/embed.c
-#   tools/embed src/embedded.c rt/*/*.asm rt/*/targets/*/*.asm lib/*.fs lib/targets/*.fs
+#   tools/embed src/embedded.c rt/*/*.asm rt/*/targets/*/*.asm lib/*.fs lib/float/*.fs lib/targets/*.fs
 #   cc -std=c99 -O2 -Isrc -o pkforth src/*.c src/*/*.c
 
 CC      ?= cc
@@ -10,7 +10,7 @@ SRCS    := $(wildcard src/*.c src/front/*.c src/ir/*.c src/analyze/*.c src/gen/*
 SRCS    := $(filter-out src/embedded.c,$(SRCS)) src/embedded.c
 HDRS    := $(wildcard src/*.h src/*/*.h)
 # every processor's and machine's runtime modules and preludes; embed groups them by folder
-EMBEDS  := $(sort $(wildcard rt/*/*.asm rt/*/targets/*/*.asm lib/*.fs lib/targets/*.fs))
+EMBEDS  := $(sort $(wildcard rt/*/*.asm rt/*/targets/*/*.asm lib/*.fs lib/float/*.fs lib/targets/*.fs))
 
 pkforth: $(SRCS) $(HDRS)
 	$(CC) $(CFLAGS) -Isrc -o $@ $(SRCS)

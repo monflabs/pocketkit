@@ -76,8 +76,9 @@ class RT850(machine.Machine):
     def run(self, asm, dumps=(), setup=(), max_states=None):
         binf = machine.pkasm(asm, self.target)      # pkforth's output: pkforth assembles it
         snap = self.snap
-        if not self.big and os.path.getsize(binf) > 7300:   # more than the USER area 0100-1FFF holds
-            snap = big_snapshot()
+        if snap == os.path.join(BUILD, "user.ram") and os.path.getsize(binf) > 7300:
+            snap = big_snapshot()   # more than user.ram's USER area 0100-1FFF holds; a snapshot the
+                                    # caller chose (examples.py's USER3FFF) is kept
         # 7964h bit 7 is set in the cold-boot snapshot: the ROM's cursor blink (GETCHR, KEY) would
         # show "ALL RESET" instead of the cursor. A machine in use has it clear.
         cmds = ["load " + snap, "w 7964 00"]
