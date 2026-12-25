@@ -133,9 +133,8 @@ pkforth/
     platform.c/.h     the machines (--target): processor, start and exit code, BREAK test, buffers, runtime folder
     fmath.c/.h        floats at compile time: IEEE 754 single precision with integers only
   rt/z80/*.asm        generic Z80 runtime modules; only the routines a program uses are included
-  rt/z80/fmath_*.asm  the floating-point runtime, IEEE 754 single precision; its loops for + - * /
-                      come from Forth850's rt/z80/ext/forth850/mathr.asm (rt/ez80/fmath_*.asm: the same
-                      in ADL mode; rt/m68k/f*.asm and rt/lh5801/f*.asm: the 68000's and the LH5801's)
+  rt/z80/fmath_*.asm  the floating-point runtime, IEEE 754 single precision (rt/ez80/fmath_*.asm: the
+                      same in ADL mode; rt/m68k/f*.asm and rt/lh5801/f*.asm: the 68000's and the LH5801's)
   rt/z80/targets/     each machine's own modules: g850/ (EMIT through the ROM, the BREAK handler),
                       z80/ (EMIT to I/O port 1)
   rt/ez80/            the eZ80's runtime modules; targets/ez80/ (EMIT to port 1), targets/ti84ce/ (TI-OS)
@@ -186,7 +185,7 @@ The same scripts run with `--target g850` on the PC-G850VS emulator, and against
 
 pkforth is under the MIT licence ([LICENSE.txt](LICENSE.txt)), except the parts below, which keep Forth850's BSD licence. `LICENSE.txt` holds both, and goes into every release package.
 
-The loops of the Z80's floating-point runtime for addition, multiplication and division (`rt/z80/fmath_fadd.asm`, `fmath_fmul.asm`, `fmath_fdiv.asm`) come from Forth850's library by Robert van Engelen: `rt/z80/ext/forth850/mathr.asm`, unchanged, with its licence and source ([README](rt/z80/ext/forth850/README.md)). Those files name the author and the licence in their headers. `F.` `FMAX` `FMIN` in `lib/prelude.fs` follow Forth850's definitions.
+`F.` `FMAX` `FMIN` in `lib/prelude.fs` follow Forth850's definitions.
 
 Some files are ported from Forth850 v1.4 by Robert van Engelen:
 - `rt/z80/targets/g850/emit.asm`: EMIT and its cursor, wrap and scroll logic.

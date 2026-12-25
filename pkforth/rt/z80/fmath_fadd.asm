@@ -1,8 +1,10 @@
-;! provides: rt_m_fa_1 rt_m_fa_a2 rt_m_fa_add rt_m_fa_b2 rt_m_fa_bi rt_m_fa_bl rt_m_fa_by rt_m_fa_dif rt_m_fa_far rt_m_fa_go rt_m_fa_j2 rt_m_fa_jam rt_m_fa_nl rt_m_fa_nz rt_m_fa_pos rt_m_fa_prep rt_m_fa_retx rt_m_fa_rety rt_m_fa_s1 rt_m_fa_s2 rt_m_fa_sp rt_m_fa_spa rt_m_fa_xz rt_m_fa_zero rt_m_fadd rt_m_fp_s rt_m_fsubx rt_m_fsuby
+;! provides: rt_m_fa_a1 rt_m_fa_ar rt_m_fa_b1 rt_m_fa_bi rt_m_fa_bl rt_m_fa_by rt_m_fa_cmp rt_m_fa_far rt_m_fa_go rt_m_fa_n0 rt_m_fa_n1 rt_m_fa_nb rt_m_fa_nl rt_m_fa_sp rt_m_fa_sub rt_m_fa_c0 rt_m_fa_rx rt_m_fa_ry rt_m_fa_sx rt_m_fa_sy rt_m_fa_x0 rt_m_fa_y rt_m_fa_y0 rt_m_fa_zero rt_m_fadd rt_m_fsubx rt_m_fsuby
 ;! needs: rt_m_fcls2 rt_m_retnan rt_m_rnd
-; Floating point, IEEE 754 binary32 complete (see fmath_pack.asm): F+ and F- (rt_m_fadd: BCDE + BCDE', rt_m_fsuby: BCDE' - BCDE).
-; The loops are those of Forth850 v1.4's mathr.asm, (c) 2022 Robert van Engelen,
-; BSD 3-Clause (rt/z80/ext/forth850/).
+; Floating point, IEEE 754 binary32 complete (see fmath_pack.asm): F+ and F- (rt_m_fadd: BCDE + BCDE', rt_m_fsuby: BCDE' - BCDE, rt_m_fsubx: BCDE - BCDE').
+; Both operands are unpacked (exponent, 24-bit significand, sign), and the one of larger
+; magnitude, L, is kept: the other, S, is shifted right to L's exponent, with a guard byte
+; whose bit 0 holds the bits shifted out of it (sticky), then added to L or subtracted from
+; it, which cannot go below 0. rt_m_rnd rounds the result.
 ; A float in BCDE (B: the sign and the exponent's top), the second in BCDE'. Uses AF, BC,
 ; DE, HL and their shadow copies; keeps IX and IY. src/fmath.c gives the same bits.
 
@@ -14,161 +16,194 @@ rt_m_fsuby:
         ld      a,b
         xor     80h
         ld      b,a
-rt_m_fadd:
-        ld      h,b
-        ld      l,c
-        add     hl,hl           ; h = exponent of x
-        ld      a,h
+rt_m_fadd:                      ; unpacked: B = the exponent (1 for 0 and the subnormal
+        ld      l,b             ; numbers), CDE = the significand, L bit 7 = the sign
+        ld      a,c
+        rla
+        ld      a,b
+        rla
+        ld      b,a
         inc     a
-        cp      2
-        jp      c,rt_m_fa_sp         ; x is 0, subnormal, inf or NaN
-        exx
-        ld      h,b
-        ld      l,c
-        add     hl,hl           ; h' = exponent of y
-        ld      a,h
-        inc     a
-        cp      2
-        jp      c,rt_m_fa_spa
-        ld      a,h
-        exx
-        sub     h               ; Ey - Ex
-        jr      nc,rt_m_fa_1         ; x (active) is the smaller
-        neg
-        exx                     ; y (active) is the smaller
-rt_m_fa_1:   cp      26
-        jp      nc,rt_m_fa_far
-        set     7,c             ; implicit bits
-        exx
+        jp      z,rt_m_fa_sx    ; x infinite or NaN
+        dec     a
+        jr      z,rt_m_fa_x0
         set     7,c
+        jr      rt_m_fa_y
+rt_m_fa_x0:
+        inc     b
+rt_m_fa_y:
         exx
-        ; active: the smaller operand S (B = its sign byte); the other: L (H = its exponent)
-        ; a = difference of the exponents (0..25)
-rt_m_fa_go:  ld      l,a
+        ld      l,b
+        ld      a,c
+        rla
+        ld      a,b
+        rla
+        ld      b,a
+        inc     a
+        jp      z,rt_m_fa_sy    ; y infinite or NaN
+        dec     a
+        jr      z,rt_m_fa_y0
+        set     7,c
+        jr      rt_m_fa_c0
+rt_m_fa_y0:
+        inc     b
+rt_m_fa_c0:
+        ld      a,b             ; |y| against |x|: the exponents, then the significands
+        exx
+        cp      b
+        jr      nz,rt_m_fa_cmp
+        exx
+        ld      a,c
+        exx
+        cp      c
+        jr      nz,rt_m_fa_cmp
+        exx
+        ld      a,d
+        exx
+        cp      d
+        jr      nz,rt_m_fa_cmp
+        exx
+        ld      a,e
+        exx
+        cp      e
+rt_m_fa_cmp:                    ; x active; cf: |y| < |x|, then y is S
+        jr      nc,rt_m_fa_go
+        exx
+rt_m_fa_go:                     ; S active, L in the other bank
+        exx
+        push    bc              ; L's exponent and significand
+        push    de
+        ld      a,l
+        exx
+        xor     l               ; bit 7: the signs differ
+        ex      af,af'
+        exx
         ld      a,b
         exx
-        xor     b               ; a bit 7: the signs differ
-        ld      l,b             ; L.l: sign of the result
-        ld      b,h             ; L.b: exponent of the result
-        exx
-        push    af
-        ld      a,l
-        ld      hl,0            ; h: guard byte of S, l: sticky
-rt_m_fa_by:  cp      8               ; shift S right by bytes
+        sub     b               ; the exponents' difference
+        cp      26
+        jp      nc,rt_m_fa_far
+        ld      b,a
+        ld      h,0             ; S's guard byte
+rt_m_fa_by:                     ; S right by bytes
+        ld      a,b
+        sub     8
         jr      c,rt_m_fa_bi
         ld      b,a
-        ld      a,l
-        or      h
-        ld      l,a
+        ld      a,h
         ld      h,e
         ld      e,d
         ld      d,c
         ld      c,0
-        ld      a,b
-        sub     8
+        or      a
+        jr      z,rt_m_fa_by
+        set     0,h             ; a byte that was not 0 went out
         jr      rt_m_fa_by
-rt_m_fa_bi:  or      a               ; then by bits
-        jr      z,rt_m_fa_jam
-        ld      b,a
-rt_m_fa_bl:  srl     c
+rt_m_fa_bi:                     ; then by bits
+        inc     b
+        dec     b
+        jr      z,rt_m_fa_ar
+rt_m_fa_bl:
+        srl     c
         rr      d
         rr      e
         rr      h
-        jr      nc,rt_m_fa_b2
-        set     0,l
-rt_m_fa_b2:  djnz    rt_m_fa_bl
-rt_m_fa_jam: ld      a,l
-        or      a
-        jr      z,rt_m_fa_j2
-        set     0,h             ; sticky into the guard byte's bit 0
-rt_m_fa_j2:  exx
-        ld      a,l
-        exx
-        ld      l,a             ; S.l: sign of the result (for pack)
-        pop     af
-        ld      b,a             ; S.b bit 7: the signs differ
+        jr      nc,rt_m_fa_b1
+        set     0,h
+rt_m_fa_b1:
+        djnz    rt_m_fa_bl
+rt_m_fa_ar:                     ; S = CDE.H; on the stack L's DE, then its BC
+        ex      af,af'
         rla
-        jr      nc,rt_m_fa_add
-        xor     a               ; signs differ: negate S (cdeh)
-        sub     h
-        ld      h,a
-        ld      a,0
-        sbc     a,e
-        ld      e,a
-        ld      a,0
-        sbc     a,d
-        ld      d,a
-        ld      a,0
-        sbc     a,c
-        ld      c,a
-rt_m_fa_add: ld      a,h
-        ex      af,af'          ; a' = guard
-        ld      a,c
-        push    de
-        exx                     ; L
-        pop     hl
+        jr      c,rt_m_fa_sub
+        ld      a,c             ; L + S
+        ex      (sp),hl
         add     hl,de
-        adc     a,c             ; ahl = L + S
-        ex      af,af'
-        ld      d,a             ; d = guard
-        ex      af,af'
-        exx
-        bit     7,b
-        exx
-        jr      nz,rt_m_fa_dif
-        jp      nc,rt_m_rnd          ; same signs
-        rra                     ; carry: shift right
+        pop     de              ; D = the guard byte
+        pop     bc              ; B = the exponent
+        adc     a,c
+        jp      nc,rt_m_rnd
+        rra                     ; 2^24 or more: one bit right
         rr      h
         rr      l
         rr      d
-        jr      nc,rt_m_fa_a2
+        jr      nc,rt_m_fa_a1
         set     0,d
-rt_m_fa_a2:  inc     b
+rt_m_fa_a1:
+        inc     b
         jp      rt_m_rnd
-rt_m_fa_dif: jr      c,rt_m_fa_pos        ; L - S >= 0
-        ld      c,a             ; negative (equal exponents): negate, other sign
+rt_m_fa_sub:                    ; L - S
         xor     a
-        sub     d
-        ld      d,a
-        ld      a,0
-        sbc     a,l
-        ld      l,a
-        ld      a,0
-        sbc     a,h
-        ld      h,a
-        ld      a,0
-        sbc     a,c
-        exx
-        rl      l
-        ccf
-        rr      l
-        exx
-rt_m_fa_pos: ld      c,a
+        sub     h
+        ld      b,a             ; the guard byte
+        ld      a,c
+        ex      (sp),hl
+        sbc     hl,de
+        ld      d,b
+        ld      e,a
+        pop     bc
+        pop     bc              ; B = the exponent
+        ld      a,c
+        sbc     a,e
+        ld      c,a
         or      h
         or      l
         or      d
-        jr      z,rt_m_fa_zero       ; x - x = +0
+        jr      z,rt_m_fa_zero  ; x - x = +0
         ld      a,c
-rt_m_fa_nl:  or      a               ; normalize, down to exponent 1
+rt_m_fa_nb:                     ; normalize, down to the exponent 1: by bytes
+        or      a
+        jr      nz,rt_m_fa_nl
+        ld      a,b
+        cp      9
+        jr      c,rt_m_fa_n0
+        sub     8
+        ld      b,a
+        ld      a,h
+        ld      h,l
+        ld      l,d
+        ld      d,0
+        jr      rt_m_fa_nb
+rt_m_fa_n0:
+        xor     a
+rt_m_fa_nl:                     ; then by bits
+        or      a
         jp      m,rt_m_rnd
         dec     b
-        jr      z,rt_m_fa_nz
+        jr      z,rt_m_fa_n1
         sla     d
         adc     hl,hl
         rla
         jr      rt_m_fa_nl
-rt_m_fa_nz:  inc     b
+rt_m_fa_n1:
+        inc     b
         jp      rt_m_rnd
-rt_m_fa_zero: ld     b,a
+rt_m_fa_zero:
+        ld      b,a
         ld      c,a
         ld      d,a
         ld      e,a
         ret
-rt_m_fa_far: exx                     ; the smaller is below half an ulp: the larger
-        ret
+rt_m_fa_far:                    ; S under a quarter of L's last unit: L
+        pop     hl
+        pop     bc
+        ld      a,c
+        ld      d,0
+        jp      rt_m_rnd
 
-rt_m_fa_spa: exx
-rt_m_fa_sp:  call    rt_m_fcls2
+rt_m_fa_sy:                     ; y infinite or NaN: y, then x, packed again
+        ld      b,l
+        exx
+        bit     7,c             ; C's bit 7 is the exponent field's bit 0
+        jr      z,rt_m_fa_sx
+        res     7,c
+        bit     0,b
+        jr      z,rt_m_fa_sx
+        set     7,c
+rt_m_fa_sx:
+        ld      b,l
+rt_m_fa_sp:                     ; an infinity or a NaN
+        call    rt_m_fcls2
         ld      a,l
         cp      4
         jp      z,rt_m_retnan
@@ -178,65 +213,17 @@ rt_m_fa_sp:  call    rt_m_fcls2
         cp      4
         jp      z,rt_m_retnan
         cp      3
-        jr      nz,rt_m_fa_s1
-        ld      a,l             ; y infinite
+        jr      nz,rt_m_fa_rx   ; y finite: x is infinite
+        ld      a,l
         cp      3
-        jr      nz,rt_m_fa_rety
-        ld      a,b
+        jr      nz,rt_m_fa_ry   ; only y
+        ld      a,b             ; both: NaN if their signs differ
         exx
         xor     b
         exx
-        jp      m,rt_m_retnan        ; inf - inf
-rt_m_fa_rety: exx
-        or      a
+        jp      m,rt_m_retnan
+rt_m_fa_rx:
         ret
-rt_m_fa_s1:  ld      a,l
-        cp      3
-        jr      z,rt_m_fa_retx
-        or      a
-        jr      z,rt_m_fa_xz
+rt_m_fa_ry:
         exx
-        ld      a,l
-        exx
-        or      a
-        jr      z,rt_m_fa_retx
-        call    rt_m_fa_prep         ; subnormal: exponent 1, no implicit bit
-        exx
-        call    rt_m_fa_prep
-        ld      a,h
-        exx
-        sub     h
-        jr      nc,rt_m_fa_s2
-        neg
-        exx
-rt_m_fa_s2:  cp      26
-        jp      c,rt_m_fa_go
-        exx                     ; the larger is normal: its bit 7 of C back
-        res     7,c
-        bit     0,h
-        jr      z,rt_m_fa_retx
-        set     7,c
-rt_m_fa_retx: or     a
-        ret
-rt_m_fa_xz:  exx
-        ld      a,l
-        exx
-        or      a
-        jr      nz,rt_m_fa_rety
-        ld      a,b             ; 0 + 0: -0 only if both are
-        exx
-        and     b
-        exx
-        and     80h
-        ld      b,a
-        ld      c,0
-        ld      d,c
-        ld      e,c
-        ret
-rt_m_fa_prep: ld     a,l
-        dec     a
-        jr      z,rt_m_fp_s
-        set     7,c
-        ret
-rt_m_fp_s:   ld      h,1
         ret

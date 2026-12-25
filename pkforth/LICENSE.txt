@@ -21,9 +21,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 --------------------------------------------------------------------------------
-pkforth includes code from Forth850 by Robert van Engelen (the floating-point
-library and the files listed in README.md, "Licence and attribution"), and the
-programs it generates include that code. It is under this licence:
+pkforth includes code from Forth850 by Robert van Engelen (the files listed in
+README.md, "Licence and attribution"), and the programs it generates include
+that code. It is under this licence:
 
 BSD 3-Clause License
 

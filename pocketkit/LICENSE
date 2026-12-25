@@ -24,9 +24,8 @@ SOFTWARE.
 Third-party files keep their own licences:
 
 - Forth850, by Robert van Engelen (BSD 3-Clause):
-  pkforth/rt/z80/ext/forth850/ and Sharp-PC-G850VS/forth/ext/forth850/ (each
-  with its LICENSE.txt), and the pkforth files ported from it, which say so in
-  their headers (see "Licence and attribution" in pkforth/README.md).
+  Sharp-PC-G850VS/forth/ext/forth850/ (with its LICENSE.txt), and the pkforth
+  files ported from it, which say so in their headers (see "Licence and attribution" in pkforth/README.md).
 - g800's Z80 core, by maruhiro (BSD 2-Clause):
   Sharp-PC-G850VS/tools/rt850/g800/ (with its LICENSE.txt).
 - The Forth 2012 test suite (John Hayes, Gerry Jackson and others):
