@@ -69,6 +69,19 @@ static int f32_cmp(uint32_t a, uint32_t b)
     return ka < kb ? -1 : ka > kb;
 }
 static void push_f(Compiler *c, uint32_t f) { push_n(c, float_lo(f)); push_n(c, float_hi(f)); }
+/* an f64: four cells of 16 bits, the highest on top */
+static uint64_t pop_f64(Compiler *c)
+{
+    uint64_t d = 0;
+    int i;
+    for (i = 3; i >= 0; i--) d |= (uint64_t)(pop_n(c) & 0xFFFF) << 16 * i;
+    return d;
+}
+static void push_f64(Compiler *c, uint64_t d)
+{
+    int i;
+    for (i = 0; i < 4; i++) push_n(c, f64_cell(d, i));
+}
 
 
 /* ---------------------------------------------------------------- memory */
@@ -345,6 +358,13 @@ void eval_prim(Compiler *c, Prim p)
         uint32_t r2 = pop_f(c), r1 = pop_f(c);
         push_f(c, p == P_FPLUS ? f32_add(r1, r2) : p == P_FMINUS ? f32_sub(r1, r2) : p == P_FSTAR ? f32_mul(r1, r2) :
             f32_div(r1, r2));
+        break;
+    }
+    case P_F64ADD: case P_F64SUB: case P_F64MUL: case P_F64DIV: case P_F64CMP: {
+        uint64_t r2 = pop_f64(c), r1 = pop_f64(c);
+        if (p == P_F64CMP) push_n(c, f64_cmp(r1, r2));
+        else push_f64(c, p == P_F64ADD ? f64_add(r1, r2) : p == P_F64SUB ? f64_sub(r1, r2) :
+            p == P_F64MUL ? f64_mul(r1, r2) : f64_div(r1, r2));
         break;
     }
     case P_FTRUNC: push_f(c, f32_trunc(pop_f(c))); break;

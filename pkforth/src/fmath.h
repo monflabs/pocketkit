@@ -47,6 +47,15 @@ int fmath_atof(const char *s, int len, uint32_t *r);
  * digits, the result correctly rounded; 0 and *r, or 1 if s is not a number or too large.
  * A double is four cells of 16 bits, the highest on top (sign-extended), as a float is two. */
 int fmath_atod(const char *s, int len, uint64_t *r);
+/* --float f64's arithmetic, IEEE 754 binary64, for the processors that have it as routines
+ * (cpu.h): every NaN result is D_NAN; f64_cmp gives -1, 0 or 1 as a is below, equal to or
+ * above b, 2 if one is a NaN */
+#define D_NAN UINT64_C(0x7FF8000000000000)
+uint64_t f64_add(uint64_t a, uint64_t b);
+uint64_t f64_sub(uint64_t a, uint64_t b);
+uint64_t f64_mul(uint64_t a, uint64_t b);
+uint64_t f64_div(uint64_t a, uint64_t b);
+int f64_cmp(uint64_t a, uint64_t b);
 static inline int f64_cell(uint64_t d, int i)  /* cell i (0: the lowest 16 bits) */
 {
     int v = (int)(d >> 16 * i & 0xFFFF);

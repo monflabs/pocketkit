@@ -23,6 +23,8 @@ typedef struct Cpu {
     unsigned char defer_op[4];      /* a DEFER's code: these bytes, then the address of its action */
     int defer_oplen;
     const Target *backend;          /* writes the assembly; NULL: only the evaluator (--run) */
+    int f64_native;                 /* --float f64's F+ F- F* F/ and comparison are routines of its
+                                       runtime (the (F64...) primitives), not lib/float/f64-ops.fs */
 } Cpu;
 /* its runtime modules are the embedded files of rt/<name>/ (cpu_rt in platform.h) */
 

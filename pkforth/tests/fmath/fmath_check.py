@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Check pkforth's soft float (src/fmath.c) against the host's IEEE 754 single precision.
+"""Check pkforth's soft float (src/fmath.c) against the host's IEEE 754 single precision, and
+its double precision (f64_add()..., the 68000's --float f64) against the host's doubles.
 
     python3 pkforth/tests/fmath/fmath_check.py [N] [SEED]
 

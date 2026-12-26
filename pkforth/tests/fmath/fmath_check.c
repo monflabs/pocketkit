@@ -1,6 +1,6 @@
-/* fmath_check.c - src/fmath.c against the host's own IEEE 754 single precision: random
- * operands of every kind (zeros, subnormal numbers, infinities, NaNs, the normal range), every
- * operation, the same bits (any NaN for a NaN). Built and run by fmath_check.py.
+/* fmath_check.c - src/fmath.c against the host's own IEEE 754 single and double precision:
+ * random operands of every kind (zeros, subnormal numbers, infinities, NaNs, the normal range),
+ * every operation, the same bits (any NaN for a NaN). Built and run by fmath_check.py.
  *
  *   fmath_check [N] [SEED]
  *
@@ -33,7 +33,32 @@ static uint32_t any(void)
     }
 }
 
+/* a double of every kind, as any() */
+static uint64_t any64(void)
+{
+    uint64_t s = (uint64_t)(rnd() & 1) << 63, f = (uint64_t)rnd() << 32 | rnd();
+    f &= UINT64_C(0xFFFFFFFFFFFFF);
+    switch (rnd() % 16) {
+    case 0: return s;
+    case 1: return s | UINT64_C(0x7FF0000000000000);
+    case 2: return s | UINT64_C(0x7FF0000000000000) | f | 1;
+    case 3: case 4: return s | f;
+    case 5: return s | (uint64_t)(rnd() % 8) << 52 | f;
+    case 6: return s | (uint64_t)(2039 + rnd() % 8) << 52 | f;
+    case 7: case 8: return s | (uint64_t)(1000 + rnd() % 100) << 52 | (rnd() % 2 ? f : f & UINT64_C(0xFF00000000000));
+    default: return s | (uint64_t)rnd() << 32 | rnd();
+    }
+}
+static double d(uint64_t v) { double x; memcpy(&x, &v, 8); return x; }
+static uint64_t ud(double x) { uint64_t v; memcpy(&v, &x, 8); return v; }
+
 static long bad;
+static void check64(const char *what, uint64_t a, uint64_t b, uint64_t got, uint64_t want)
+{
+    if (isnan(d(want)) ? got == D_NAN : got == want) return;
+    if (bad++ < 20) printf("%s %016llX %016llX: %016llX, the host %016llX\n", what, (unsigned long long)a,
+                           (unsigned long long)b, (unsigned long long)got, (unsigned long long)want);
+}
 static void check(const char *what, uint32_t a, uint32_t b, uint32_t got, uint32_t want)
 {
     if (isnan(f(want)) ? isnan(f(got)) && (got & 0x7FFFFFFF) == 0x7FC00000 : got == want) return;
@@ -49,7 +74,6 @@ int main(int argc, char **argv)
     if (FLT_EVAL_METHOD != 0 || u(r) == 0) { printf("skip  the host has no plain single precision\n"); return 3; }
     for (k = 0; k < n; k++) {
         uint32_t a = any(), b = rnd() % 4 ? any() : a ^ (rnd() & 0x8000000F);
-        int32_t i;
         x = f(a); y = f(b);
         r = x + y; check("F+", a, b, f32_add(a, b), u(r));
         r = x - y; check("F-", a, b, f32_sub(a, b), u(r));
@@ -75,6 +99,20 @@ int main(int argc, char **argv)
             }
         }
     }
+    if (DBL_MANT_DIG == 53 && FLT_EVAL_METHOD == 0)
+        for (k = 0; k < n; k++) {               /* double precision: f64_add()... (the 68000's) */
+            uint64_t a = any64(), b = rnd() % 4 ? any64() : a ^ (rnd() & 0x8000000F);
+            volatile double p = d(a), q = d(b), s;
+            int want;
+            s = p + q; check64("F+ (f64)", a, b, f64_add(a, b), ud(s));
+            s = p - q; check64("F- (f64)", a, b, f64_sub(a, b), ud(s));
+            s = p * q; check64("F* (f64)", a, b, f64_mul(a, b), ud(s));
+            s = p / q; check64("F/ (f64)", a, b, f64_div(a, b), ud(s));
+            want = isnan(p) || isnan(q) ? 2 : p < q ? -1 : p > q;
+            if (f64_cmp(a, b) != want && bad++ < 20)
+                printf("(CMP) (f64) %016llX %016llX: %d, the host %d\n", (unsigned long long)a, (unsigned long long)b,
+                       f64_cmp(a, b), want);
+        }
     for (k = 0; k < n; k++) {                  /* literals: up to 9 digits, any exponent */
         char t[48];
         uint32_t got = 0, want;

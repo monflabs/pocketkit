@@ -1078,8 +1078,16 @@ static void lib_file(Compiler *c, const char *dir, const char *file)
     compile_source(c);
 }
 
+/* --float f64's arithmetic and comparison, on a processor whose runtime has them (cpu.h's
+ * f64_native): these primitives under the names lib/float/f64-ops.fs gives them elsewhere */
+static const struct { const char *name; Prim p; } f64_alias[] = {
+    { "F+", P_F64ADD }, { "F-", P_F64SUB }, { "F*", P_F64MUL }, { "F/", P_F64DIV }, { "(CMP)", P_F64CMP },
+    { NULL, 0 }
+};
+
 /* After lib/prelude.fs, whose float words are --float f32's: the other formats redefine them.
- * f64 in Forth (lib/float/f64.fs); f32-stack and f64-stack put the numbers of f32 or f64 on a
+ * f64 in Forth (lib/float/f64.fs, then f64-ops.fs or the processor's routines, then
+ * f64-words.fs); f32-stack and f64-stack put the numbers of f32 or f64 on a
  * float stack (lib/float/float-stack.fs), f32-stack's arithmetic in place (float-stack-f32.fs,
  * rt/CPU/fstack.asm), f64-stack's the data stack's words (float-stack-f64.fs); bcd
  * with BASIC's routines, which are primitives under their own names, given here the F names
@@ -1095,7 +1103,16 @@ void float_mode_start(Compiler *c)
         lib_file(c, "lib/targets/g850", "bcd.fs");
         return;
     }
-    if (m == FM_F64 || m == FM_F64S) lib_file(c, "lib/float", "f64.fs");
+    if (m == FM_F64 || m == FM_F64S) {
+        lib_file(c, "lib/float", "f64.fs");
+        if (cpu->f64_native)
+            for (i = 0; f64_alias[i].name; i++) {
+                Word *w = word_new(c, f64_alias[i].name, W_PRIM);
+                w->prim = f64_alias[i].p;
+            }
+        else lib_file(c, "lib/float", "f64-ops.fs");
+        lib_file(c, "lib/float", "f64-words.fs");
+    }
     if (FMODE_STACK(m)) {
         Word *w = word_new(c, "(FSTACK#)", W_CONST);
         w->val = val_num(c->p->fstack);

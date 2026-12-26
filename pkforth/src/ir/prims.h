@@ -57,6 +57,10 @@
  PRIM(NMULADD, "(N*+)", 4, 1, 1) PRIM(NMULSUB, "(N*-)", 4, 1, 1) PRIM(NSHL, "(NSHL)", 3, 1, 1) \
  PRIM(NSHR, "(NSHR)", 3, 1, 1) PRIM(NCMP, "(NCMP)", 3, 1, 1) PRIM(NDIVS, "(N/S)", 3, 1, 1) \
  PRIM(CLZ, "(CLZ)", 1, 1, 1) \
+ /* --float f64's arithmetic and comparison as routines, on the processors that have them \
+  * (cpu.h's f64_native, rt/m68k/f64.asm): F+ F- F* F/ and f64.fs's (CMP) there */ \
+ PRIM(F64ADD, "(F64+)", 8, 4, 1) PRIM(F64SUB, "(F64-)", 8, 4, 1) PRIM(F64MUL, "(F64*)", 8, 4, 1) \
+ PRIM(F64DIV, "(F64/)", 8, 4, 1) PRIM(F64CMP, "(F64CMP)", 8, 1, 1) \
  /* --float f32-stack's arithmetic in place on the float stack (lib/float/float-stack.fs, \
   * rt/CPU/fstack.asm): a is the address of the cell that points at its top float */ \
  PRIM(FSPLUS, "(FS+)", 1, 0, 1) PRIM(FSMINUS, "(FS-)", 1, 0, 1) PRIM(FSSTAR, "(FS*)", 1, 0, 1) \

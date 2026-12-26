@@ -230,6 +230,12 @@ void gen_prim(M *m, Prim p, Loc loc)
     case P_NCMP: call(m, "rt_ncmp"); break;
     case P_NDIVS: call(m, "rt_ndivs"); break;
     case P_CLZ: call(m, "rt_clz"); break;
+    /* --float f64's arithmetic and comparison (f64.asm) */
+    case P_F64ADD: call(m, "rt_f64add"); break;
+    case P_F64SUB: call(m, "rt_f64sub"); break;
+    case P_F64MUL: call(m, "rt_f64mul"); break;
+    case P_F64DIV: call(m, "rt_f64div"); break;
+    case P_F64CMP: call(m, "rt_f64cmp"); break;
     case P_FCMP: call(m, "rt_fcmpd"); break;      /* f32's comparison (fcmp.asm) */
     case P_FSCMP: call(m, "rt_fscmp"); break;
     /* f32-stack's arithmetic in place (fstack.asm): D7 = the float stack pointer's cell */

@@ -144,7 +144,8 @@ pkforth/
   lib/prelude.fs      Forth850 words that are written in Forth (. U. .R <# # #S #> SPACES ...)
   lib/targets/g850/    the PC-G850VS's own Forth: prelude.fs, its machine words written in Forth
                       (KEY LINE OPEN-FILE MID$ ...), and bcd.fs, the float words of --float bcd
-  lib/float/          the float words of the other --float formats: f64.fs (double precision),
+  lib/float/          the float words of the other --float formats: f64.fs, f64-ops.fs and f64-words.fs
+                      (double precision),
                       float-stack.fs (f32-stack, f64-stack) and its arithmetic float-stack-f32.fs,
                       float-stack-f64.fs
   tools/embed.c       build-time tool that embeds rt/ and lib/ in the binary

@@ -369,6 +369,100 @@ static uint64_t roundpack64(uint64_t sign, int b, uint64_t m)
     return sign | (((uint64_t)(b - 1) << 52) + q);
 }
 
+/* the arithmetic of --float f64 on the processors that have it as routines (cpu.h's f64_native:
+ * rt/m68k/f64.asm), the same bits as lib/float/f64-ops.fs gives on the others */
+static int is_nan64(uint64_t a) { return (a & ~D_SIGN) > D_INF; }
+static int is_inf64(uint64_t a) { return (a & ~D_SIGN) == D_INF; }
+static int is_zero64(uint64_t a) { return !(a & ~D_SIGN); }
+
+/* a finite non-zero double: its significand with bit 52 set and its biased exponent (below 1
+ * for a subnormal number), a = m * 2^(e-1075) */
+static void unpack64(uint64_t a, int *e, uint64_t *m)
+{
+    int ex = (int)(a >> 52 & 0x7FF);
+    uint64_t f = a & ((UINT64_C(1) << 52) - 1);
+    if (ex) { *e = ex; *m = f | UINT64_C(1) << 52; return; }
+    for (ex = 1; !(f >> 52); ex--) f <<= 1;
+    *e = ex;
+    *m = f;
+}
+
+uint64_t f64_add(uint64_t a, uint64_t b)
+{
+    uint64_t sa = a & D_SIGN, sb = b & D_SIGN, ma, mb, t, r;
+    int ea, eb, d;
+    if (is_nan64(a) || is_nan64(b)) return D_NAN;
+    if (is_inf64(a)) return is_inf64(b) && sa != sb ? D_NAN : a;
+    if (is_inf64(b)) return b;
+    if (is_zero64(a)) return is_zero64(b) ? (sa & sb) : b;  /* -0 + -0 = -0, else +0 */
+    if (is_zero64(b)) return a;
+    unpack64(a, &ea, &ma);
+    unpack64(b, &eb, &mb);
+    if (ea < eb || (ea == eb && ma < mb)) {     /* a: the larger magnitude */
+        d = ea; ea = eb; eb = d;
+        t = ma; ma = mb; mb = t;
+        t = sa; sa = sb; sb = t;
+    }
+    ma <<= 10;                                  /* the leading bit at 62 */
+    mb <<= 10;
+    d = ea - eb;
+    if (d >= 63) mb = 1;
+    else if (d) mb = (mb >> d) | ((mb & ((UINT64_C(1) << d) - 1)) != 0);
+    if (sa == sb) r = ma + mb;
+    else if (!(r = ma - mb)) return 0;          /* x - x = +0 */
+    return roundpack64(sa, ea + 1, r);
+}
+
+uint64_t f64_sub(uint64_t a, uint64_t b) { return f64_add(a, b ^ D_SIGN); }
+
+uint64_t f64_mul(uint64_t a, uint64_t b)
+{
+    uint64_t s = (a ^ b) & D_SIGN, ma, mb, ll, lh, hl, hh, mid, lo, hi;
+    int ea, eb;
+    if (is_nan64(a) || is_nan64(b)) return D_NAN;
+    if (is_inf64(a) || is_inf64(b)) return is_zero64(a) || is_zero64(b) ? D_NAN : s | D_INF;
+    if (is_zero64(a) || is_zero64(b)) return s;
+    unpack64(a, &ea, &ma);
+    unpack64(b, &eb, &mb);
+    /* the 106-bit product hi:lo from 32-bit halves */
+    ll = (ma & 0xFFFFFFFFu) * (mb & 0xFFFFFFFFu);
+    lh = (ma & 0xFFFFFFFFu) * (mb >> 32);
+    hl = (ma >> 32) * (mb & 0xFFFFFFFFu);
+    hh = (ma >> 32) * (mb >> 32);
+    mid = lh + hl;                              /* below 2^54: no carry out */
+    lo = ll + (mid << 32);
+    hi = hh + (mid >> 32) + (lo < ll);
+    /* its bits 105..42, and a sticky bit for the rest: m * 2^(ea+eb-2108) */
+    return roundpack64(s, ea + eb - 1022, hi << 22 | lo >> 42 | ((lo & ((UINT64_C(1) << 42) - 1)) != 0));
+}
+
+uint64_t f64_div(uint64_t a, uint64_t b)
+{
+    uint64_t s = (a ^ b) & D_SIGN, ma, mb, q = 0;
+    int ea, eb, i;
+    if (is_nan64(a) || is_nan64(b)) return D_NAN;
+    if (is_inf64(a)) return is_inf64(b) ? D_NAN : s | D_INF;
+    if (is_inf64(b)) return s;
+    if (is_zero64(b)) return is_zero64(a) ? D_NAN : s | D_INF;
+    if (is_zero64(a)) return s;
+    unpack64(a, &ea, &ma);
+    unpack64(b, &eb, &mb);
+    for (i = 63; i >= 0; i--) {                 /* ma / mb * 2^63, bit by bit (below 2^64) */
+        if (ma >= mb) { ma -= mb; q |= UINT64_C(1) << i; }
+        ma <<= 1;
+    }
+    return roundpack64(s, ea - eb + 1023, q | (ma != 0));
+}
+
+int f64_cmp(uint64_t a, uint64_t b)
+{
+    int64_t ka, kb;
+    if (is_nan64(a) || is_nan64(b)) return 2;
+    ka = a >> 63 ? -(int64_t)(a & ~D_SIGN) : (int64_t)a;
+    kb = b >> 63 ? -(int64_t)(b & ~D_SIGN) : (int64_t)b;
+    return ka < kb ? -1 : ka > kb;
+}
+
 /* n * 10^e correctly rounded (n < 10^19, e in -343..309), as f64.fs's >FLOAT: n * 5^e (or n
  * / 5^-e, a quotient of 63 or 64 bits and a sticky bit) * 2^e */
 static uint64_t exact10_64(uint64_t n, int e)

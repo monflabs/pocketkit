@@ -6,33 +6,33 @@
 
 /* Z80: 16-bit cells stored low byte first; a DEFER is "jp action" (C3h, then the address). */
 const Cpu cpu_z80 = {
-    "z80", 16, 0, 1, 0x8000, { 0xC3 }, 1, &target_z80
+    "z80", 16, 0, 1, 0x8000, { 0xC3 }, 1, &target_z80, 0
 };
 
 /* eZ80 in ADL mode: 24-bit cells, low byte first; a DEFER is "jp action" (C3h, then the
  * 3-byte address). */
 const Cpu cpu_ez80 = {
-    "ez80", 24, 0, 1, 0x8000, { 0xC3 }, 1, &target_ez80
+    "ez80", 24, 0, 1, 0x8000, { 0xC3 }, 1, &target_ez80, 0
 };
 
 /* 68000: 32-bit cells, high byte first, words and longs at even addresses; a DEFER is
  * "jmp action" (4EF9h, then the 4-byte address). */
 const Cpu cpu_m68k = {
-    "m68k", 32, 1, 2, 0x10000, { 0x4E, 0xF9 }, 2, &target_m68k
+    "m68k", 32, 1, 2, 0x10000, { 0x4E, 0xF9 }, 2, &target_m68k, 1
 };
 
 /* Sharp's LH5801 (PC-1500): 16-bit cells, high byte first as in its instructions and on its
  * stack; a DEFER is "JMP action" (BAh, then the address, high byte first). */
 const Cpu cpu_lh5801 = {
-    "lh5801", 16, 1, 1, 0x8000, { 0xBA }, 1, &target_lh5801
+    "lh5801", 16, 1, 1, 0x8000, { 0xBA }, 1, &target_lh5801, 0
 };
 
 /* test CPUs: the evaluator only (cpu.h) */
 static const Cpu cpu_eval24 = {
-    "eval24", 24, 0, 1, 0x8000, { 0xC3 }, 1, NULL
+    "eval24", 24, 0, 1, 0x8000, { 0xC3 }, 1, NULL, 0
 };
 static const Cpu cpu_eval32 = {
-    "eval32", 32, 1, 2, 0x8000, { 0x4E, 0xF9 }, 2, NULL       /* 68000: jmp abs.l */
+    "eval32", 32, 1, 2, 0x8000, { 0x4E, 0xF9 }, 2, NULL, 0     /* 68000: jmp abs.l */
 };
 
 const Cpu *const cpus[] = { &cpu_z80, &cpu_ez80, &cpu_m68k, &cpu_lh5801, &cpu_eval24, &cpu_eval32, NULL };

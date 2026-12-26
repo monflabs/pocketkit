@@ -1,5 +1,5 @@
 \ float-stack.fs - --float f32-stack and f64-stack: the floats of --float f32 (IEEE 754 single
-\ precision, lib/prelude.fs) or f64 (double precision, lib/float/f64.fs) on a float stack of
+\ precision, lib/prelude.fs) or f64 (double precision, lib/float/f64*.fs) on a float stack of
 \ their own, (FSTACK#) numbers (--fstack). Compiled after those words, which it redefines:
 \ a word of the same name used here is the data stack's (a word is hidden until its ;).
 \ A float on the float stack is 1 FLOATS bytes (2 or 4 cells), laid out as F! stores it, the

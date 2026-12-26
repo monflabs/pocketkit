@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""--float f64 (IEEE 754 binary64, lib/float/f64.fs), word by word: random operands, many of
+"""--float f64 (IEEE 754 binary64, lib/float/f64*.fs; on the 68000 rt/m68k/f64.asm's F+ F- F* F/
+and comparisons), word by word: random operands, many of
 them special (zeros, subnormal numbers, infinities, NaN, the edges of the ranges), run through
 F+ F- F* F/ FTRUNC FLOOR FROUND F>D D>F F< F= compiled for a machine, and their results
 compared, to the bit, with Python's own binary64; REPRESENT with Python's exact formatting
