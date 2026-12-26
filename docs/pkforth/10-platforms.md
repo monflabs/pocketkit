@@ -30,7 +30,7 @@ A platform's processor chooses the cell size and the back end ([13.15](13-inside
 | `EMIT` | Forth850's terminal: a cursor, wrapping, scrolling, control codes | `out (1),a` |
 | `PAGE` | clears the screen | sends a form feed (0Ch) |
 | Runtime modules of its own | `rt/z80/targets/g850/`: `emit.asm`, `brk.asm`, and the modules of the machine words | `rt/z80/targets/z80/console.asm` |
-| Prelude of its own | `lib/targets/g850.fs`: the machine words written in Forth | none |
+| Prelude of its own | `lib/targets/g850/prelude.fs`: the machine words written in Forth; `lib/targets/g850/bcd.fs`: the float words of `--float bcd` | none |
 | Machine words | 132, marked (G) in [chapter 10.2](platforms/g850-words.md) | none |
 
 The other runtime modules, in `rt/z80/`, are shared by all platforms: multiplication and division, CATCH and THROW, MOVE and FILL, TYPE, the double-cell words, floating point and the uncaught-error message (which prints through `rt_emit`). The linker looks for a routine in the shared modules first, then in the platform's ([12.a.9](12a-z80.md#12a9-runtime-routines-and-linking)).
@@ -96,7 +96,7 @@ What differs, in each processor's page:
 A new Z80, eZ80, 68000 or LH5801 machine takes:
 1. an entry in `src/platform.c` (the `Platform` structure of `src/platform.h`): its name and description, its processor (`&cpu_z80`, `&cpu_ez80`, `&cpu_m68k` or `&cpu_lh5801`), an assembly file to include (normally none), the lines right after the `org`: a header the machine's loader wants or the first code to run (normally none; `ti84ce`: EFh 7Bh; `ti92p`: saving AMS's registers), the load address, `PAD` and `TIB` (0 for both: areas of the program, `rt_pad` and `rt_tib`, for a machine that loads programs anywhere), and the lines of assembly for the start (setting the data stack: IX on the eZ80, A6 on the 68000, U on the LH5801; SP (S) if the machine's own stack will not do), the exit and the BREAK test (or none); then add it to the `platforms[]` list, which `--target help` prints. The runtime routines these lines name are linked in;
 2. a folder `rt/<cpu>/targets/<name>/` with at least `rt_emit` (the character in A on the Z80 and eZ80, keeping BC, DE, HL and IX; in D0 on the 68000, keeping every register; in A on the LH5801, keeping X, Y and U), `rt_break` if it has a BREAK test, and the routines of the machine words it has (`rt_xy` for the cursor words);
-3. optionally a prelude of its own, `lib/targets/<name>.fs`. The build embeds these files by itself, and pkforth finds them by the platform's name;
+3. optionally a prelude of its own, `lib/targets/<name>/prelude.fs`. The build embeds these files by itself, and pkforth finds them by the platform's name;
 4. a page `docs/pkforth/platforms/<name>.md`, and a line in the table above.
 
 Adding a machine word takes its `PRIM` in `prims.h` with the flag `PF_MACHINE`, an `MCALL(word, "routine")` line in `MACHINE_LIST`, and the routine in the modules of the platforms that have it, following the `MCALL` calling convention ([13.5](13-inside-the-compiler.md#machine-words-internals)).

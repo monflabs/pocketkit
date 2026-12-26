@@ -237,7 +237,7 @@ static void undefined(Loc l, const char *what, const char *name)
 {
     char buf[200];
     int i;
-    static const char *bcd_only[] = { "STR$", "HEX$", "DMS$", "VAL", NULL };     /* lib/float/bcd.fs */
+    static const char *bcd_only[] = { "STR$", "HEX$", "DMS$", "VAL", NULL };     /* lib/targets/g850/bcd.fs */
     for (i = 0; bcd_only[i]; i++)
         if (str_ieq(bcd_only[i], name)) {
             diag_error(l, "%s is only available with --float bcd (--target g850)", name);
@@ -1070,10 +1070,10 @@ Sym *fbcd_pop(Compiler *c)
     return c->fbcd[--c->nfbcd];
 }
 
-static void float_file(Compiler *c, const char *file)
+static void lib_file(Compiler *c, const char *dir, const char *file)
 {
-    const EmbeddedFile *f = embedded_file("lib/float", file);
-    if (!f) diag_fatal(c->loc, "internal: lib/float/%s is missing", file);
+    const EmbeddedFile *f = embedded_file(dir, file);
+    if (!f) diag_fatal(c->loc, "internal: %s/%s is missing", dir, file);
     lex_push_text(&c->lx, f->name, f->text);
     compile_source(c);
 }
@@ -1083,7 +1083,7 @@ static void float_file(Compiler *c, const char *file)
  * float stack (lib/float/float-stack.fs), f32-stack's arithmetic in place (float-stack-f32.fs,
  * rt/CPU/fstack.asm), f64-stack's the data stack's words (float-stack-f64.fs); bcd
  * with BASIC's routines, which are primitives under their own names, given here the F names
- * (bcd_alias), and the rest in lib/float/bcd.fs. */
+ * (bcd_alias), and the rest in lib/targets/g850/bcd.fs (--target g850 only). */
 void float_mode_start(Compiler *c)
 {
     int i, m = c->p->fmode;
@@ -1092,15 +1092,15 @@ void float_mode_start(Compiler *c)
             Word *w = word_new(c, bcd_alias[i].name, W_PRIM);
             w->prim = bcd_alias[i].p;
         }
-        float_file(c, "bcd.fs");
+        lib_file(c, "lib/targets/g850", "bcd.fs");
         return;
     }
-    if (m == FM_F64 || m == FM_F64S) float_file(c, "f64.fs");
+    if (m == FM_F64 || m == FM_F64S) lib_file(c, "lib/float", "f64.fs");
     if (FMODE_STACK(m)) {
         Word *w = word_new(c, "(FSTACK#)", W_CONST);
         w->val = val_num(c->p->fstack);
-        float_file(c, "float-stack.fs");
-        float_file(c, m == FM_F32S ? "float-stack-f32.fs" : "float-stack-f64.fs");
+        lib_file(c, "lib/float", "float-stack.fs");
+        lib_file(c, "lib/float", m == FM_F32S ? "float-stack-f32.fs" : "float-stack-f64.fs");
         c->fstk = 1;
     }
 }

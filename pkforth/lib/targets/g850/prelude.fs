@@ -152,7 +152,7 @@ CREATE (FNAME) 16 ALLOT                 \ the BASIC form "NAME.EXT" + 0Dh, for F
 
 \ ---- BASIC's string functions, on Forth strings ( c-addr u ). LEFT$ RIGHT$ MID$ give a part
 \ of the string itself; CHR$ gives a character of a 256-byte table; S+ (BASIC's +) and INKEY$
-\ (and STR$ HEX$ DMS$ of --float bcd, lib/float/bcd.fs) give their result in a ring of 1024 bytes. Arguments outside BASIC's range THROW -11 (its error
+\ (and STR$ HEX$ DMS$ of --float bcd, lib/targets/g850/bcd.fs) give their result in a ring of 1024 bytes. Arguments outside BASIC's range THROW -11 (its error
 \ 33h), a result longer than 255 characters THROW -1085 (55h).
 
 : (B255) ( n -- n ) DUP 255 U> IF -11 THROW THEN ;

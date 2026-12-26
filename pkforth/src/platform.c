@@ -2,7 +2,7 @@
  * To add one: a Platform entry here (on a Cpu of cpu.c), its modules in
  * rt/<cpu>/targets/<name>/ (at least rt_emit, plus rt_break if it has a BREAK test, and the
  * routines of the machine words it has, see MACHINE_LIST in ir/prims.h), and its own prelude,
- * if any, in lib/targets/<name>.fs. The build embeds every file of those folders. */
+ * if any, in lib/targets/<name>/prelude.fs. The build embeds every file of those folders. */
 #include "platform.h"
 #include "util.h"
 #include <ctype.h>
@@ -266,9 +266,9 @@ const EmbeddedDir *platform_rt(const Platform *pl)
 
 const EmbeddedFile *platform_lib(const Platform *pl)
 {
-    char name[64];
-    snprintf(name, sizeof name, "%s.fs", pl->name);
-    return embedded_file("lib/targets", name);
+    char dir[64];
+    snprintf(dir, sizeof dir, "lib/targets/%s", pl->name);
+    return embedded_file(dir, "prelude.fs");
 }
 
 static int token_char(int c) { return isalnum(c) || c == '_'; }

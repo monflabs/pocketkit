@@ -81,7 +81,7 @@ Then:
 
 ### BASIC's numbers
 
-With `bcd`, `F+` `F-` `F*` `F/` `FNEGATE` `FABS` `FLOOR`, the comparisons, BASIC's functions, `S>F` and the float stack's words are BASIC's routines in the ROM, called through the kit's `bcd.asm` ([10.1](platforms/g850.md)). Each copies its numbers between the float stack and the ROM's registers. The other float words are Forth, in `lib/float/bcd.fs`.
+With `bcd`, `F+` `F-` `F*` `F/` `FNEGATE` `FABS` `FLOOR`, the comparisons, BASIC's functions, `S>F` and the float stack's words are BASIC's routines in the ROM, called through the kit's `bcd.asm` ([10.1](platforms/g850.md)). Each copies its numbers between the float stack and the ROM's registers. The other float words are Forth, in `lib/targets/g850/bcd.fs`.
 
 ## 6.5 At compile time
 

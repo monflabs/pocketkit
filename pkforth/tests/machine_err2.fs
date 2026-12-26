@@ -1,4 +1,4 @@
-\ The PC-G850VS words written in Forth (lib/targets/g850.fs): with --target z80 the error says
+\ The PC-G850VS words written in Forth (lib/targets/g850/prelude.fs): with --target z80 the error says
 \ where they are, instead of "undefined word".
 \ pkforth --target z80
 \ error KEY is only available with --target g850

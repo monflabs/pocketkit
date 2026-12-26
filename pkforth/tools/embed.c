@@ -8,7 +8,7 @@
  *     static const EmbeddedFile dir_N[] = { { "base.asm", text }, ..., { 0, 0 } };
  * and embedded_dirs[] lists the folders, sorted by path:
  *     const EmbeddedDir embedded_dirs[] = { { "rt/z80", dir_N, count }, ..., { 0, 0, 0 } };
- * So a new processor (rt/<cpu>/) or machine (rt/<cpu>/targets/<name>/, lib/targets/<name>.fs)
+ * So a new processor (rt/<cpu>/) or machine (rt/<cpu>/targets/<name>/, lib/targets/<name>/)
  * needs no registration: the build passes every file. C99, standard library only.
  */
 #include <stdio.h>

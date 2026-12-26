@@ -85,7 +85,7 @@
  PRIM(YFETCH, "Y@", 0, 1, 8) \
  /* ports */ \
  PRIM(OUT, "OUT", 2, 0, 0) PRIM(INP, "INP", 1, 1, 0) \
- /* PC-G850VS machine words (MACHINE_LIST); words with more arguments are in lib/targets/g850.fs */ \
+ /* PC-G850VS machine words (MACHINE_LIST); words with more arguments are in lib/targets/g850/prelude.fs */ \
  PRIM(KEYQ, "KEY?", 0, 1, 8) PRIM(GETKEY, "GETKEY", 0, 1, 8) PRIM(INKEY, "INKEY", 0, 1, 8) \
  PRIM(KEYCLEAR, "KEY-CLEAR", 0, 0, 8) PRIM(BEEP, "BEEP", 0, 0, 8) \
  PRIM(DRAW, "DRAW", 2, 0, 8) PRIM(VIEW, "VIEW", 2, 0, 8) PRIM(REVERSE, "REVERSE", 1, 0, 8) \
@@ -100,7 +100,7 @@
  PRIM(SIOKEY, "SIO-KEY", 0, 2, 8) PRIM(SIOKEYQ, "SIO-KEY?", 0, 1, 8) \
  PRIM(PRTOPEN, "PRT-OPEN", 0, 1, 8) PRIM(PRTEMIT, "PRT-EMIT", 1, 1, 8) PRIM(PRTCR, "PRT-CR", 0, 1, 8) \
  /* BASIC's numbers (rt/z80/targets/g850/bcd*.asm): the float stack of --float bcd, whose F words \
-  * name them (float_alias in src/front/compile.c); B@ B! are parsing words of the front end */ \
+  * name them (bcd_alias in src/front/compile.c); B@ B! are parsing words of the front end */ \
  PRIM(BDUP, "(BDUP)", 0, 0, 8) PRIM(BDROP, "(BDROP)", 0, 0, 8) PRIM(BSWAP, "(BSWAP)", 0, 0, 8) \
  PRIM(BOVER, "(BOVER)", 0, 0, 8) PRIM(BPLUS, "(B+)", 0, 0, 24) PRIM(BMINUS, "(B-)", 0, 0, 24) \
  PRIM(BSTAR, "(B*)", 0, 0, 24) PRIM(BSLASH, "(B/)", 0, 0, 24) PRIM(BPOW, "(B^)", 0, 0, 24) \

@@ -80,7 +80,7 @@ A stage that finds an error reports it and keeps going, so that one run shows as
 | `rt/<cpu>/*.asm` | runtime modules shared by all the machines of a processor (`rt/z80/`, `rt/ez80/`, `rt/m68k/`, `rt/lh5801/`) |
 | `rt/<cpu>/targets/<name>/*.asm` | a machine's own modules (`g850`: EMIT and the cursor, BREAK, and the machine words of [chapter 10.2](platforms/g850-words.md); `z80`: the console) |
 | `lib/prelude.fs` | the words written in Forth ([3.3](03-how-a-program-is-compiled.md#33-the-prelude)) |
-| `lib/targets/<name>.fs` | a machine's own words written in Forth (`g850`: `KEY`, `EDIT`, `ACCEPT`, the graphics, file and serial words built on its machine words) |
+| `lib/targets/<name>/prelude.fs` | a machine's own words written in Forth (`g850`: `KEY`, `EDIT`, `ACCEPT`, the graphics, file and serial words built on its machine words); `lib/targets/g850/bcd.fs`, the float words of `--float bcd`, BASIC's numbers, compiled only with that option |
 | `tools/embed.c` | build tool: text files to C arrays |
 | `tools/z80sim.c` | the plain Z80 machine the tests run on, with its Z80 core ([10.4](platforms/z80.md#z80sim)) |
 | `tools/ez80sim.c` | the plain eZ80 machine, and the TI-84 Plus CE's stand-ins ([10.5](platforms/ez80.md#ez80sim)) |
@@ -295,7 +295,7 @@ The back end then generates the word's code without checking anything. [4.8](04-
 
 **Strings.** `."`, `S"`, `C"` and `ABORT"` make a string symbol (`sym_str()`) and compile `I_SLIT`; `C"` adds the length byte. `ABORT"` compiles a test of `(CATCHING)` and `THROW -2`.
 
-**The prelude.** `main()` compiles the files embedded from `lib/` before the user's program, with `c->in_prelude` set, so their words get `from_prelude`. Then it compiles the target's own prelude, `platform_lib()` (`lib/targets/<name>.fs`), if it has one. Last, `float_mode_start()` (`compile.c`) sets up the float format of `--float`: with `f32` nothing more (its words are in `lib/prelude.fs`); with `f64` it compiles `lib/float/f64.fs`, which redefines every float word for double precision, in Forth; with `f32-stack` and `f64-stack` it then compiles `lib/float/float-stack.fs`, which redefines each float word over the float stack (a word is hidden until its `;`, so the new `F<` calls the one before it), laid out as the data stack is, and then the arithmetic: `float-stack-f32.fs`, whose `F+` is `(FSP) (FS+)`, a primitive that computes in place on the float stack, and whose comparisons are `(FSCMP)`'s, which reads the two top floats there (`rt/CPU/fstack.asm`, `rt/CPU/fcmp.asm`: on the eZ80 and the 68000 it points the data stack's register at the float stack and calls the data stack's routine; on the Z80 and the LH5801 it loads the floats where those routines take them), or `float-stack-f64.fs`, the data stack's words between `(F2>)` and `(>F)`; and it sets `c->fstk`, from which on float literals, `FCONSTANT` and `FLITERAL` push with `(>F)`; with `bcd` it gives the primitives of BASIC's numbers their `F` names (the table `bcd_alias`) and compiles `lib/float/bcd.fs` for the rest (`F.`, `>FLOAT`, `REPRESENT`, `F>D`, `STR$`…). A prelude word costs nothing unless the program uses it: like every word, it is emitted only if it is reachable.
+**The prelude.** `main()` compiles the files embedded from `lib/` before the user's program, with `c->in_prelude` set, so their words get `from_prelude`. Then it compiles the target's own prelude, `platform_lib()` (`lib/targets/<name>/prelude.fs`), if it has one. Last, `float_mode_start()` (`compile.c`) sets up the float format of `--float`: with `f32` nothing more (its words are in `lib/prelude.fs`); with `f64` it compiles `lib/float/f64.fs`, which redefines every float word for double precision, in Forth; with `f32-stack` and `f64-stack` it then compiles `lib/float/float-stack.fs`, which redefines each float word over the float stack (a word is hidden until its `;`, so the new `F<` calls the one before it), laid out as the data stack is, and then the arithmetic: `float-stack-f32.fs`, whose `F+` is `(FSP) (FS+)`, a primitive that computes in place on the float stack, and whose comparisons are `(FSCMP)`'s, which reads the two top floats there (`rt/CPU/fstack.asm`, `rt/CPU/fcmp.asm`: on the eZ80 and the 68000 it points the data stack's register at the float stack and calls the data stack's routine; on the Z80 and the LH5801 it loads the floats where those routines take them), or `float-stack-f64.fs`, the data stack's words between `(F2>)` and `(>F)`; and it sets `c->fstk`, from which on float literals, `FCONSTANT` and `FLITERAL` push with `(>F)`; with `bcd` it gives the primitives of BASIC's numbers their `F` names (the table `bcd_alias`) and compiles `lib/targets/g850/bcd.fs` for the rest (`F.`, `>FLOAT`, `REPRESENT`, `F>D`, `STR$`…). A prelude word costs nothing unless the program uses it: like every word, it is emitted only if it is reachable.
 
 **BASIC's parsing words** (`--target g850`). `B@`, `B!`, `DIM` and `BERASE` are compiler words (`S_BFETCH`, `S_BSTORE`, `S_DIM`, `S_BERASE` in `special_run()`), because they read the word after them:
 - With `--float bcd`, a float literal is converted at compile time by `bcd_parse()` into the 8 bytes of a BASIC number, kept as a string symbol, and compiled as its address followed by the primitive that pushes it on the float stack.
@@ -542,7 +542,7 @@ Then `use_djnz()` turns `dec b / jp nz,L` into `djnz L` when L is in reach. With
 |---|---|
 | `cpu_rt(cpu)` | `rt/<cpu>/*.asm`: the processor's shared modules |
 | `platform_rt(pl)` | `rt/<cpu>/targets/<name>/*.asm`: the machine's own modules |
-| `platform_lib(pl)` | `lib/targets/<name>.fs`: the machine's own prelude, or NULL |
+| `platform_lib(pl)` | `lib/targets/<name>/prelude.fs`: the machine's own prelude, or NULL |
 
 `module_provides()`, `platform_provides()` and `platforms_providing()` read the modules' `;! provides:` lines; the analyser, the evaluator and the back end use them. `platforms_defining()` reads the preludes.
 
@@ -562,7 +562,7 @@ Then `use_djnz()` turns `dec b / jp nz,L` into `djnz L` when L is in reach. With
 - Routines take their arguments in registers, and a comment says which registers they keep. Most keep IX, which holds return addresses on the Z80 ([4.a.1](04a-z80.md#4a1-registers-and-stacks)). A routine that calls the ROM saves IX around the call unless the ROM is known to keep it (`CIRCLE` and `PAINT` change it).
 - ROM addresses are `equ`s in the module that uses them. Since all modules share one file, an `equ` name may appear in one module only; another module uses the number (`call 0BB6Bh` for FARCALL). The kit checks each name and value against `Sharp-PC-G850VS/inc/g850.inc`.
 
-**Embedded files.** The modules and the preludes are compiled into pkforth, so it is one program with nothing to install. The build gives `tools/embed.c` every file of `rt/*/`, `rt/*/targets/*/`, `lib/` and `lib/targets/`, by its path from `pkforth/`. It groups them by folder into `src/embedded.c`: an array of `EmbeddedFile { name, text }` per folder, sorted by name, and `embedded_dirs[]`, the folders (`EmbeddedDir { dir, files, n }`), declared in `src/target.h`. `embedded_dir("rt/z80")` gives a folder's files (an empty folder if there is none), `embedded_file(dir, name)` one file. A new processor or machine only adds files: nothing is registered in the `Makefile`, `build.py` or `target.h`.
+**Embedded files.** The modules and the preludes are compiled into pkforth, so it is one program with nothing to install. The build gives `tools/embed.c` every file of `rt/*/`, `rt/*/targets/*/`, `lib/`, `lib/float/` and `lib/targets/*/`, by its path from `pkforth/`. It groups them by folder into `src/embedded.c`: an array of `EmbeddedFile { name, text }` per folder, sorted by name, and `embedded_dirs[]`, the folders (`EmbeddedDir { dir, files, n }`), declared in `src/target.h`. `embedded_dir("rt/z80")` gives a folder's files (an empty folder if there is none), `embedded_file(dir, name)` one file. A new processor or machine only adds files: nothing is registered in the `Makefile`, `build.py` or `target.h`.
 
 ## 13.13 Building
 
@@ -594,7 +594,7 @@ When a stage reports errors, `main()` stops before the next one. So the analyser
 5. a test in `tests/`, and its entry in chapter 5.
 
 **A machine word.** Add it as a primitive with flag 8 (`PF_MACHINE`), plus 16 (`PF_THROWS`) if it can throw, and no evaluator case, plus:
-- an `MCALL(word, "routine")` line in `MACHINE_LIST`, and the routine, following the `MCALL` convention, in the modules of each target that has it. (Or a `NEED` line and the word's own code in `gen_prim()`.) A word with more arguments, or easier in Forth, goes in `lib/targets/<name>.fs` on top of such words;
+- an `MCALL(word, "routine")` line in `MACHINE_LIST`, and the routine, following the `MCALL` convention, in the modules of each target that has it. (Or a `NEED` line and the word's own code in `gen_prim()`.) A word with more arguments, or easier in Forth, goes in `lib/targets/<name>/prelude.fs` on top of such words;
 - its entry in the chapter of that platform's words ([10.2](platforms/g850-words.md) for the PC-G850VS), in its summary table; the examples there are run on rt850, not z80sim;
 - a test in the kit, `Sharp-PC-G850VS/forth/tests/`, which runs on rt850.
 
@@ -605,7 +605,7 @@ When a stage reports errors, `main()` stops before the next one. So the analyser
 **A Z80, eZ80, 68000 or LH5801 machine** ([10](10-platforms.md#adding-a-platform)). It takes:
 - an entry in `platforms[]` (`src/platform.c`);
 - a folder `rt/<cpu>/targets/<name>/` with at least `rt_emit`, plus its BREAK test and the routines of its machine words if it has them;
-- optionally its own prelude, `lib/targets/<name>.fs`.
+- optionally its own prelude, `lib/targets/<name>/prelude.fs`.
 
 The build embeds the new files by itself. The front end, the analyser and the back end need no change.
 

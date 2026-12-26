@@ -63,11 +63,11 @@ python3 pkforth/build.py    # the same on any system, without make, and also too
 ```
 
 Any C99 compiler works. `build.py` uses `$CC`, else `cc`, `gcc`, `clang` or `cl`; on Windows it also finds Visual Studio's compiler by itself. pkforth has been built and tested with clang on macOS, gcc on Linux and MSVC on Windows.
-- The Makefile first builds `tools/embed`, which turns the runtime modules and preludes (`rt/*/*.asm`, `rt/*/targets/*/*.asm`, `lib/*.fs`, `lib/targets/*.fs`) into `src/embedded.c`, grouped by folder. That way `pkforth` is a single file with nothing to install.
+- The Makefile first builds `tools/embed`, which turns the runtime modules and preludes (`rt/*/*.asm`, `rt/*/targets/*/*.asm`, `lib/*.fs`, `lib/float/*.fs`, `lib/targets/*/*.fs`) into `src/embedded.c`, grouped by folder. That way `pkforth` is a single file with nothing to install.
 - Without make, run these three commands in `pkforth/`:
   ```sh
   cc -std=c99 -O2 -o tools/embed tools/embed.c
-  tools/embed src/embedded.c rt/*/*.asm rt/*/targets/*/*.asm lib/*.fs lib/targets/*.fs
+  tools/embed src/embedded.c rt/*/*.asm rt/*/targets/*/*.asm lib/*.fs lib/float/*.fs lib/targets/*/*.fs
   cc -std=c99 -O2 -Isrc -o pkforth src/*.c src/*/*.c
   ```
 
@@ -142,10 +142,11 @@ pkforth/
   rt/lh5801/          the LH5801's runtime modules; targets/lh5801/ (EMIT to F001h in ME1),
                       targets/pc1500/ (the display through the ROM)
   lib/prelude.fs      Forth850 words that are written in Forth (. U. .R <# # #S #> SPACES ...)
-  lib/targets/g850.fs the PC-G850VS machine words written in Forth (KEY LINE OPEN-FILE MID$ ...)
+  lib/targets/g850/    the PC-G850VS's own Forth: prelude.fs, its machine words written in Forth
+                      (KEY LINE OPEN-FILE MID$ ...), and bcd.fs, the float words of --float bcd
   lib/float/          the float words of the other --float formats: f64.fs (double precision),
                       float-stack.fs (f32-stack, f64-stack) and its arithmetic float-stack-f32.fs,
-                      float-stack-f64.fs, bcd.fs (BASIC's numbers)
+                      float-stack-f64.fs
   tools/embed.c       build-time tool that embeds rt/ and lib/ in the binary
   tools/z80sim.c      the Z80 emulator the tests run on (plain Z80, console on port 1, T-states)
   tools/ez80sim.c     the eZ80 emulator (ADL mode, console on port 1; --ti84ce: TI-OS stand-ins)

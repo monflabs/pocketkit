@@ -2,7 +2,7 @@
 ;! needs: rt_throw
 ; The graphics words, through BASIC's graphics engine in ROM banks 0Dh and 0Eh (far calls
 ; through FARCALL, 0BB6Bh). The drawing mode (GMODE) and dash pattern (GPATTERN) are set by
-; the words of lib/targets/g850.fs before they call these routines.
+; the words of lib/targets/g850/prelude.fs before they call these routines.
 ; Machine-word convention (src/ir/prims.h): arguments in BC, DE, HL (top of the stack last),
 ; result in HL; keep IX (the ROM's CIRCLE and PAINT change it).
 

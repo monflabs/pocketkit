@@ -88,7 +88,7 @@ VARIABLE (FV.ND)  VARIABLE (FV.SC)  VARIABLE (FV.PT)  VARIABLE (FV.DG)
   100 /MOD 4 LSHIFT SWAP 10 /MOD ROT OR (FB) C!
   4 LSHIFT R> IF 8 OR THEN (FB) 1+ C!  (FB) F@ TRUE ;
 
-\ BASIC's string functions on numbers (the others are in lib/targets/g850.fs)
+\ BASIC's string functions on numbers (the others are in lib/targets/g850/prelude.fs)
 : VAL ( c-addr u -- ) ( F: -- r ) (STR>B) ;
 : STR$ ( -- c-addr u ) ( F: r -- ) (B>STR) (S$KEEP) ;
 : HEX$ ( -- c-addr u ) ( F: r -- ) (HEX$) (S$KEEP) ;
