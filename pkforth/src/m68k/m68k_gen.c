@@ -345,6 +345,55 @@ static const char *lit_d7(const char *l, char *buf, size_t n)
  *   push TOS, D7 = #X, OP.l (a6)+,d7           -> OP.l #X,d7         (OP: add, and, or)
  *   D7 = #X, move.l d7,a0, move.l (a0),d7      -> move.l X,d7        (@ of a constant address)
  */
+/* the line's mnemonic into m and its last operand into d (the destination), without comment */
+static void ins_parts(const char *l, char *m, size_t mn, char *d, size_t dn)
+{
+    const char *s = line_op(l), *e, *c;
+    size_t k = 0;
+    while (*s && *s != ' ' && k + 1 < mn) m[k++] = *s++;
+    m[k] = 0;
+    while (*s == ' ') s++;
+    e = s + strcspn(s, ";");
+    while (e > s && e[-1] == ' ') e--;
+    for (c = e; c > s && c[-1] != ','; c--) ;
+    k = 0;
+    while (c < e && k + 1 < dn) d[k++] = *c++;
+    d[k] = 0;
+}
+
+/* a label line ("name:"), where other paths may join */
+static int is_label(const char *l) { return l[0] && l[0] != ' ' && l[0] != ';' && l[strlen(l) - 1] == ':'; }
+
+/* Is "tst.l dN" at line i redundant? The instruction just before it set the flags from dN:
+ * move, moveq, and, or, eor, not set them as tst does (N Z, V and C cleared); add, sub, addq,
+ * subq, neg set N and Z alike but not V and C, so only when the flags are next read by beq,
+ * bne, bmi or bpl (exg, movem and lea in between change no flag). */
+static int tst_redundant(Lines *ls, int i)
+{
+    static const char *const same[] = { "move.l", "moveq", "and.l", "or.l", "eor.l", "not.l", NULL };
+    static const char *const nz[] = { "add.l", "sub.l", "addq.l", "subq.l", "neg.l", NULL };
+    char m[16], d[64], r[64];
+    int j, k, kind = 0;
+    ins_parts(ls->a[i], m, sizeof m, r, sizeof r);
+    if (strcmp(m, "tst.l") || r[0] != 'd' || !r[1] || r[2]) return 0;
+    for (j = i - 1; j >= 0 && (!line_is_code(ls->a[j]) || *line_op(ls->a[j]) == ';'); j--)
+        if (is_label(ls->a[j])) return 0;
+    if (j < 0) return 0;
+    ins_parts(ls->a[j], m, sizeof m, d, sizeof d);
+    if (strcmp(d, r)) return 0;
+    for (k = 0; same[k]; k++) if (!strcmp(m, same[k])) return 1;
+    for (k = 0; nz[k]; k++) if (!strcmp(m, nz[k])) kind = 1;
+    if (!kind) return 0;
+    for (j = i + 1; j < ls->n; j++) {
+        if (is_label(ls->a[j])) return 0;
+        if (!line_is_code(ls->a[j]) || *line_op(ls->a[j]) == ';') continue;
+        ins_parts(ls->a[j], m, sizeof m, d, sizeof d);
+        if (!strcmp(m, "exg") || !strcmp(m, "movem.l") || !strcmp(m, "lea")) continue;
+        return !strcmp(m, "beq") || !strcmp(m, "bne") || !strcmp(m, "bmi") || !strcmp(m, "bpl");
+    }
+    return 0;
+}
+
 static void peephole(Lines *ls)
 {
     int changed = 1, i, j, n;
@@ -354,6 +403,7 @@ static void peephole(Lines *ls)
         changed = 0;
         for (i = 0; i < ls->n; i++) {
             if (!line_is_code(ls->a[i])) continue;
+            if (tst_redundant(ls, i)) { line_kill(ls, i); changed = 1; continue; }
             c[0] = i;
             for (n = 1, j = i; n < 4; n++) {
                 j = lines_next_code(ls, j);

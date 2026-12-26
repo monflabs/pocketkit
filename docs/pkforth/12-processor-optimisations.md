@@ -92,7 +92,7 @@ What each back end does, beyond the engine:
 | Items in registers at a loop's start | 2 | 2 | 3 | 2 (1 with a frame) |
 | A constant limit | in the code | in the code | in the code | in the code |
 | Loops counting down (`djnz`), loops over tables on an address, `>R` in BC | yes ([12.a.6](12a-z80.md#12a6-loops-and-the-return-stack)) | | | |
-| Peephole | push/pop pairs, copies back, jumps, redundant loads, `djnz`, `jr` with `--size` ([12.a.10](12a-z80.md#12a10-assembly-peephole)) | the TOS pushed and popped, `ret cc` | the TOS pushed and popped, an operation with an immediate, `@` at a constant address | a push and a pop, an `INC` undone by a `DEC` |
+| Peephole | push/pop pairs, copies back, jumps, redundant loads, `djnz`, `jr` with `--size` ([12.a.10](12a-z80.md#12a10-assembly-peephole)) | the TOS pushed and popped, `ret cc` | the TOS pushed and popped, an operation with an immediate, `@` at a constant address, a `tst` that the instruction before made useless | a push and a pop, an `INC` undone by a `DEC` |
 
 The same word on each processor (`--no-opt`, so that it is not inlined), a loop that keeps both its items in registers ([12.4](#124-registers-at-labels)):
 
@@ -110,7 +110,7 @@ The benchmarks of [14](14-testing-the-compiler.md) (`python3 pkforth/tests/bench
 |---|---|---|---|---|
 | `fib` | 2,265,743 (75 bytes) | 1,291,566 (116) | 2,167,196 (104) | 4,389,085 (130) |
 | `nqueens` | 1,194,427 (245) | 775,967 (434) | 933,922 (322) | 2,183,553 (450) |
-| `sieve` | 3,368,950 (8,339) | 1,702,856 (8,465) | 2,270,506 (8,374) | 6,903,943 (8,542) |
+| `sieve` | 3,368,950 (8,339) | 1,702,856 (8,465) | 2,270,506 (8,374) | 6,814,690 (8,532) |
 | `bubble` | 12,978,391 (968) | 6,559,709 (1,356) | 7,827,542 (1,506) | 30,022,211 (1,294) |
 
 The cycles of different processors do not compare as times: each machine's clock decides that (the Z80 of the PC-G850VS runs at 8 MHz, the eZ80 of the TI-84 Plus CE at 48 MHz). They compare the code: the eZ80 and the 68000 take a third to a half fewer cycles than the Z80 on most of them, and the LH5801, which computes a byte at a time through A, about twice as many.

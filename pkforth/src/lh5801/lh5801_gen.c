@@ -389,6 +389,22 @@ static void ir_ploop(L *m, Ir *x)
     vpush_reg(R_Y);
 }
 
+/* I + with the loop's index in static cells and the item under I in a register: the index
+ * added from its cells, a byte at a time, without loading it (1 if done) */
+static int v_iplus(L *m, int off)
+{
+    int r;
+    materialize(m);
+    if (!fill(m, 1) || top(0)->kind != IT_REG) return 0;
+    r = vg_own_any(&m->b, 0);
+    if (r < 0) return 0;
+    ins(m, "LDA     %sL", rn[r]); ins(m, "REC");
+    ins(m, "ADC     (%s)", cell_at(m, off + 1)); ins(m, "STA     %sL", rn[r]);
+    ins(m, "LDA     %sH", rn[r]);
+    ins(m, "ADC     (%s)", cell_at(m, off)); ins(m, "STA     %sH", rn[r]);
+    return 1;
+}
+
 static void lh_ir(Gen *gb, Def *d, int i)
 {
     L *m = (L *)gb;
@@ -398,7 +414,11 @@ static void lh_ir(Gen *gb, Def *d, int i)
     case I_DO: ir_do(m, x); break;
     case I_LOOP: ir_loop(m, x); break;
     case I_PLOOP: ir_ploop(m, x); break;
-    case I_LOOPI: cell_load(m, idx_off(m, x->a)); break;
+    case I_LOOPI:
+        if (m->stat && i + 1 < d->code.n && d->code.a[i + 1].op == I_PRIM && d->code.a[i + 1].a == P_PLUS
+            && v_iplus(m, idx_off(m, x->a))) { m->b.skip_ops = 1; break; }
+        cell_load(m, idx_off(m, x->a));
+        break;
     case I_RPUSH: cell_store(m, slot_off(x->a)); break;
     case I_RPOP: case I_RFETCH: cell_load(m, slot_off(x->a)); break;
     default:
