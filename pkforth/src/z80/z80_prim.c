@@ -234,6 +234,13 @@ void gen_prim(G *g, Prim p, Loc loc)
     case P_NCMP: ins(g, "call    rt_ncmp"); break;
     case P_NDIVS: ins(g, "call    rt_ndivs"); break;
     case P_CLZ: ins(g, "call    rt_clz"); break;
+    /* f32's comparison (fcmp.asm): BCDE = r2, BCDE' = r1 -> HL = -1, 0, 1 or 2 */
+    case P_FCMP:
+        ins(g, "pop     de"); ins(g, "ld      b, h"); ins(g, "ld      c, l");
+        ins(g, "exx"); ins(g, "pop     bc"); ins(g, "pop     de"); ins(g, "exx");
+        ins(g, "call    rt_fcmp");
+        break;
+    case P_FSCMP: ins(g, "call    rt_fscmp"); break;
     /* f32-stack's arithmetic in place (fstack.asm): HL = the float stack pointer's cell */
     case P_FSPLUS: case P_FSMINUS: case P_FSSTAR: case P_FSSLASH: case P_FSTRUNC: case P_FSFLOOR: case P_FSROUND:
         ins(g, "call    %s", p == P_FSPLUS ? "rt_fsplus" : p == P_FSMINUS ? "rt_fsminus" : p == P_FSSTAR ? "rt_fsstar" :

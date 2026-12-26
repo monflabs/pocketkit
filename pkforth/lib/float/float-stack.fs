@@ -4,8 +4,8 @@
 \ a word of the same name used here is the data stack's (a word is hidden until its ;).
 \ A float on the float stack is 1 FLOATS bytes (2 or 4 cells), laid out as F! stores it, the
 \ stack growing down: the layout of the data stack. The stack words move them in memory;
-\ the arithmetic is then lib/float/float-stack-f32.fs's (in place, routines of each
-\ processor) or float-stack-f64.fs's. (>F) and (F>) move floats between the two stacks; the
+\ the arithmetic and the comparisons are then lib/float/float-stack-f32.fs's (in place,
+\ routines of each processor) or float-stack-f64.fs's. (>F) and (F>) move floats between the two stacks; the
 \ compiler's float literals, FCONSTANT and FLITERAL push with (>F). Nothing checks the
 \ float stack's depth.
 
@@ -35,14 +35,6 @@ CREATE (FSP) (FSTACK) (FSTACK#) FLOATS + ,      \ the top float
 : FABS ( F: r1 -- r2 ) (FSP) @ DUP @ $7FFF AND SWAP ! ;
 
 \ ---- the other words, on the data stack's
-: FMAX ( F: r1 r2 -- r3 ) (F2>) FMAX (>F) ;
-: FMIN ( F: r1 r2 -- r3 ) (F2>) FMIN (>F) ;
-: F= ( -- flag ) ( F: r1 r2 -- ) (F2>) F= ;
-: F<> ( -- flag ) ( F: r1 r2 -- ) (F2>) F<> ;
-: F< ( -- flag ) ( F: r1 r2 -- ) (F2>) F< ;
-: F> ( -- flag ) ( F: r1 r2 -- ) (F2>) F> ;
-: F<= ( -- flag ) ( F: r1 r2 -- ) (F2>) F<= ;
-: F>= ( -- flag ) ( F: r1 r2 -- ) (F2>) F>= ;
 : F0= ( -- flag ) ( F: r -- ) (F>) F0= ;
 : F0< ( -- flag ) ( F: r -- ) (F>) F0< ;
 : S>F ( n -- ) ( F: -- r ) S>F (>F) ;

@@ -1,4 +1,4 @@
-;! provides: rt_fsplus rt_fsminus rt_fsstar rt_fsslash rt_fstrunc rt_fsfloor rt_fsround
+;! provides: rt_fsplus rt_fsminus rt_fsstar rt_fsslash rt_fstrunc rt_fsfloor rt_fsround rt_fsget2
 ;! needs: rt_fa rt_fb rt_fr rt_fst rt_fplus_0 rt_fstar_0 rt_fslash_0 rt_fint_0
 ; --float f32-stack's arithmetic, in place on the float stack (lib/float/float-stack.fs):
 ; (FS+) (FS-) (FS*) (FS/) (FSTRUNC) (FSFLOOR) (FSROUND) ( a -- ). Y = a, the cell that

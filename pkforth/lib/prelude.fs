@@ -107,16 +107,15 @@
 : F.NAN? ( r -- flag ) $7FFF AND DUP $7F80 = IF DROP 0<> ELSE NIP $7F80 > THEN ;
 : F.FINITE? ( r -- flag ) NIP $7F80 AND $7F80 <> ;
 : F0= ( r -- flag ) $7FFF AND OR 0= ;
-: F.UNORDERED ( r1 r2 -- r1 r2 flag ) \ one of them is a NaN
-  2OVER F.NAN? >R 2DUP F.NAN? R> OR ;
-: F.KEY ( r -- d ) DUP 0< IF $7FFF AND DNEGATE THEN ; \ in the order of the floats; -0 is 0
-: F= ( r1 r2 -- flag ) F.UNORDERED IF 2DROP 2DROP FALSE EXIT THEN F.KEY 2SWAP F.KEY D= ;
-: F0< ( r -- flag ) 2DUP F.NAN? IF 2DROP FALSE EXIT THEN F.KEY D0< ;
-: F< ( r1 r2 -- flag ) F.UNORDERED IF 2DROP 2DROP FALSE EXIT THEN F.KEY 2SWAP F.KEY 2SWAP D< ;
-: F> ( r1 r2 -- flag ) 2SWAP F< ;
-: F<= ( r1 r2 -- flag ) 2OVER 2OVER F< >R F= R> OR ;
-: F>= ( r1 r2 -- flag ) 2SWAP F<= ;
-: F<> ( r1 r2 -- flag ) F= 0= ;
+\ the comparisons: (FCMP) gives -1, 0 or 1 as r1 is below, equal to or above r2, 2 if one is a
+\ NaN (a routine of each processor, rt/CPU/fcmp.asm)
+: F= ( r1 r2 -- flag ) (FCMP) 0= ;
+: F<> ( r1 r2 -- flag ) (FCMP) 0<> ;
+: F< ( r1 r2 -- flag ) (FCMP) -1 = ;
+: F> ( r1 r2 -- flag ) (FCMP) 1 = ;
+: F<= ( r1 r2 -- flag ) (FCMP) 1+ 2 U< ;
+: F>= ( r1 r2 -- flag ) (FCMP) 2 U< ;
+: F0< ( r -- flag ) 2DUP F.NAN? IF 2DROP FALSE EXIT THEN DUP 0< IF $7FFF AND OR 0<> EXIT THEN 2DROP FALSE ;
 : FMAX ( r1 r2 -- r3 ) 2OVER 2OVER F< IF 2SWAP THEN 2DROP ;
 : FMIN ( r1 r2 -- r3 ) 2OVER 2OVER F< INVERT IF 2SWAP THEN 2DROP ;
 : S>F ( n -- r ) S>D D>F ;

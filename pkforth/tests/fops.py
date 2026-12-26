@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The float runtime of a machine, operation by operation: random operands, many of them
 special (zeros, subnormal numbers, infinities, NaN, the edges of the ranges), run through
-F+ F- F* F/ FTRUNC FLOOR FROUND D>F F>D compiled for the machine, and their results compared,
+F+ F- F* F/ FTRUNC FLOOR FROUND D>F F>D, the comparisons and FMAX FMIN compiled for the machine, and their results compared,
 to the bit, with IEEE 754 binary32 as Python computes it (in binary64, then rounded to
 binary32: exact for these operations); and F.SCALE, REPRESENT's primitive, with Python's
 exact fractions.
@@ -26,6 +26,9 @@ OUT = os.path.join(os.path.dirname(HERE), "build", "fops")
 NAN, INF, SIGN = 0x7FC00000, 0x7F800000, 0x80000000
 BIN = ["F+", "F-", "F*", "F/"]
 UN = ["FTRUNC", "FLOOR", "FROUND", "F>D"]
+CMP = ["F<", "F>", "F=", "F<>", "F<=", "F>="]
+CMP1 = ["F0<", "F0="]
+MM = ["FMAX", "FMIN"]
 
 
 def any_float(rnd):
@@ -144,7 +147,7 @@ def gen(rnd, n, cell_bits, ops, stack=False):
                 want.append(show(dtof(d)))
                 continue
             a, b = any_float(rnd), any_float(rnd)
-            if op in BIN and rnd.random() < 0.2:
+            if op in BIN + CMP + MM and rnd.random() < 0.2:
                 b = a ^ rnd.choice([0, SIGN, 1, SIGN | 1])
             if op == "F.SCALE":                       # b: n, mostly where REPRESENT takes it
                 k = rnd.random()
@@ -162,7 +165,15 @@ def gen(rnd, n, cell_bits, ops, stack=False):
             if op == "F>D" and rnd.random() < 0.5:   # near the double's range
                 a = (rnd.getrandbits(1) << 31) | rnd.randint(150, 127 + 2 * cell_bits + 1) << 23 | rnd.getrandbits(23)
             table += fcells(a) + fcells(b)
-            if op in BIN:
+            if op in CMP + CMP1:
+                x, y = f(a), f(b)
+                t = {"F<": x < y, "F>": x > y, "F=": x == y, "F<>": not x == y, "F<=": x <= y, "F>=": x >= y,
+                     "F0<": x < 0, "F0=": x == 0}[op]
+                want.append("%X" % (-t & cmask))
+            elif op in MM:
+                lt = f(a) < f(b)
+                want.append(show(b if lt == (op == "FMAX") else a))
+            elif op in BIN:
                 want.append(show(binop(op, a, b)))
             elif op == "F>D":
                 r = ftod(a, 2 * cell_bits)
@@ -175,11 +186,13 @@ def gen(rnd, n, cell_bits, ops, stack=False):
                 want.append(show(integral(op, a)))
         body = {"F>D": "R@ 2@ ['] F>D CATCH ?DUP IF NIP NIP . ELSE SWAP U. U. THEN",
                 "F.SCALE": "R@ 2@ R@ 2 CELLS + @ F.SCALE >R SWAP U. U. R> U.",
-                "D>F": "R@ 2@ D>F P"}.get(op, "R@ 2@ R@ 2 CELLS + 2@ %s P" % op if op in BIN else "R@ 2@ %s P" % op)
+                "D>F": "R@ 2@ D>F P"}.get(op, "R@ 2@ R@ 2 CELLS + 2@ %s %s" % (op, "U." if op in CMP else "P")
+                                          if op in BIN + CMP + MM else "R@ 2@ %s %s" % (op, "U." if op in CMP1 else "P"))
         if stack:                                   # each float through the float stack
             body = {"F>D": "R@ 2@ (>F) ['] F>D CATCH ?DUP IF . ELSE SWAP U. U. THEN",
-                    "D>F": "R@ 2@ D>F (F>) P"}.get(op, "R@ 2@ (>F) R@ 2 CELLS + 2@ (>F) %s (F>) P" % op if op in BIN
-                                                   else "R@ 2@ (>F) %s (F>) P" % op)
+                    "D>F": "R@ 2@ D>F (F>) P"}.get(op, "R@ 2@ (>F) R@ 2 CELLS + 2@ (>F) %s %s" % (op, "U." if op in CMP else "(F>) P")
+                                                   if op in BIN + CMP + MM else
+                                                   "R@ 2@ (>F) %s %s" % (op, "U." if op in CMP1 else "(F>) P"))
         words.append(": T%d %X %X DO I 4 * CELLS TAB + >R %s CR R> DROP LOOP ;" % (len(words), start + n, start, body))
     rows = [" ".join("%X ," % c for c in table[i:i + 16]) for i in range(0, len(table), 16)]
     src = ["HEX", "CREATE TAB"] + rows + [": P ( r -- ) SWAP U. U. ;"] + words
@@ -203,11 +216,12 @@ def main():
     rnd = random.Random(seed)
     os.makedirs(OUT, exist_ok=True)
     bad = total = 0
-    for op in BIN + UN + ["D>F"] + ([] if stack else ["F.SCALE"]):  # a program for each: the table fits any data space
+    for op in BIN + UN + CMP + CMP1 + MM + ["D>F"] + ([] if stack else ["F.SCALE"]):  # a program for each: the table fits any data space
         src, want = gen(rnd, n, m.cell_bits, [op], stack)
         total += len(want)
         name = "%s-%s" % (target, {"F+": "fplus", "F-": "fminus", "F*": "fstar", "F/": "fslash", "F>D": "ftod",
-                                   "D>F": "dtof", "F.SCALE": "fscale"}.get(op, op.lower()))
+                                   "D>F": "dtof", "F.SCALE": "fscale", "F<": "flt", "F>": "fgt",
+                                   "F=": "feq", "F<>": "fne", "F<=": "fle", "F>=": "fge", "F0<": "fzlt", "F0=": "fzeq"}.get(op, op.lower()))
         fs = os.path.join(OUT, name + ".fs")
         with open(fs, "w") as fp:
             fp.write(src)

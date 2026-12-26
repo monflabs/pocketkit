@@ -276,6 +276,8 @@ void gen_prim(E *e, Prim p, Loc loc)
     case P_NCMP: call(e, "rt_ncmp"); break;
     case P_NDIVS: call(e, "rt_ndivs"); break;
     case P_CLZ: call(e, "rt_clz"); break;
+    case P_FCMP: call(e, "rt_fcmpd"); break;      /* f32's comparison (fcmp.asm) */
+    case P_FSCMP: call(e, "rt_fscmp"); break;
     /* f32-stack's arithmetic in place (fstack.asm): HL = the float stack pointer's cell */
     case P_FSPLUS: case P_FSMINUS: case P_FSSTAR: case P_FSSLASH: case P_FSTRUNC: case P_FSFLOOR: case P_FSROUND:
         call(e, p == P_FSPLUS ? "rt_fsplus" : p == P_FSMINUS ? "rt_fsminus" : p == P_FSSTAR ? "rt_fsstar" :

@@ -59,6 +59,15 @@ static uint32_t pop_f(Compiler *c)
     int hi = pop_n(c), lo = pop_n(c);
     return float_make(hi, lo);
 }
+/* f32's comparison: -1, 0 or 1 as a is below, equal to or above b; 2 if one is a NaN */
+static int f32_cmp(uint32_t a, uint32_t b)
+{
+    int64_t ka, kb;
+    if ((a & 0x7FFFFFFFu) > 0x7F800000u || (b & 0x7FFFFFFFu) > 0x7F800000u) return 2;
+    ka = a >> 31 ? -(int64_t)(a & 0x7FFFFFFFu) : (int64_t)a;
+    kb = b >> 31 ? -(int64_t)(b & 0x7FFFFFFFu) : (int64_t)b;
+    return ka < kb ? -1 : ka > kb;
+}
 static void push_f(Compiler *c, uint32_t f) { push_n(c, float_lo(f)); push_n(c, float_hi(f)); }
 
 
@@ -426,6 +435,23 @@ void eval_prim(Compiler *c, Prim p)
         }
         eval_store(c, sp, ds_pop(c));
         eval_store(c, addr_add(c, sp, cell_bytes()), ds_pop(c));
+        break;
+    }
+    case P_FCMP: {
+        uint32_t r2 = pop_f(c), r1 = pop_f(c);
+        push_n(c, f32_cmp(r1, r2));
+        break;
+    }
+    case P_FSCMP: {                         /* r2 at the top, r1 under it, each as 2! stores it */
+        Value sp = eval_fetch(c, ds_pop(c));
+        uint32_t f[2];
+        int k;
+        for (k = 0; k < 2; k++) {
+            Value q = addr_add(c, sp, 2 * k * cell_bytes());
+            f[k] = (uint32_t)(ucell_of(num(c, eval_fetch(c, q))) & 0xFFFF) << 16 |
+                   (uint32_t)(ucell_of(num(c, eval_fetch(c, addr_add(c, q, cell_bytes())))) & 0xFFFF);
+        }
+        push_n(c, f32_cmp(f[1], f[0]));
         break;
     }
     case P_CLZ: {                           /* the zeros above the top bit of 16; 16 for 0 */

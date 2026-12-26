@@ -62,6 +62,9 @@
  PRIM(FSPLUS, "(FS+)", 1, 0, 1) PRIM(FSMINUS, "(FS-)", 1, 0, 1) PRIM(FSSTAR, "(FS*)", 1, 0, 1) \
  PRIM(FSSLASH, "(FS/)", 1, 0, 1) PRIM(FSTRUNC, "(FSTRUNC)", 1, 0, 1) PRIM(FSFLOOR, "(FSFLOOR)", 1, 0, 1) \
  PRIM(FSROUND, "(FSROUND)", 1, 0, 1) \
+ /* f32's comparison (rt/CPU/fcmp.asm): -1, 0 or 1 as r1 is below, equal to or above r2, 2 if \
+  * one is a NaN; (FSCMP) on the two top floats of the float stack, which stay there */ \
+ PRIM(FCMP, "(FCMP)", 4, 1, 1) PRIM(FSCMP, "(FSCMP)", 1, 1, 1) \
  /* logic and comparison */ \
  PRIM(AND, "AND", 2, 1, 1) PRIM(OR, "OR", 2, 1, 1) PRIM(XOR, "XOR", 2, 1, 1) \
  PRIM(INVERT, "INVERT", 1, 1, 1) PRIM(EQ, "=", 2, 1, 1) PRIM(NE, "<>", 2, 1, 1) \
