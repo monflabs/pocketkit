@@ -219,6 +219,17 @@ void gen_prim(M *m, Prim p, Loc loc)
     case P_DTOF: call(m, "rt_dtof"); break;
     case P_FTOD: call(m, "rt_ftod"); break;
     case P_FSCALE: call(m, "rt_fscale"); break;
+    /* f64's limbs (f64limb.asm) */
+    case P_NADD: call(m, "rt_nadd"); break;
+    case P_NSUB: call(m, "rt_nsub"); break;
+    case P_NMULS: call(m, "rt_nmuls"); break;
+    case P_NMULADD: call(m, "rt_nmuladd"); break;
+    case P_NMULSUB: call(m, "rt_nmulsub"); break;
+    case P_NSHL: call(m, "rt_nshl"); break;
+    case P_NSHR: call(m, "rt_nshr"); break;
+    case P_NCMP: call(m, "rt_ncmp"); break;
+    case P_NDIVS: call(m, "rt_ndivs"); break;
+    case P_CLZ: call(m, "rt_clz"); break;
     case P_FNEGATE: ins(m, "eor.l   #$FFFF8000,d7"); break;    /* the high cell is sign-extended */
     case P_FABS: ins(m, "and.l   #$7FFF,d7"); break;
 

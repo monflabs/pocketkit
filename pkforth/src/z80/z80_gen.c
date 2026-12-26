@@ -132,12 +132,14 @@ static int has_sp(const char *t)
 }
 
 /* The routines that take their operands off the data stack themselves (the --size floating-
- * point stubs, fop2.asm and fop_*.asm): a word that calls one uses SP, so it cannot be a leaf,
- * whose return address would be taken as an operand. */
+ * point stubs, fop2.asm and fop_*.asm; F.SCALE; f64's limbs, f64limb.asm): a word that calls one
+ * uses SP, so it cannot be a leaf, whose return address would be taken as an operand. */
 static int rt_pops(const char *t)
 {
     static const char *r[] = { "rt_fplus", "rt_fminus", "rt_fstar", "rt_fslash", "rt_ftrunc", "rt_floor",
-                               "rt_fround", "rt_dtof", "rt_ftod", "rt_fscale" };
+                               "rt_fround", "rt_dtof", "rt_ftod", "rt_fscale", "rt_nadd", "rt_nsub",
+                               "rt_nmuls", "rt_nmuladd", "rt_nmulsub", "rt_nshl", "rt_nshr", "rt_ncmp",
+                               "rt_ndivs" };
     size_t i;
     if (strncmp(t, "call", 4)) return 0;
     t += 4;

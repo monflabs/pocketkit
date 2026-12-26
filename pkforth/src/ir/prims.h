@@ -51,6 +51,12 @@
  PRIM(FSLASH, "F/", 4, 2, 1) PRIM(FTRUNC, "FTRUNC", 2, 2, 1) PRIM(FLOOR, "FLOOR", 2, 2, 1) \
  PRIM(FROUND, "FROUND", 2, 2, 1) PRIM(FNEGATE, "FNEGATE", 2, 2, 1) PRIM(FABS, "FABS", 2, 2, 1) \
  PRIM(DTOF, "D>F", 2, 2, 1) PRIM(FTOD, "F>D", 2, 2, 17) PRIM(FSCALE, "F.SCALE", 3, 3, 1) \
+ /* --float f64's inner arithmetic (lib/float/f64.fs, rt/CPU/f64limb.asm): n limbs of 16 bits \
+  * in cells, the lowest first, at a and b; u a limb; c, out and r what comes out */ \
+ PRIM(NADD, "(N+)", 3, 1, 1) PRIM(NSUB, "(N-)", 3, 1, 1) PRIM(NMULS, "(N*S)", 4, 1, 1) \
+ PRIM(NMULADD, "(N*+)", 4, 1, 1) PRIM(NMULSUB, "(N*-)", 4, 1, 1) PRIM(NSHL, "(NSHL)", 3, 1, 1) \
+ PRIM(NSHR, "(NSHR)", 3, 1, 1) PRIM(NCMP, "(NCMP)", 3, 1, 1) PRIM(NDIVS, "(N/S)", 3, 1, 1) \
+ PRIM(CLZ, "(CLZ)", 1, 1, 1) \
  /* logic and comparison */ \
  PRIM(AND, "AND", 2, 1, 1) PRIM(OR, "OR", 2, 1, 1) PRIM(XOR, "XOR", 2, 1, 1) \
  PRIM(INVERT, "INVERT", 1, 1, 1) PRIM(EQ, "=", 2, 1, 1) PRIM(NE, "<>", 2, 1, 1) \

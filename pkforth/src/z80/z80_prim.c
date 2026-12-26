@@ -223,6 +223,17 @@ void gen_prim(G *g, Prim p, Loc loc)
         ins(g, "push    de"); ins(g, "ld      h, b"); ins(g, "ld      l, c");
         break;
     case P_FSCALE: ins(g, "call    rt_fscale"); break;    /* fscale.asm: the float in place */
+    /* f64's limbs (f64limb.asm): the arguments under the return address */
+    case P_NADD: ins(g, "call    rt_nadd"); break;
+    case P_NSUB: ins(g, "call    rt_nsub"); break;
+    case P_NMULS: ins(g, "call    rt_nmuls"); break;
+    case P_NMULADD: ins(g, "call    rt_nmuladd"); break;
+    case P_NMULSUB: ins(g, "call    rt_nmulsub"); break;
+    case P_NSHL: ins(g, "call    rt_nshl"); break;
+    case P_NSHR: ins(g, "call    rt_nshr"); break;
+    case P_NCMP: ins(g, "call    rt_ncmp"); break;
+    case P_NDIVS: ins(g, "call    rt_ndivs"); break;
+    case P_CLZ: ins(g, "call    rt_clz"); break;
     case P_FNEGATE: ins(g, "ld      a, h"); ins(g, "xor     80h"); ins(g, "ld      h, a"); break;
     case P_FABS: ins(g, "res     7, h"); break;
     case P_D2STAR:

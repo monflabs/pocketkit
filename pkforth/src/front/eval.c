@@ -357,6 +357,63 @@ void eval_prim(Compiler *c, Prim p)
         push_flag(c, up);
         break;
     }
+    /* f64's limbs (prims.h): each 16 bits in a cell, the lowest first */
+    case P_NADD: case P_NSUB: case P_NMULS: case P_NMULADD: case P_NMULSUB:
+    case P_NSHL: case P_NSHR: case P_NCMP: case P_NDIVS: {
+        int nl = pop_n(c), i;
+        uint32_t u = 0, k = 0, t;
+        Value pa, pb = val_num(0);
+        if (p == P_NMULS) k = (uint32_t)pop_n(c) & 0xFFFF;
+        if (p == P_NMULS || p == P_NMULADD || p == P_NMULSUB || p == P_NSHL || p == P_NSHR || p == P_NDIVS)
+            u = (uint32_t)pop_n(c) & 0xFFFF;
+        if (p == P_NADD || p == P_NSUB || p == P_NMULADD || p == P_NMULSUB || p == P_NCMP) pb = ds_pop(c);
+        pa = ds_pop(c);
+#define LG(v, i) ((uint32_t)ucell_of(num(c, eval_fetch(c, addr_add(c, v, (i) * cell_bytes())))) & 0xFFFF)
+#define LS(i, x) eval_store(c, addr_add(c, pa, (i) * cell_bytes()), val_num((x) & 0xFFFF))
+        switch (p) {
+        case P_NADD: for (i = 0; i < nl; i++) { t = LG(pa, i) + LG(pb, i) + k; LS(i, t); k = t >> 16; } break;
+        case P_NSUB: for (i = 0; i < nl; i++) { t = LG(pa, i) - LG(pb, i) - k; LS(i, t); k = t >> 31; } break;
+        case P_NMULS: for (i = 0; i < nl; i++) { t = LG(pa, i) * u + k; LS(i, t); k = t >> 16; } break;
+        case P_NMULADD: for (i = 0; i < nl; i++) { t = LG(pa, i) + LG(pb, i) * u + k; LS(i, t); k = t >> 16; } break;
+        case P_NMULSUB: {                   /* over n + 1 limbs of a: 1 if it went below 0 */
+            uint64_t s;
+            for (i = 0; i < nl; i++) {
+                s = (uint64_t)LG(pa, i) - (uint64_t)LG(pb, i) * u - k;
+                LS(i, (uint32_t)s); k = (uint32_t)(0 - (s >> 16)) & 0x1FFFF;
+            }
+            t = LG(pa, nl) - k; LS(nl, t); k = t >> 31;
+            break;
+        }
+        case P_NSHL:
+            for (i = 0; i < nl; i++) { t = LG(pa, i) << u | k; LS(i, t); k = (t >> 16) & 0xFFFF; }
+            break;
+        case P_NSHR:
+            for (i = nl - 1; i >= 0; i--) { t = LG(pa, i) << (16 - u); LS(i, (t >> 16) | k); k = t & 0xFFFF; }
+            if (!u) k = 0;
+            break;
+        case P_NCMP:
+            for (i = nl - 1; i >= 0; i--) {
+                uint32_t x = LG(pa, i), y = LG(pb, i);
+                if (x != y) { k = x < y ? (uint32_t)-1 : 1; break; }
+            }
+            break;
+        default:                            /* (N/S): u not 0, the remainder */
+            if (!u) do_throw(c, -10);
+            for (i = nl - 1; i >= 0; i--) { t = k << 16 | LG(pa, i); LS(i, t / u); k = t % u; }
+            break;
+        }
+#undef LG
+#undef LS
+        push_n(c, p == P_NCMP ? (int32_t)k : (int64_t)k);
+        break;
+    }
+    case P_CLZ: {                           /* the zeros above the top bit of 16; 16 for 0 */
+        uint32_t x = (uint32_t)pop_n(c) & 0xFFFF;
+        int z = 16;
+        while (x) { z--; x >>= 1; }
+        push_n(c, z);
+        break;
+    }
     case P_DTOS:
         d = pop_d(c);
         if (d < cell_min() || d > ucell_max()) do_throw(c, -11);

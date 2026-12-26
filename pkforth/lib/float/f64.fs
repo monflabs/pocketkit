@@ -5,8 +5,10 @@
 \ A float is four cells on the data stack, of 16 bits each whatever the cell width, the
 \ highest on top (sign-extended to a cell), as the two cells of an f32: x0 x1 x2 x3. In
 \ memory (F! F, FVARIABLE) it is four cells, the highest first, as 2! stores a double.
-\ Everything is Forth, the same on every processor: the numbers are taken apart into limbs
-\ of 16 bits in cells, whatever the cell width ((L+) (L-) (L*+) hide the difference).
+\ It is Forth, the same on every processor: the numbers are taken apart into limbs of 16
+\ bits in cells, whatever the cell width ((L>) (>D) (L+) hide the difference). The loops
+\ over limbs are primitives, a routine of each processor (rt/CPU/f64limb.asm): (N+) (N-)
+\ (N*S) (N*+) (N*-) (NSHL) (NSHR) (NCMP) (N/S) (CLZ) (src/ir/prims.h).
 
 1 CELLS 8 * CONSTANT (CB)               \ the cell's bits: 16, 24 or 32
 (CB) 16 = CONSTANT (C16)
@@ -21,10 +23,6 @@
   (CB) 24 = IF SWAP $FFFFFF AND SWAP THEN ;
 : (L+) ( a b c -- s c' ) \ a + b + c (c 0 or 1): 16 bits and the carry
   (C16) IF >R 0 SWAP 0 D+ R> 0 D+ EXIT THEN + + DUP $FFFF AND SWAP 16 RSHIFT ;
-: (L-) ( a b c -- d c' ) \ a - b - c: 16 bits and 1 if it borrowed
-  (C16) IF >R 0 SWAP 0 D- R> 0 D- NEGATE EXIT THEN + - DUP $FFFF AND SWAP 0< NEGATE ;
-: (L*+) ( a b c d -- lo hi ) \ a * b + c + d, below 2^32
-  >R >R UM* R> 0 D+ R> 0 D+ (L>) ;
 
 \ ---- numbers taken apart (records): 4 limbs M, the lowest first, then E, the sign (0 or
 \ $8000) and the kind (0 zero, 1 finite, 2 infinite, 3 NaN). A finite one is M * 2^E with
@@ -43,16 +41,10 @@
 : (R>F) ( a -- r ) >R R@ @ R@ CELL+ @ R@ 2 CELLS + @ R> 3 CELLS + @ (SX) ;
 : (M0=) ( a -- flag ) >R R@ @ R@ CELL+ @ OR R@ 2 CELLS + @ OR R> 3 CELLS + @ OR 0= ;
 
-VARIABLE (K)  VARIABLE (C)  VARIABLE (ST)
-: (NSHL) ( a k n -- ) \ the n limbs at a shifted left by k bits, 0 < k < 16; (C) the bits out
-  SWAP (K) ! 0 (C) ! 0 DO
-    DUP I CELLS + DUP @ DUP (K) @ LSHIFT (C) @ OR $FFFF AND ROT ! 16 (K) @ - RSHIFT (C) !
-  LOOP DROP ;
-: (MSHL) ( a k -- ) 4 (NSHL) ;
-: (MSHR1) ( a k -- ) \ right by k bits, 0 < k < 16; the bits out ORed into (ST)
-  (K) ! 0 (C) ! 0 3 DO
-    DUP I CELLS + DUP @ DUP (K) @ RSHIFT (C) @ OR ROT ! 16 (K) @ - LSHIFT $FFFF AND (C) !
-  -1 +LOOP DROP (C) @ (ST) @ OR (ST) ! ;
+VARIABLE (ST)
+: (MSHL) ( a k -- ) 4 (NSHL) DROP ;     \ left by k bits, 0 <= k < 16
+: (MSHR1) ( a k -- ) \ right by k bits, 0 <= k < 16; the bits out ORed into (ST)
+  4 (NSHR) (ST) @ OR (ST) ! ;
 : (MSHR) ( a s -- ) \ right by s bits, s >= 0; the bits out ORed into (ST), cleared first
   0 (ST) !
   DUP 63 > IF DROP DUP (M0=) 0= (ST) ! 4 CELLS ERASE EXIT THEN
@@ -61,8 +53,6 @@ VARIABLE (K)  VARIABLE (C)  VARIABLE (ST)
   REPEAT ?DUP IF (MSHR1) ELSE DROP THEN ;
 : (JAM) ( a -- ) \ a sticky bit for what (MSHR) shifted out
   (ST) @ IF DUP @ 1 OR SWAP ! ELSE DROP THEN ;
-: (CLZ) ( x -- n ) \ the zeros above the top bit of a limb that is not 0
-  0 SWAP BEGIN DUP $8000 AND 0= WHILE 2* SWAP 1+ SWAP REPEAT DROP ;
 : (NORM) ( rec -- ) \ M shifted left until its top bit is set (M not 0), E adjusted
   BEGIN DUP 3 CELLS + @ 0= WHILE
     DUP DUP CELL+ 3 CELLS MOVE  0 OVER !  -16 OVER (.E) +!
@@ -70,14 +60,9 @@ VARIABLE (K)  VARIABLE (C)  VARIABLE (ST)
   DUP 3 CELLS + @ (CLZ) ?DUP IF 2DUP NEGATE SWAP (.E) +! (MSHL) ELSE DROP THEN ;
 : (MINC) ( a -- ) \ M + 1
   4 0 DO DUP I CELLS + DUP @ 1+ $FFFF AND DUP ROT ! IF LEAVE THEN LOOP DROP ;
-: (MCMP) ( a b -- n ) \ -1, 0 or 1: the 4 limbs at a against those at b
-  0 3 DO
-    OVER I (L@) OVER I (L@) 2DUP <> IF U< IF -1 ELSE 1 THEN NIP NIP UNLOOP EXIT THEN 2DROP
-  -1 +LOOP 2DROP 0 ;
-: (M+) ( -- c ) \ X's M + Y's, the carry out
-  0 (C) ! 4 0 DO (X) I CELLS + DUP @ (Y) I (L@) (C) @ (L+) (C) ! SWAP ! LOOP (C) @ ;
-: (M-) ( -- ) \ X's M - Y's
-  0 (C) ! 4 0 DO (X) I CELLS + DUP @ (Y) I (L@) (C) @ (L-) (C) ! SWAP ! LOOP ;
+: (MCMP) ( a b -- n ) 4 (NCMP) ;     \ -1, 0 or 1: the 4 limbs at a against those at b
+: (M+) ( -- c ) (X) (Y) 4 (N+) ;        \ X's M + Y's, the carry out
+: (M-) ( -- ) (X) (Y) 4 (N-) DROP ;     \ X's M - Y's
 
 \ ---- unpacking and packing
 : (UNPACK) ( r rec -- )
@@ -124,15 +109,9 @@ CREATE (P) 8 CELLS ALLOT
     (X) (KIND) (Y) (KIND) * IF 2 ELSE 3 THEN (X) (.K) ! EXIT THEN
   (X) (KIND) 0= (Y) (KIND) 0= OR IF 0 (X) (.K) ! EXIT THEN
   (P) 8 CELLS ERASE
-  4 0 DO
-    0 (C) !
-    4 0 DO
-      (X) J (L@) (Y) I (L@) (P) I J + CELLS + DUP >R @ (C) @ (L*+) (C) ! R> !
-    LOOP
-    (C) @ (P) I 4 + CELLS + !
-  LOOP
+  4 0 DO (P) I CELLS + (Y) (X) I (L@) 4 (N*+) (P) I 4 + CELLS + ! LOOP
   (X) (.E) @ (Y) (.E) @ + 64 + (X) (.E) !
-  (P) 7 CELLS + @ $8000 AND 0= IF (P) 1 8 (NSHL) -1 (X) (.E) +! THEN
+  (P) 7 CELLS + @ $8000 AND 0= IF (P) 1 8 (NSHL) DROP -1 (X) (.E) +! THEN
   (P) 4 CELLS + (X) 4 CELLS MOVE
   (P) (M0=) 0= IF (X) @ 1 OR (X) ! THEN ;
 
@@ -142,7 +121,6 @@ CREATE (P) 8 CELLS ALLOT
 \ large, then corrected.
 CREATE (BQ) 4 CELLS ALLOT
 VARIABLE (KN)  VARIABLE (KU)  VARIABLE (KV)  VARIABLE (QH)  VARIABLE (RH)  VARIABLE (RB)
-VARIABLE (BW)
 : (U@) ( i -- x ) CELLS (KU) @ + @ ;
 : (V@) ( i -- x ) CELLS (KV) @ + @ ;
 : (QHAT) ( j -- ) \ (QH): the guess for quotient limb j
@@ -158,16 +136,10 @@ VARIABLE (BW)
   WHILE \ qhat * v[n-2] > rhat * b + u[j+n-2]: one less
     -1 (QH) +! (RH) @ (KN) @ 1- (V@) 0 (L+) (RB) ! (RH) !
   REPEAT R> DROP ;
-: (MULSUB) ( j -- flag ) \ u[j..j+n] := u[j..j+n] - qhat * v; true if it went below 0
-  0 (C) ! 0 (BW) !
-  (KN) @ 0 DO
-    (QH) @ I (V@) (C) @ 0 (L*+) (C) !
-    OVER I + CELLS (KU) @ + DUP >R @ SWAP (BW) @ (L-) (BW) ! R> !
-  LOOP
-  (KN) @ + CELLS (KU) @ + DUP @ (C) @ (BW) @ (L-) >R SWAP ! R> ;
+: (MULSUB) ( j -- flag ) \ u[j..j+n] := u[j..j+n] - qhat * v; 1 if it went below 0
+  CELLS (KU) @ + (KV) @ (QH) @ (KN) @ (N*-) ;
 : (ADDBACK) ( j -- ) \ u[j..j+n] := u[j..j+n] + v, the carry out of the top dropped
-  0 (C) ! (KN) @ 0 DO DUP I + CELLS (KU) @ + DUP @ I (V@) (C) @ (L+) (C) ! SWAP ! LOOP
-  (KN) @ + CELLS (KU) @ + DUP @ (C) @ + $FFFF AND SWAP ! ;
+  CELLS (KU) @ + DUP (KV) @ (KN) @ (N+) SWAP (KN) @ CELLS + DUP @ ROT + $FFFF AND SWAP ! ;
 : (KD) ( -- )
   0 3 DO
     I (QHAT) I (MULSUB) IF -1 (QH) +! I (ADDBACK) THEN (QH) @ (BQ) I CELLS + !
@@ -286,10 +258,7 @@ CREATE (BA) (BN#) CELLS ALLOT  CREATE (BB) (BN#) CELLS ALLOT
 VARIABLE (BL)
 : (B0) ( a -- ) (BN#) CELLS ERASE ;
 : (B.LEN) ( bits -- ) 16 / 6 + (BN#) MIN (BL) ! ;     \ (BL) for numbers of up to bits
-: (B*S) ( a u -- ) \ a := a * u, u < 2^16
-  (K) ! 0 (C) ! (BL) @ 0 DO DUP I CELLS + DUP @ (K) @ (C) @ 0 (L*+) (C) ! SWAP ! LOOP DROP ;
-: (B+S) ( a u -- ) \ a := a + u, u < 2^16
-  (BL) @ 0 DO OVER I CELLS + DUP @ ROT 0 (L+) >R SWAP ! R> LOOP 2DROP ;
+: (B*S) ( a u -- ) 0 (BL) @ (N*S) DROP ;  \ a := a * u, u < 2^16
 : (B.POW5) ( a k -- ) \ a := a * 5^k
   BEGIN DUP 5 > WHILE OVER 15625 (B*S) 6 - REPEAT
   1 SWAP 0 ?DO 5 * LOOP (B*S) ;
@@ -298,26 +267,18 @@ VARIABLE (BL)
 : (B.SHL) ( a s -- ) \ left by s bits
   16 /MOD ?DUP IF ( a k n )
     >R OVER DUP R@ CELLS + (BL) @ R@ - CELLS MOVE OVER R> CELLS ERASE
-  THEN ?DUP IF (K) ! 0 (C) ! (BL) @ 0 DO
-    DUP I CELLS + DUP @ DUP (K) @ LSHIFT (C) @ OR $FFFF AND ROT ! 16 (K) @ - RSHIFT (C) !
-  LOOP THEN DROP ;
+  THEN (BL) @ (NSHL) DROP ;
 : (B.SHR) ( a s -- ) \ right by s bits, truncated
   16 /MOD ?DUP IF ( a k n )
     >R OVER DUP R@ CELLS + SWAP (BL) @ R@ - CELLS MOVE
     OVER (BL) @ R@ - CELLS + R> CELLS ERASE
-  THEN ?DUP IF (K) ! 0 (C) ! 0 (BL) @ 1- DO
-    DUP I CELLS + DUP @ DUP (K) @ RSHIFT (C) @ OR ROT ! 16 (K) @ - LSHIFT $FFFF AND (C) !
-  -1 +LOOP THEN DROP ;
+  THEN (BL) @ (NSHR) DROP ;
 : (B.BIT) ( a i -- flag ) 16 /MOD ROT SWAP (L@) SWAP RSHIFT 1 AND 0<> ;
 : (B.LOW0?) ( a i -- flag ) \ its bits below bit i are all 0
   16 /MOD >R 1 SWAP LSHIFT 1- OVER R@ (L@) AND IF R> 2DROP FALSE EXIT THEN
   R> 0 ?DO DUP I (L@) IF DROP FALSE UNLOOP EXIT THEN LOOP DROP TRUE ;
-: (B.CMP) ( a b -- n ) \ -1, 0 or 1
-  0 (BL) @ 1- DO
-    OVER I (L@) OVER I (L@) 2DUP <> IF U< IF -1 ELSE 1 THEN NIP NIP UNLOOP EXIT THEN 2DROP
-  -1 +LOOP 2DROP 0 ;
-: (B-) ( a b -- ) \ a := a - b
-  0 (C) ! (BL) @ 0 DO OVER I CELLS + DUP @ 2 PICK I (L@) (C) @ (L-) (C) ! SWAP ! LOOP 2DROP ;
+: (B.CMP) ( a b -- n ) (BL) @ (NCMP) ;  \ -1, 0 or 1
+: (B-) ( a b -- ) (BL) @ (N-) DROP ;      \ a := a - b
 : (B.DIV) ( -- ) \ (BQ) := (BA) / (BB), below 2^64; (BA) and (BB) shifted left together,
   \ (BB)'s top bit at the top of a limb, and the remainder (so shifted) in (BA)
   (BB) (B.BITS) DUP 17 < IF 16 + (BA) 16 (B.SHL) (BB) 16 (B.SHL) THEN
@@ -327,8 +288,7 @@ VARIABLE (BL)
   2DUP 1- (B.BIT) >R  2DUP 1- (B.LOW0?) 0= >R
   OVER SWAP (B.SHR) (BQ) 4 CELLS MOVE
   R> R> IF (BQ) @ 1 AND OR IF (BQ) (MINC) THEN ELSE DROP THEN ;
-: (M/S) ( a u -- r ) \ the 4 limbs at a divided by u < 2^16; the remainder
-  (K) ! 0 0 3 DO OVER I CELLS + DUP >R @ SWAP (>D) (K) @ UM/MOD R> ! -1 +LOOP NIP ;
+: (M/S) ( a u -- r ) 4 (N/S) ;  \ the 4 limbs at a divided by u < 2^16; the remainder
 
 \ ---- >FLOAT: an optional sign, decimal digits with at most one point (at least one digit),
 \ then optionally an exponent: E, e, D or d, an optional sign and digits (maybe none). The
@@ -340,7 +300,7 @@ VARIABLE (BL)
   >F.DIGIT 0= IF DROP FALSE EXIT THEN
   TRUE >F.DG !
   >F.ND @ 19 < IF
-    (BA) 10 (B*S) (BA) SWAP (B+S) (BA) (M0=) 0= IF 1 >F.ND +! THEN
+    >R (BA) 10 R> (BL) @ (N*S) DROP (BA) (M0=) 0= IF 1 >F.ND +! THEN
     >F.PT @ IF -1 >F.SC +! THEN
   ELSE DROP >F.PT @ 0= IF 1 >F.SC +! THEN THEN TRUE ;
 : (>F.MAKE) ( e10 -- ) \ X := N * 10^e10 (N in (BA), not 0), before rounding: M with a
