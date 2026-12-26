@@ -1,4 +1,4 @@
-;! provides: rt_ftrunc rt_floor rt_fround
+;! provides: rt_ftrunc rt_floor rt_fround rt_fint_0
 ;! needs: rt_fa rt_fr rt_ma rt_ea rt_mu rt_fsg rt_fst rt_fk rt_fx rt_fget1 rt_fret rt_fnan rt_fpack rt_fshr4 rt_fspec
 ; FTRUNC FLOOR FROUND ( r1 -- r2 ): to an integer value toward zero, down, and to the
 ; nearest (ties to even). Infinities and zeros stay as they are; NaN gives NaN.

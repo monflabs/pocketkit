@@ -6,7 +6,11 @@ to the bit, with IEEE 754 binary32 as Python computes it (in binary64, then roun
 binary32: exact for these operations); and F.SCALE, REPRESENT's primitive, with Python's
 exact fractions.
 
-    python3 pkforth/tests/fops.py [count] [seed] [--target m68k]
+    python3 pkforth/tests/fops.py [count] [seed] [--target m68k] [--stack]
+
+With --stack, the same with --float f32-stack: each operand pushed on the float stack, the
+word run there (in place, rt/CPU/fstack.asm), the result taken off (F.SCALE is not a float
+stack word: it is left out).
 
 The program prints each result's cells in hex. The operands are cells in a table, so every
 bit pattern can be one, NaN with any payload included; a NaN result must be 7FC00000.
@@ -111,7 +115,7 @@ def fscale(a, n):
     return (2 ** 32 - 1, 0) if q >= 2 ** 32 else (q, int(q > fl))
 
 
-def gen(rnd, n, cell_bits, ops):
+def gen(rnd, n, cell_bits, ops, stack=False):
     """the program for the operations ops, n of each, and the expected lines"""
     cmask = (1 << cell_bits) - 1
     table, lines, want = [], [], []
@@ -172,6 +176,10 @@ def gen(rnd, n, cell_bits, ops):
         body = {"F>D": "R@ 2@ ['] F>D CATCH ?DUP IF NIP NIP . ELSE SWAP U. U. THEN",
                 "F.SCALE": "R@ 2@ R@ 2 CELLS + @ F.SCALE >R SWAP U. U. R> U.",
                 "D>F": "R@ 2@ D>F P"}.get(op, "R@ 2@ R@ 2 CELLS + 2@ %s P" % op if op in BIN else "R@ 2@ %s P" % op)
+        if stack:                                   # each float through the float stack
+            body = {"F>D": "R@ 2@ (>F) ['] F>D CATCH ?DUP IF . ELSE SWAP U. U. THEN",
+                    "D>F": "R@ 2@ D>F (F>) P"}.get(op, "R@ 2@ (>F) R@ 2 CELLS + 2@ (>F) %s (F>) P" % op if op in BIN
+                                                   else "R@ 2@ (>F) %s (F>) P" % op)
         words.append(": T%d %X %X DO I 4 * CELLS TAB + >R %s CR R> DROP LOOP ;" % (len(words), start + n, start, body))
     rows = [" ".join("%X ," % c for c in table[i:i + 16]) for i in range(0, len(table), 16)]
     src = ["HEX", "CREATE TAB"] + rows + [": P ( r -- ) SWAP U. U. ;"] + words
@@ -182,6 +190,8 @@ def gen(rnd, n, cell_bits, ops):
 def main():
     argv = sys.argv[1:]
     target = "z80"
+    stack = "--stack" in argv
+    argv = [a for a in argv if a != "--stack"]
     if "--target" in argv:
         i = argv.index("--target")
         target = argv[i + 1]
@@ -193,8 +203,8 @@ def main():
     rnd = random.Random(seed)
     os.makedirs(OUT, exist_ok=True)
     bad = total = 0
-    for op in BIN + UN + ["D>F", "F.SCALE"]:           # a program for each: the table fits any data space
-        src, want = gen(rnd, n, m.cell_bits, [op])
+    for op in BIN + UN + ["D>F"] + ([] if stack else ["F.SCALE"]):  # a program for each: the table fits any data space
+        src, want = gen(rnd, n, m.cell_bits, [op], stack)
         total += len(want)
         name = "%s-%s" % (target, {"F+": "fplus", "F-": "fminus", "F*": "fstar", "F/": "fslash", "F>D": "ftod",
                                    "D>F": "dtof", "F.SCALE": "fscale"}.get(op, op.lower()))
@@ -202,7 +212,8 @@ def main():
         with open(fs, "w") as fp:
             fp.write(src)
         asm = os.path.join(OUT, name + ".asm")
-        r = subprocess.run([machine.PKFORTH, "--target", m.target, "--no-break", "-o", asm, fs],
+        r = subprocess.run([machine.PKFORTH, "--target", m.target, "--no-break", "-o", asm, fs] +
+                           (["--float", "f32-stack"] if stack else []),
                            capture_output=True, text=True)
         if r.returncode:
             print("%s: compile: %s" % (op, r.stderr.strip()))
@@ -219,7 +230,8 @@ def main():
         if res.status != "returned":
             print("%s: the program did not return (%s)" % (op, res.status))
             bad += 1
-    print("%s    %d operations on %s: %d differ from IEEE 754" % ("ok" if not bad else "FAIL", total, m.name, bad))
+    print("%s    %d operations on %s%s: %d differ from IEEE 754" % ("ok" if not bad else "FAIL", total, m.name,
+                                                                 " (float stack)" if stack else "", bad))
     return bad == 0
 
 

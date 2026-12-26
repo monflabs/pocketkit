@@ -36,7 +36,8 @@ QUICK = [["tests/run_tests.py"], ["tests/run_tests.py", "--target", "ez80"], ["t
          ["tests/fops.py", "200"], ["tests/fops.py", "200", "1", "--target", "m68k"],
          ["tests/fops.py", "200", "1", "--target", "ez80"], ["tests/fops.py", "100", "1", "--target", "lh5801"],
          ["tests/f64ops.py", "100", "1"], ["tests/f64ops.py", "100", "1", "--target", "m68k"],
-         ["tests/f64ops.py", "100", "1", "--cpu", "eval24"]]
+         ["tests/f64ops.py", "100", "1", "--cpu", "eval24"],
+         ["tests/fops.py", "100", "1", "--stack"], ["tests/fops.py", "100", "1", "--target", "lh5801", "--stack"]]
 FULL = QUICK + [["tests/fuzz.py", "300", "1"], ["tests/fuzz.py", "300", "1", "--target", "ez80"],
                 ["tests/fuzz.py", "300", "1", "--target", "m68k"], ["tests/fuzz.py", "300", "1", "--target", "lh5801"],
                 ["tests/ffuzz.py", "100", "1"], ["tests/ffuzz.py", "100", "1", "--target", "m68k"],
@@ -62,6 +63,9 @@ FULL = QUICK + [["tests/fuzz.py", "300", "1"], ["tests/fuzz.py", "300", "1", "--
                 ["tests/f64ops.py", "1000", "2"], ["tests/f64ops.py", "400", "2", "--target", "ez80"],
                 ["tests/f64ops.py", "400", "2", "--target", "m68k"], ["tests/f64ops.py", "400", "2", "--target", "lh5801"],
                 ["tests/f64ops.py", "300", "3", "--cpu", "eval32"],
+                ["tests/fops.py", "300", "2", "--target", "ez80", "--stack"],
+                ["tests/fops.py", "300", "2", "--target", "m68k", "--stack"],
+                ["tests/f64ops.py", "100", "2", "--stack"], ["tests/f64ops.py", "100", "2", "--target", "m68k", "--stack"],
                 ["tests/bench.py"], ["tests/portable.py"], ["tests/sanitize.py"], ["tests/ez80check/ez80check.py"]]
 
 

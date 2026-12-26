@@ -407,6 +407,27 @@ void eval_prim(Compiler *c, Prim p)
         push_n(c, p == P_NCMP ? (int32_t)k : (int64_t)k);
         break;
     }
+    case P_FSPLUS: case P_FSMINUS: case P_FSSTAR: case P_FSSLASH:
+    case P_FSTRUNC: case P_FSFLOOR: case P_FSROUND: {
+        /* the floats at the top of the float stack (a: its pointer's cell), each two cells
+         * as 2! stores them: the data-stack word on them, its result stored in place */
+        int two = p == P_FSPLUS || p == P_FSMINUS || p == P_FSSTAR || p == P_FSSLASH, k;
+        Value fa = ds_pop(c), sp = eval_fetch(c, fa);
+        for (k = two ? 1 : 0; k >= 0; k--) {
+            Value q = addr_add(c, sp, 2 * k * cell_bytes());
+            ds_push(c, eval_fetch(c, addr_add(c, q, cell_bytes())));
+            ds_push(c, eval_fetch(c, q));
+        }
+        eval_prim(c, p == P_FSPLUS ? P_FPLUS : p == P_FSMINUS ? P_FMINUS : p == P_FSSTAR ? P_FSTAR :
+            p == P_FSSLASH ? P_FSLASH : p == P_FSTRUNC ? P_FTRUNC : p == P_FSFLOOR ? P_FLOOR : P_FROUND);
+        if (two) {
+            sp = addr_add(c, sp, 2 * cell_bytes());
+            eval_store(c, fa, sp);
+        }
+        eval_store(c, sp, ds_pop(c));
+        eval_store(c, addr_add(c, sp, cell_bytes()), ds_pop(c));
+        break;
+    }
     case P_CLZ: {                           /* the zeros above the top bit of 16; 16 for 0 */
         uint32_t x = (uint32_t)pop_n(c) & 0xFFFF;
         int z = 16;

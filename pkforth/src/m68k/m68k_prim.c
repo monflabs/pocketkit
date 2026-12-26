@@ -230,6 +230,12 @@ void gen_prim(M *m, Prim p, Loc loc)
     case P_NCMP: call(m, "rt_ncmp"); break;
     case P_NDIVS: call(m, "rt_ndivs"); break;
     case P_CLZ: call(m, "rt_clz"); break;
+    /* f32-stack's arithmetic in place (fstack.asm): D7 = the float stack pointer's cell */
+    case P_FSPLUS: case P_FSMINUS: case P_FSSTAR: case P_FSSLASH: case P_FSTRUNC: case P_FSFLOOR: case P_FSROUND:
+        call(m, p == P_FSPLUS ? "rt_fsplus" : p == P_FSMINUS ? "rt_fsminus" : p == P_FSSTAR ? "rt_fsstar" :
+            p == P_FSSLASH ? "rt_fsslash" : p == P_FSTRUNC ? "rt_fstrunc" : p == P_FSFLOOR ? "rt_fsfloor" : "rt_fsround");
+        pop_tos(m);
+        break;
     case P_FNEGATE: ins(m, "eor.l   #$FFFF8000,d7"); break;    /* the high cell is sign-extended */
     case P_FABS: ins(m, "and.l   #$7FFF,d7"); break;
 

@@ -6,7 +6,10 @@ compared, to the bit, with Python's own binary64; REPRESENT with Python's exact 
 ('%.*e', ties to even), and >FLOAT and the compiler's literals (src/fmath.c's fmath_atod())
 with Python's exact fractions (the first 19 significant digits, ties to even).
 
-    python3 pkforth/tests/f64ops.py [count] [seed] [--target T | --cpu eval24|eval32]
+    python3 pkforth/tests/f64ops.py [count] [seed] [--target T | --cpu eval24|eval32] [--stack]
+
+With --stack, the same with --float f64-stack: the operands and the results on the float
+stack (lib/float/float-stack-f64.fs).
 
 The operands are cells in a table (four for a float, the highest first, as F! stores it), so
 every bit pattern can be one, NaN with any payload included; a NaN result must be 7FF8 0 0 0.
@@ -180,7 +183,7 @@ def show(v):
     return "%X %X %X %X" % (v >> 48 & 0xFFFF, v >> 32 & 0xFFFF, v >> 16 & 0xFFFF, v & 0xFFFF)
 
 
-def gen(rnd, n, cell_bits, op):
+def gen(rnd, n, cell_bits, op, stack=False):
     """the program for n of op, and the expected lines"""
     cmask = (1 << cell_bits) - 1
     table, want, strs = [], [], []
@@ -260,7 +263,7 @@ def gen(rnd, n, cell_bits, op):
         body = {"(B.DIV)": "(BA) (B0) (BB) (B0) 0C (BL) ! R@ (BA) 8 CELLS MOVE R@ 8 CELLS + (BB) 8 CELLS MOVE"
                            " (B.DIV) (BQ) 3 CELLS + @ U. (BQ) 2 CELLS + @ U. (BQ) CELL+ @ U. (BQ) @ U."
                            " (BA) (B.BITS) 0<> U.",
-                "F>D": "R@ F@ ['] F>D CATCH ?DUP IF >R FDROP R> . ELSE SWAP U. U. THEN",
+                "F>D": "R@ F@ ['] F>D CATCH ?DUP IF %s. ELSE SWAP U. U. THEN" % ("" if stack else ">R FDROP R> "),
                 "D>F": "R@ 2@ D>F P",
                 "REPRESENT": "R@ FLOAT+ @ U ! R@ F@ BUF U @ REPRESENT >R >R >R BUF U @ TYPE SPACE"
                              " R> U. R> U. R> U.",
@@ -268,7 +271,8 @@ def gen(rnd, n, cell_bits, op):
                       else "R@ F@ %s P" % op)
         lines = ["CREATE TAB"] + [" ".join("%X ," % c for c in table[i:i + 16]) for i in range(0, len(table), 16)]
         loop = ": T0 %X 0 DO I %X * CELLS TAB + >R %s CR R> DROP LOOP ;" % (n, len(table) // n, body)
-    src = ["HEX"] + lines + ["CREATE BUF 20 ALLOT", "VARIABLE U", ": P ( r -- ) FFFF AND U. U. U. U. ;", loop, ": MAIN HEX T0 ;"]
+    p = ": P ( F: r -- ) (F>) FFFF AND U. U. U. U. ;" if stack else ": P ( r -- ) FFFF AND U. U. U. U. ;"
+    src = ["HEX"] + lines + ["CREATE BUF 20 ALLOT", "VARIABLE U", p, loop, ": MAIN HEX T0 ;"]
     return "\n".join(src) + "\n", want
 
 
@@ -283,6 +287,9 @@ def main():
         i = argv.index("--cpu")
         m = machine.Evaluator(argv[i + 1])
         del argv[i:i + 2]
+    stack = "--stack" in argv
+    argv = [a for a in argv if a != "--stack"]
+    fl = "f64-stack" if stack else "f64"
     n = int(argv[0]) if argv else 50
     seed = int(argv[1]) if len(argv) > 1 else 1
     machine.build.ensure_pkforth()
@@ -290,7 +297,7 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     bad = total = 0
     for op in BIN + UN + CMP + ["D>F", "REPRESENT", ">FLOAT", "literal", "(B.DIV)"]:
-        src, want = gen(rnd, n, m.cell_bits, op)
+        src, want = gen(rnd, n, m.cell_bits, op, stack)
         total += len(want)
         name = "%s-%s" % (getattr(m, "cpu", m.target), {"F+": "fplus", "F-": "fminus", "F*": "fstar", "F/": "fslash",
                                                        "F>D": "ftod", "D>F": "dtof", "F<": "flt", "F=": "feq",
@@ -299,10 +306,10 @@ def main():
         with open(fs, "w") as fp:
             fp.write(src)
         if getattr(m, "evaluates", False):
-            res = m.run_source(fs, ["--float", "f64"])
+            res = m.run_source(fs, ["--float", fl])
         else:
             asm = os.path.join(OUT, name + ".asm")
-            r = subprocess.run([machine.PKFORTH, "--target", m.target, "--float", "f64", "--no-break", "-o", asm, fs],
+            r = subprocess.run([machine.PKFORTH, "--target", m.target, "--float", fl, "--no-break", "-o", asm, fs],
                                capture_output=True, text=True)
             if r.returncode:
                 print("%s: compile: %s" % (op, r.stderr.strip()))
@@ -319,7 +326,8 @@ def main():
         if res.status != "returned":
             print("%s: the program did not return (%s)" % (op, res.status))
             bad += 1
-    print("%s    %d operations on %s: %d differ from IEEE 754" % ("ok" if not bad else "FAIL", total, m.name, bad))
+    print("%s    %d operations on %s%s: %d differ from IEEE 754" % ("ok" if not bad else "FAIL", total, m.name,
+                                                                 " (float stack)" if stack else "", bad))
     return bad == 0
 
 

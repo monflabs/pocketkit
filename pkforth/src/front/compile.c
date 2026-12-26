@@ -1080,7 +1080,8 @@ static void float_file(Compiler *c, const char *file)
 
 /* After lib/prelude.fs, whose float words are --float f32's: the other formats redefine them.
  * f64 in Forth (lib/float/f64.fs); f32-stack and f64-stack put the numbers of f32 or f64 on a
- * float stack, with words that call those of the data stack (lib/float/float-stack.fs); bcd
+ * float stack (lib/float/float-stack.fs), f32-stack's arithmetic in place (float-stack-f32.fs,
+ * rt/CPU/fstack.asm), f64-stack's the data stack's words (float-stack-f64.fs); bcd
  * with BASIC's routines, which are primitives under their own names, given here the F names
  * (bcd_alias), and the rest in lib/float/bcd.fs. */
 void float_mode_start(Compiler *c)
@@ -1099,6 +1100,7 @@ void float_mode_start(Compiler *c)
         Word *w = word_new(c, "(FSTACK#)", W_CONST);
         w->val = val_num(c->p->fstack);
         float_file(c, "float-stack.fs");
+        float_file(c, m == FM_F32S ? "float-stack-f32.fs" : "float-stack-f64.fs");
         c->fstk = 1;
     }
 }

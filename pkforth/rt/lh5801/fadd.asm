@@ -1,4 +1,4 @@
-;! provides: rt_fplus rt_fminus
+;! provides: rt_fplus rt_fminus rt_fplus_0
 ;! needs: rt_fa rt_fb rt_fr rt_ma rt_ea rt_mb rt_eb rt_mu rt_eu rt_fsg rt_fst rt_fk rt_fx rt_fca rt_fcb rt_fget2 rt_fret rt_fnan rt_fcls rt_funpk rt_fpack rt_fshr4 rt_fadd4 rt_fsub4
 ; F+ and F- ( r1 r2 -- r3 ), IEEE 754 binary32.
 rt_fminus:

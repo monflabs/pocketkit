@@ -136,6 +136,12 @@ void gen_prim(L *m, Prim p, Loc loc)
 
     /* screen */
     case P_FNEGATE: ins(m, "LDA     YH"); ins(m, "EAI     80h"); ins(m, "STA     YH"); break;    /* the sign bit */
+    /* f32-stack's arithmetic in place (fstack.asm): Y = the float stack pointer's cell */
+    case P_FSPLUS: case P_FSMINUS: case P_FSSTAR: case P_FSSLASH: case P_FSTRUNC: case P_FSFLOOR: case P_FSROUND:
+        call(m, p == P_FSPLUS ? "rt_fsplus" : p == P_FSMINUS ? "rt_fsminus" : p == P_FSSTAR ? "rt_fsstar" :
+            p == P_FSSLASH ? "rt_fsslash" : p == P_FSTRUNC ? "rt_fstrunc" : p == P_FSFLOOR ? "rt_fsfloor" : "rt_fsround");
+        pop_tos(m);
+        break;
     case P_FABS: ins(m, "LDA     YH"); ins(m, "ANI     A,7Fh"); ins(m, "STA     YH"); break;
     case P_EMIT: ins(m, "LDA     YL"); call(m, "rt_emit"); pop_tos(m); break;
     case P_CR: ins(m, "LDI     A,10"); call(m, "rt_emit"); break;

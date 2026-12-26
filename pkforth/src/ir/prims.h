@@ -57,6 +57,11 @@
  PRIM(NMULADD, "(N*+)", 4, 1, 1) PRIM(NMULSUB, "(N*-)", 4, 1, 1) PRIM(NSHL, "(NSHL)", 3, 1, 1) \
  PRIM(NSHR, "(NSHR)", 3, 1, 1) PRIM(NCMP, "(NCMP)", 3, 1, 1) PRIM(NDIVS, "(N/S)", 3, 1, 1) \
  PRIM(CLZ, "(CLZ)", 1, 1, 1) \
+ /* --float f32-stack's arithmetic in place on the float stack (lib/float/float-stack.fs, \
+  * rt/CPU/fstack.asm): a is the address of the cell that points at its top float */ \
+ PRIM(FSPLUS, "(FS+)", 1, 0, 1) PRIM(FSMINUS, "(FS-)", 1, 0, 1) PRIM(FSSTAR, "(FS*)", 1, 0, 1) \
+ PRIM(FSSLASH, "(FS/)", 1, 0, 1) PRIM(FSTRUNC, "(FSTRUNC)", 1, 0, 1) PRIM(FSFLOOR, "(FSFLOOR)", 1, 0, 1) \
+ PRIM(FSROUND, "(FSROUND)", 1, 0, 1) \
  /* logic and comparison */ \
  PRIM(AND, "AND", 2, 1, 1) PRIM(OR, "OR", 2, 1, 1) PRIM(XOR, "XOR", 2, 1, 1) \
  PRIM(INVERT, "INVERT", 1, 1, 1) PRIM(EQ, "=", 2, 1, 1) PRIM(NE, "<>", 2, 1, 1) \
