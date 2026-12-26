@@ -52,7 +52,7 @@ pkforth's options ([chapter 2](02-command-line.md)) go in the project's `pocket.
 
 ## 1.4 On the machine
 
-1. In the monitor (`MON`), reserve the user area with `USER` and an end address. It must hold the program and its stacks: `pocket build` prints an end address that includes them ([10.1](platforms/g850.md#running-a-program)).
+1. In the monitor (`MON`), reserve the user area with `USER` and an end address. It must hold the program and its stacks: `pocket build` prints an end address that includes them ([10.a](10a-g850.md#10a2-running-a-program)).
 2. With a serial cable, run `R` on the machine and `pocket deploy src/squares.fs --port PORT` on the computer. Without one, type in `build/squares.txt` with the monitor ([developer guide, 1.2](../g850/01-running-programs.md#12-loading-a-program)).
 3. Start the program with `G100`, or from BASIC with `CALL &H100`.
 

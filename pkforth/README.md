@@ -1,6 +1,6 @@
 # pkforth (Pocket Forth): a Forth compiler for the PC-G850VS and the Z80
 
-`pkforth` (Pocket Forth) is an optimising ahead-of-time (AOT) compiler. Its goal is to generate code as close as possible to what a programmer would write by hand in Z80 assembly, from a Forth program: no interpreter, no Forth system in memory, values kept in registers. On the PC-G850VS, its programs run 5 to 7 times faster than the same source on Forth850 ([10.3](../docs/pkforth/platforms/g850-performance.md)).
+`pkforth` (Pocket Forth) is an optimising ahead-of-time (AOT) compiler. Its goal is to generate code as close as possible to what a programmer would write by hand in Z80 assembly, from a Forth program: no interpreter, no Forth system in memory, values kept in registers. On the PC-G850VS, its programs run 5 to 7 times faster than the same source on Forth850 ([10.c](../docs/pkforth/10c-g850-performance.md)).
 
 It runs on a Mac, Linux or Windows PC. It compiles a Forth program, using the words and behaviour of [Forth850](https://github.com/Robert-van-Engelen/Forth850), into a single readable Z80 assembly file, which it assembles itself (`-o prog.bin`; z88dk assembles the file too). The result runs as native code with no Forth system in memory: on the PC-G850V(S) (`--target g850`, the default) or on a plain Z80 (`--target z80`).
 

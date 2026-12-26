@@ -509,8 +509,8 @@ ok    examples/mandel.fs
 ## Next steps
 
 - Try another example: `loan` and `stats` work with numbers you type, `life` and `pie` draw, and `morse` plays sounds.
-- Compare Forth with the machine's BASIC: `pocket examples add sieve sieve-f sieve-b` copies the same program four times: `sieve.bas` in BASIC, and in Forth `sieve.fs` with integers, `sieve-f.fs` with floats and `sieve-b.fs` with BASIC's decimal numbers. On the machine, `pocket run sieve.bas` takes about 30 seconds, `sieve-b` 17, `sieve-f` one, and `sieve` (the Forth one with integers) a fifth of a second ([the measurements](../pkforth/platforms/g850-performance.md#1035-the-sieve-integers-floats-basics-numbers-and-basic)).
+- Compare Forth with the machine's BASIC: `pocket examples add sieve sieve-f sieve-b` copies the same program four times: `sieve.bas` in BASIC, and in Forth `sieve.fs` with integers, `sieve-f.fs` with floats and `sieve-b.fs` with BASIC's decimal numbers. On the machine, `pocket run sieve.bas` takes about 30 seconds, `sieve-b` 17, `sieve-f` one, and `sieve` (the Forth one with integers) a fifth of a second ([the measurements](../pkforth/10c-g850-performance.md#10c5-the-sieve-integers-floats-basics-numbers-and-basic)).
 - `pocket add NAME` adds another source file to `src/`, with its test lines. `pocket new NAME --lang asm` starts a project in Z80 assembly instead, and `--lang basic` one in the machine's BASIC ([BASIC programs](README.md#basic-programs): test them on the ROM, send them over the same cable, and get them back).
 - The [pocket command's page](README.md) lists every command and option.
-- pkforth's [guide](../pkforth/00-introduction.md) covers the language, and its [PC-G850VS words](../pkforth/platforms/g850-words.md) cover graphics, sound, the keyboard and files.
+- pkforth's [guide](../pkforth/00-introduction.md) covers the language, and its [PC-G850VS words](../pkforth/10b-g850-words.md) cover graphics, sound, the keyboard and files.
 - The PC-G850VS [developer guide](../g850/00-introduction.md) explains the machine and its ROM, for programs in assembly.

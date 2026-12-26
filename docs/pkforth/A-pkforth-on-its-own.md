@@ -16,7 +16,7 @@ python3 pkforth/build.py        # pkforth/pkforth and pkforth/tools/z80sim, on a
 
 ## A.2 A program on a plain Z80
 
-The program of the [quick start](01-quick-start.md#12-a-program), compiled for a plain Z80, assembled, and run on pkforth's own Z80 emulator ([10.4](platforms/z80.md)):
+The program of the [quick start](01-quick-start.md#12-a-program), compiled for a plain Z80, assembled, and run on pkforth's own Z80 emulator ([10.d](10d-z80.md)):
 
 ```sh
 pkforth/pkforth --target z80 squares.fs -o squares.bin
@@ -47,6 +47,6 @@ It compiles the file with pkforth (`--target g850`; more pkforth options can fol
 What a build system needs to know:
 - **Input and output.** pkforth reads one source file, and the files it `INCLUDE`s, and writes one file: the assembly (`-o prog.asm`), the raw binary for `--org` (`-o prog.bin`), or a calculator's program file (`.8xp`, `.9xz`). The assembly includes nothing: the runtime routines the program uses are copied into it ([chapter 8](08-reading-the-output.md)), and it is in the processor's own syntax, for other assemblers too ([chapter 15](15-the-assembler.md)).
 - **The command line** is in [chapter 2](02-command-line.md): options, errors as `file:line:col: error: ...` on stderr, and the exit status (0, 1 for a compile error, 2 for a usage error).
-- **Memory.** The program needs room after its code for its stacks: [10.1](platforms/g850.md#running-a-program) gives the count for the PC-G850VS, [10.4](platforms/z80.md#memory-map) the plain Z80's map.
-- **Another Z80 machine** is a new platform: [chapter 10](10-platforms.md#adding-a-platform).
+- **Memory.** The program needs room after its code for its stacks: [10.a](10a-g850.md#10a2-running-a-program) gives the count for the PC-G850VS, [10.d](10d-z80.md#10d3-memory-map) the plain Z80's map.
+- **Another Z80 machine** is a new platform: [chapter 10](10-platforms.md#105-adding-a-platform).
 - **A binary.** `pocket pkforth -- ARGS` runs the prebuilt pkforth that `pocket` installs. pkforth's own release packages, made by `release.py`, hold the program alone with its guide ([RELEASING.md](https://github.com/monflabs/pocketkit/blob/main/pkforth/RELEASING.md)).

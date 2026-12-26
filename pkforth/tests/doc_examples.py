@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the examples and links of pkforth's guide (docs/pkforth/*.md and docs/pkforth/platforms/*.md).
+"""Check the examples and links of pkforth's guide (docs/pkforth/*.md).
 
     python3 pkforth/tests/doc_examples.py        # every chapter
     python3 pkforth/tests/doc_examples.py -v     # also list each example
@@ -18,7 +18,7 @@ exactly that. Blocks without such a line are not run.
 pkforth's options for an example: a "\\ pkforth OPTIONS" line in it, or, for all the examples
 that follow in the page, a line "<!-- pkforth: OPTIONS -->" (an empty one ends them).
 
-Examples of the PC-G850VS pages (platforms/g850-words.md and platforms/g850.md), and any
+Examples of the PC-G850VS pages (10b-g850-words.md and 10a-g850.md), and any
 in a heading marked (G), are
 skipped here: Sharp-PC-G850VS/forth/doc_examples.py compiles them with --target g850 and runs
 those that say what they print on rt850, comparing the screen.
@@ -46,17 +46,17 @@ SRC_OPTIONS = re.compile(r"^\\ pkforth (.*)$", re.M)
 
 
 def pages():
-    """The pages of the documentation: the chapters, then the platform pages."""
-    return sorted(glob.glob(os.path.join(DOCS, "*.md"))) + sorted(glob.glob(os.path.join(DOCS, "platforms", "*.md")))
+    """The pages of the documentation: the chapters and their sub-pages (04a-z80.md, 10a-g850.md...)."""
+    return sorted(glob.glob(os.path.join(DOCS, "*.md")))
 
 
 def g850_page(path):
     """the PC-G850VS pages, whose examples need --target g850"""
-    return os.path.normpath(path) in (os.path.join(DOCS, "platforms", "g850-words.md"), os.path.join(DOCS, "platforms", "g850.md"))
+    return os.path.normpath(path) in (os.path.join(DOCS, "10b-g850-words.md"), os.path.join(DOCS, "10a-g850.md"))
 
 
 def page_name(path, line):
-    """a file name for the example at line of path: 05-words-120, platforms-g850-300"""
+    """a file name for the example at line of path: 05-words-120, 10a-g850-300"""
     return "%s-%d" % (os.path.splitext(os.path.relpath(path, DOCS))[0].replace(os.sep, "-"), line)
 
 
@@ -133,7 +133,7 @@ def check_links(path, text):
             errs.append("%s: link to %s, which does not exist" % (me, f))
         elif anchor and f.endswith(".md") and anchor[1:] not in page_ids(open(full, encoding="utf-8").read()):
             errs.append("%s: link to %s%s, which does not exist" % (me, f, anchor))
-    if me == "05-words.md" or me.startswith("platforms" + os.sep):
+    if me == "05-words.md" or re.match(r"10[a-j]-", me):
         anchors = re.findall(r'<a id="([^"]+)"></a>', text)
         for a in sorted(set(a for a in anchors if anchors.count(a) > 1)):
             errs.append("%s: two entries with the id %s" % (me, a))

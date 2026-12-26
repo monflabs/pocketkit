@@ -78,4 +78,4 @@ The times include the keys typed, which the emulator presses at once.
 
 ## The sieve four times
 
-`sieve.fs`, `sieve-f.fs`, `sieve-b.fs` and [`../basic/sieve.bas`](../basic/sieve.bas) are the same program, to compare on the machine what the language and the kind of number cost. The sieve alone (no screen output) takes 0.069 s with integers, 1.0 s with floats, 17.2 s with BASIC's numbers compiled, and 30.4 s in BASIC: the measurements, and where the time goes, are in [the pkforth guide, 10.3.5](../../../docs/pkforth/platforms/g850-performance.md#1035-the-sieve-integers-floats-basics-numbers-and-basic).
+`sieve.fs`, `sieve-f.fs`, `sieve-b.fs` and [`../basic/sieve.bas`](../basic/sieve.bas) are the same program, to compare on the machine what the language and the kind of number cost. The sieve alone (no screen output) takes 0.069 s with integers, 1.0 s with floats, 17.2 s with BASIC's numbers compiled, and 30.4 s in BASIC: the measurements, and where the time goes, are in [the pkforth guide, 10.c.5](../../../docs/pkforth/10c-g850-performance.md#10c5-the-sieve-integers-floats-basics-numbers-and-basic).

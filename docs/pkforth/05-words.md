@@ -1,9 +1,9 @@
 # 5. Words
 
-This chapter lists every word pkforth knows on every target: first a summary in tables, then an entry for each word with its stack effect and, in most cases, an example. The words of one machine only, such as the PC-G850VS's keyboard, graphics and file words, are in their own chapter: [10.2 PC-G850VS words](platforms/g850-words.md).
+This chapter lists every word pkforth knows on every target: first a summary in tables, then an entry for each word with its stack effect and, in most cases, an example. The words of one machine only, such as the PC-G850VS's keyboard, graphics and file words, are in their own chapter: [10.b PC-G850VS words](10b-g850-words.md).
 
 - **Stack effects:** `( before -- after )`, with the top of the stack on the right. `n` is a signed number, `u` an unsigned one, `x` any cell, `d`/`ud` a double, `c-addr u` a string, `xt` an execution token, `flag` 0 or -1, and `( R: ... )` the return stack.
-- **Where a word works:** unmarked words work everywhere: in compiled code, and outside definitions at compile time. **(C)** marks a word for compiled code, **(T)** a word for compile time only (see [3.2](03-how-a-program-is-compiled.md#32-compile-time-only-words)). The machine words of the PC-G850VS, marked **(G)**, are in [chapter 10.2](platforms/g850-words.md).
+- **Where a word works:** unmarked words work everywhere: in compiled code, and outside definitions at compile time. **(C)** marks a word for compiled code, **(T)** a word for compile time only (see [3.2](03-how-a-program-is-compiled.md#32-compile-time-only-words)). The machine words of the PC-G850VS, marked **(G)**, are in [chapter 10.b](10b-g850-words.md).
 - **Examples** are whole programs that compile with `pkforth --target z80` and print what is shown; `tests/doc_examples.py` checks each of them.
 
 ## 5.1 Summary
@@ -1481,7 +1481,7 @@ The addresses are the machine's: 7B00h and 7C00h on the PC-G850VS, as in Forth85
 <a id="pad"></a>
 #### `PAD` `( -- addr )` (C)
 
-A 256-byte scratch buffer. On the PC-G850VS, the serial port receives into it while it is open ([`SIO-OPEN`](platforms/g850-words.md#sio-minus-open)).
+A 256-byte scratch buffer. On the PC-G850VS, the serial port receives into it while it is open ([`SIO-OPEN`](10b-g850-words.md#sio-minus-open)).
 
 ```forth
 : MAIN  PAD 3 'z' FILL  PAD 3 TYPE ;
@@ -1491,7 +1491,7 @@ Prints `zzz`.
 <a id="tib"></a>
 #### `TIB` `( -- addr )` (C)
 
-The 256-byte terminal input buffer of Forth850, where its `ACCEPT` puts a line typed at the prompt. pkforth's [`ACCEPT`](platforms/g850-words.md#accept) takes its buffer as an argument, so `TIB` is free for the program, but on the PC-G850VS [`CIRCLE`](platforms/g850-words.md#circle) and [`PAINT`](platforms/g850-words.md#paint) use its first 112 bytes (7C00h–7C6Fh).
+The 256-byte terminal input buffer of Forth850, where its `ACCEPT` puts a line typed at the prompt. pkforth's [`ACCEPT`](10b-g850-words.md#accept) takes its buffer as an argument, so `TIB` is free for the program, but on the PC-G850VS [`CIRCLE`](10b-g850-words.md#circle) and [`PAINT`](10b-g850-words.md#paint) use its first 112 bytes (7C00h–7C6Fh).
 
 ```forth
 : MAIN  TIB HEX U. ;
@@ -1723,7 +1723,7 @@ Prints `x/123`.
 
 ## 5.7 Output
 
-Output goes to the screen on the PC-G850VS (24 × 6 characters, with Forth850's cursor, wrapping and scrolling: see [Screen output](platforms/g850.md#screen-output), and the cursor words in [10.2.2](platforms/g850-words.md#1022-cursor)) and to the console with `--target z80` ([10.4](platforms/z80.md#console)).
+Output goes to the screen on the PC-G850VS (24 × 6 characters, with Forth850's cursor, wrapping and scrolling: see [Screen output](10a-g850.md#10a4-screen-output), and the cursor words in [10.b.2](10b-g850-words.md#10b2-cursor)) and to the console with `--target z80` ([10.d](10d-z80.md#10d4-console)).
 
 ### Characters and text
 
@@ -2688,7 +2688,7 @@ Compile another source file here. It is looked for in the including file's folde
 
 ### Exceptions
 
-Codes are Forth850's: -1 `ABORT`, -2 `ABORT"`, -11 result out of range (`D>S`, `F>S`, `F>D`), -28 BREAK pressed (PC-G850VS), -256 unset `DEFER`. With the IEEE formats, the float words raise no exception of their own: they give infinities and NaNs (see [5.12](#512-floating-point)); with `--float bcd`, they raise BASIC's errors ([10.2.10](platforms/g850-words.md#10210-basics-numbers)). Some PC-G850VS words raise others: see [chapter 10.2](platforms/g850-words.md). An exception that nothing catches ends the program with `ERROR n` (nothing for -1 and -2; `ABORT"` shows its message).
+Codes are Forth850's: -1 `ABORT`, -2 `ABORT"`, -11 result out of range (`D>S`, `F>S`, `F>D`), -28 BREAK pressed (PC-G850VS), -256 unset `DEFER`. With the IEEE formats, the float words raise no exception of their own: they give infinities and NaNs (see [5.12](#512-floating-point)); with `--float bcd`, they raise BASIC's errors ([10.b.10](10b-g850-words.md#10b10-basics-numbers)). Some PC-G850VS words raise others: see [chapter 10.b](10b-g850-words.md). An exception that nothing catches ends the program with `ERROR n` (nothing for -1 and -2; `ABORT"` shows its message).
 
 <a id="catch"></a>
 #### `CATCH` `( ... xt -- ... 0 | ... n )` (C)
@@ -2782,12 +2782,12 @@ pkforth has five float formats, chosen with `--float` ([2](02-command-line.md));
 | `f32-stack` | the same | a float stack of their own, two cells each (as on the data stack) |
 | `f64` | IEEE 754 double precision (binary64) | four cells on the data stack |
 | `f64-stack` | the same | a float stack of their own, four cells each |
-| `bcd` (`--target g850` only) | the PC-G850's BASIC numbers, 10 decimal digits ([10.2.10](platforms/g850-words.md#10210-basics-numbers)) | a float stack of their own, 8 bytes each |
+| `bcd` (`--target g850` only) | the PC-G850's BASIC numbers, 10 decimal digits ([10.b.10](10b-g850-words.md#10b10-basics-numbers)) | a float stack of their own, 8 bytes each |
 
 - **The float stack.** With `f32-stack`, `f64-stack` and `bcd`, floats have a stack of their own, as in most Forths: `1E 2E F+` leaves nothing on the data stack. It holds 16 floats; `--fstack N` changes that. Nothing checks its depth at run time. The stack comments show it as `F:` where the two stacks meet: `F>S` is `( -- n ) ( F: r -- )`. Elsewhere, `r` is a float, on the data stack or on the float stack according to the format. A program that uses the float words only (`FDUP` and not `2DUP`, `F@` and not `2@`, `FCONSTANT` and not `2CONSTANT`) works with each format.
 - **On the data stack.** With `f32`, a float takes two cells on the data stack, like a double, with the high cell on top: the high 16 bits of the float, sign-extended to a cell, then the low 16 bits. As in Forth850, there is no separate float stack. The double-cell words then work on floats too: `2DUP` `2DROP` `2SWAP` `2OVER` `2@` `2!` `2VARIABLE` `2CONSTANT` `2LITERAL`. With `f64`, a float takes four cells of 16 bits each, the highest on top, sign-extended: `x0 x1 x2 x3`, x0 the lowest 16 bits of the float. In memory (`F!`, `F,`, `FVARIABLE`), it is four cells, the highest first.
 - **IEEE.** With `f32`, `f32-stack`, `f64` and `f64-stack`, every operation gives the IEEE result, rounded to the nearest float (ties to even), the same bits on every processor and in the compiler. In single precision, about 7 significant digits, from about 1.2E-38 to 3.4E38, then the subnormal numbers down to 1.4E-45; in double precision, about 16 digits, from about 2.2E-308 to 1.8E308, then the subnormal numbers down to 4.9E-324. A result that is too large is an infinity, and one without a value (`0E 0E F/`, infinity minus infinity) is a NaN ("not a number"). Zero has a sign: `0E FNEGATE` is -0, which equals 0. The float words raise no exception, except [`F>D`](#f-gt-d) and [`F>S`](#f-gt-s) (-11) for a float that is not in their range. `F.` prints `inf`, `-inf` and `nan`.
-- **BASIC's numbers.** With `bcd`, the floats are BASIC's, computed by the ROM's routines: 10 digits, from 1E-99 to 9.999999999E99, with neither infinities, NaNs nor -0; an overflow throws -43, a division by zero -42 ([10.2.10](platforms/g850-words.md#10210-basics-numbers)). BASIC's functions are there too (`FSQRT` `FSIN` `FLN` `F**`…), and `PRECISION` is 10.
+- **BASIC's numbers.** With `bcd`, the floats are BASIC's, computed by the ROM's routines: 10 digits, from 1E-99 to 9.999999999E99, with neither infinities, NaNs nor -0; an overflow throws -43, a division by zero -42 ([10.b.10](10b-g850-words.md#10b10-basics-numbers)). BASIC's functions are there too (`FSQRT` `FSIN` `FLN` `F**`…), and `PRECISION` is 10.
 - **Literals.** `1E`, `1.5E3`, `-2.5e-3`: see [5.13](#513-number-syntax). `1.5` without an `E` is a double, not a float. An IEEE literal is the float nearest to its value (its first 9 significant digits in single precision, 19 in double precision), as `>FLOAT` gives.
 - **How it works.** Where the code of each format is (the processor's own routines, Forth, the ROM), how a float is laid out on the stacks and in memory, what the compiler computes while compiling, and the speed and size of each format on each processor: [6](06-float.md).
 
