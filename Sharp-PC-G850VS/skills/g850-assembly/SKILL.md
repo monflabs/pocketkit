@@ -6,7 +6,7 @@ description: Write, test, emulate and deploy Z80 assembly programs for the Sharp
 # Z80 assembly for the PC-G850V(S)
 
 This repository has everything needed to write a program, check it on the real ROM, and put it on a machine:
-- the developer guide `../docs/g850/` (00-introduction.md has the contents);
+- the developer guide `../docs/g850/`, one file per chapter (`01-running-programs.md` … `10-other-bank-vectors.md`, appendices `A-errors.md` and `B-iocs-reference.md`), introduced by `00-introduction.md`;
 - the include files `inc/`;
 - 214 tested examples in `examples/asm/`;
 - `rt850`, a headless emulator that runs the real ROM image;
@@ -107,7 +107,7 @@ python3 tools/rt850/rtbuild.py     # build rt850 and the RAM snapshots in build/
 
 ## 5. Finding the right routine
 
-1. **Find the topic** in `../docs/g850/00-introduction.md`, the guide's contents, then read the chapter:
+1. **Find the topic** among the guide's chapters (`grep -n "^## " ../docs/g850/[0-9]*.md` lists their sections), then read the chapter:
    - 3 display and graphics;
    - 4 keyboard, time, sound, power;
    - 5 numbers (BCD), strings, BASIC variables, the evaluator;
