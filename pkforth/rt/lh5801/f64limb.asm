@@ -632,6 +632,8 @@ rt_ndivs:
         LDA     (rt_ln)
         DEC     A
         STA     UL
+        LDA     (rt_lu)
+        BZS     rt_ndivs_b              ; u < 256: a byte at a time
         LDI     A,0
         STA     (rt_lr)
         STA     (rt_lr+1)
@@ -687,6 +689,44 @@ rt_ndivs_3:
         STA     YH
         LDA     (rt_lr+2)
         STA     YL
+        RTN
+; u < 256: YL the remainder (below u), each byte through YH, the quotient coming in under it
+rt_ndivs_b:
+        LDI     YL,0
+rt_ndivs_b1:
+        SJP     rt_ndivs_b3             ; the limb's high byte
+        INC     X
+        SJP     rt_ndivs_b3             ; its low byte
+        DEC     X
+        DEC     X
+        DEC     X
+        LOP     UL,rt_ndivs_b1
+        POP     U
+        LDI     YH,0
+        RTN
+rt_ndivs_b3:
+        LDA     (X)
+        STA     YH
+        LDI     UH,8
+rt_ndivs_b4:
+        LDA     YH
+        SHL
+        STA     YH
+        LDA     YL
+        ROL
+        BCS     rt_ndivs_b5             ; past 255: above u
+        CPA     (rt_lu+1)
+        BCR     rt_ndivs_b6             ; below u
+rt_ndivs_b5:
+        SEC
+        SBC     (rt_lu+1)
+        INC     YH
+rt_ndivs_b6:
+        STA     YL
+        DEC     UH
+        BZR     rt_ndivs_b4
+        LDA     YH
+        STA     (X)
         RTN
 
 ; (CLZ) ( x -- n ): the zeros above the top bit of the limb x, 16 for 0

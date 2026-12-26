@@ -390,6 +390,9 @@ rt_ndivs:
         pop     bc                      ; BC = u
         pop     hl
         add     hl, de
+        ld      a, b
+        or      a
+        jr      z, rt_ndivs_b           ; u < 256: a byte at a time
         ld      (rt_lpa), hl            ; past the top limb
         ld      hl, 0                   ; the remainder
 rt_ndivs_1:
@@ -428,6 +431,44 @@ rt_ndivs_5:
         dec     (hl)
         pop     hl
         jr      nz, rt_ndivs_1
+        jp      rt_lout
+; u < 256 in C: H the remainder (below u), each byte through L, the quotient coming in under it
+rt_ndivs_b:
+        ex      de, hl                  ; DE past the top byte
+        ld      a, (rt_ln)
+        add     a, a
+        ld      (rt_ln), a              ; the bytes
+        ld      h, 0
+rt_ndivs_b1:
+        dec     de
+        ld      a, (de)
+        ld      l, a
+        ld      b, 8
+rt_ndivs_b2:
+        add     hl, hl
+        ld      a, h
+        jr      c, rt_ndivs_b4          ; past 255: above u
+        sub     c
+        jr      c, rt_ndivs_b3          ; below u
+        ld      h, a
+        inc     l
+rt_ndivs_b3:
+        djnz    rt_ndivs_b2
+        jr      rt_ndivs_b5
+rt_ndivs_b4:
+        sub     c
+        ld      h, a
+        inc     l
+        djnz    rt_ndivs_b2
+rt_ndivs_b5:
+        ld      a, l
+        ld      (de), a
+        ld      a, (rt_ln)
+        dec     a
+        ld      (rt_ln), a
+        jr      nz, rt_ndivs_b1
+        ld      l, h
+        ld      h, 0
         jp      rt_lout
 
 ; (CLZ) ( x -- n ): the zeros above the top bit of the limb x, 16 for 0

@@ -1,12 +1,13 @@
 \ The limb primitives of --float f64 (src/ir/prims.h, rt/CPU/f64limb.asm), alone, on random
 \ numbers of 1 to 7 limbs with their edge cases (limbs all FFFFh, u 0, 1 or small, shifts 0 to
 \ 15, equal numbers): 40 trials of each, folded into a hash, printed in the order (N+) (N-)
-\ (N*S) (N*+) (N*-) (NSHL) (NSHR) (NCMP) (N/S) (CLZ). The expected hashes are a Python model's
+\ (N*S) (N*+) (N*-) (NSHL) (NSHR) (NCMP) (N/S) (CLZ), then (N/S) by u below 256 (a byte at a
+\ time on the Z80, eZ80 and LH5801). The expected hashes are a Python model's
 \ of the primitives (the meaning src/front/eval.c gives them), which the evaluator agrees with.
 \ expect text 0 "17136 47367 22604"
 \ expect text 1 "11486 29815 46988"
 \ expect text 2 "38837 18686 44401"
-\ expect text 3 "64314"
+\ expect text 3 "64314 65046"
 VARIABLE S  VARIABLE H
 : RND ( -- x ) S @ 25173 * 13849 + $FFFF AND DUP S ! ;
 CREATE A 8 CELLS ALLOT  CREATE B 8 CELLS ALLOT
@@ -30,6 +31,7 @@ CREATE A 8 CELLS ALLOT  CREATE B 8 CELLS ALLOT
 : T8 SAME A B N# (NCMP) ;
 : T9 A U# DUP 0= - N# (N/S) ;
 : T10 RND K# RSHIFT (CLZ) ;
+: T11 A RND 255 AND DUP 0= - N# (N/S) ;
 : MAIN ( -- ) 1 S !
   ['] T1 RUN ['] T2 RUN ['] T3 RUN CR ['] T4 RUN ['] T5 RUN ['] T6 RUN CR
-  ['] T7 RUN ['] T8 RUN ['] T9 RUN CR ['] T10 RUN ;
+  ['] T7 RUN ['] T8 RUN ['] T9 RUN CR ['] T10 RUN ['] T11 RUN ;

@@ -432,6 +432,9 @@ rt_ndivs:
         ld      (rt_lpa), hl            ; past the top limb
         ld      bc, (ix+0)              ; u
         lea     ix, ix+6
+        ld      a, b
+        or      a
+        jr      z, rt_ndivs_b           ; u < 256: a byte at a time
         ld      hl, 0                   ; the remainder, below 2^17 in HL's 24 bits
 rt_ndivs_1:
         push    hl
@@ -466,6 +469,41 @@ rt_ndivs_4:
         dec     (hl)
         pop     hl
         jr      nz, rt_ndivs_1
+        ret
+; u < 256 in C: A the remainder (below u), each byte through E, the quotient coming in under it
+rt_ndivs_b:
+        ld      hl, (rt_lpa)
+        xor     a
+rt_ndivs_b1:
+        dec     hl
+        dec     hl
+        call    rt_ndivs_b3             ; the limb's high byte
+        dec     hl
+        call    rt_ndivs_b3             ; its low byte
+        ld      e, a
+        ld      a, (rt_ln)
+        dec     a
+        ld      (rt_ln), a
+        ld      a, e
+        jr      nz, rt_ndivs_b1
+        ld      hl, 0
+        ld      l, a
+        ret
+rt_ndivs_b3:
+        ld      e, (hl)
+        ld      b, 8
+rt_ndivs_b4:
+        sla     e
+        rla
+        jr      c, rt_ndivs_b5          ; past 255: above u
+        cp      c
+        jr      c, rt_ndivs_b6          ; below u
+rt_ndivs_b5:
+        sub     c
+        inc     e
+rt_ndivs_b6:
+        djnz    rt_ndivs_b4
+        ld      (hl), e
         ret
 
 ; (CLZ) ( x -- n ): the zeros above the top bit of the limb x, 16 for 0
