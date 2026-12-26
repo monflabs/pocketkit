@@ -5,7 +5,7 @@ This chapter lists every word pkforth knows on every target: first a summary in 
 - **Stack effects:** `( before -- after )`, with the top of the stack on the right. `n` is a signed number, `u` an unsigned one, `x` any cell, `d`/`ud` a double, `c-addr u` a string, `xt` an execution token, `flag` 0 or -1, and `( R: ... )` the return stack.
 - **Where a word works:** unmarked words work everywhere: in compiled code, and outside definitions at compile time. **(C)** marks a word for compiled code, **(T)** a word for compile time only (see [3.2](03-how-a-program-is-compiled.md#32-compile-time-only-words)). The machine words of the PC-G850VS, marked **(G)**, are in [chapter 8.a-1](08a-1-g850-words.md).
 - **Examples** are whole programs that compile with `pkforth --target z80` and print what is shown; `tests/doc_examples.py` checks each of them.
-- **Cells:** the descriptions and the outputs shown are those of 16-bit cells (the Z80 and the LH5801). A cell is as wide as the processor's addresses: 16, 24 or 32 bits. Its width, byte order and alignment, and what changes with them (the range of numbers, `-1 U.`, `CELLS`, the doubles), are in [4.2](04-runtime-model.md#42-cells-and-addresses).
+- **Cells:** the descriptions and the outputs shown are those of 16-bit cells (the Z80, the LH5801 and the 6502). A cell is as wide as the processor's addresses: 16, 24 or 32 bits. Its width, byte order and alignment, and what changes with them (the range of numbers, `-1 U.`, `CELLS`, the doubles), are in [4.2](04-runtime-model.md#42-cells-and-addresses).
 
 ## 5.1 Summary
 
@@ -1308,7 +1308,7 @@ Prints `0`.
 
 ## 5.5 Memory
 
-An address is one cell. The byte order of a cell in memory depends on the processor: low byte first on the Z80 and the eZ80, high byte first on the 68000 and the LH5801 ([4.2](04-runtime-model.md#42-cells-and-addresses)).
+An address is one cell. The byte order of a cell in memory depends on the processor: low byte first on the Z80, the eZ80 and the 6502, high byte first on the 68000 and the LH5801 ([4.2](04-runtime-model.md#42-cells-and-addresses)).
 
 <a id="fetch"></a>
 #### `@` `( addr -- x )`
@@ -2758,7 +2758,7 @@ Prints `1`.
 <a id="inp"></a>
 #### `INP` `( port -- char )` (C)
 
-Read a byte from an I/O port. Only on the Z80 and the eZ80: the 68000 and pkforth's LH5801 machines have no I/O ports, and a program that uses `INP` or `OUT` does not compile for them.
+Read a byte from an I/O port. Only on the Z80 and the eZ80: the 68000, the 6502 and pkforth's LH5801 machines have no I/O ports, and a program that uses `INP` or `OUT` does not compile for them.
 
 ```forth
 : MAIN  5 INP . ;

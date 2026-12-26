@@ -1,7 +1,7 @@
 /* main.c - pkforth (Pocket Forth): compile a Forth850 program to the assembly of the
  * target machine's processor, and assemble it.
  *
- *   pkforth [options] prog.fs [-o prog.asm|prog.bin|prog.8xp|prog.9xz]
+ *   pkforth [options] prog.fs [-o prog.asm|prog.bin|prog.prg|prog.8xp|prog.9xz]
  *   pkforth [options] prog.asm -o prog.bin       (only assemble)
  */
 #include "front/compile.h"
@@ -17,10 +17,11 @@
 
 static void usage(void)
 {
-    fputs("usage: pkforth [options] prog.fs [-o out.asm|out.bin|out.8xp|out.9xz]\n"
+    fputs("usage: pkforth [options] prog.fs [-o out.asm|out.bin|out.prg|out.8xp|out.9xz]\n"
           "       pkforth [options] prog.asm -o out.bin   (assemble a file, for --target's processor)\n"
           "  -o FILE          the output, by its extension: .asm the assembly (the default), .bin the\n"
-          "                   program's bytes, .8xp a TI-84 Plus CE program, .9xz a TI-92 Plus program\n"
+          "                   program's bytes, .prg a Commodore 64 program, .8xp a TI-84 Plus CE\n"
+          "                   program, .9xz a TI-92 Plus program\n"
           "  -l FILE          also write a listing of the assembly (addresses and bytes)\n"
           "  --name NAME      the program's name on a calculator (default: the output file's)\n"
           "  --entry WORD     word to run (default: MAIN, else the last colon definition)\n"
@@ -109,7 +110,17 @@ static int assemble_and_write(const Platform *pl, const char *srcname, const cha
     if (listing) rc |= write_file(listing, r.listing, strlen(r.listing), 1);
     if (as_text) rc |= write_file(outname, r.text, strlen(r.text), 1);
     else if (asm_ieq(ext, ".bin")) rc |= write_file(outname, r.bin, r.size, 0);
-    else if (asm_ieq(ext, ".8xp") || asm_ieq(ext, ".9xz")) {
+    else if (asm_ieq(ext, ".prg")) {          /* a Commodore program: its load address, low byte first, then its bytes */
+        if (strcmp(pl->cpu->name, "6502")) { fprintf(stderr, "pkforth: %s: a .prg holds a 6502 program: --target c64\n", outname); rc = 1; }
+        else {
+            unsigned char *f = xmalloc(r.size + 2);
+            f[0] = (unsigned char)(r.org & 0xFF);
+            f[1] = (unsigned char)((r.org >> 8) & 0xFF);
+            memcpy(f + 2, r.bin, r.size);
+            rc |= write_file(outname, f, r.size + 2, 0);
+            free(f);
+        }
+    } else if (asm_ieq(ext, ".8xp") || asm_ieq(ext, ".9xz")) {
         unsigned char *f = NULL;
         size_t fn = 0;
         const char *err;
@@ -128,7 +139,7 @@ static int assemble_and_write(const Platform *pl, const char *srcname, const cha
         free(f);
         free(nm);
     } else {
-        fprintf(stderr, "pkforth: %s: the output is .asm, .bin, .8xp or .9xz\n", outname);
+        fprintf(stderr, "pkforth: %s: the output is .asm, .bin, .prg, .8xp or .9xz\n", outname);
         rc = 1;
     }
     asm_result_free(&r);

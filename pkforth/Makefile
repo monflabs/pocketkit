@@ -1,4 +1,4 @@
-# pkforth (Pocket Forth) - Forth850-compatible compiler to Z80 assembly.
+# pkforth (Pocket Forth) - a Forth compiler for the Z80, the eZ80, the 68000, the LH5801 and the 6502.
 # Plain C99 + standard library. Without make:
 #   cc -std=c99 -O2 -o tools/embed tools/embed.c
 #   tools/embed src/embedded.c rt/*/*.asm rt/*/targets/*/*.asm lib/*.fs lib/float/*.fs lib/targets/*/*.fs
@@ -6,7 +6,7 @@
 
 CC      ?= cc
 CFLAGS  ?= -std=c99 -O2 -Wall -Wextra -pedantic
-SRCS    := $(wildcard src/*.c src/front/*.c src/ir/*.c src/analyze/*.c src/gen/*.c src/z80/*.c src/ez80/*.c src/m68k/*.c src/lh5801/*.c src/asm/*.c)
+SRCS    := $(wildcard src/*.c src/front/*.c src/ir/*.c src/analyze/*.c src/gen/*.c src/z80/*.c src/ez80/*.c src/m68k/*.c src/lh5801/*.c src/m6502/*.c src/asm/*.c)
 SRCS    := $(filter-out src/embedded.c,$(SRCS)) src/embedded.c
 HDRS    := $(wildcard src/*.h src/*/*.h)
 # every processor's and machine's runtime modules and preludes; embed groups them by folder
@@ -44,16 +44,20 @@ tools/m68ksim: tools/m68ksim.c tools/m68ksim_conf.h build/musashi/m68kops.c $(wi
 tools/lh5801sim: tools/lh5801sim.cpp tools/ext/mame-lh5801/5801tbl.hxx
 	$(CC) -x c++ -std=c++11 -fno-exceptions -fno-rtti -O2 -w -Itools/ext/mame-lh5801 -o $@ tools/lh5801sim.cpp
 
+# the plain 6502 (--target 6502) and the Commodore 64's stand-ins (--target c64)
+tools/m6502sim: tools/m6502sim.c
+	$(CC) $(CFLAGS) -o $@ $<
+
 # the tests (they need Python 3; z88dk, if installed, is the reference of tests/asm_check.py); check.py also runs them without make
 PY ?= python3
 
-test: pkforth tools/z80sim tools/ez80sim tools/m68ksim tools/lh5801sim
+test: pkforth tools/z80sim tools/ez80sim tools/m68ksim tools/lh5801sim tools/m6502sim
 	$(PY) check.py --quick
 
-check: pkforth tools/z80sim tools/ez80sim tools/m68ksim tools/lh5801sim
+check: pkforth tools/z80sim tools/ez80sim tools/m68ksim tools/lh5801sim tools/m6502sim
 	$(PY) check.py
 
 clean:
-	rm -f pkforth tools/embed tools/z80sim tools/ez80sim tools/m68ksim tools/lh5801sim src/embedded.c src/embedded.c.files
+	rm -f pkforth tools/embed tools/z80sim tools/ez80sim tools/m68ksim tools/lh5801sim tools/m6502sim src/embedded.c src/embedded.c.files
 
 .PHONY: check test clean

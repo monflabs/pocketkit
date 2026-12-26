@@ -1,7 +1,7 @@
 # 2. Command line
 
 ```
-pkforth [options] prog.fs [-o out.asm|out.bin|out.8xp|out.9xz]
+pkforth [options] prog.fs [-o out.asm|out.bin|out.prg|out.8xp|out.9xz]
 pkforth [options] prog.asm -o out.bin
 ```
 
@@ -11,12 +11,12 @@ Options and the file name can come in any order. With no file, or with an option
 
 | Option | Meaning |
 |---|---|
-| `-o FILE` | Output file, by its extension: `.asm` the assembly, `.bin` the program's bytes, `.8xp` a TI-84 Plus CE program ([8.d](08d-ti84ce.md)), `.9xz` a TI-92 Plus program ([8.f](08f-ti92p.md)). pkforth assembles its output itself in every case ([chapter 13](13-the-assembler.md)). The default is the source's name with `.asm` instead of its extension, in the same folder: `pkforth src/prog.fs` writes `src/prog.asm`. |
+| `-o FILE` | Output file, by its extension: `.asm` the assembly, `.bin` the program's bytes, `.prg` a Commodore 64 program ([8.j](08j-c64.md)), `.8xp` a TI-84 Plus CE program ([8.d](08d-ti84ce.md)), `.9xz` a TI-92 Plus program ([8.f](08f-ti92p.md)). pkforth assembles its output itself in every case ([chapter 13](13-the-assembler.md)). The default is the source's name with `.asm` instead of its extension, in the same folder: `pkforth src/prog.fs` writes `src/prog.asm`. |
 | `-l FILE` | Also write a listing of the assembly: each line with its address and its bytes. |
 | `--name NAME` | The program's name on a calculator (`.8xp`: 1 to 8 capitals or digits; `.9xz`: 1 to 8 lower-case letters or digits). The default is the output file's name. |
 | `--entry WORD` | The word to run. The default is `MAIN`; without a `MAIN`, the last colon definition of the program (not of the prelude). The entry word must be a colon definition. |
-| `--target NAME` | The platform to compile for: `g850` (the default: the PC-G850V and PC-G850VS), `z80`, `ez80`, `ti84ce`, `m68k`, `ti92p`, `lh5801` or `pc1500`, in upper or lower case. `--target help` lists them; [chapter 8](08-platforms.md) has a page for each. |
-| `--org ADDR` | Load address. The default is the platform's: 0100h for `g850`, `z80` and `lh5801`, 000100h for `ez80`, 001000h for `m68k`, 40C5h for `pc1500`, D1A87Fh for `ti84ce`, and 0 for `ti92p`, which AMS relocates. |
+| `--target NAME` | The platform to compile for: `g850` (the default: the PC-G850V and PC-G850VS), `z80`, `ez80`, `ti84ce`, `m68k`, `ti92p`, `lh5801`, `pc1500`, `6502` or `c64`, in upper or lower case. `--target help` lists them; [chapter 8](08-platforms.md) has a page for each. |
+| `--org ADDR` | Load address. The default is the platform's: 0100h for `g850`, `z80` and `lh5801`, 000100h for `ez80`, 001000h for `m68k`, 40C5h for `pc1500`, 0800h for `6502`, 0801h for `c64`, D1A87Fh for `ti84ce`, and 0 for `ti92p`, which AMS relocates. |
 | `--dstack N` | Bytes reserved for the data stack. The default is 256. Z80 platforms only (`g850`, `z80`): the other processors' stacks have a fixed place, given on their platform's page. |
 | `--rstack N` | Bytes for the memory return stack, used only by recursive words and CATCH. The default is 128. Z80 platforms only, as `--dstack`. |
 | `--float FORMAT` | The floating-point numbers ([5.12](05-words.md#512-floating-point)): `f32`, the default, IEEE 754 single precision, two cells on the data stack; `f32-stack`, the same on a float stack of their own; `f64`, IEEE 754 double precision, four cells on the data stack; `f64-stack`, the same on a float stack; `bcd`, BASIC's 10-digit decimal numbers on a float stack ([8.a-1.10](08a-1-g850-words.md#8a-110-basics-numbers)), with `--target g850` only. The float words work with each; BASIC's functions (`FSQRT`, `FSIN`…) need `bcd`. |
@@ -29,7 +29,7 @@ Options and the file name can come in any order. With no file, or with an option
 | `--dump-ir` | Print the IR of every compiled word on stderr: after the optimiser, or before it with `--no-opt`. |
 | `--run` | Do not generate code. Instead, run the entry word in the compiler's own evaluator and print its output on stdout. Useful for checking a program on the PC, for any platform. Machine words ([8.3](08-platforms.md#83-machine-words)) cannot run there. |
 | `--dump ADDR LEN` | With `--run`: afterwards, print LEN bytes of the simulated memory from ADDR, in hex, on one line. Without `--run` it does nothing. |
-| `--cpu NAME` | With `--run`: run with the cells of another processor instead of the target's: `z80`, `ez80`, `m68k` or `lh5801`, or the test CPUs `eval24` (24 bits) and `eval32` (32 bits, high byte first), which have no back end; pkforth's tests use them to check the compiler for processors to come ([chapter 12](12-testing-the-compiler.md)). Without `--run`, only the target's own processor is accepted. |
+| `--cpu NAME` | With `--run`: run with the cells of another processor instead of the target's: `z80`, `ez80`, `m68k`, `lh5801` or `6502`, or the test CPUs `eval24` (24 bits) and `eval32` (32 bits, high byte first), which have no back end; pkforth's tests use them to check the compiler for processors to come ([chapter 12](12-testing-the-compiler.md)). Without `--run`, only the target's own processor is accepted. |
 | `--version` | Print the version of pkforth (`pkforth X.Y.Z`) and stop. The version is also in the first line of every generated file. |
 
 **Assembling a file.** Given a `.asm` (or `.s`) file, pkforth only assembles it, for the processor of `--target`, into the `-o` file (the default: the source's name with `.bin`), with `-l` and `--name` as for a program ([chapter 13](13-the-assembler.md)). Its errors are `file:line: message` on stderr, with the exit status 1.

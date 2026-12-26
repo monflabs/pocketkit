@@ -38,7 +38,7 @@ static const char *const g850_brk[] = {
 static const Platform g850 = {
     "g850", "Sharp PC-G850V / PC-G850VS: ROM output routines, 24x6 screen, BREAK key", &cpu_z80,
     NULL, NULL, 0x0100, 0x7B00, 0x7C00,
-    g850_start, g850_exit, g850_brk
+    g850_start, g850_exit, g850_brk, 0
 };
 
 /* ---- a plain Z80 machine: 64 KB of RAM and a console on I/O port 1, nothing else. It is
@@ -55,7 +55,7 @@ static const char *const z80_exit[] = { NULL };
 static const Platform z80 = {
     "z80", "plain Z80: 64 KB RAM, console on I/O port 1 (pkforth's tools/z80sim)", &cpu_z80,
     NULL, NULL, 0x0100, 0xFB00, 0xFC00,
-    z80_start, z80_exit, NULL
+    z80_start, z80_exit, NULL, 0
 };
 
 /* ---- a plain eZ80 machine in ADL mode: 16 MB of RAM and a console on I/O port 1, nothing
@@ -76,7 +76,7 @@ static const char *const ez80_exit[] = { NULL };
 static const Platform ez80 = {
     "ez80", "plain eZ80 (ADL mode, 24-bit cells): 16 MB RAM, console on I/O port 1 (pkforth's tools/ez80sim)",
     &cpu_ez80, NULL, NULL, 0x000100, 0x00FB00, 0x00FC00,
-    ez80_start, ez80_exit, NULL
+    ez80_start, ez80_exit, NULL, 0
 };
 
 /* ---- the TI-84 Plus CE: an eZ80 assembly program (Asm(prgmNAME), or a shell), run by TI-OS
@@ -115,7 +115,7 @@ static const char *const ti84ce_exit[] = {
 static const Platform ti84ce = {
     "ti84ce", "TI-84 Plus CE (eZ80, ADL mode, 24-bit cells): TI-OS text output, a .8xp with -o prog.8xp",
     &cpu_ez80, NULL, ti84ce_head, 0xD1A87F, 0xD0EA1F, 0xD0EB1F,
-    ti84ce_start, ti84ce_exit, NULL
+    ti84ce_start, ti84ce_exit, NULL, 0
 };
 
 /* ---- a plain 68000 machine: 16 MB of RAM and a console byte at FFFF01h, nothing else. It is
@@ -134,7 +134,7 @@ static const char *const m68k_exit[] = { NULL };
 static const Platform m68k = {
     "m68k", "plain 68000 (32-bit cells): 16 MB RAM, console byte at FFFF01h (pkforth's tools/m68ksim)",
     &cpu_m68k, NULL, NULL, 0x001000, 0x0F0000, 0x0F0100,
-    m68k_start, m68k_exit, NULL
+    m68k_start, m68k_exit, NULL, 0
 };
 
 /* ---- the TI-92 Plus under AMS: an ASM program, packed into a .9xz by pkforth (-o prog.9xz).
@@ -164,7 +164,7 @@ static const char *const ti92p_exit[] = {
 static const Platform ti92p = {
     "ti92p", "TI-92 Plus (68000, 32-bit cells), AMS: an ASM program, a .9xz with -o prog.9xz",
     &cpu_m68k, NULL, ti92p_head, 0, 0, 0,
-    ti92p_start, ti92p_exit, NULL
+    ti92p_start, ti92p_exit, NULL, 0
 };
 
 /* ---- a plain LH5801 machine: 64 KB of RAM (ME0) and a console byte at F001h in ME1. It is
@@ -186,7 +186,7 @@ static const char *const lh5801_exit[] = { NULL };
 static const Platform lh5801 = {
     "lh5801", "plain LH5801 (16-bit cells): 64 KB RAM, console byte at F001h in ME1 (pkforth's tools/lh5801sim)",
     &cpu_lh5801, NULL, NULL, 0x0100, 0xF000, 0xF100,
-    lh5801_start, lh5801_exit, NULL
+    lh5801_start, lh5801_exit, NULL, 0
 };
 
 /* ---- the Sharp PC-1500 / PC-1500A, called from BASIC (CALL &40C5). From Jeff Birt's
@@ -213,10 +213,78 @@ static const char *const pc1500_exit[] = {
 static const Platform pc1500 = {
     "pc1500", "Sharp PC-1500 / PC-1500A (LH5801, 16-bit cells): machine code CALLed from BASIC",
     &cpu_lh5801, NULL, NULL, 0x40C5, 0, 0,
-    pc1500_start, pc1500_exit, NULL
+    pc1500_start, pc1500_exit, NULL, 0
 };
 
-const Platform *const platforms[] = { &g850, &z80, &ez80, &ti84ce, &m68k, &ti92p, &lh5801, &pc1500, NULL };
+/* ---- a plain 6502 machine: 64 KB of RAM and a console byte at FFF0h, nothing else. It is the
+ * machine of pkforth's own emulator, tools/m6502sim.c, which calls the program at 0800h with
+ * its return address on the stack (page 1). The zero-page registers are at 02h-57h, the data
+ * stack's low and high bytes in pages 2 and 3 (X indexes them), the frames of recursive words
+ * grow down from F000h (rt/6502/targets/6502/data.asm). */
+
+static const char *const m6502_start[] = {
+    "        lda     #$F0                    ; the frames of recursive words, down from F000h",
+    "        sta     zfp+1",
+    "        lda     #0",
+    "        sta     zfp",
+    NULL
+};
+
+static const char *const m6502_exit[] = { NULL };
+
+static const Platform m6502 = {
+    "6502", "plain 6502 (16-bit cells): 64 KB RAM, console byte at FFF0h (pkforth's tools/m6502sim)",
+    &cpu_6502, NULL, NULL, 0x0800, 0xF000, 0xF100,
+    m6502_start, m6502_exit, NULL, 0x02
+};
+
+/* ---- the Commodore 64, a program RUN from BASIC. From the Commodore 64 Programmer's Reference
+ * Guide: BASIC's program memory starts at 0801h, where the program puts a BASIC line, 10 SYS
+ * 2061, that calls its code (the .prg file starts with the load address, 0801h); the KERNAL's
+ * CHROUT (FFD2h) prints the character in A, in PETSCII. The program uses BASIC's zero page at
+ * 02h-57h, which it saves at the start and restores at the end (rt/6502/targets/c64/
+ * console.asm), and the 4 KB of free RAM at C000h-CFFFh for its data stack, PAD, the TIB and
+ * the frames of recursive words (data.asm); its return stack is the processor's, page 1, as
+ * BASIC leaves it. The BREAK test reads the KERNAL's copy of the keyboard row of the STOP key
+ * (91h, 7Fh while it is pressed), as the KERNAL's STOP routine does. Untested on a C64. */
+
+static const char *const c64_head[] = {
+    "        .word   $080B                   ; BASIC's line 10: the address of the next line,",
+    "        .word   10                      ; its number,",
+    "        .byte   $9E,\"2061\",0           ; SYS 2061 (forth_start)",
+    "        .word   0                       ; the end of BASIC's program",
+    NULL
+};
+
+static const char *const c64_start[] = {
+    "        jsr     rt_c64_init             ; BASIC's zero page saved, the lower-case characters",
+    "        lda     #$D0                    ; the frames of recursive words, down from D000h",
+    "        sta     zfp+1",
+    "        lda     #0",
+    "        sta     zfp",
+    NULL
+};
+
+static const char *const c64_exit[] = {
+    "        jsr     rt_c64_done             ; BASIC's zero page back",
+    NULL
+};
+
+static const char *const c64_brk[] = {
+    "        lda     $91                     ; STOP pressed?",
+    "        cmp     #$7F",
+    "        bne     *+5",
+    "        jmp     rt_break",
+    NULL
+};
+
+static const Platform c64 = {
+    "c64", "Commodore 64 (6502, 16-bit cells): KERNAL output, a .prg with -o prog.prg",
+    &cpu_6502, NULL, c64_head, 0x0801, 0xC200, 0xC300,
+    c64_start, c64_exit, c64_brk, 0x02
+};
+
+const Platform *const platforms[] = { &g850, &z80, &ez80, &ti84ce, &m68k, &ti92p, &lh5801, &pc1500, &m6502, &c64, NULL };
 
 const Platform *platform_find(const char *name)
 {

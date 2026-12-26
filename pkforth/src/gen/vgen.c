@@ -73,6 +73,18 @@ static void rename_reg(int a, int b)
     for (i = 0; i < nvs; i++) if (vs[i].kind == IT_REG && vs[i].r == a) vs[i].r = b;
 }
 
+/* While conform_k() makes a layout of k items, it places them from the deepest up: an item
+ * deeper than d that it has already put in its register r must stay there. */
+static int placing_k;
+static int lay_reg(Gen *g, int d);
+static int placed_in(Gen *g, int d, int r)
+{
+    int e;
+    for (e = d + 1; e < placing_k && e < nvs; e++)
+        if (top(e)->kind == IT_REG && top(e)->r == r && lay_reg(g, e) == r) return 1;
+    return 0;
+}
+
 int vg_to_reg(Gen *g, int d, int r)
 {
     Item *it = top(d);
@@ -80,7 +92,8 @@ int vg_to_reg(Gen *g, int d, int r)
     if (it->kind == IT_REG && it->r == r) return 1;
     if (refs(r)) {
         int s = it->kind == IT_REG ? it->r : -1, f, i;
-        if (s >= 0 && OPS->xchg && OPS->xchg(g, r, s)) {
+        /* an exchange moves every item of both registers: not when a deeper item shares s */
+        if (s >= 0 && !placed_in(g, d, s) && OPS->xchg && OPS->xchg(g, r, s)) {
             for (i = 0; i < nvs; i++)
                 if (vs[i].kind == IT_REG) {
                     if (vs[i].r == r) vs[i].r = s;
@@ -160,10 +173,12 @@ static void conform_k(Gen *g, int k)
     vg_materialize(g);
     while (nvs > k) vg_spill_bottom(g);
     if (!vg_fill(g, k)) diag_fatal(l, "internal: layout fill");
+    placing_k = k;
     for (d = k - 1; d >= 2; d--)
         if (!vg_to_reg(g, d, lay_reg(g, d))) diag_fatal(l, "internal: layout, item below the second");
     if (k >= 2 && !vg_to_reg(g, 1, OPS->second)) diag_fatal(l, "internal: layout, second item");
     if (k >= 1 && !vg_to_reg(g, 0, OPS->tos)) diag_fatal(l, "internal: layout, TOS");
+    placing_k = 0;
     if ((k >= 1 && (top(0)->kind != IT_REG || top(0)->r != OPS->tos))
         || (k >= 2 && (top(1)->kind != IT_REG || top(1)->r != OPS->second)))
         diag_fatal(l, "internal: layout mismatch");

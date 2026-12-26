@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run pkforth's tests, on its own emulators (z80sim for --target z80, ez80sim for --target
 ez80 and ti84ce, m68ksim for --target m68k and ti92p, lh5801sim for --target lh5801 and
-pc1500), and in its compile-time evaluator with
+pc1500, m6502sim for --target 6502 and c64), and in its compile-time evaluator with
 other cell sizes (--cpu eval24, eval32).
 
     python3 pkforth/check.py            # every test: test files, fuzzer, Forth 2012 suite
@@ -23,33 +23,40 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import build  # noqa: E402
 
-# the test files also run on the eZ80, the 68000, the LH5801 and in the evaluator with 24- and 32-bit cells
+# the test files also run on the eZ80, the 68000, the LH5801, the 6502 and in the evaluator with 24- and 32-bit cells
 # (--cpu), and so does the Forth 2012 suite in the full run
 QUICK = [["tests/run_tests.py"], ["tests/run_tests.py", "--target", "ez80"], ["tests/run_tests.py", "--target", "ti84ce"],
          ["tests/run_tests.py", "--target", "m68k"], ["tests/run_tests.py", "--target", "ti92p"],
          ["tests/run_tests.py", "--target", "lh5801"], ["tests/run_tests.py", "--target", "pc1500"],
+         ["tests/run_tests.py", "--target", "6502"], ["tests/run_tests.py", "--target", "c64"],
          ["tests/run_tests.py", "--cpu", "eval24"], ["tests/run_tests.py", "--cpu", "eval32"],
          ["tests/run_tests.py", "--float", "f32-stack"], ["tests/run_tests.py", "--float", "f32-stack", "--target", "m68k"],
          ["tests/run_tests.py", "--float", "f64"], ["tests/run_tests.py", "--float", "f64-stack", "--target", "lh5801"],
+         ["tests/run_tests.py", "--float", "f64", "--target", "6502"],
          ["tests/run_tests.py", "--float", "f64", "--cpu", "eval24", "float"],
          ["tests/linking.py"], ["tests/asm_check.py"], ["tests/long_text.py"], ["tests/doc_examples.py"], ["tests/fmath/fmath_check.py"], ["tests/fconv.py"],
          ["tests/fops.py", "200"], ["tests/fops.py", "200", "1", "--target", "m68k"],
          ["tests/fops.py", "200", "1", "--target", "ez80"], ["tests/fops.py", "100", "1", "--target", "lh5801"],
+         ["tests/fops.py", "100", "1", "--target", "6502"], ["tests/f64ops.py", "100", "1", "--target", "6502"],
          ["tests/f64ops.py", "100", "1"], ["tests/f64ops.py", "100", "1", "--target", "m68k"],
          ["tests/f64ops.py", "100", "1", "--cpu", "eval24"],
          ["tests/fops.py", "100", "1", "--stack"], ["tests/fops.py", "100", "1", "--target", "lh5801", "--stack"]]
 FULL = QUICK + [["tests/fuzz.py", "300", "1"], ["tests/fuzz.py", "300", "1", "--target", "ez80"],
                 ["tests/fuzz.py", "300", "1", "--target", "m68k"], ["tests/fuzz.py", "300", "1", "--target", "lh5801"],
+                ["tests/fuzz.py", "300", "1", "--target", "6502"], ["tests/fuzz.py", "100", "2", "--target", "c64"],
                 ["tests/ffuzz.py", "100", "1"], ["tests/ffuzz.py", "100", "1", "--target", "m68k"],
                 ["tests/ffuzz.py", "100", "1", "--target", "ez80"], ["tests/ffuzz.py", "30", "1", "--target", "ti84ce"],
-                ["tests/ffuzz.py", "100", "1", "--target", "lh5801"],
+                ["tests/ffuzz.py", "100", "1", "--target", "lh5801"], ["tests/ffuzz.py", "100", "1", "--target", "6502"],
                 ["tests/fops.py", "400", "2"], ["tests/fops.py", "400", "2", "--target", "m68k"],
                 ["tests/fops.py", "400", "2", "--target", "ez80"], ["tests/fops.py", "400", "2", "--target", "lh5801"],
+                ["tests/fops.py", "400", "2", "--target", "6502"], ["tests/fops.py", "300", "2", "--target", "6502", "--stack"],
                 ["tests/fconv.py", "300", "2", "--target", "z80"], ["tests/fconv.py", "300", "2", "--target", "m68k"],
                 ["tests/fconv.py", "300", "2", "--target", "ez80"], ["tests/fconv.py", "300", "2", "--target", "lh5801"],
+                ["tests/fconv.py", "150", "2", "--target", "6502"], ["tests/fconv.py", "150", "3", "--target", "6502"],
                 ["tests/suite.py"], ["tests/suite.py", "--no-opt"], ["tests/suite.py", "--target", "ez80"],
                 ["tests/suite.py", "--target", "m68k"], ["tests/suite.py", "--target", "ti92p"],
                 ["tests/suite.py", "--target", "lh5801"], ["tests/suite.py", "--target", "pc1500"],
+                ["tests/suite.py", "--target", "6502"], ["tests/suite.py", "--target", "c64"],
                 ["tests/suite.py", "--cpu", "eval24"], ["tests/suite.py", "--cpu", "eval32"],
                 ["tests/run_tests.py", "--float", "f32-stack", "--target", "ez80"],
                 ["tests/run_tests.py", "--float", "f32-stack", "--target", "lh5801"],
@@ -57,16 +64,20 @@ FULL = QUICK + [["tests/fuzz.py", "300", "1"], ["tests/fuzz.py", "300", "1", "--
                 ["tests/run_tests.py", "--float", "f64-stack"], ["tests/run_tests.py", "--float", "f64", "--target", "ez80"],
                 ["tests/run_tests.py", "--float", "f64", "--target", "m68k"],
                 ["tests/run_tests.py", "--float", "f64", "--target", "lh5801"],
+                ["tests/run_tests.py", "--float", "f32-stack", "--target", "6502"],
+                ["tests/run_tests.py", "--float", "f64-stack", "--target", "6502"],
+                ["tests/run_tests.py", "--float", "f64", "--target", "c64"],
                 ["tests/run_tests.py", "--float", "f64-stack", "--target", "ez80"],
                 ["tests/run_tests.py", "--float", "f64-stack", "--target", "m68k"],
                 ["tests/run_tests.py", "--float", "f64", "--cpu", "eval32"],
                 ["tests/f64ops.py", "1000", "2"], ["tests/f64ops.py", "400", "2", "--target", "ez80"],
                 ["tests/f64ops.py", "400", "2", "--target", "m68k"], ["tests/f64ops.py", "400", "2", "--target", "lh5801"],
+                ["tests/f64ops.py", "400", "2", "--target", "6502"], ["tests/f64ops.py", "100", "2", "--target", "6502", "--stack"],
                 ["tests/f64ops.py", "300", "3", "--cpu", "eval32"],
                 ["tests/fops.py", "300", "2", "--target", "ez80", "--stack"],
                 ["tests/fops.py", "300", "2", "--target", "m68k", "--stack"],
                 ["tests/f64ops.py", "100", "2", "--stack"], ["tests/f64ops.py", "100", "2", "--target", "m68k", "--stack"],
-                ["tests/bench.py"], ["tests/portable.py"], ["tests/sanitize.py"], ["tests/ez80check/ez80check.py"]]
+                ["tests/bench.py"], ["tests/bench.py", "--target", "6502"], ["tests/portable.py"], ["tests/sanitize.py"], ["tests/ez80check/ez80check.py"]]
 
 
 def run_steps(base, steps):
@@ -88,6 +99,7 @@ def main(quick=False):
     build.ensure_ez80sim()
     build.ensure_m68ksim()
     build.ensure_lh5801sim()
+    build.ensure_m6502sim()
     return run_steps(HERE, QUICK if quick else FULL)
 
 

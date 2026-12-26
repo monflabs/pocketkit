@@ -8,7 +8,7 @@ The Makefile does the same on systems that have make; this script needs only Pyt
 C compiler: $CC if set, else cc, gcc, clang or cl on the PATH. On Windows, if there is
 none, it finds Visual Studio's C compiler itself (vswhere and vcvars64.bat), so a normal
 command prompt works. The test scripts call ensure_pkforth() and ensure_z80sim(), and the
-others for the other emulators (ez80sim, m68ksim, lh5801sim).
+others for the other emulators (ez80sim, m68ksim, lh5801sim, m6502sim).
 
 Also used by Sharp-PC-G850VS/ to build rt850: compile(out, sources, ...).
 """
@@ -29,6 +29,7 @@ Z80SIM = exe(os.path.join(HERE, "tools", "z80sim"))
 EZ80SIM = exe(os.path.join(HERE, "tools", "ez80sim"))
 M68KSIM = exe(os.path.join(HERE, "tools", "m68ksim"))
 LH5801SIM = exe(os.path.join(HERE, "tools", "lh5801sim"))
+M6502SIM = exe(os.path.join(HERE, "tools", "m6502sim"))
 MUSASHI = os.path.join(HERE, "tools", "ext", "musashi")
 EMBEDDED = os.path.join(HERE, "src", "embedded.c")
 
@@ -170,8 +171,15 @@ def ensure_lh5801sim():
     return LH5801SIM
 
 
+def ensure_m6502sim():
+    """tools/m6502sim: pkforth's own NMOS 6502, in C"""
+    if stale(M6502SIM, files("tools/m6502sim.c")):
+        compile(os.path.join(HERE, "tools", "m6502sim"), files("tools/m6502sim.c"))
+    return M6502SIM
+
+
 def clean():
-    for f in (PKFORTH, EMBED, Z80SIM, EZ80SIM, M68KSIM, LH5801SIM, EMBEDDED, EMBEDDED + ".files"):
+    for f in (PKFORTH, EMBED, Z80SIM, EZ80SIM, M68KSIM, LH5801SIM, M6502SIM, EMBEDDED, EMBEDDED + ".files"):
         if os.path.exists(f):
             os.remove(f)
 
@@ -185,3 +193,4 @@ if __name__ == "__main__":
         ensure_ez80sim()
         ensure_m68ksim()
         ensure_lh5801sim()
+        ensure_m6502sim()

@@ -72,7 +72,7 @@ def assemble(asm, incdirs=(), cpu=None):
 
 def pkasm(asm, target, ext=".bin", name=None):
     """Assemble asm with pkforth's own assembler, for target's processor, into a file next to
-    it (.bin, or .8xp, .9xz); returns its path."""
+    it (.bin, or .8xp, .9xz, .prg); returns its path."""
     out = os.path.splitext(asm)[0] + ext
     r = subprocess.run([PKFORTH, "--target", target, asm, "-o", out, *(["--name", name] if name else [])], capture_output=True, text=True)
     if r.returncode:
@@ -252,7 +252,41 @@ class PC1500Sim(LH5801Sim):
     sim_args = ("--pc1500",)
 
 
-MACHINES = {"z80": Z80Sim, "ez80": EZ80Sim, "ti84ce": TI84CESim, "m68k": M68kSim, "ti92p": TI92PSim, "lh5801": LH5801Sim, "pc1500": PC1500Sim}     # pkforth's own machines, by --target
+class M6502Sim(Z80Sim):
+    """pkforth's plain 6502 machine: 64 KB of RAM, a console byte at FFF0h (tools/m6502sim.c,
+    an NMOS 6502). 16-bit cells, low byte first; time in the 6502's cycles."""
+    name = "m6502sim"
+    target = "6502"
+    cpu = "6502"
+    pad = 0xF000
+    max_bin = 0xD800            # 0800h up to the frames of recursive words at E000h
+
+    def __init__(self):
+        build.ensure_m6502sim()
+
+    def sim(self):
+        return build.M6502SIM
+
+    def assemble(self, asm):
+        return pkasm(asm, self.target)
+
+
+class C64Sim(M6502Sim):
+    """A program for the Commodore 64 (--target c64), a .prg RUN from BASIC, on m6502sim --c64
+    with stand-ins for the KERNAL routines it calls (CHROUT): pkforth's code is tested, not the
+    C64's ROM. The emulator checks that the program gives BASIC's zero page back as it found
+    it."""
+    name = "m6502sim --c64"
+    target = "c64"
+    pad = 0xC200
+    max_bin = 0x97FF            # 0801h up to BASIC's ROM at A000h
+    sim_args = ("--c64",)
+
+    def assemble(self, asm):
+        return pkasm(asm, self.target, ".prg")
+
+
+MACHINES = {"z80": Z80Sim, "ez80": EZ80Sim, "ti84ce": TI84CESim, "m68k": M68kSim, "ti92p": TI92PSim, "lh5801": LH5801Sim, "pc1500": PC1500Sim, "6502": M6502Sim, "c64": C64Sim}     # pkforth's own machines, by --target
 
 
 def for_target(target):
@@ -268,7 +302,7 @@ class Evaluator(Machine):
     code: no memory dumps, sizes, screen or ports."""
     target = "z80"              # the platform whose prelude is compiled
     evaluates = True
-    CPUS = {"z80": (16, False), "ez80": (24, False), "m68k": (32, True), "lh5801": (16, True), "eval24": (24, False), "eval32": (32, True)}   # src/cpu.c
+    CPUS = {"z80": (16, False), "ez80": (24, False), "m68k": (32, True), "lh5801": (16, True), "6502": (16, False), "eval24": (24, False), "eval32": (32, True)}   # src/cpu.c
 
     def __init__(self, cpu="eval32"):
         if cpu not in self.CPUS:

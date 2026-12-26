@@ -20,7 +20,7 @@ OUT = os.path.join(FORTH, "build", "same_output")
 sys.path.insert(0, FORTH)
 import build  # noqa: E402
 
-TARGETS = ["z80", "g850", "ez80", "ti84ce", "m68k", "ti92p", "lh5801", "pc1500"]
+TARGETS = ["z80", "g850", "ez80", "ti84ce", "m68k", "ti92p", "lh5801", "pc1500", "6502", "c64"]
 OPTIONS = [[], ["--no-opt"], ["--comments", "code"], ["--comments", "none"]]
 
 

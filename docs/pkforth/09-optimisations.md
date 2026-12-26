@@ -2,7 +2,7 @@
 
 pkforth's optimisations come in two layers, each with its own chapter:
 - **This chapter** is the target-independent layer (`src/analyze/`). It works on the program itself, before any machine code exists: which words and data are kept, inlining, constant folding, rewriting the intermediate code, running pure words at compile time, and computing stack effects. It is the same for every target, and a back end for another processor would get it for free.
-- **[Chapter 10](10-processor-optimisations.md)** is the code generators: the engine they share (which values stay in registers, comparisons left in the flags, tail calls), then a page for each processor ([Z80](10a-z80.md), [eZ80](10b-ez80.md), [68000](10c-m68k.md), [LH5801](10d-lh5801.md)): how calls are compiled, how comparisons and loops become its instructions, and its passes on the assembly text.
+- **[Chapter 10](10-processor-optimisations.md)** is the code generators: the engine they share (which values stay in registers, comparisons left in the flags, tail calls), then a page for each processor ([Z80](10a-z80.md), [eZ80](10b-ez80.md), [68000](10c-m68k.md), [LH5801](10d-lh5801.md), [6502](10e-6502.md)): how calls are compiled, how comparisons and loops become its instructions, and its passes on the assembly text.
 
 **Where the techniques come from.** Forth is a stack machine, like the Java virtual machine's bytecode or .NET's, and compiling it to registers is the problem the compilers of these virtual machines solve. pkforth uses their techniques:
 
@@ -260,7 +260,7 @@ Pure calls are tried after inlining, then the IR is cleaned again. So a word too
 
 It is a fixed point over all words. A word starts as *not known*; a call to a word not known yet cuts the path, as if it did not return. When all paths that end agree, the effect is *known*; a later round may only confirm it (or find a deeper min through a recursive path). The effect becomes *unknown* when something does not add up: a primitive with a variable effect (`?DUP` outside `?DUP IF`, `PICK`, `EXECUTE`, `CATCH`), two paths that meet with different depths, exits with different depths, or no settling after 50 rounds. `?DUP IF` is understood: the branch is taken with 0 consumed, the other path has the copy.
 
-Nothing is changed here. Only the Z80 back end uses the result today: it chooses the cheapest way to handle each word's return address (its word classes, [10.a](10a-z80.md)) and allows tail calls in such words. The eZ80, 68000 and LH5801 back ends do not use it.
+Nothing is changed here. Only the Z80 back end uses the result today: it chooses the cheapest way to handle each word's return address (its word classes, [10.a](10a-z80.md)) and allows tail calls in such words. The eZ80, 68000, LH5801 and 6502 back ends do not use it.
 
 
 ## 9.10 What is not optimised yet

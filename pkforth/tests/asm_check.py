@@ -8,6 +8,8 @@
   when z88dk is not installed). For z88dk, the eZ80's DW24 is written DEFP, its name there.
 - The 68000 and the LH5801: instructions whose bytes were checked against Motorola's and
   MAME's encodings, and against pkforth's earlier assemblers on every test program.
+- The 6502: its 151 opcodes, each in its one mode, as Ghidra's description of the 6502 encodes
+  them, and the assembler's choices (zero page or absolute, long branches).
 - Each processor: errors that must stay errors.
 """
 import os, re, subprocess, sys, tempfile
@@ -167,6 +169,48 @@ def check_z80():
 
 
 # (target, source, the bytes): checked against the processor's encodings
+# The NMOS 6502's 151 opcodes, mnemonic/mode/opcode, as Ghidra 12.2's SLEIGH description of the
+# 6502 (Processors/6502/data/languages/6502.slaspec) encodes them (STA # left out: no such
+# instruction), the same as MOS's programming manual
+M6502_OPCODES = (
+    "ADC/abs/6D ADC/abx/7D ADC/aby/79 ADC/imm/69 ADC/izx/61 ADC/izy/71 ADC/zp/65 ADC/zpx/75 "
+    "AND/abs/2D AND/abx/3D AND/aby/39 AND/imm/29 AND/izx/21 AND/izy/31 AND/zp/25 AND/zpx/35 "
+    "ASL/abs/0E ASL/abx/1E ASL/acc/0A ASL/zp/06 ASL/zpx/16 BCC/rel/90 BCS/rel/B0 BEQ/rel/F0 "
+    "BIT/abs/2C BIT/zp/24 BMI/rel/30 BNE/rel/D0 BPL/rel/10 BRK/imp/00 BVC/rel/50 BVS/rel/70 "
+    "CLC/imp/18 CLD/imp/D8 CLI/imp/58 CLV/imp/B8 CMP/abs/CD CMP/abx/DD CMP/aby/D9 CMP/imm/C9 "
+    "CMP/izx/C1 CMP/izy/D1 CMP/zp/C5 CMP/zpx/D5 CPX/abs/EC CPX/imm/E0 CPX/zp/E4 CPY/abs/CC "
+    "CPY/imm/C0 CPY/zp/C4 DEC/abs/CE DEC/abx/DE DEC/zp/C6 DEC/zpx/D6 DEX/imp/CA DEY/imp/88 "
+    "EOR/abs/4D EOR/abx/5D EOR/aby/59 EOR/imm/49 EOR/izx/41 EOR/izy/51 EOR/zp/45 EOR/zpx/55 "
+    "INC/abs/EE INC/abx/FE INC/zp/E6 INC/zpx/F6 INX/imp/E8 INY/imp/C8 JMP/abs/4C JMP/ind/6C "
+    "JSR/abs/20 LDA/abs/AD LDA/abx/BD LDA/aby/B9 LDA/imm/A9 LDA/izx/A1 LDA/izy/B1 LDA/zp/A5 "
+    "LDA/zpx/B5 LDX/abs/AE LDX/aby/BE LDX/imm/A2 LDX/zp/A6 LDX/zpy/B6 LDY/abs/AC LDY/abx/BC "
+    "LDY/imm/A0 LDY/zp/A4 LDY/zpx/B4 LSR/abs/4E LSR/abx/5E LSR/acc/4A LSR/zp/46 LSR/zpx/56 "
+    "NOP/imp/EA ORA/abs/0D ORA/abx/1D ORA/aby/19 ORA/imm/09 ORA/izx/01 ORA/izy/11 ORA/zp/05 "
+    "ORA/zpx/15 PHA/imp/48 PHP/imp/08 PLA/imp/68 PLP/imp/28 ROL/abs/2E ROL/abx/3E ROL/acc/2A "
+    "ROL/zp/26 ROL/zpx/36 ROR/abs/6E ROR/abx/7E ROR/acc/6A ROR/zp/66 ROR/zpx/76 RTI/imp/40 "
+    "RTS/imp/60 SBC/abs/ED SBC/abx/FD SBC/aby/F9 SBC/imm/E9 SBC/izx/E1 SBC/izy/F1 SBC/zp/E5 "
+    "SBC/zpx/F5 SEC/imp/38 SED/imp/F8 SEI/imp/78 STA/abs/8D STA/abx/9D STA/aby/99 STA/izx/81 "
+    "STA/izy/91 STA/zp/85 STA/zpx/95 STX/abs/8E STX/zp/86 STX/zpy/96 STY/abs/8C STY/zp/84 "
+    "STY/zpx/94 TAX/imp/AA TAY/imp/A8 TSX/imp/BA TXA/imp/8A TXS/imp/9A TYA/imp/98"
+).split()
+
+# each mode: an operand, and the bytes after the opcode
+M6502_MODES = {"imp": ("", ""), "acc": ("a", ""), "imm": ("#$12", "12"), "zp": ("$34", "34"), "zpx": ("$34,x", "34"),
+               "zpy": ("$34,y", "34"), "abs": ("$1234", "3412"), "abx": ("$1234,x", "3412"), "aby": ("$1234,y", "3412"),
+               "ind": ("($1234)", "3412"), "izx": ("($34,x)", "34"), "izy": ("($34),y", "34"), "rel": ("$+2", "00")}
+
+
+def m6502_forms():
+    """every opcode once: the source, and its bytes"""
+    src, hexes = "        .org    $0200\n", []
+    for f in M6502_OPCODES:
+        mn, mode, op = f.split("/")
+        operand, tail = M6502_MODES[mode]
+        src += "        %-7s %s\n" % (mn.lower(), operand)
+        hexes.append(op + tail)
+    return src, " ".join(hexes)
+
+
 GOLDEN = [
     ("m68k", """        org     0
         move.l  d0,-(a6)
@@ -228,6 +272,23 @@ lab:    .word   lab
         .block  300
 far:    RTN
 """, "8903 BA0131" + " 00" * 300 + " 9A"),
+    ("6502", *m6502_forms()),
+    # LDA has no zero page,Y: absolute,Y; a name defined after its use: absolute; branches
+    # back; a branch past 127 bytes: the opposite branch over a JMP; the data directives
+    ("6502", """        .org    $0800
+        lda     $12,y
+        ldx     $12,y
+        lda     later
+back:   bne     back
+        bcc     back
+        beq     far
+        .block  200
+far:    rts
+later:  .equ    $12
+        .word   far, $1234
+        .byte   1, "AB", later >> 4
+        .text   "C"
+""", "B91200 B612 AD1200 D0FE 90FC D003 4CD908" + " 00" * 200 + " 60 D9083412 01414201 43"),
 ]
 
 # (target, source, a part of the message)
@@ -244,6 +305,14 @@ ERRORS = [
     ("m68k", "        org 0\n        moveq #300,d0\n", "out of range"),
     ("m68k", "        org 0\n        bra.s next\nnext:   rts\n", "next instruction"),
     ("lh5801", "        .org 0\n        LDI A,256\n", "out of range"),
+    ("6502", "        .org 0\n        lda #256\n", "out of range"),
+    ("6502", "        .org 0\n        sta #1\n", "immediate"),
+    ("6502", "        .org 0\n        sty $1234,x\n", "zero-page address"),
+    ("6502", "        .org 0\n        stx $12,x\n", "does not take"),
+    ("6502", "        .org 0\n        lda ($1234),y\n", "out of range"),
+    ("6502", "        .org 0\n        ror ($12),y\n", "does not take"),
+    ("6502", "        .org 0\n        inx $12\n", "does not take"),
+    ("6502", "        .org 0\n        jmp nowhere\n", "undefined"),
     ("lh5801", "        .org $FFFF\n        .word 1\n", "too large"),
     # never cut short: an operand, a name or a label past 255 characters, more than 64 items
     ("z80", "        org 0\n        defb 1+" + "1+" * 130 + "1\n", "operand is too long"),

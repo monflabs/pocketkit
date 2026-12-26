@@ -61,7 +61,7 @@ A generated file has these parts, in order:
 2. **Start-up and exit code** (`forth_start`, `rt_exit`), and the cells `rt_bsp` and `rt_sp0`, and the processor's others when they are used ([4.1](04-runtime-model.md#41-registers-and-stacks)).
 3. **The words**, the entry word last. Each word starts with `; ---- NAME   (file:line)`, followed on the Z80 by its class, such as `[leaf]` ([4.a.3](04a-z80.md#4a3-how-calls-are-compiled)). Source comments follow the `--comments` option ([3.4.1](#341-source-comments)).
 4. **`; ======== data`:** the data space built at compile time, with a label for each owning word.
-5. **String literals** (`s_N`) and, on the Z80 and the LH5801, the **static cells** of the words that are not recursive: return addresses (Z80), `>R` cells and loop cells.
+5. **String literals** (`s_N`) and, on the Z80, the LH5801 and the 6502, the **static cells** of the words that are not recursive: return addresses (Z80), `>R` cells and loop cells.
 6. **`; ======== runtime library`:** the runtime routines that are used, copied with their comments, under a `; ---- module.asm` line for each module they come from. A module's routines that the program does not use are left out.
 7. **`forth_end:`**
 
@@ -72,14 +72,14 @@ The labels follow these patterns:
 | `w_name` | A word. Symbols in the name are spelled out: `.` → `w_dot`, `HOLD-AREA` → `v_hold_minus_area` |
 | `w_name__N`, `w_name__kN` | Internal labels |
 | `w_name__ret`, `__r0`, `__i0`, `__l0` | On the Z80: static return address, `>R` cell, loop index, loop limit |
-| `w_name__f` | On the LH5801: the static `>R` cells and loop cells of a word |
+| `w_name__f` | On the LH5801 and the 6502: the static `>R` cells and loop cells of a word |
 | `v_name` | Data owned by a `CREATE`, `VARIABLE`, `VALUE` or `BUFFER:` word |
 | `s_N` | A string literal |
 | `rt_…` | Runtime routines |
 
-A long name is cut: a label is at most 64 characters (32 on the LH5801 and the PC-1500, TASM's limit), with `_2`, `_3`… when two names would give the same label.
+A long name is cut: a label is at most 64 characters (32 on the LH5801 and the 6502, TASM's limit), with `_2`, `_3`… when two names would give the same label.
 
-The output assembles on its own: pkforth assembles it when `-o` names a `.bin`, `.8xp` or `.9xz` ([chapter 13](13-the-assembler.md)), and the Z80's also assembles with `z88dk-z80asm -b file.asm`. Each processor's output is in its maker's syntax, so that its usual tools and editors take it. For the PC-G850VS, `pocket build` also makes the `.hex` and `.txt` files to load.
+The output assembles on its own: pkforth assembles it when `-o` names a `.bin`, `.prg`, `.8xp` or `.9xz` ([chapter 13](13-the-assembler.md)), and the Z80's also assembles with `z88dk-z80asm -b file.asm`. Each processor's output is in its maker's syntax, so that its usual tools and editors take it. For the PC-G850VS, `pocket build` also makes the `.hex` and `.txt` files to load.
 
 ### 3.4.1 Source comments
 

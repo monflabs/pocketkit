@@ -27,6 +27,12 @@ const Cpu cpu_lh5801 = {
     "lh5801", 16, 1, 1, 0x8000, { 0xBA }, 1, &target_lh5801, 0
 };
 
+/* MOS Technology's 6502 (NMOS): 16-bit cells, low byte first as in its instructions; a DEFER
+ * is "JMP action" (4Ch, then the address, low byte first). */
+const Cpu cpu_6502 = {
+    "6502", 16, 0, 1, 0x8000, { 0x4C }, 1, &target_6502, 0
+};
+
 /* test CPUs: the evaluator only (cpu.h) */
 static const Cpu cpu_eval24 = {
     "eval24", 24, 0, 1, 0x8000, { 0xC3 }, 1, NULL, 0
@@ -35,7 +41,7 @@ static const Cpu cpu_eval32 = {
     "eval32", 32, 1, 2, 0x8000, { 0x4E, 0xF9 }, 2, NULL, 0     /* 68000: jmp abs.l */
 };
 
-const Cpu *const cpus[] = { &cpu_z80, &cpu_ez80, &cpu_m68k, &cpu_lh5801, &cpu_eval24, &cpu_eval32, NULL };
+const Cpu *const cpus[] = { &cpu_z80, &cpu_ez80, &cpu_m68k, &cpu_lh5801, &cpu_6502, &cpu_eval24, &cpu_eval32, NULL };
 
 const Cpu *cpu_find(const char *name)
 {

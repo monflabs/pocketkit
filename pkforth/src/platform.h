@@ -25,6 +25,8 @@ typedef struct Platform {
     const char *const *exit;        /* asm lines before returning to the caller (its SP is back) */
     const char *const *brk;         /* asm lines: the BREAK test, calling rt_break when pressed;
                                        NULL: no BREAK key (as --no-break) */
+    int zero_page;                  /* 6502: the first of the zero-page bytes the program uses
+                                       (an even address); 0 on the other processors */
 } Platform;
 /* Found by name among the embedded files, so a new machine needs no registration:
  *   its runtime modules     rt/<cpu>/targets/<name>/, .asm    platform_rt()

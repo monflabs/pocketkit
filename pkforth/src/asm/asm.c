@@ -160,6 +160,7 @@ const AsmCpu *asm_cpu_for(const char *cpu)
     if (!strcmp(cpu, "m68k")) return &asm_cpu_m68k;
     if (!strcmp(cpu, "z80")) return &asm_cpu_z80;
     if (!strcmp(cpu, "ez80")) return &asm_cpu_ez80;
+    if (!strcmp(cpu, "6502")) return &asm_cpu_6502;
     return NULL;
 }
 

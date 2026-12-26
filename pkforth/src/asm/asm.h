@@ -45,7 +45,7 @@ typedef struct AsmCpu {
     void (*end_pass)(Asm *a);
 } AsmCpu;
 
-extern const AsmCpu asm_cpu_z80, asm_cpu_ez80, asm_cpu_m68k, asm_cpu_lh5801;
+extern const AsmCpu asm_cpu_z80, asm_cpu_ez80, asm_cpu_m68k, asm_cpu_lh5801, asm_cpu_6502;
 const AsmCpu *asm_cpu_for(const char *cpu);         /* by src/cpu.c's name; NULL: none yet */
 
 /* the result of asm_run() */

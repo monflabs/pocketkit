@@ -5,7 +5,8 @@
 
 Compiles small programs and checks which runtime routines their output holds: a routine is there
 when the program uses it, or when a routine that is there calls it or runs into it, and not
-otherwise, even if its module is there. Every output must assemble. What the programs print is
+otherwise, even if its module is there. Every output must assemble (z88dk's z80asm for the
+Z80, pkforth's own assembler for the others). What the programs print is
 checked by the other tests (run_tests.py, the test suite); this checks only what is linked.
 """
 import os, re, subprocess, sys, tempfile
@@ -23,6 +24,10 @@ CASES = [
     # BEEP's loop: rt_beep runs into rt_beep_1, which runs into rt_beep_2
     ("g850", ": MAIN BEEP ;", ["rt_beep", "rt_beep_1", "rt_beep_2"], ["rt_getkey", "rt_keyq"]),
     ("g850", ": MAIN 1 REVERSE ;", ["rt_reverse", "rt_reverse_buf"], ["rt_draw", "rt_view"]),
+    ("6502", ": MAIN 3 4 UM* D. ;", ["rt_umstar"], ["rt_mstar", "rt_fplus"]),
+    ("6502", "FVARIABLE A : MAIN A F@ A F@ F+ F. ;", ["rt_fplus", "rt_fplus_0", "rt_fpack", "rt_fget2"], ["rt_fstar", "rt_fslash_0"]),
+    ("6502", "FVARIABLE A : MAIN A F@ A F@ F/ F. ;", ["rt_fslash", "rt_fslash_0", "rt_fscale", "rt_fzb"], ["rt_fstar_0"]),
+    ("c64", ": MAIN BEGIN AGAIN ;", ["rt_break", "rt_throw", "rt_c64_init", "rt_c64_done"], ["rt_catch"]),
 ]
 
 
@@ -46,7 +51,10 @@ def main():
                 problems += ["%s is missing" % x for x in want if x not in have]
                 problems += ["%s is linked but not used" % x for x in unwanted if x in have]
                 try:
-                    machine.assemble(out)
+                    if target in ("z80", "g850"):
+                        machine.assemble(out)
+                    else:                   # z88dk knows only the Z80: pkforth's own assembler
+                        machine.pkasm(out, target)
                 except RuntimeError as e:
                     problems.append(str(e))
             print("%s  %-5s %s" % ("FAIL" if problems else "ok  ", target, prog))

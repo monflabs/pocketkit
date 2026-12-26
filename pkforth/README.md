@@ -90,11 +90,12 @@ On Windows, add the `pkforth` folder to the user's Path (Settings → System →
 | `TMP` `UMD*` `MD*` | Not yet. Their names are reserved and rejected in compiled code |
 | String and extra words: `COMPARE` `SEARCH` `/STRING` `-TRAILING` `>NUMBER` `ROLL` `2ROT` `M*/` `DMAX` … | Done, checked with the Forth 2012 test suite |
 | BASIC's numbers on the PC-G850VS: with `--float bcd`, the floats are BASIC's 10-digit decimal numbers, computed through the ROM, on a float stack, with BASIC's functions (`F+` `FSQRT` `STR$`…), BASIC's variables and arrays (`B@ AB`, `DIM`), and its string functions (`MID$` `S+`…) | Done, compared with BASIC's own `EVAL` by a fuzzer on the PC-G850VS emulator. |
-| Floating point: Forth850's words and the standard's float-stack words (`FDUP` `FCONSTANT` `F@`…), in five formats (`--float f32`, `f32-stack`, `f64`, `f64-stack`, `bcd`); IEEE 754 single and double precision complete (infinities, NaN, -0, subnormal numbers, rounding to the nearest), with exact decimal conversions; single precision computed at compile time by `src/fmath.c`, double precision in Forth (`lib/float/f64.fs`) on each processor's routines for its 16-bit pieces (`rt/CPU/f64limb.asm`); with `f32-stack`, the arithmetic in place on the float stack (`rt/CPU/fstack.asm`) | Done on every processor: `src/fmath.c` checked against the host's IEEE arithmetic, `>FLOAT` and `REPRESENT` against Python's exact conversions, each runtime (Z80, eZ80, 68000, LH5801) against IEEE 754 operation by operation, on the data stack and on the float stack (`tests/fops.py`) and against `src/fmath.c` by a fuzzer; double precision against Python's binary64 word by word on each processor (`tests/f64ops.py`) |
+| Floating point: Forth850's words and the standard's float-stack words (`FDUP` `FCONSTANT` `F@`…), in five formats (`--float f32`, `f32-stack`, `f64`, `f64-stack`, `bcd`); IEEE 754 single and double precision complete (infinities, NaN, -0, subnormal numbers, rounding to the nearest), with exact decimal conversions; single precision computed at compile time by `src/fmath.c`, double precision in Forth (`lib/float/f64.fs`) on each processor's routines for its 16-bit pieces (`rt/CPU/f64limb.asm`); with `f32-stack`, the arithmetic in place on the float stack (`rt/CPU/fstack.asm`) | Done on every processor: `src/fmath.c` checked against the host's IEEE arithmetic, `>FLOAT` and `REPRESENT` against Python's exact conversions, each runtime (Z80, eZ80, 68000, LH5801, 6502) against IEEE 754 operation by operation, on the data stack and on the float stack (`tests/fops.py`) and against `src/fmath.c` by a fuzzer; double precision against Python's binary64 word by word on each processor (`tests/f64ops.py`) |
 | Comparison with Forth850 itself, running on the PC-G850VS emulator | Done, in [`Sharp-PC-G850VS/forth/`](../Sharp-PC-G850VS/forth/README.md) |
 | eZ80 in ADL mode, 24-bit cells: a plain machine (`--target ez80`) and the TI-84 Plus CE (`--target ti84ce`, packed as a `.8xp` by pkforth) | Done, tested on pkforth's eZ80 emulator (`tools/ez80sim`) with the test files, the fuzzer and the Forth 2012 suite. The TI-84 Plus CE runs with stand-ins for TI-OS there: untested on a calculator |
 | 68000, 32-bit cells: a plain machine (`--target m68k`) and the TI-92 Plus (`--target ti92p`, relocated by AMS, packed as a `.9xz` by pkforth), in Motorola's syntax | Done, tested on pkforth's 68000 emulator (`tools/m68ksim`, around Musashi) with the test files, the fuzzer and the Forth 2012 suite. The TI-92 Plus runs with a loader and stand-ins for AMS there: untested on a calculator |
 | Sharp's LH5801, 16-bit cells stored high byte first: a plain machine (`--target lh5801`) and the PC-1500 / PC-1500A (`--target pc1500`, called from BASIC), in TASM's syntax with Jeff Birt's LH5801 table | Done, tested on pkforth's LH5801 emulator (`tools/lh5801sim`, around MAME's LH5801 core) with the test files, the fuzzer and the Forth 2012 suite. The PC-1500 runs with stand-ins for its ROM there: untested on a PC-1500 |
+| MOS Technology's 6502 (NMOS), 16-bit cells stored low byte first: a plain machine (`--target 6502`) and the Commodore 64 (`--target c64`, a `.prg` run from BASIC, RUN/STOP tested), in TASM's syntax with its 6502 table; the stack's items in six zero-page registers, three loop indexes in the zero page | Done, tested on pkforth's 6502 emulator (`tools/m6502sim`, which passes Klaus Dormann's functional test) with the test files, the fuzzer, the float checks and the Forth 2012 suite. The C64 runs with stand-ins for the KERNAL there: untested on a C64 |
 
 ## Layout
 
@@ -105,7 +106,7 @@ pkforth/
   README.md           this file
   CHANGES.md          what changed in each version
   RELEASING.md        how to make a release (release.py builds the packages)
-  build.py, check.py  build pkforth, z80sim, ez80sim, m68ksim and lh5801sim with any C compiler; run the tests (any system)
+  build.py, check.py  build pkforth, z80sim, ez80sim, m68ksim, lh5801sim and m6502sim with any C compiler; run the tests (any system)
   Makefile
   src/
     main.c            command line
@@ -127,20 +128,24 @@ pkforth/
                       (m68k_prim.c generic, m68k_opt.c specialised)
     lh5801/           LH5801 back end, on the engine: word assembly and loops (lh5801_gen.c),
                       primitives (lh5801_prim.c generic, lh5801_opt.c specialised)
-    asm/              the assembler of all four processors, each in its own syntax (asm.c the engine;
-                      z80asm.c, m68kasm.c, lh5801asm.c), and the .8xp and .9xz packers (pack.c)
+    m6502/            6502 back end, on the engine: word assembly, loops and peephole (m6502_gen.c),
+                      primitives (m6502_prim.c generic, m6502_opt.c specialised)
+    asm/              the assembler of all five processors, each in its own syntax (asm.c the engine;
+                      z80asm.c, m68kasm.c, lh5801asm.c, m6502asm.c), and the .8xp and .9xz packers (pack.c)
     target.h          the interface between the analyser and a back end
     platform.c/.h     the machines (--target): processor, start and exit code, BREAK test, buffers, runtime folder
     fmath.c/.h        floats at compile time: IEEE 754 single precision with integers only
   rt/z80/*.asm        generic Z80 runtime modules; only the routines a program uses are included
   rt/z80/fmath_*.asm  the floating-point runtime, IEEE 754 single precision (rt/ez80/fmath_*.asm: the
-                      same in ADL mode; rt/m68k/f*.asm and rt/lh5801/f*.asm: the 68000's and the LH5801's)
+                      same in ADL mode; rt/m68k/f*.asm, rt/lh5801/f*.asm and rt/6502/f*.asm: the 68000's, the LH5801's and the 6502's)
   rt/z80/targets/     each machine's own modules: g850/ (EMIT through the ROM, the BREAK handler),
                       z80/ (EMIT to I/O port 1)
   rt/ez80/            the eZ80's runtime modules; targets/ez80/ (EMIT to port 1), targets/ti84ce/ (TI-OS)
   rt/m68k/            the 68000's runtime modules; targets/m68k/ (EMIT to FFFF01h), targets/ti92p/ (AMS)
   rt/lh5801/          the LH5801's runtime modules; targets/lh5801/ (EMIT to F001h in ME1),
                       targets/pc1500/ (the display through the ROM)
+  rt/6502/            the 6502's runtime modules; targets/6502/ (EMIT to FFF0h, the data stack in
+                      pages 2 and 3), targets/c64/ (the KERNAL, RUN/STOP, BASIC's zero page saved)
   lib/prelude.fs      Forth850 words that are written in Forth (. U. .R <# # #S #> SPACES ...)
   lib/targets/g850/    the PC-G850VS's own Forth: prelude.fs, its machine words written in Forth
                       (KEY LINE OPEN-FILE MID$ ...), and bcd.fs, the float words of --float bcd
@@ -155,10 +160,13 @@ pkforth/
                       around Musashi (tools/ext/musashi/, MIT licence, unchanged; m68ksim_conf.h)
   tools/lh5801sim.cpp the LH5801 emulator (console at F001h in ME1; --pc1500: CALL and ROM stand-ins),
                       around MAME's LH5801 core (tools/ext/mame-lh5801/, BSD-3-Clause, unchanged)
+  tools/m6502sim.c    the NMOS 6502 emulator (console at FFF0h; --c64: a .prg run from BASIC, KERNAL
+                      stand-ins)
   tests/              *.fs tests, run_tests.py, fuzz.py, ffuzz.py, fops.py and f64ops.py (floats), suite.py (Forth 2012 test suite),
                       bench.py and bench/ (benchmarks), portable.py (the same output with char
                       signed and unsigned), doc_examples.py (the examples in ../docs/pkforth/),
-                      asm_check.py (the assembler, against z88dk for the Z80 and the eZ80),
+                      asm_check.py (the assembler, against z88dk for the Z80 and the eZ80, and Ghidra's
+                      6502 opcodes),
                       ez80check/ (ez80sim against CEmu's eZ80 core, downloaded at a fixed commit),
                       machine.py (how the scripts run a program)
 ```
@@ -180,6 +188,7 @@ python3 pkforth/tests/fmath/fmath_check.py  # src/fmath.c against the host's IEE
 python3 pkforth/tests/fconv.py            # REPRESENT, >FLOAT and the float comparisons against Python's
 python3 pkforth/tests/f64ops.py 100 1      # --float f64 word by word against Python's binary64 (--target T, --cpu eval32)
 python3 pkforth/tests/fconv.py --target lh5801  # the same on a machine
+python3 pkforth/tests/run_tests.py --target c64  # the test files on another machine (z80 ez80 ti84ce m68k ti92p lh5801 pc1500 6502 c64)
 ```
 
 Or all of them: `python3 pkforth/check.py` (`--quick` for the test files, the documentation's examples and the float checks only), or `make -C pkforth check` (`make -C pkforth test` for `--quick`). They need Python 3 and z88dk; the Makefile builds `tools/z80sim`. The Forth 2012 suite files are in the repository ([`tests/ext/forth2012-test-suite/`](tests/ext/forth2012-test-suite/README.md)), so nothing is downloaded.
