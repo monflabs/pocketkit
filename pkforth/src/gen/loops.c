@@ -204,8 +204,9 @@ int loop_end(Def *d, int i)
  * value it had: with 16-bit cells and a step of 2, for 1..32768 turns (or 0 with ?DO), since an
  * address has 65536 values and comes back after 32768 steps of 2, where Forth's index allows
  * 65536 turns. In general a step of 2^k times an odd number allows 2^(bits-k) turns (an odd
- * step, all of them). A constant count is checked here; otherwise the loop is doubled, with a
- * test of the count before it (16 bits):
+ * step, all of them). ?DO allows one turn less: it skips the loop when the two addresses are
+ * equal, which they are for 0 turns and for that many. A constant count is checked here;
+ * otherwise the loop is doubled, with a test of the count before it (16 bits, 32767 for ?DO):
  *     2DUP - 1- 32768 U< 0BRANCH S   DO ... LOOP BRANCH X   S: DO' ... LOOP'   X:
  * The first copy runs on the address, the second (loop numbers in noptr[]) on the index.
  * With --size the loop is not doubled: it runs on the index. Only the loops that reg_ok()
@@ -227,7 +228,7 @@ char *guard_ptr_loops(Def *d, int size, int (*reg_ok)(Def *d, int i, void *ctx),
         }
         if (!ptr_loop(d, i, &base, &scale) || (scale & 1) || (j = loop_end(d, i)) < 0) { VEC_PUSH(out, c[i]); continue; }
         while (!((scale >> tz) & 1)) tz++;
-        turns = (int64_t)1 << (cell_bits - tz);
+        turns = ((int64_t)1 << (cell_bits - tz)) - (c[i].b ? 1 : 0);
         nlit = i >= 2 && c[i - 1].op == I_LIT && !c[i - 1].v.sym && c[i - 2].op == I_LIT && !c[i - 2].v.sym;
         if (nlit) {                                 /* constant count: decided now */
             int64_t cnt = ucell_of((int64_t)c[i - 2].v.n - c[i - 1].v.n);

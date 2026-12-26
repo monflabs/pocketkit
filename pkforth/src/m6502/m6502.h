@@ -15,6 +15,13 @@ typedef struct {
     Value lim;
     int reg;                    /* 1..3: the index in zero-page register zi<reg-1> (the limit in
                                    zk<reg-1>), 0: in its cells */
+    int cdn;                    /* the loop never reads its index: its register or cell counts the
+                                   turns, from minus their number up to 0 (1: two bytes, 2: a
+                                   constant count of 1 to 256, the low byte alone) */
+    int ptr;                    /* it reads its index only as base + I*scale: the register holds
+                                   that address, and the limit base + limit*scale */
+    Value base;
+    int scale;
 } SLoop;
 
 typedef struct {
@@ -23,6 +30,8 @@ typedef struct {
     int frame;                  /* bytes of the word's frame, at zfp (0 with static cells) */
     int stat;                   /* its cells are static (w_NAME__f): the word is not recursive */
     SLoop *loops;
+    char *noptr;                /* per loop: 1 = it runs on its index (guard_ptr_loops) */
+    signed char *rzs;           /* per IR op: a >R, R@ or R> whose value is in zs0 (1) or zs1 (2) */
     int nzcc;                   /* the condition in the flags is on N or Z (else on C or V): a
                                    load changes N and Z, so a move between it and its branch
                                    keeps the flags on the processor's stack (php ... plp) */
@@ -35,7 +44,7 @@ typedef struct {
 /* The virtual stack's registers are pairs of zero-page bytes, numbered 0..5: zr0 (the TOS) to
  * zr5, low byte first; an instruction reaches a register's byte as zrN or zrN+1, and its cell
  * through (zrN),Y. The zero page also holds the loop indexes zi0-zi2 and their limits
- * zk0-zk2, zfp (the frames of recursive words), zw (8 bytes) and zt (16 bytes), the scratch
+ * zk0-zk2, the >R values zs0-zs1, zfp (the frames of recursive words), zw (8 bytes) and zt (16 bytes), the scratch
  * of the code and of the runtime routines: m6502_gen.c's header defines them, from the
  * platform's zero_page. */
 #define TOS 0

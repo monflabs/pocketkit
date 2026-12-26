@@ -51,7 +51,7 @@ python3 pkforth/tests/suite.py --cpu eval24       # the Forth 2012 suite in the 
 ## 12.4 The fuzzer
 
 **`tests/fuzz.py N SEED [--target T]`** is a differential fuzzer.
-- It generates random words from literals, variables, stack shuffles, arithmetic, comparisons, `IF`/`ELSE`, loops, `>R`, calls, `EXECUTE`, `CATCH` and a recursive word.
+- It generates random words from literals, variables, stack shuffles, arithmetic, comparisons, `IF`/`ELSE`, loops, `>R`, calls, `EXECUTE`, `CATCH` and a recursive word, and loops over a table whose `I` is only an address in it (`TABLES`: cells and bytes, `DO` and `?DO`, constant and variable counts), which the back ends may run on the address.
 - It runs each program twice: once with `pkforth --run`, in the evaluator, and once as compiled code on the target's machine (z80sim by default).
 - The results are stored at `PAD`, and the two memory images must be identical. So it needs a fixed `PAD`, and does not run on `ti92p` or `pc1500`.
 - With cells wider than 16 bits, it leaves out the loops that can wrap around (65,534 turns with 16-bit cells, 2^24 − 2 with 24, 2^32 − 2 with 32).

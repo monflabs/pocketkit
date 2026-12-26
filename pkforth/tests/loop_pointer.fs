@@ -1,6 +1,6 @@
 \ DO loops whose I is only used as an address (base I CELLS +, I base +, ...): the back end
 \ runs them on the address itself. Also ROT and -ROT inside loops whose index is in BC.
-\ Cell loops run on the address only for 1..32768 turns, else on the index (L12).
+\ Cell loops run on the address only for 1..32768 turns (1..32767 with ?DO), else on the index (L12).
 \ The output fits the PC-G850VS screen: 6 lines of at most 24 characters.
 \ cells 16
 \ (L12 counts turns at the edges of 16-bit cells: 0 DO is 65536 turns.)

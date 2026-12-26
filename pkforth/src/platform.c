@@ -218,7 +218,7 @@ static const Platform pc1500 = {
 
 /* ---- a plain 6502 machine: 64 KB of RAM and a console byte at FFF0h, nothing else. It is the
  * machine of pkforth's own emulator, tools/m6502sim.c, which calls the program at 0800h with
- * its return address on the stack (page 1). The zero-page registers are at 02h-57h, the data
+ * its return address on the stack (page 1). The zero-page registers are at 02h-5Bh, the data
  * stack's low and high bytes in pages 2 and 3 (X indexes them), the frames of recursive words
  * grow down from F000h (rt/6502/targets/6502/data.asm). */
 
@@ -242,7 +242,7 @@ static const Platform m6502 = {
  * Guide: BASIC's program memory starts at 0801h, where the program puts a BASIC line, 10 SYS
  * 2061, that calls its code (the .prg file starts with the load address, 0801h); the KERNAL's
  * CHROUT (FFD2h) prints the character in A, in PETSCII. The program uses BASIC's zero page at
- * 02h-57h, which it saves at the start and restores at the end (rt/6502/targets/c64/
+ * 02h-5Bh, which it saves at the start and restores at the end (rt/6502/targets/c64/
  * console.asm), and the 4 KB of free RAM at C000h-CFFFh for its data stack, PAD, the TIB and
  * the frames of recursive words (data.asm); its return stack is the processor's, page 1, as
  * BASIC leaves it. The BREAK test reads the KERNAL's copy of the keyboard row of the STOP key

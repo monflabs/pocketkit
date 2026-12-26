@@ -14,7 +14,9 @@
  *          recursive, reached at their address; a frame at zfp, a zero-page pointer to memory
  *          that grows down, for a recursive word, reached through (zfp),Y.
  *   zi0-zi2, zk0-zk2  the index and the limit of DO loops whose body calls no word: three
- *          nested ones keep their index in the zero page
+ *          nested ones keep their index in the zero page (or a count of their turns, or an
+ *          address in a table)
+ *   zs0, zs1  two >R values used by code that runs no other word
  *   A, Y, zw, zt  scratch: runtime routines may change them, and zr1-zr5 (rt_emit keeps every
  *          register and every zero-page byte).
  *
@@ -274,18 +276,106 @@ static void cell_load(S *m, int off)
     vpush_reg(r);
 }
 
+/* >R into the zero-page pair zs<z> (choose_rzs): the item on top, and off the stack */
+static void zs_store(S *m, int z)
+{
+    Item *t;
+    int hi;
+    materialize(m);
+    if (!fill(m, 1)) flush(m);
+    t = top(0);
+    for (hi = 0; hi < 2; hi++) {
+        lda_item(m, t, hi);
+        ins(m, "sta     zs%d%s", z, hi ? "+1" : "");
+    }
+    vdrop();
+}
+
+/* R@ or R> from zs<z>: a copy into a free register */
+static void zs_load(S *m, int z)
+{
+    int r = new_reg(m);
+    ins(m, "lda     zs%d", z); ins(m, "sta     %s", rn[r]);
+    ins(m, "lda     zs%d+1", z); ins(m, "sta     %s+1", rn[r]);
+    vpush_reg(r);
+}
+
 /* loop k's index in its zero-page register: "zi0" */
 static const char *zi(SLoop *li) { static char b[8]; snprintf(b, sizeof b, "zi%d", li->reg - 1); return b; }
 static const char *zk(SLoop *li) { static char b[8]; snprintf(b, sizeof b, "zk%d", li->reg - 1); return b; }
 
+/* the two bytes of loop k's index, as operands: its zero-page register or its static cells */
+static void idx_bytes(S *m, SLoop *li, int k, char *lo, char *hi, size_t n)
+{
+    if (li->reg) { snprintf(lo, n, "%s", zi(li)); snprintf(hi, n, "%s+1", zi(li)); }
+    else { snprintf(lo, n, "%s", cell_at(m, idx_off(m, k))); snprintf(hi, n, "%s", cell_at(m, idx_off(m, k) + 1)); }
+}
+
+/* primitive p on the virtual stack, or its generic code (the DO of a loop over a table) */
+static void v_or_gen(S *m, Prim p, Loc loc)
+{
+    if (v_prim(m, p)) return;
+    flush(m);
+    gen_prim(m, p, loc);
+    nvs = 0;
+    vpush_reg(TOS);
+}
+
+/* DO / ?DO of a loop that never reads its index: the register or the cells hold index - limit,
+ * minus the number of turns, and LOOP counts up to 0 (INC, BNE). A constant count of 1 to 256
+ * takes one byte; DO with index = limit makes 65536 turns, as Forth's index does. ?DO skips the
+ * loop when the count is 0. */
+static void countdown_do(S *m, Ir *x, SLoop *li, Item *lim, Item *idx)
+{
+    char lo[GEN_MAX_LABEL + 40], hi[GEN_MAX_LABEL + 40];
+    idx_bytes(m, li, x->a, lo, hi, sizeof lo);
+    if (is_num(lim) && is_num(idx)) {
+        int32_t c = (int32_t)((uint32_t)(num(lim) - num(idx)) & 0xFFFF);  /* 0: 65536 turns */
+        if (c >= 1 && c <= 256) {
+            li->cdn = 2;
+            ins(m, "lda     #%d", (int)((256 - c) & 0xFF));
+            ins(m, "sta     %s", lo);
+        } else {
+            Value v = val_num((int32_t)((0x10000 - c) & 0xFFFF));
+            put_value(&m->b, v, lo, hi);
+        }
+        vdrop(); vdrop();
+        return;
+    }
+    ins(m, "sec");
+    lda_item(m, idx, 0); aop(m, "sbc", lim, 0); ins(m, "sta     %s", lo);
+    lda_item(m, idx, 1); aop(m, "sbc", lim, 1); ins(m, "sta     %s", hi);
+    vdrop(); vdrop();
+    if (x->b) {                                 /* ?DO: a count of 0 skips the loop */
+        ins(m, "ora     %s", lo);
+        m->nzcc = 1;
+        m->b.flags_live++; to_label(m, x->c); m->b.flags_live--;
+        jump(m, "eq", x->c);
+    }
+}
+
 /* DO / ?DO ( limit index -- ): the index into its register or its cells, the limit too unless it
- * is a constant, which then stays in the code, where LOOP compares with it. ?DO compares them. */
+ * is a constant, which then stays in the code, where LOOP compares with it. ?DO compares them.
+ * A loop over a table first turns both into addresses, base + n*scale; a loop that never reads
+ * its index counts its turns instead (countdown_do). */
 static void ir_do(S *m, Ir *x)
 {
     SLoop *li = &m->loops[x->a];
     Item *lim, *idx;
     int hi, plain;
     materialize(m);
+    if (li->ptr) {                              /* limit index -> base+limit*s base+index*s */
+        int k;
+        for (k = 0; k < 2; k++) {
+            if (li->scale == 2) v_or_gen(m, P_TWOSTAR, x->loc);
+            materialize(m);
+            if (nvs >= VS_MAX - 1) vg_spill_bottom(&m->b);
+            vpush_const(li->base);
+            v_or_gen(m, P_PLUS, x->loc);
+            v_or_gen(m, P_SWAP, x->loc);
+        }
+        materialize(m);
+    }
     if (!fill(m, 2)) { flush(m); fill(m, 2); }
     lim = top(1); idx = top(0);
     if (x->b && lim->kind == IT_CONST && idx->kind == IT_CONST && lim->v.sym == idx->v.sym && lim->v.n == idx->v.n) {
@@ -295,6 +385,7 @@ static void ir_do(S *m, Ir *x)
         m->b.dead = 1;
         return;
     }
+    if (li->cdn) { countdown_do(m, x, li, lim, idx); return; }
     li->lim_const = lim->kind == IT_CONST && li->lim_const >= 0;    /* -1: +LOOP needs its cells */
     li->lim = lim->v;
     for (hi = 0; hi < 2; hi++) {                /* the index */
@@ -310,7 +401,9 @@ static void ir_do(S *m, Ir *x)
             else if (m->stat || !hi) cell_sta(m, idx_off(m, x->a) + 2 + hi);
             else { ins(m, "iny"); ins(m, "sta     (zfp),y"); }
         }
-    plain = !x->b || (lim->kind == IT_CONST && idx->kind == IT_CONST);
+    /* ?DO of a loop over cells runs on its addresses only with a count of 1 to 32768
+       (guard_ptr_loops), or a constant one: never 0, and its addresses are equal for 32768 */
+    plain = !x->b || (lim->kind == IT_CONST && idx->kind == IT_CONST) || (li->ptr && li->scale == 2);
     if (!plain) {                               /* ?DO: index = limit skips the loop */
         int k = newk(m);
         lda_item(m, idx, 0); aop(m, "cmp", lim, 0);
@@ -343,9 +436,31 @@ static void ir_loop(S *m, Ir *x)
     int k = newk(m), o = idx_off(m, x->a);
     char lo[GEN_MAX_LABEL + 40], hi[GEN_MAX_LABEL + 40];
     to_label(m, x->b);
+    if (li->cdn) {                              /* a count up to 0 */
+        idx_bytes(m, li, x->a, lo, hi, sizeof lo);
+        ins(m, "inc     %s", lo);
+        jump(m, "ne", x->b);
+        if (li->cdn == 1) { ins(m, "inc     %s", hi); jump(m, "ne", x->b); }
+        return;
+    }
+    if (li->ptr && li->scale == 2) {           /* an address over cells: + 2, A keeps its low byte */
+        idx_bytes(m, li, x->a, lo, hi, sizeof lo);
+        ins(m, "lda     %s", lo);
+        ins(m, "clc");
+        ins(m, "adc     #2");
+        ins(m, "sta     %s", lo);
+        ins(m, "bcc     %s__k%d", m->b.wl, k);
+        ins(m, "inc     %s", hi);
+        klabel(m, k);
+        cmp_limit(m, li, x->a, 0);
+        jump(m, "ne", x->b);
+        ins(m, "lda     %s", hi);
+        cmp_limit(m, li, x->a, 1);
+        jump(m, "ne", x->b);
+        return;
+    }
     if (li->reg || m->stat) {                   /* at an address: INC, LDA, CMP there */
-        if (li->reg) { snprintf(lo, sizeof lo, "%s", zi(li)); snprintf(hi, sizeof hi, "%s+1", zi(li)); }
-        else { snprintf(lo, sizeof lo, "%s", cell_at(m, o)); snprintf(hi, sizeof hi, "%s", cell_at(m, o + 1)); }
+        idx_bytes(m, li, x->a, lo, hi, sizeof lo);
         ins(m, "inc     %s", lo);
         ins(m, "bne     %s__k%d", m->b.wl, k);
         ins(m, "inc     %s", hi);
@@ -443,14 +558,27 @@ static void s_ir(Gen *gb, Def *d, int i)
     case I_LOOP: ir_loop(m, x); break;
     case I_PLOOP: ir_ploop(m, x); break;
     case I_LOOPI:
+        if (m->loops[x->a].ptr) {               /* base I CELLS +  or  I CELLS base +: the address */
+            int used = 0;
+            if (ptr_use(d, i, NULL, NULL, &used) == 2) vdrop();     /* the base, pushed just before */
+            ir_index(m, x);
+            m->b.skip_ops = used;
+            break;
+        }
         if (i + 1 < d->code.n && d->code.a[i + 1].op == I_PRIM && d->code.a[i + 1].a == P_PLUS && v_iplus(m, x)) {
             m->b.skip_ops = 1;
             break;
         }
         ir_index(m, x);
         break;
-    case I_RPUSH: cell_store(m, slot_off(x->a)); break;
-    case I_RPOP: case I_RFETCH: cell_load(m, slot_off(x->a)); break;
+    case I_RPUSH:
+        if (m->rzs[i]) { zs_store(m, m->rzs[i] - 1); break; }
+        cell_store(m, slot_off(x->a));
+        break;
+    case I_RPOP: case I_RFETCH:
+        if (m->rzs[i]) { zs_load(m, m->rzs[i] - 1); break; }
+        cell_load(m, slot_off(x->a));
+        break;
     default:
         diag_error(x->loc, "internal: IR op %s in compiled code", ir_opname(x->op));
         break;
@@ -710,6 +838,47 @@ static void expand_body(S *m, const char *body, Buf *out)
 /* A DO loop whose body calls no word and runs no word through EXECUTE or CATCH keeps its index
  * in the zero page: zi0, zi1 and zi2 for three nested ones. A loop that ends in +LOOP keeps its
  * limit in its cells, where rt_ploop reads it (lim_const -1). */
+static int loop_reg_ok(Def *d, int i);
+static int loop_reg_ok_cb(Def *d, int i, void *ctx) { (void)ctx; return loop_reg_ok(d, i); }
+
+/* An op that may run another word, which may use the same zero-page bytes */
+static int runs_word(Ir *x)
+{
+    return x->op == I_CALL || (x->op == I_PRIM && (x->a == P_EXECUTE || x->a == P_CATCH));
+}
+
+/* >R values in the zero page: a >R whose value is used (R@, R>) only by code that runs no other
+ * word keeps it in zs0 or zs1 instead of a cell (static, or in a recursive word's frame). Two
+ * values can be held at once (>R >R ... R> R>). Marks rzs[] at the >R and its uses. */
+static void choose_rzs(S *m, Def *d)
+{
+    int i, j, z, busy[2] = { -1, -1 };
+    for (i = 0; i < d->code.n; i++) {
+        Ir *x = &d->code.a[i];
+        int end = -1, ok = 1, s;
+        if (x->op != I_RPUSH) continue;
+        s = x->a;
+        for (j = i + 1; j < d->code.n; j++) {        /* the last use before the slot is pushed again */
+            Ir *y = &d->code.a[j];
+            if (y->op == I_RPUSH && y->a == s) break;
+            if ((y->op == I_RPOP || y->op == I_RFETCH) && y->a == s) end = j;
+        }
+        if (end < 0) continue;
+        if (d->rsplit && j < d->code.n) continue;   /* pushed again later: with R> in several
+                                                       branches, the uses cannot be told apart */
+        for (j = i + 1; j < end && ok; j++) if (runs_word(&d->code.a[j])) ok = 0;
+        if (!ok) continue;
+        for (z = 0; z < 2 && busy[z] >= i; z++) ;
+        if (z == 2) continue;
+        m->rzs[i] = (signed char)(z + 1);
+        for (j = i + 1; j <= end; j++) {
+            Ir *y = &d->code.a[j];
+            if ((y->op == I_RPOP || y->op == I_RFETCH) && y->a == s) m->rzs[j] = (signed char)(z + 1);
+        }
+        busy[z] = end;
+    }
+}
+
 static int loop_reg_ok(Def *d, int i)
 {
     int id = d->code.a[i].a, j;
@@ -732,6 +901,18 @@ static void choose_loop_regs(S *m, Def *d)
         else if ((x->op == I_LOOP || x->op == I_PLOOP) && open[x->a]) { open[x->a] = 0; depth--; }
     }
     free(open);
+    /* the faster forms: a loop that never reads its index counts its turns (in its register or
+       its static cells); one in a register that reads it only as an address in a table runs on
+       that address (strength reduction) */
+    for (i = 0; i < d->code.n; i++) {
+        Ir *x = &d->code.a[i];
+        SLoop *li;
+        if (x->op != I_DO) continue;
+        li = &m->loops[x->a];
+        if (li->lim_const < 0 || loop_end(d, i) < 0) continue;              /* +LOOP */
+        if ((li->reg || m->stat) && !loop_uses_i(d, i)) li->cdn = 1;
+        else if (li->reg && !m->noptr[x->a]) li->ptr = ptr_loop(d, i, &li->base, &li->scale);
+    }
 }
 
 static void gen_word(S *m, Word *w)
@@ -745,20 +926,32 @@ static void gen_word(S *m, Word *w)
     m->b.wl = gen_word_label(&m->b, w);
     m->b.klab = 0;
     m->b.last_file = NULL;
+    /* loops over cells whose count is not known are doubled, with a test of the count before
+       them: on the address for 1 to 32768 turns, on the index otherwise (src/gen/loops.c) */
+    m->noptr = guard_ptr_loops(d, m->b.p->opt_size, loop_reg_ok_cb, m);
     m->frame = 2 * (d->nslots + 2 * d->nloops);
     /* A word that cannot be re-entered (not recursive, directly or through an xt) keeps its >R
        cells and loop parameters at a static address, which the 6502 reaches directly */
     m->stat = m->frame > 0 && !w->recursive;
-    if (m->stat) {
-        buf_printf(&m->b.vars, "%s__f: .block %d\n", m->b.wl, m->frame);
-        m->frame = 0;
-    }
-    if (m->frame > 255) diag_error(w->loc, "%s: too many >R cells and DO loops for the 6502 (a frame of %d bytes, at most 255)", w->name, m->frame);
+    if (m->frame > 255 && !m->stat) diag_error(w->loc, "%s: too many >R cells and DO loops for the 6502 (a frame of %d bytes, at most 255)", w->name, m->frame);
     m->loops = xcalloc((size_t)d->nloops + 1, sizeof(SLoop));
+    m->rzs = xcalloc((size_t)d->code.n + 1, 1);
     choose_loop_regs(m, d);
+    choose_rzs(m, d);
     vg_body(&m->b, d, &body);
     free(m->loops);
     m->loops = NULL;
+    free(m->rzs);
+    m->rzs = NULL;
+    free(m->noptr);
+    m->noptr = NULL;
+    /* the cells only if the code uses them: loops and >R values in the zero page need none */
+    if (m->stat) {
+        char f[GEN_MAX_LABEL + 8];
+        snprintf(f, sizeof f, "%s__f", m->b.wl);
+        if (body.s && gen_names_label(body.s, f)) buf_printf(&m->b.vars, "%s: .block %d\n", f, m->frame);
+        m->frame = 0;
+    } else if (m->frame && !(body.s && strstr(body.s, "zfp"))) m->frame = 0;
     m->b.out = &full;
     buf_printf(&full, "\n; ---- %s", w->name);
     if (w->loc.file) buf_printf(&full, "   (%s:%d)", gen_base_name(w->loc.file), w->loc.line);
@@ -834,6 +1027,7 @@ static const struct { const char *name; int size; const char *what; } ZP[] = {
     { "f_x", 1, "X kept" }, { "f_y", 1, "a byte" },
     { "f_r", 4, "the result, packed" },
     { "f_mp", 8, "a product, a quotient" },
+    { "zs0", 2, ">R values in the zero page (choose_rzs)" }, { "zs1", 2, NULL },
 };
 
 static int s_generate(Program *p, Analysis *an, Buf *out)

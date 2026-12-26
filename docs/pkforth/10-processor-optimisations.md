@@ -8,7 +8,7 @@ What the back ends do with the IR that [chapter 9](09-optimisations.md) produced
 | [10.b eZ80](10b-ez80.md) | `src/ez80/` | 24 bits | the Z80's instructions at 24 bits, a loop index in BC, the frame's base kept across labels |
 | [10.c 68000](10c-m68k.md) | `src/m68k/` | 32 bits | six data registers for the stack, three at a loop's start, three loop indexes in registers, shifts for `*` `/` `MOD` |
 | [10.d LH5801](10d-lh5801.md) | `src/lh5801/` | 16 bits | two registers, byte-wise arithmetic through A, static cells for words that are not recursive, flags kept across the moves that need A |
-| [10.e 6502](10e-6502.md) | `src/m6502/` | 16 bits | six registers in the zero page, operations in place, three loop indexes in the zero page, four items at a loop's start, shifts for `*` `/` `MOD` |
+| [10.e 6502](10e-6502.md) | `src/m6502/` | 16 bits | six registers in the zero page, operations in place, three loop indexes in the zero page, four items at a loop's start, loops that count their turns or run on an address, `>R` in the zero page, shifts for `*` `/` `MOD` |
 
 The runtime model that the code follows (where the TOS, the data stack and the return stack are) is in [chapter 4](04-runtime-model.md), with a page for each processor.
 
@@ -103,7 +103,7 @@ What each back end does, beyond the engine:
 | A `DO` loop's index in a register | BC, in an innermost loop whose body leaves BC alone, when that is cheaper | BC, in an innermost loop whose body calls no word | D5, D4, D3: three nested loops whose bodies call no word | no: in static cells, or the frame of a recursive word | zi0, zi1, zi2 in the zero page: three nested loops whose bodies call no word |
 | Items in registers at a loop's start | 2 | 2 | 3 | 2 (1 with a frame) | 4 |
 | A constant limit | in the code | in the code | in the code | in the code | in the code |
-| Loops counting down (`djnz`), loops over tables on an address, `>R` in BC | yes ([10.a.3](10a-z80.md#10a3-loops)) | | | | |
+| Loops that count their turns, loops over tables on an address, `>R` in a register | yes: `djnz` or `dec bc`, `>R` in BC ([10.a.3](10a-z80.md#10a3-loops)) | | | | yes: `INC`/`BNE` up to 0, two `>R` values in zs0 and zs1 ([10.e.3](10e-6502.md#10e3-loops), [10.e.1](10e-6502.md#10e1-words-and-their-frame)) |
 | Peephole | push/pop pairs, copies back, jumps, redundant loads, `djnz`, `jr` with `--size` ([10.a.4](10a-z80.md#10a4-labels-and-the-peephole-pass)) | the TOS pushed then popped, popped then pushed, pushed then popped into DE, `ret cc` | the TOS pushed and popped, an operation with an immediate, `@` at a constant address, a `tst` that the instruction before made useless | a push and a pop, an `INC` undone by a `DEC` | push/pop pairs, an `INX` undone by a `DEX`, `PHP`/`PLP` and `PLP`/`PHP` pairs, a `CMP #0` after a load, redundant loads of A, jumps to the next line ([10.e.4](10e-6502.md#10e4-labels-flags-and-the-peephole-pass)) |
 
 The same word on each processor (`--no-opt`, so that it is not inlined), a loop that keeps both its items in registers ([10.4](#104-registers-at-labels)):
@@ -122,8 +122,8 @@ The benchmarks of [12](12-testing-the-compiler.md) (`python3 pkforth/tests/bench
 |---|---|---|---|---|---|
 | `fib` | 2,265,743 (75 bytes) | 1,291,566 (116) | 2,167,196 (104) | 4,389,085 (130) | 2,484,586 (204) |
 | `nqueens` | 1,194,427 (245) | 775,967 (434) | 933,922 (322) | 2,183,553 (450) | 777,496 (516) |
-| `sieve` | 3,368,950 (8,339) | 1,702,856 (8,465) | 2,270,506 (8,374) | 6,814,690 (8,532) | 2,439,911 (8,604) |
-| `bubble` | 12,978,391 (968) | 6,559,709 (1,356) | 7,827,542 (1,506) | 30,022,211 (1,294) | 8,299,307 (1,233) |
+| `sieve` | 3,368,950 (8,339) | 1,702,856 (8,465) | 2,270,506 (8,374) | 6,814,690 (8,532) | 2,439,911 (8,600) |
+| `bubble` | 12,978,391 (968) | 6,559,709 (1,356) | 7,827,542 (1,506) | 30,022,211 (1,294) | 7,070,757 (1,415) |
 
 The cycles of different processors do not compare as times: each machine's clock decides that (the Z80 of the PC-G850VS runs at 8 MHz, the eZ80 of the TI-84 Plus CE at 48 MHz). They compare the code: the eZ80 takes a third to a half fewer cycles than the Z80, the 68000 from 4 % (`fib`) to 40 % (`bubble`) fewer, the LH5801, which computes a byte at a time through A, about twice as many, and the 6502, a byte at a time too but on registers in its zero page, from 10 % more (`fib`) to 36 % fewer (`bubble`).
 

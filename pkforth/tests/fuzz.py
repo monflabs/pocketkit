@@ -114,6 +114,12 @@ def gen_word(rnd, name, depth_target=3, callees=()):
         if depth >= 4 and rnd.random() < 0.5:
             out.append(rnd.choice(["2SWAP", "2OVER 2DROP", "3 PICK +", "2OVER NIP +"]))
             return
+        if allow_ctrl and depth >= 1 and rnd.random() < 0.3:
+            t = rnd.choice(TABLES)
+            while STANDARD_ONLY and t in NONSTANDARD:
+                t = rnd.choice(TABLES)
+            out.append(t)
+            return
         if allow_ctrl and depth >= 1:
             n = rnd.randint(0, 4)
             out.append(f"{n} 0 ?DO I + LOOP" if rnd.random() < 0.5 else f"{n} 0 ?DO DUP I + VA +! LOOP")
@@ -137,7 +143,18 @@ def gen_word(rnd, name, depth_target=3, callees=()):
 # templates outside Forth 2012: R@ inside DO ... LOOP reading a value pushed with >R before
 # the loop. pkforth keeps the loop control elsewhere, so R@ sees that value; Forth850 keeps
 # the index and limit on the return stack, so R@ gets loop data. Left out when standard_only is set (a comparison with Forth850).
-NONSTANDARD = {"DUP >R 3 0 DO R@ + LOOP R> -"}
+NONSTANDARD = {"DUP >R 3 0 DO R@ + LOOP R> -", ">R 0 6 0 DO TB I CELLS + @ R@ XOR + LOOP R> +"}
+# loops over the table TB (16 cells, cleared at compile time) whose I is only an address in it,
+# which a back end may run on the address (strength reduction): cells and bytes, constant and
+# variable counts, DO and ?DO, the base before or after I, a nested loop, >R across one.
+# Net stack effect 0, need depth >= 1.
+TABLES = [
+    "DUP 8 0 DO DUP TB I CELLS + ! 1+ LOOP DROP", "0 8 0 DO TB I CELLS + @ + LOOP +",
+    "DUP 7 AND 0 ?DO DUP TB I CELLS + +! LOOP", "DUP 15 AND 0 ?DO I TB + C@ + LOOP",
+    "0 16 4 DO TB I + C@ XOR LOOP +", "DUP 3 AND 1+ 0 DO TB I 2* + @ + LOOP",
+    "0 4 0 DO 4 0 DO TB I CELLS + @ J + + LOOP LOOP +", ">R 0 6 0 DO TB I CELLS + @ R@ XOR + LOOP R> +",
+    "DUP 5 AND 0 ?DO DUP TB I + C! LOOP", "VC C@ 7 AND 8 + 2 ?DO I CELLS TB + @ XOR LOOP",
+]
 STANDARD_ONLY = False
 WIDE = False            # cells wider than 16 bits: no template in WRAPS
 # loops that can wrap around: 65534 turns with 16-bit cells, 2^24 - 2 with 24 and 2^32 - 2 with
@@ -148,6 +165,7 @@ WRAPS = {"DUP 5 AND 2 SWAP ?DO 7 XOR LOOP", "DUP PSUM DROP"}
 def gen_program(rnd, nwords=8):
     lines = ["VARIABLE VA  VARIABLE VB  VARIABLE VC  1234 VA !  -77 VB !  200 VC !", "42 CONSTANT K",
              "VARIABLE RP", ": R, ( x -- ) RP @ ! 1 CELLS RP +! ;",
+             "CREATE TB 16 CELLS ALLOT  TB 16 CELLS 0 FILL",
              ": RSUM ( n -- n ) DUP 0> IF DUP 1- RECURSE + THEN ;",
              ": PMIX ( a b -- c ) 2DUP > IF - ELSE + THEN 3 * >R R@ 7 / R> XOR 2DUP 2DROP DUP 2/ + 5 MOD ;",
              ": PSUM ( n -- s ) 0 SWAP 0 ?DO I + I 3 AND IF 1+ THEN LOOP 1000 MIN ;",
