@@ -18,7 +18,7 @@ exactly that. Blocks without such a line are not run.
 pkforth's options for an example: a "\\ pkforth OPTIONS" line in it, or, for all the examples
 that follow in the page, a line "<!-- pkforth: OPTIONS -->" (an empty one ends them).
 
-Examples of the PC-G850VS pages (08b-g850-words.md and 08a-g850.md), and any
+Examples of the PC-G850VS pages (08a-1-g850-words.md and 08a-g850.md), and any
 in a heading marked (G), are
 skipped here: Sharp-PC-G850VS/forth/doc_examples.py compiles them with --target g850 and runs
 those that say what they print on rt850, comparing the screen.
@@ -52,7 +52,7 @@ def pages():
 
 def g850_page(path):
     """the PC-G850VS pages, whose examples need --target g850"""
-    return os.path.normpath(path) in (os.path.join(DOCS, "08b-g850-words.md"), os.path.join(DOCS, "08a-g850.md"))
+    return os.path.normpath(path) in (os.path.join(DOCS, "08a-1-g850-words.md"), os.path.join(DOCS, "08a-g850.md"))
 
 
 def page_name(path, line):
@@ -133,7 +133,7 @@ def check_links(path, text):
             errs.append("%s: link to %s, which does not exist" % (me, f))
         elif anchor and f.endswith(".md") and anchor[1:] not in page_ids(open(full, encoding="utf-8").read()):
             errs.append("%s: link to %s%s, which does not exist" % (me, f, anchor))
-    if me == "05-words.md" or re.match(r"10[a-j]-", me):
+    if me == "05-words.md" or re.match(r"08[a-h]-", me):
         anchors = re.findall(r'<a id="([^"]+)"></a>', text)
         for a in sorted(set(a for a in anchors if anchors.count(a) > 1)):
             errs.append("%s: two entries with the id %s" % (me, a))

@@ -53,7 +53,7 @@ The instructions of each processor:
 - **Z80:** every documented instruction, and those that use IXH, IXL, IYH and IYL.
 - **eZ80:** ADL mode only (24-bit addresses: `jp`, `call`, `ld rr,nn` and `ld (nn)` take 3 bytes), with the eZ80's own instructions: `ld rr,(hl)` and `ld (hl),rr`, `ld rr,(ix+d)` and back, `lea`, `pea`, `mlt`, `tst`, `in0`, `out0`, `ld mb,a`, `slp`, `stmix`, `rsmix`. Of the mode suffixes, only `.sil` is taken, on `add`, `adc` and `sbc hl,rr` (`rr` not `sp`): 16-bit arithmetic with the carry out of bit 15, for the Z80's float routines. The others (`.lil`, `.sis`...) are not, and nor are `ld b,b`, `ld c,c`, `ld d,d` and `ld e,e`, whose opcodes are the suffixes.
 - **68000:** the 68000's instructions and addressing modes, with the sizes `.b`, `.w` and `.l`. Not taken: the 68010's and later, `movep`, `abcd`, `sbcd`, `nbcd`, `chk`, `tas`, `reset`, `move usp`.
-- **LH5801:** every instruction, with `(X)` for memory in ME0 and `#(X)` for ME1. The encodings come from MAME's LH5801 disassembler ([8.i](08i-lh5801.md#8i7-assembling)).
+- **LH5801:** every instruction, with `(X)` for memory in ME0 and `#(X)` for ME1. The encodings come from MAME's LH5801 disassembler ([8.g](08g-lh5801.md#8g7-assembling)).
 
 ## 13.3 How it assembles
 
@@ -68,7 +68,7 @@ A program that passes the end of the processor's memory (FFFFh for the Z80 and t
 
 ## 13.4 Relocations
 
-A TI-92 Plus program is loaded anywhere in RAM, so AMS adds the program's address to every 32-bit field that holds an address of the program. The assembler lists those fields: each value carries a count of the program's labels in it, so `lab`, `lab+4` and `lab2-lab+lab` are addresses and `lab2-lab` is a number. A field whose value is neither (`lab*2`) cannot be moved, and a `.9xz` with one is refused. The `.9xz` holds the list as AMS's relocation table ([8.h](08h-ti92p.md#8h1-the-program)).
+A TI-92 Plus program is loaded anywhere in RAM, so AMS adds the program's address to every 32-bit field that holds an address of the program. The assembler lists those fields: each value carries a count of the program's labels in it, so `lab`, `lab+4` and `lab2-lab+lab` are addresses and `lab2-lab` is a number. A field whose value is neither (`lab*2`) cannot be moved, and a `.9xz` with one is refused. The `.9xz` holds the list as AMS's relocation table ([8.f](08f-ti92p.md#8f1-the-program)).
 
 ## 13.5 Testing
 

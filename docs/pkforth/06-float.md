@@ -21,7 +21,7 @@ Which to choose:
 - **`f32`**, the default, is the fastest and the smallest, and its floats mix with the data stack's other values: a float is a double's two cells, so `2DUP` and `2@` work on it, as in Forth850.
 - **`f32-stack`** gives the floats a stack of their own, as the standard and most Forths do: `1E 2E F+` leaves nothing on the data stack. It costs some speed and about 400 bytes ([6.6](#66-speed)).
 - **`f64`** and **`f64-stack`**, for 16 digits, are 6 to 27 times slower than single precision ([6.6](#66-speed)), and a program that uses the main float words takes 3.5 to 7.5 KB more ([6.7](#67-size)).
-- **`bcd`** computes as BASIC does, in decimal, with BASIC's functions (`FSQRT` `FSIN` `FLN` `F**`…), and shares BASIC's variables ([8.b.10](08b-g850-words.md#8b10-basics-numbers)). It is the slowest: BASIC's routines are about 17 times slower than `f32` ([8.c.5](08c-g850-performance.md#8c5-the-sieve-integers-floats-basics-numbers-and-basic)).
+- **`bcd`** computes as BASIC does, in decimal, with BASIC's functions (`FSQRT` `FSIN` `FLN` `F**`…), and shares BASIC's variables ([8.a-1.10](08a-1-g850-words.md#8a-110-basics-numbers)). It is the slowest: BASIC's routines are about 17 times slower than `f32` ([8.a-2.5](08a-2-g850-performance.md#8a-25-the-sieve-integers-floats-basics-numbers-and-basic)).
 
 ## 6.2 IEEE 754
 
@@ -41,7 +41,7 @@ A float's bits are IEEE's: the sign, then the exponent, then the fraction, the h
 - **`f64`, on the data stack:** four cells of 16 bits each, the highest on top, sign-extended: `x0 x1 x2 x3`, x0 the lowest 16 bits.
 - **In memory** (`F!` `F@` `F,` `FVARIABLE`): the same cells as `2!` stores a double, the highest first, each in the processor's byte order. On the Z80, 1.0 is the bytes `80 3F 00 00`, neither a big-endian nor a little-endian float; on the LH5801 `3F 80 00 00`; with the 68000's 32-bit cells, a float takes 8 bytes. A float's memory is to be read with `F@`.
 - **On a float stack** (`f32-stack`, `f64-stack`): the same cells, laid out as they would be on the data stack, in a buffer of their own that grows down. A cell `(FSP)` holds the address of the top float.
-- **`bcd`:** BASIC's 8 bytes, 12 BCD digits with the exponent and the sign ([8.b.10](08b-g850-words.md#8b10-basics-numbers)), on a stack below the return stack ([8.a](08a-g850.md)).
+- **`bcd`:** BASIC's 8 bytes, 12 BCD digits with the exponent and the sign ([8.a-1.10](08a-1-g850-words.md#8a-110-basics-numbers)), on a stack below the return stack ([8.a](08a-g850.md)).
 
 ## 6.4 Where the code is
 
@@ -52,9 +52,9 @@ A float's bits are IEEE's: the sign, then the exponent, then the fraction, the h
 | Processor | Files | How |
 |---|---|---|
 | Z80 | `rt/z80/fmath_*.asm` (the arithmetic, rounding and packing, the special values), `fop_*.asm` (the words' entries), `fcmp.asm`, `fscale.asm`, `fstack.asm` | the operands in BCDE and BCDE′, with 16-bit additions and shifts; the multiplication by shift and add ([10.a.8](10a-z80.md#10a8-floating-point)) |
-| eZ80 | `rt/ez80/`: the Z80's code in ADL mode, `fop.asm` for the entries | the 16-bit operations take the `.sil` suffix ([8.e](08e-ez80.md)) |
+| eZ80 | `rt/ez80/`: the Z80's code in ADL mode, `fop.asm` for the entries | the 16-bit operations take the `.sil` suffix ([8.c](08c-ez80.md)) |
 | 68000 | `rt/m68k/fadd.asm` `fmul.asm` `fdiv.asm` `fint.asm` `fconv.asm` `fcmp.asm` `fmath.asm`… | the float in one register; `MULU` and `DIVU` for the significands |
-| LH5801 | `rt/lh5801/fadd.asm` `fmul.asm` `fdiv.asm` `fint.asm` `fconv.asm` `fcmp.asm` `fmath.asm`… | the floats in scratch memory, a byte at a time ([8.i](08i-lh5801.md)) |
+| LH5801 | `rt/lh5801/fadd.asm` `fmul.asm` `fdiv.asm` `fint.asm` `fconv.asm` `fcmp.asm` `fmath.asm`… | the floats in scratch memory, a byte at a time ([8.g](08g-lh5801.md)) |
 
 The comparisons have one routine of their own (`fcmp.asm`): `(FCMP)` `( r1 r2 -- n )` gives -1, 0 or 1 as r1 is below, equal to or above r2, and 2 when one of them is a NaN. `F=` is `(FCMP) 0=`, `F<` is `(FCMP) -1 =`, `F<=` is `(FCMP) 1+ 2 U<`, and so on.
 
@@ -120,7 +120,7 @@ The time of each word, in each format, on each processor's simulator ([8](08-pla
 - **The float stack** costs most where the data stack is fastest: on the Z80, whose data stack is its hardware stack, `F+` takes 60% longer on a float stack; on the eZ80 40%, on the 68000 15%, on the LH5801 3%. Moving floats (`FSWAP` `FDUP` `FOVER`) costs 4 to 6 times more there than on the data stack.
 - **Double precision** is 6 to 27 times slower than single precision: the most on the Z80 and the eZ80, whose single-precision routines are quick; the least on the 68000, which multiplies 16 bits by 16 in one instruction, and on the LH5801, whose single precision is already slow.
 - **Printing.** On the Z80, `F.` takes about 160,000 T-states (20 ms) in double precision, and `>FLOAT` about 225,000 for 17 digits.
-- **BASIC's numbers**, on the PC-G850VS: `F+` takes 4,700 to 9,000 T-states ([8.b.10](08b-g850-words.md#8b10-basics-numbers)).
+- **BASIC's numbers**, on the PC-G850VS: `F+` takes 4,700 to 9,000 T-states ([8.a-1.10](08a-1-g850-words.md#8a-110-basics-numbers)).
 
 ## 6.7 Size
 

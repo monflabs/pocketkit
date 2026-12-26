@@ -1,8 +1,8 @@
-# 8.f TI-84 Plus CE (`--target ti84ce`)
+# 8.d TI-84 Plus CE (`--target ti84ce`)
 
-The TI-84 Plus CE (and the TI-83 Premium CE) has an eZ80 at 48 MHz and TI-OS, which runs assembly programs in ADL mode. pkforth compiles for it with the eZ80 back end ([8.e](08e-ez80.md)): 24-bit cells, IEEE floats.
+The TI-84 Plus CE (and the TI-83 Premium CE) has an eZ80 at 48 MHz and TI-OS, which runs assembly programs in ADL mode. pkforth compiles for it with the eZ80 back end ([8.c](08c-ez80.md)): 24-bit cells, IEEE floats.
 
-**Untested on a calculator.** The code pkforth writes for this target runs in pkforth's tests on ez80sim, with stand-ins for the four TI-OS routines it calls ([below](#8f5-testing-without-a-calculator)). TI-OS itself has not run it.
+**Untested on a calculator.** The code pkforth writes for this target runs in pkforth's tests on ez80sim, with stand-ins for the four TI-OS routines it calls ([below](#8d5-testing-without-a-calculator)). TI-OS itself has not run it.
 
 ```sh
 pkforth/pkforth --target ti84ce prog.fs -o prog.8xp    # program PROG
@@ -10,7 +10,7 @@ pkforth/pkforth --target ti84ce prog.fs -o prog.8xp    # program PROG
 
 Send `prog.8xp` with TI Connect CE or tilp, then run it from the home screen with `Asm(prgmPROG)` (TI-OS 5.3 and earlier) or from a shell such as Cesium.
 
-## 8.f.1 The program
+## 8.d.1 The program
 
 The addresses below are those of CE-Programming's include file, `src/include/ti84pce.inc` in its toolchain; the comments of the generated file name them as `ti.NAME`.
 
@@ -20,7 +20,7 @@ The addresses below are those of CE-Programming's include file, `src/include/ti8
 | Size | at most 65,230 bytes (what convbin accepts) |
 | `.8xp` | `-o prog.8xp` (and `--name NAME`, by default the file's name in capitals, at most 8 characters): a protected program, in the layout convbin writes |
 
-## 8.f.2 Start and end
+## 8.d.2 Start and end
 
 The code after the header:
 1. saves SP; the return stack is TI-OS's own (`ti.stackBot`..`ti.stackTop`, 4 KB);
@@ -31,7 +31,7 @@ The code after the header:
 
 At the end it puts SP and IY back, clears a pending ON key (`ti.onInterrupt` in `ti.onFlags`), turns interrupts on and returns to TI-OS.
 
-## 8.f.3 Memory map
+## 8.d.3 Memory map
 
 | Address | What |
 |---|---|
@@ -41,7 +41,7 @@ At the end it puts SP and IY back, clears a pending ON key (`ti.onInterrupt` in 
 | D1987Eh–D1A87Dh | the return stack: TI-OS's stack |
 | D1A87Fh | the program: header, code, data, runtime routines |
 
-## 8.f.4 Console
+## 8.d.4 Console
 
 `rt/ez80/targets/ti84ce/console.asm`. `rt_emit` keeps every register and sets IY to `ti.flags` for TI-OS:
 - LF (0Ah, `CR`) calls `ti.NewLine`;
@@ -50,7 +50,7 @@ At the end it puts SP and IY back, clears a pending ON key (`ti.onInterrupt` in 
 
 There are no input words, no cursor words and no BREAK test (the ON key) yet.
 
-## 8.f.5 Testing without a calculator
+## 8.d.5 Testing without a calculator
 
 `ez80sim --ti84ce` loads the program at D1A87Fh, checks the header and starts after it, with IY = `ti.flags` and interrupts on, as TI-OS does. A call to `ti.PutC` writes A to stdout, `ti.NewLine` writes a line feed, and `ti.ClrScrnFull` and `ti.HomeUp` do nothing. Each stand-in first checks that IY holds `ti.flags` and that interrupts are off; if not, the machine stops there (`halt at 0207B8h`). The tests run on it like on the plain eZ80:
 

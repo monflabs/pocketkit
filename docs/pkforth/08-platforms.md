@@ -4,14 +4,14 @@ pkforth compiles the same Forth for eight machines, chosen with `--target`. A pl
 
 | Page | `--target` | Processor | What it is |
 |---|---|---|---|
-| [8.a PC-G850V and PC-G850VS](08a-g850.md) | `g850` (the default) | Z80 | Sharp's pocket computers: their ROM, screen, keyboard, BREAK key and 132 words of their own ([8.b](08b-g850-words.md)), how fast they run ([8.c](08c-g850-performance.md)) |
-| [8.d Plain Z80](08d-z80.md) | `z80` | Z80 | a Z80 with 64 KB of RAM and a console on I/O port 1: pkforth's test machine, emulated by z80sim |
-| [8.e Plain eZ80](08e-ez80.md) | `ez80` | eZ80 | the same with an eZ80 in ADL mode and 16 MB: the eZ80 back end's test machine, ez80sim |
-| [8.f TI-84 Plus CE](08f-ti84ce.md) | `ti84ce` | eZ80 | a program for TI-OS, packed as a `.8xp`; untested on a calculator |
-| [8.g Plain 68000](08g-m68k.md) | `m68k` | 68000 | a 68000 with 16 MB and a console byte at FFFF01h: the 68000 back end's test machine, m68ksim |
-| [8.h TI-92 Plus](08h-ti92p.md) | `ti92p` | 68000 | a program for AMS, relocated where AMS loads it, packed as a `.9xz`; untested on a calculator |
-| [8.i Plain LH5801](08i-lh5801.md) | `lh5801` | LH5801 | an LH5801 with 64 KB and a console byte at F001h in ME1: the LH5801 back end's test machine, lh5801sim |
-| [8.j Sharp PC-1500](08j-pc1500.md) | `pc1500` | LH5801 | machine code called from BASIC, printing on the display through the ROM; untested on a PC-1500 |
+| [8.a PC-G850V and PC-G850VS](08a-g850.md) | `g850` (the default) | Z80 | Sharp's pocket computers: their ROM, screen, keyboard, BREAK key and 132 words of their own ([8.a-1](08a-1-g850-words.md)), how fast they run ([8.a-2](08a-2-g850-performance.md)) |
+| [8.b Plain Z80](08b-z80.md) | `z80` | Z80 | a Z80 with 64 KB of RAM and a console on I/O port 1: pkforth's test machine, emulated by z80sim |
+| [8.c Plain eZ80](08c-ez80.md) | `ez80` | eZ80 | the same with an eZ80 in ADL mode and 16 MB: the eZ80 back end's test machine, ez80sim |
+| [8.d TI-84 Plus CE](08d-ti84ce.md) | `ti84ce` | eZ80 | a program for TI-OS, packed as a `.8xp`; untested on a calculator |
+| [8.e Plain 68000](08e-m68k.md) | `m68k` | 68000 | a 68000 with 16 MB and a console byte at FFFF01h: the 68000 back end's test machine, m68ksim |
+| [8.f TI-92 Plus](08f-ti92p.md) | `ti92p` | 68000 | a program for AMS, relocated where AMS loads it, packed as a `.9xz`; untested on a calculator |
+| [8.g Plain LH5801](08g-lh5801.md) | `lh5801` | LH5801 | an LH5801 with 64 KB and a console byte at F001h in ME1: the LH5801 back end's test machine, lh5801sim |
+| [8.h Sharp PC-1500](08h-pc1500.md) | `pc1500` | LH5801 | machine code called from BASIC, printing on the display through the ROM; untested on a PC-1500 |
 
 `pkforth --target help` lists them. The words of [chapter 5](05-words.md) work on every platform; the words on a platform's page work only there ([8.3](#83-machine-words)).
 
@@ -36,7 +36,7 @@ The four plain machines exist for pkforth's tests: each is the simplest machine 
 
 | Platform | Stacks | `EMIT` | Input | BREAK | Words of its own |
 |---|---|---|---|---|---|
-| `g850` | below the end of the USER area | the ROM's screen, with Forth850's cursor, wrapping and scrolling | `KEY`, `GETKEY`, `INKEY`, `ACCEPT`… | tested on every backward branch | 132 ([8.b](08b-g850-words.md)), `--float bcd` |
+| `g850` | below the end of the USER area | the ROM's screen, with Forth850's cursor, wrapping and scrolling | `KEY`, `GETKEY`, `INKEY`, `ACCEPT`… | tested on every backward branch | 132 ([8.a-1](08a-1-g850-words.md)), `--float bcd` |
 | `z80` | the top of the 64 KB | I/O port 1 | none | none | none |
 | `ez80` | E00000h and F00000h | I/O port 1 | none | none | none |
 | `ti84ce` | TI-OS's scratch RAM and stack | TI-OS's `PutC` | none | not yet (the ON key) | none |
@@ -128,10 +128,10 @@ What differs, in each processor's page:
 
 | Simulator | Memory | Console | `--org` (default) | N counts | Page |
 |---|---|---|---|---|---|
-| z80sim | 64 KB | I/O port 1 | 0100h | T-states | [8.d](08d-z80.md#8d6-z80sim) |
-| ez80sim | 16 MB | I/O port 1 | 000100h | bus cycles, roughly | [8.e](08e-ez80.md#8e6-ez80sim) |
-| m68ksim | 16 MB | the byte at FFFF01h | 001000h | clock cycles | [8.g](08g-m68k.md#8g7-m68ksim) |
-| lh5801sim | 64 KB of ME0, 64 KB of ME1 | the byte at F001h in ME1 | 0100h | cycles | [8.i](08i-lh5801.md#8i8-lh5801sim) |
+| z80sim | 64 KB | I/O port 1 | 0100h | T-states | [8.b](08b-z80.md#8b6-z80sim) |
+| ez80sim | 16 MB | I/O port 1 | 000100h | bus cycles, roughly | [8.c](08c-ez80.md#8c6-ez80sim) |
+| m68ksim | 16 MB | the byte at FFFF01h | 001000h | clock cycles | [8.e](08e-m68k.md#8e7-m68ksim) |
+| lh5801sim | 64 KB of ME0, 64 KB of ME1 | the byte at F001h in ME1 | 0100h | cycles | [8.g](08g-lh5801.md#8g8-lh5801sim) |
 
 ## 8.5 Adding a platform
 
