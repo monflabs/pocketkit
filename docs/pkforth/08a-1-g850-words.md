@@ -1,12 +1,12 @@
-# 8.a-1 PC-G850VS words
+# 8.a-1 PC-G850V/VS words
 
 The words that only the PC-G850V and PC-G850VS have: the cursor, keyboard, screen, sound, graphics, time and system, file, serial-port and printer words, and BASIC's numbers. The words of [chapter 5](05-words.md) work on every target; the machine itself (memory map, screen, BREAK, the ROM, errors) is described on its platform page, [8.a](08a-g850.md).
 
-These words exist only on this machine. They are **(G)**: with `--target z80` a program that uses one does not compile, and the error points at the use (`LINE is only available with --target g850`). A machine word runs only in compiled code: outside definitions, at compile time, it is an error (`BEEP is a machine word: it runs only in compiled code, not at compile time`). A definition that is never called is not compiled, so the words of this page that are primitives (`X!`, `BEEP`, `B+`…) are not checked in it; those written in Forth in `lib/targets/g850/prelude.fs` (`LINE`, `PSET`, `OPEN-FILE`, `LEFT$`…) are reported at once, even there ([4.8](04-runtime-model.md#machine-words)).
+These words exist only on this machine, and are marked **(G)**. They are machine words ([8.3](08-platforms.md#83-machine-words)): on another target a program that uses one does not compile (`LINE is only available with --target g850`), and they run only in compiled code. Some are primitives (`X!`, `BEEP`…), the others are written in Forth in `lib/targets/g850/prelude.fs` (`LINE`, `PSET`, `OPEN-FILE`, `LEFT$`…).
 
 Those that also exist in Forth850 (the cursor and keyboard words, `BEEP`, `DRAW`, `VIEW`, `REVERSE`, `EDIT`, `ACCEPT`) behave as in Forth850: `Sharp-PC-G850VS/forth/machinecheck.py` runs the same programs, with the same keys, in both and compares the screens. The others are new. **They keep the names of the machine's BASIC**, so that whoever knows the PC-G850's BASIC, or its manual, finds them at once: `PSET`, `PRESET`, `POINT`, `LINE`, `CIRCLE`, `PAINT`, `GCURSOR` and `GPRINT` are BASIC's commands, and they draw the same thing, since they call the same routines in ROM. The arguments are BASIC's, in Forth's order: `PSET (10,20)` becomes `10 20 PSET`. Where Forth needs one word per form, the name says which form of BASIC's command it is: `BOX` and `BOXF` are `LINE` with its `B` and `BF` options, and `GMODE` and `GPATTERN` set what BASIC passes as the mode and pattern arguments (they are the ROM's names for these two settings). `SOUND` is BASIC's `BEEP n,tone,length`, renamed because `BEEP` already exists in Forth850 with no arguments. The file words keep the Forth 2012 names (`OPEN-FILE`, `READ-LINE`…), which Forth programmers already know. The table in [8.a-1.6](#8a-16-graphics) gives the BASIC form of each graphics word. Names in parentheses, such as `(PSET)` or `(FINIT)`, are internal parts of these words.
 
-The examples compile with `--target g850`; those that say what they print are run on rt850, which compares the screen ([Testing](08a-g850.md#8a11-testing)).
+The examples compile with `--target g850`; those that say what they print are run on rt850, which compares the screen ([8.a.10](08a-g850.md#8a10-testing)).
 
 ## 8.a-1.1 Summary
 
@@ -171,7 +171,7 @@ The `F` words, `DEGREE`, `RADIAN` and `GRAD`, and `B@` `B!` of a number need `--
 
 ## 8.a-1.2 Cursor
 
-The PC-G850VS screen has 24 columns (x 0–23) and 6 rows (y 0–5). They are the cursor of `EMIT` ([Screen output](08a-g850.md#8a4-screen-output)).
+The screen has 24 columns (x 0–23) and 6 rows (y 0–5). They are the cursor of `EMIT` ([8.a.5](08a-g850.md#8a5-screen-output)).
 
 <a id="at-minus-xy"></a>
 ### `AT-XY` `( x y -- )` (G)
@@ -533,17 +533,7 @@ The RAM disk's data files (the DAT files of BASIC's `OPEN`, `PRINT #` and `INPUT
 - **Two files** at most can be open; a fileid is the ROM's file number, 2 or 3.
 - **A file does not grow:** its room is fixed when it is created, by `FILE-SIZE-NEW`. Writing past it gives the ior 77h.
 - `CREATE-FILE` and `DELETE-FILE` close the open files (the ROM moves the RAM disk). Create the files first, then open the others.
-- **An ior** is 0 on success, else the ROM's error code, the one BASIC would report. These were seen on rt850:
-
-  | ior | When |
-  |---|---|
-  | 10h | a bad name |
-  | 12h | reading a file open for writing, or writing a file open for reading |
-  | 60h | `CREATE-FILE`: not enough memory |
-  | 77h | writing past the room of the file |
-  | 85h | the file is not open (for example after a `CREATE-FILE` closed it) |
-  | 86h | `OPEN-FILE`: the file is open already, or two files are open |
-  | 94h | `OPEN-FILE`, `DELETE-FILE`: no such data file |
+- **An ior** is 0 on success, else the ROM's error code, the one BASIC would report: the table is in [8.a.8](08a-g850.md#8a8-errors).
 
 <a id="r-slash-o"></a>
 ### `R/O` `( -- fam )` (G)
@@ -750,7 +740,7 @@ Without `--float bcd`, the floats are IEEE binary floats ([5.12](05-words.md#512
 
 <!-- pkforth: --float bcd -->
 
-- **The float stack.** BASIC's numbers live on a stack of their own, 8 bytes each, as floats do with `--float f32-stack`; the stack comments show it as `F:`. `2E FSQRT` leaves √2 on the float stack and nothing on the data stack (`S>F`, `F>S` and the comparisons move values between the two). It holds 16 numbers, 128 bytes; `--fstack N` changes that. Only a program that uses floats has one, placed below the other stacks ([8.a](08a-g850.md#8a3-memory-map)), and nothing checks its depth at run time.
+- **The float stack.** BASIC's numbers live on a stack of their own, 8 bytes each, as floats do with `--float f32-stack`; the stack comments show it as `F:`. `2E FSQRT` leaves √2 on the float stack and nothing on the data stack (`S>F`, `F>S` and the comparisons move values between the two). It holds 16 numbers, 128 bytes; `--fstack N` changes that. Only a program that uses floats has one, placed below the other stacks ([8.a.4](08a-g850.md#8a4-memory-map)), and nothing checks its depth at run time.
 - **Literals.** `1.5E`, `-2E-3`, `1.5E3`, and `1.5D3` as BASIC also writes it. A literal is converted when the program is compiled, so it costs only a copy at run time. As in BASIC, the digits after the tenth are dropped, not rounded (`1.2345678905E` is 1.234567890), and a number smaller than 1E-99 is 0. A number larger than 9.999999999E99 is a compile error. `FCONSTANT`, `FVARIABLE`, `FLITERAL` and `F,` take 8 bytes; `FLOATS` is `8 *`.
 - **At compile time.** The float words compute only in compiled code: outside a definition, the evaluator handles literals, `FCONSTANT`, `FDUP` `FDROP` `FSWAP` `FOVER` `F@` and `F!`, and any other float word is a compile error.
 - **Printing.** `F.` prints as it does with every format ([5.12](05-words.md#512-floating-point)), with 10 digits ([`PRECISION`](05-words.md#precision) is 10): `1024E F.` prints `1024.`. [`STR$`](#str-dollar) gives the text that BASIC's `PRINT` and `STR$` show (`1024`), and is about 5 times faster than `F.`.
@@ -770,7 +760,7 @@ Without `--float bcd`, the floats are IEEE binary floats ([5.12](05-words.md#512
 
 `FSQRT`, the trigonometric, hyperbolic and logarithmic functions, `F**` and `FALOG` have the names of the Forth standard; `FSGN`, `FPI`, `FMOD`, `FCUR`, `FSQU`, `FCUB`, `FRCP`, `FFACT`, `FDEG`, `FDMS` and `FRND` are pkforth's, for BASIC's functions that the standard does not have.
 
-**As BASIC computes.** The operators go through the ROM's own routine for them, the one BASIC's evaluator uses, so a series of operations gives what the same expression gives in BASIC, with the 12 digits BASIC keeps between operations: `1E 3E F/ 3E F* 1E F-` gives 0, as `1/3*3-1` does in BASIC. A number is rounded to 10 digits when it is stored in a variable, printed, or compared. `Sharp-PC-G850VS/forth/bfuzz.py` checks this on thousands of random expressions against BASIC's `EVAL` ([Testing](08a-g850.md#8a11-testing)). The one difference it found is in BASIC: the flag that marks a number made by `DMS` can spread to the result of a sum in BASIC, or not, depending on the order of the ROM's internal calls; pkforth gives the same digits, but its sum may not carry the flag. Another comes from BASIC's evaluator, which keeps the exponent of a zero written with one: in BASIC `COS 0E30` is an error (the cosine of a number with exponent 30), while `0E30` is 0 and `0E30 FCOS` is 1.
+**As BASIC computes.** The operators go through the ROM's own routine for them, the one BASIC's evaluator uses, so a series of operations gives what the same expression gives in BASIC, with the 12 digits BASIC keeps between operations: `1E 3E F/ 3E F* 1E F-` gives 0, as `1/3*3-1` does in BASIC. A number is rounded to 10 digits when it is stored in a variable, printed, or compared. `Sharp-PC-G850VS/forth/bfuzz.py` checks this on thousands of random expressions against BASIC's `EVAL` ([8.a.10](08a-g850.md#8a10-testing)). The one difference it found is in BASIC: the flag that marks a number made by `DMS` can spread to the result of a sum in BASIC, or not, depending on the order of the ROM's internal calls; pkforth gives the same digits, but its sum may not carry the flag. Another comes from BASIC's evaluator, which keeps the exponent of a zero written with one: in BASIC `COS 0E30` is an error (the cosine of a number with exponent 30), while `0E30` is 0 and `0E30 FCOS` is 1.
 
 The words of 5.12 that are not BASIC's work as the standard says: `FTRUNC` and `FROUND` (halves to even), `FMAX`, `FMIN`, `D>F`, `F>D`, `REPRESENT` (which rounds halves up, as BASIC prints) and `>FLOAT` (which reads up to 10 digits, as BASIC). `F>S` and `F>D` truncate toward zero; `FLOOR` is BASIC's `INT`.
 
@@ -790,25 +780,7 @@ The words of 5.12 that are not BASIC's work as the standard says: `FTRUNC` and `
 | 60h not enough memory for a variable or an array | -1096 |
 | any other, e | -(1000 + e) |
 
-**Speed.** Each word copies its numbers between the float stack and the ROM's work registers, then calls the ROM, and the ROM's decimal arithmetic takes most of the time. T-states on rt850 (at 8 MHz, 8,000 is 1 ms), measured with several numbers of up to 10 digits, each as the difference between a program with the word and the same program without it; the time depends on the digits:
-
-| Word | T-states | Note |
-|---|---|---|
-| a literal, `B@ A` | 290–310 | a copy of 8 bytes |
-| `B@ AB` | 1,200 | found in BASIC's table by its name |
-| `FDROP` | 100 | |
-| `F+` `F-` | 4,700–9,000 | |
-| `F*` | 10,000–24,000 | |
-| `F/` | 26,000–37,000 | |
-| `FSQRT` | 31,000–53,000 | |
-| `FSIN` | 236,000–283,000 | |
-| `F<` and the other comparisons | 620 | pkforth's own code, not the ROM's |
-| `S>F` | 600–2,300 | pkforth's own code, not the ROM's |
-| `F>S` | 5,400 | for 1234.5 |
-| `STR$` | 14,100 | for 1.234567891 |
-| `F.` | 73,000 | for 1.234567891, with the printing |
-
-IEEE floats (`--float f32`) are faster (`F+` takes about 750 T-states, `F*` about 2,000), but they are binary, with 7 digits.
+**Speed.** Each word copies its numbers between the float stack and the ROM's work registers, then calls the ROM, and the ROM's decimal arithmetic takes most of the time: `F+` takes 4,700 to 9,000 T-states, against about 750 with `--float f32`. The time of each word is in [8.a-2.6](08a-2-g850-performance.md#8a-26-basics-numbers-word-by-word).
 
 **BASIC's variables.** `B@` and `B!` take a name as BASIC writes it, and so does `DIM`:
 
@@ -1143,7 +1115,7 @@ Prints `50.`.
 
 ## 8.a-1.11 BASIC's strings
 
-BASIC's string functions, with BASIC's names, on Forth's strings: a string is an address and a length on the data stack, `( c-addr u )`, as `S"` gives one. They take the same arguments as in BASIC, in the same order, and give the same results: `Sharp-PC-G850VS/forth/bfuzz.py` checks them against BASIC's `EVAL` on random expressions ([Testing](08a-g850.md#8a11-testing)). With `B@` and `B!` ([8.a-1.10](#8a-110-basics-numbers)) they read and write BASIC's string variables. `STR$`, `HEX$`, `DMS$` and `VAL`, which take or give a number, need `--float bcd`; the others work with every float format.
+BASIC's string functions, with BASIC's names, on Forth's strings: a string is an address and a length on the data stack, `( c-addr u )`, as `S"` gives one. They take the same arguments as in BASIC, in the same order, and give the same results: `Sharp-PC-G850VS/forth/bfuzz.py` checks them against BASIC's `EVAL` on random expressions ([8.a.10](08a-g850.md#8a10-testing)). With `B@` and `B!` ([8.a-1.10](#8a-110-basics-numbers)) they read and write BASIC's string variables. `STR$`, `HEX$`, `DMS$` and `VAL`, which take or give a number, need `--float bcd`; the others work with every float format.
 
 - **No copy.** `LEFT$`, `RIGHT$` and `MID$` give a part of the string itself: they only change the address and the length.
 - **New strings.** `CHR$` gives a character of a table of the 256 characters, which does not change. `S+`, `STR$`, `HEX$`, `DMS$` and `INKEY$` write their result into a ring of 1024 bytes: it stays valid while the results made after it total less than 512 characters. To keep a string longer, store it in a variable with `B!`, or copy it with `MOVE`. When its first string is the last result of `S+`, `S+` adds the second one to it in place, as BASIC joins strings in its buffer, so a chain `S+ S+ S+` takes the room of its result only.

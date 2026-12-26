@@ -17,33 +17,22 @@ On every processor:
 - **The top of the data stack (TOS) is in a register.** Most words take their operands there and leave their result there.
 - **The rest of the data stack is in memory**, reached through a register that points to it.
 - **The return stack is the processor's own call stack**, so a word is called with the processor's call instruction and returns with its return instruction. The Z80 is the exception: there the data stack has the processor's stack pointer, SP, and each word handles its return address ([4.a.2](04a-z80.md#4a2-why-sp-is-the-data-stack)).
-- **Between calls, the code keeps more items in registers** than the TOS: the next items, constants, a comparison left in the flags ([chapter 10](10-processor-optimisations.md)). At a call, the stack is put back into its canonical form, the TOS in its register and the rest in memory, so any word can call any other.
+- **Between calls, the code keeps more items in registers** than the TOS: the next items, constants, a comparison left in the flags ([chapter 10](10-processor-optimisations.md)). At a call, the stack is put back into its **standard form**: the TOS in its register and the rest in memory. Every word starts and ends in that form, so any word can call any other.
 
 | | Z80 | eZ80 | 68000 | LH5801 |
 |---|---|---|---|---|
 | TOS | HL | HL | D7 | Y |
 | The rest of the data stack | at SP, growing down | at IX, growing down | at A6, growing down | at U, growing up |
 | Return addresses | on SP, moved out of the way by each word that needs to ([4.a.3](04a-z80.md#4a3-how-calls-are-compiled)) | SP | SP (A7) | S |
-| A word's `>R` cells and `DO` loops | fixed cells, or a frame on a memory return stack in a recursive word | a frame on SP | a frame on SP | fixed cells, or a frame on S in a recursive word |
+| A word's `>R` cells and `DO` loops | static cells, or a frame on a memory return stack in a recursive word | a frame on SP | a frame on SP | static cells, or a frame on S in a recursive word |
 | Free between words | DE, BC, A | DE, BC, A, IY | D0–D6, A0–A4 | A, X |
 | Call, return | `call`, then `ret` or `jp (ix)` | `call`, `ret` | `jsr`, `rts` | `SJP`, `RTN` |
 
 Floats, with the `--float` options of [chapter 6](06-float.md), are two or four cells on the data stack, or on a float stack in the program's data (`--float f32-stack`, `f64-stack`). `--float bcd`, on the PC-G850VS only, keeps BASIC's numbers on a float stack of their own ([8.a-1.10](08a-1-g850-words.md#8a-110-basics-numbers)).
 
-**Where the stacks are** is the platform's choice:
+**Where the stacks are**, and how large, is the platform's choice. On the Z80, the data stack and the return addresses share SP, and the memory return stack `rt_rp` of the recursive words starts `--dstack` bytes below the data stack's start. On the other processors, the data stack is an area that its register points to, and the return stack is SP (S on the LH5801): the machine's own stack, or an area of the program's. [8.1](08-platforms.md#81-what-differs-between-platforms) compares the platforms, and each platform's page has its memory map.
 
-| Platform | Data stack | Return stack |
-|---|---|---|
-| `g850` | from the top of the USER area (the word at 7FFEh) | return addresses on the data stack; recursive words' frames on `rt_rp`, `--dstack` bytes below |
-| `z80` | from FFFFh | the same as `g850`, from FFFFh |
-| `ez80` | from E00000h | from F00000h |
-| `ti84ce` | from D09466h: 25,200 bytes of TI-OS's scratch RAM | TI-OS's stack, 4 KB |
-| `m68k` | from E00000h | from F00000h |
-| `ti92p` | 1024 cells at the end of the program | AMS's stack |
-| `lh5801` | from C000h, growing up | from EFFFh |
-| `pc1500` | 64 cells at the end of the program | 192 bytes at the end of the program |
-
-**At start-up**, the code at the load address saves the caller's stack pointer, sets up the stacks, keeps the empty data stack's pointer in `rt_sp0` (for `DEPTH` and `CLEAR`), does what the machine needs (clear the screen, set a font), and calls the entry word. **On exit** (the entry word returned, `BYE`, or an uncaught `THROW`) it puts the caller's stack pointer back, undoes what it changed for the machine, and returns to the caller: BASIC, the monitor, TI-OS or AMS. Each processor's page shows the start-up code; each platform's page has its memory map ([chapter 8](08-platforms.md)).
+**At start-up**, the code at the load address saves the caller's stack pointer, sets up the stacks, keeps the empty data stack's pointer in `rt_sp0` (for `DEPTH` and `CLEAR`), does what the machine needs (clear the screen, set a font), and calls the entry word. **On exit** (the entry word returned, `BYE`, or an uncaught `THROW`) it puts the caller's stack pointer back, undoes what it changed for the machine, and returns to the caller: BASIC, the monitor, TI-OS or AMS. That code is the platform's: each platform's page shows it ([chapter 8](08-platforms.md)).
 
 ## 4.2 Cells and addresses
 
@@ -80,7 +69,7 @@ The data space that the compiler builds, with `,`, `ALLOT`, `CREATE` and the oth
 
 ## 4.3 How calls are compiled
 
-A colon definition becomes a subroutine. A call is the processor's call instruction to the word's label (`w_NAME`), after the stack is put into its canonical form. Nothing stays in the free registers across a call. A call that is the last thing in a word becomes a jump ([10.5](10-processor-optimisations.md#105-calls-frames-and-tail-calls)).
+A colon definition becomes a subroutine. A call is the processor's call instruction to the word's label (`w_NAME`), after the stack is put into its standard form. Nothing stays in the free registers across a call. A call that is the last thing in a word can become a jump ([10.5](10-processor-optimisations.md#105-calls-frames-and-tail-calls)).
 
 `5 .` compiles to:
 
@@ -94,9 +83,9 @@ What a word does with its return address depends on where the data stack is:
 - **eZ80, 68000, LH5801:** the return address is on the return stack, out of the data's way. A word that has `>R` cells or `DO` loops reserves a **frame** for them below its return address, and gives it back before it returns. A word without them has no prologue and no epilogue.
 - **Z80:** the return address lands on the data stack, above the data. The compiler sorts each word into a class, which decides how its return address is moved out of the way: from not at all, to the memory return stack ([4.a.3](04a-z80.md#4a3-how-calls-are-compiled)).
 
-**Runtime routines** (`rt_mul`, `rt_type`, `rt_emit` and the others) take their arguments in registers, and are called without putting the stack into canonical form. On the Z80, `'*' EMIT` is `ld a,42` / `call rt_emit`.
+**Runtime routines** (`rt_mul`, `rt_type`, `rt_emit` and the others) take their arguments in registers, and are called without putting the stack into standard form. On the Z80, `'*' EMIT` is `ld a,42` / `call rt_emit`.
 
-**Recursion.** The call-graph analysis finds the words that can be active twice at once: a word that calls itself, directly or through a cycle of words. It is conservative: a word that calls `EXECUTE`, `CATCH` or a `DEFER` is treated as possibly calling every word whose xt has been taken. On the Z80 and the LH5801, a word that is not recursive keeps its return address (Z80) or its `>R` cells and loop parameters in fixed cells of its own; a recursive word keeps them in a frame.
+**Recursion.** The call-graph analysis finds the words that can be active twice at once: a word that calls itself, directly or through a cycle of words. It is conservative: a word that calls `EXECUTE`, `CATCH` or a `DEFER` is treated as possibly calling every word whose xt has been taken. On the Z80 and the LH5801, a word that is not recursive keeps its `>R` cells and loop parameters (and, on the Z80, its return address) in **static cells** of its own; a recursive word keeps them in a frame.
 
 **Inlining:** most small words are never called. Their body is copied in, and constants fold through them ([9.4](09-optimisations.md#94-inlining)).
 
@@ -106,7 +95,7 @@ What a word does with its return address depends on where the data stack is:
 
   | | Z80 | eZ80 | 68000 | LH5801 |
   |---|---|---|---|---|
-  | In a word that is not recursive | fixed cells | a frame on SP | a frame on SP | fixed cells |
+  | In a word that is not recursive | static cells | a frame on SP | a frame on SP | static cells |
   | In a recursive word | a frame on the memory return stack `rt_rp` | a frame on SP | a frame on SP | a frame on S |
   | A loop's index in a register | BC, in an innermost loop | BC, in an innermost loop | D5, D4, D3: three nested loops | no |
 
@@ -117,50 +106,23 @@ What a word does with its return address depends on where the data stack is:
 
 - **xt:** an execution token is the address of the word's code. `EXECUTE` calls it: on the Z80 and the eZ80 through a routine of two instructions (`push de` / `ret`), on the 68000 with `jsr (a0)`, on the LH5801 through `rt_execute`. A word whose xt is taken keeps the normal calling convention, so any word can be executed this way.
 - **DEFER** words are a jump in the data area: the processor's jump instruction, then the address of the action ([4.2](#42-cells-and-addresses)). `IS` and `DEFER!` overwrite the address, and calling the DEFER runs the jump. An unset DEFER jumps to `UNDEF`, which raises THROW −256.
-- **CATCH** keeps a frame on the return stack: the data stack pointer, with the whole data stack in memory, TOS included, and the previous handler (on the Z80, also the return address). `rt_handler` points to the newest frame. **THROW** with a non-zero code goes back to the newest frame, restores the stack pointers and reads the TOS back from memory. So the cells the xt changed keep their new values, as the Forth 2012 tests expect.
+- **CATCH** keeps a frame on the return stack: the data stack pointer, with the whole data stack in memory, TOS included, and the previous handler (on the Z80, also the return address). `rt_handler` points to the newest frame. **THROW** with a non-zero code goes back to the newest frame and restores the stack pointers, with the code as the TOS. The data stack is the one `CATCH` left in memory, so the cells the xt changed keep their new values, as the Forth 2012 tests expect.
   - An uncaught THROW prints `ERROR n` and a new line, and leaves the program as at its end. (Forth850's prompt shows `<ERR-n>` instead, or `<BRK>` for −28.)
   - Codes −1 (`ABORT`), −2 (`ABORT"`) and −56 leave quietly, as in Forth850.
 
 ## 4.6 Output
 
-`EMIT` is a runtime routine of each platform, and `TYPE`, `.` and the other output words go through it:
-
-| Platform | `EMIT` |
-|---|---|
-| `g850` | Forth850's terminal output ([8.a](08a-g850.md#8a4-screen-output)): an x/y cursor on the 24×6 screen; a lazy wrap (after column 23 is written, the cursor stays at the end of the line until the next character); scrolling at the bottom; the control codes BS, TAB, LF, VT, FF, CR and 28–31 (cursor right, left, up and down). `AT-XY`, `X!`, `Y!`, `X@` and `Y@` read and set the cursor |
-| `z80`, `ez80` | the byte to I/O port 1 ([8.b](08b-z80.md#8b4-console)) |
-| `m68k` | the byte to FFFF01h |
-| `lh5801` | the byte to F001h in ME1 |
-| `ti84ce` | TI-OS's `PutC`, in the large font ([8.d](08d-ti84ce.md#8d4-console)) |
-| `ti92p` | AMS's `DrawChar`, in the 6×8 font, on 40 columns, with scrolling ([8.f](08f-ti92p.md#8f4-console)) |
-| `pc1500` | the ROM's `CHAR_OUT`, on the display's one line, waiting for a key when it is full ([8.h](08h-pc1500.md#8h4-console)) |
-
-On the plain machines, `CR` writes LF (0Ah) and `PAGE` a form feed (0Ch).
+`EMIT` is a runtime routine of each platform, `rt_emit` (`rt/CPU/targets/NAME/`), and `TYPE`, `.` and the other output words go through it. It takes the character in A (Z80, eZ80, LH5801) or D0 (68000), and keeps the registers that can hold stack items: BC, DE and HL on the Z80, every register on the eZ80 and the 68000, X, Y and U on the LH5801. So `EMIT` is called without putting the stack into standard form ([10.2](10-processor-optimisations.md#102-the-virtual-stack)). What it does on each machine (a port, a ROM routine, a screen with a cursor) is the platform's: [8.1](08-platforms.md#81-what-differs-between-platforms) compares them, and each platform's page describes its console.
 
 ## 4.7 BREAK
 
-On `--target g850`, every backward branch (`AGAIN`, `UNTIL`, `REPEAT`, `LOOP`, `+LOOP`) tests the BREAK key with three instructions:
+On a platform with a BREAK key, every backward branch (`AGAIN`, `UNTIL`, `REPEAT`, `LOOP`, `+LOOP`) tests it, and `THROW`s −28 when it is pressed. Only `--target g850` has one today; the break keys of the two calculators and of the PC-1500 are not tested yet. The test and its cost are in [8.a.6](08a-g850.md#8a6-break); where the code generator puts it, in [10.7](10-processor-optimisations.md#107-break-checks).
 
-```
-        in      a, (1Fh)
-        add     a, a
-        call    c, rt_break      ; THROW -28
-```
-
-The test costs 6 bytes, and 25 T-states when BREAK is not pressed. Code without loops pays nothing, and is not stopped by BREAK: unlike Forth850, which stops even a chain of calls with no loop in it. The words of the prelude have the test in their loops too, so `.`, `U.`, `SPACES` and the other number-printing words also stop at BREAK; `TYPE` and `EMIT`, which are runtime routines, do not.
-
-`--no-break` removes the tests. The other platforms have none yet: the plain machines have no BREAK key, and the break keys of the two calculators and of the PC-1500 are not tested yet. Uncaught, −28 prints `ERROR -28` and ends the program. A program can `CATCH` it to stop cleanly:
-
-```forth
-: SPIN  BEGIN AGAIN ;
-: MAIN  ['] SPIN CATCH  -28 = IF ." STOPPED" THEN ;
-```
-
-On the PC-G850VS, BREAK makes `MAIN` print `STOPPED`. (Tested on rt850 with the BREAK key held.)
+Code without loops pays nothing, and is not stopped by BREAK: unlike Forth850, which stops even a chain of calls with no loop in it. `--no-break` removes the tests. Uncaught, −28 prints `ERROR -28` and ends the program; a program can `CATCH` it to stop cleanly ([8.a.6](08a-g850.md#8a6-break) has an example).
 
 ## 4.8 Platforms
 
-The code generator emits the processor's code. Everything that depends on the machine (the start-up and exit code, the BREAK test, `PAD` and `TIB`, `EMIT`, the machine's own runtime modules and words) is collected in one entry of the platform table in `src/platform.c`, chosen with `--target`. What depends on the processor (the cell, the byte order, the alignment, a DEFER's code, the back end) is one entry of the processor table in `src/cpu.c` ([11.15](11-inside-the-compiler.md#1115-extending-pkforth)). [Chapter 8](08-platforms.md) compares the platforms and has a page for each.
+The code generator emits the processor's code. Everything that depends on the machine (the start-up and exit code, the BREAK test, `PAD` and `TIB`, `EMIT`, the machine's own runtime modules and words) is collected in one entry of the platform table in `src/platform.c`, chosen with `--target`. What depends on the processor (the cell, the byte order, the alignment, a DEFER's code, the back end) is one entry of the processor table in `src/cpu.c` ([11.16](11-inside-the-compiler.md#1116-extending-pkforth)). [Chapter 8](08-platforms.md) compares the platforms and has a page for each.
 
 <a id="machine-words"></a>
-**Machine words.** Some words exist only on the targets that have what they need: on the PC-G850VS, the words marked **(G)** in [chapter 8.a-1](08a-1-g850-words.md): the cursor, keyboard, screen, sound, graphics, file, serial-port and printer words, most of which call the ROM. A program that uses one does not compile for another target, and a machine word runs only in compiled code, never at compile time. How they are declared, and how to add one, is in [chapter 8](08-platforms.md#83-machine-words); how one is compiled, in [11.5](11-inside-the-compiler.md#machine-words-internals); what the ROM changes around them, in [8.a](08a-g850.md#8a6-the-rom).
+**Machine words.** Some words exist only on the targets that have what they need: on the PC-G850VS, the words marked **(G)** in [chapter 8.a-1](08a-1-g850-words.md): the cursor, keyboard, screen, sound, graphics, file, serial-port and printer words, most of which call the ROM. A program that uses one does not compile for another target, and a machine word runs only in compiled code, never at compile time. How they are declared, and how to add one, is in [chapter 8](08-platforms.md#83-machine-words); how one is compiled, in [11.5](11-inside-the-compiler.md#machine-words-internals); what the ROM changes around them, in [8.a](08a-g850.md#8a7-machine-words-and-the-rom).

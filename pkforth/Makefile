@@ -44,7 +44,7 @@ tools/m68ksim: tools/m68ksim.c tools/m68ksim_conf.h build/musashi/m68kops.c $(wi
 tools/lh5801sim: tools/lh5801sim.cpp tools/ext/mame-lh5801/5801tbl.hxx
 	$(CC) -x c++ -std=c++11 -fno-exceptions -fno-rtti -O2 -w -Itools/ext/mame-lh5801 -o $@ tools/lh5801sim.cpp
 
-# the tests (they need Python 3 and z88dk); check.py also runs them without make
+# the tests (they need Python 3; z88dk, if installed, is the reference of tests/asm_check.py); check.py also runs them without make
 PY ?= python3
 
 test: pkforth tools/z80sim tools/ez80sim tools/m68ksim tools/lh5801sim

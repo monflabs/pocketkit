@@ -5,6 +5,7 @@ This chapter lists every word pkforth knows on every target: first a summary in 
 - **Stack effects:** `( before -- after )`, with the top of the stack on the right. `n` is a signed number, `u` an unsigned one, `x` any cell, `d`/`ud` a double, `c-addr u` a string, `xt` an execution token, `flag` 0 or -1, and `( R: ... )` the return stack.
 - **Where a word works:** unmarked words work everywhere: in compiled code, and outside definitions at compile time. **(C)** marks a word for compiled code, **(T)** a word for compile time only (see [3.2](03-how-a-program-is-compiled.md#32-compile-time-only-words)). The machine words of the PC-G850VS, marked **(G)**, are in [chapter 8.a-1](08a-1-g850-words.md).
 - **Examples** are whole programs that compile with `pkforth --target z80` and print what is shown; `tests/doc_examples.py` checks each of them.
+- **Cells:** the descriptions and the outputs shown are those of 16-bit cells (the Z80 and the LH5801). A cell is as wide as the processor's addresses: 16, 24 or 32 bits. Its width, byte order and alignment, and what changes with them (the range of numbers, `-1 U.`, `CELLS`, the doubles), are in [4.2](04-runtime-model.md#42-cells-and-addresses).
 
 ## 5.1 Summary
 
@@ -46,8 +47,8 @@ This chapter lists every word pkforth knows on every target: first a summary in 
 
 | Word | Stack | Description |
 |---|---|---|
-| [`*`](#star) | `( n1 n2 -- n3 )` | Multiply (the low 16 bits of the product). |
-| [`*/`](#star-slash) | `( n1 n2 n3 -- n4 )` | n1 × n2 / n3, with a 32-bit intermediate product, so no precision is lost. |
+| [`*`](#star) | `( n1 n2 -- n3 )` | Multiply (the low cell of the product). |
+| [`*/`](#star-slash) | `( n1 n2 n3 -- n4 )` | n1 × n2 / n3, with a double-cell intermediate product, so no precision is lost. |
 | [`*/MOD`](#star-slash-mod) | `( n1 n2 n3 -- rem quot )` | Like `*/`, also giving the remainder. |
 | [`+`](#plus) | `( n1 n2 -- n3 )` | Add. |
 | [`-`](#minus) | `( n1 n2 -- n3 )` | Subtract n2 from n1. |
@@ -60,9 +61,9 @@ This chapter lists every word pkforth knows on every target: first a summary in 
 | [`2-`](#2-minus) | `( n -- n-2 )` | Subtract 2. |
 | [`2/`](#2-slash) | `( x -- x/2 )` | Shift right by one bit, keeping the sign: rounds toward minus infinity. |
 | [`ABS`](#abs) | `( n -- u )` | The absolute value. |
-| [`ALIGNED`](#aligned) | `( addr -- addr )` | The Z80 needs no alignment: does nothing. |
-| [`CELL+`](#cell-plus) | `( addr -- addr+2 )` | Add the size of a cell. |
-| [`CELLS`](#cells) | `( n -- n*2 )` | The size of n cells. |
+| [`ALIGNED`](#aligned) | `( addr -- addr' )` | Round addr up to the processor's alignment: 2 on the 68000; does nothing elsewhere. |
+| [`CELL+`](#cell-plus) | `( addr -- addr+cell )` | Add the size of a cell. |
+| [`CELLS`](#cells) | `( n -- n*cell )` | The size of n cells. |
 | [`CHAR+`](#char-plus) | `( addr -- addr+1 )` | Add the size of a character. |
 | [`CHARS`](#chars) | `( n -- n )` | The size of n characters: does nothing. |
 | [`D+`](#d-plus) | `( d1 d2 -- d3 )` | Add doubles. |
@@ -75,9 +76,9 @@ This chapter lists every word pkforth knows on every target: first a summary in 
 | [`DMIN`](#dmin) | `( d1 d2 -- d3 )` | The smaller double. |
 | [`DNEGATE`](#dnegate) | `( d -- -d )` | Change the sign of a double. |
 | [`FM/MOD`](#fm-slash-mod) | `( d n -- rem quot )` | Divide a double by a single, rounding toward minus infinity (floored). |
-| [`LSHIFT`](#lshift) | `( x u -- x' )` | Shift left by u bits (0 when u is 16 or more). |
+| [`LSHIFT`](#lshift) | `( x u -- x' )` | Shift left by u bits (0 when u is the cell width or more). |
 | [`M*`](#m-star) | `( n1 n2 -- d )` | Multiply two singles into a double, signed. |
-| [`M*/`](#m-star-slash) | `( d n1 n2 -- d' )` | d × n1 / n2 with a 48-bit intermediate product, rounded toward zero. |
+| [`M*/`](#m-star-slash) | `( d n1 n2 -- d' )` | d × n1 / n2 with a triple-cell intermediate product, rounded toward zero. |
 | [`M+`](#m-plus) | `( d n -- d' )` | Add a single to a double; n is sign-extended. |
 | [`MAX`](#max) | `( n1 n2 -- n3 )` | The greater, signed. |
 | [`MIN`](#min) | `( n1 n2 -- n3 )` | The smaller, signed. |
@@ -87,7 +88,7 @@ This chapter lists every word pkforth knows on every target: first a summary in 
 | [`S>D`](#s-gt-d) | `( n -- d )` | Extend a single to a double, keeping the sign. |
 | [`SM/REM`](#sm-slash-rem) | `( d n -- rem quot )` | Divide a double by a single, rounding toward zero (symmetric). |
 | [`UM*`](#um-star) | `( u1 u2 -- ud )` | Multiply two singles into a double, unsigned. |
-| [`UM*/MOD`](#um-star-slash-mod) | `( ud u1 u2 -- rem ud' )` | ud × u1 / u2, unsigned, with a 48-bit intermediate product, and the remainder. |
+| [`UM*/MOD`](#um-star-slash-mod) | `( ud u1 u2 -- rem ud' )` | ud × u1 / u2, unsigned, with a triple-cell intermediate product, and the remainder. |
 | [`UM/MOD`](#um-slash-mod) | `( ud u -- rem quot )` | Divide a double by a single, unsigned. |
 | [`UMAX`](#umax) | `( u1 u2 -- u3 )` | The greater, unsigned. |
 | [`UMIN`](#umin) | `( u1 u2 -- u3 )` | The smaller, unsigned. |
@@ -123,8 +124,8 @@ This chapter lists every word pkforth knows on every target: first a summary in 
 |---|---|---|
 | [`!`](#store) | `( x addr -- )` | Store x at addr. |
 | [`+!`](#plus-store) | `( n addr -- )` | Add n to the cell at addr. |
-| [`2!`](#2-store) | `( x1 x2 addr -- )` | Store a pair: x2 at addr, x1 at addr+2. |
-| [`2@`](#2-fetch) | `( addr -- x1 x2 )` | Fetch a pair: x2 from addr, x1 from addr+2. Fetches a double stored with `2!`. |
+| [`2!`](#2-store) | `( x1 x2 addr -- )` | Store a pair: x2 at addr, x1 at the next cell. |
+| [`2@`](#2-fetch) | `( addr -- x1 x2 )` | Fetch a pair: x2 from addr, x1 from the next cell. Fetches a double stored with `2!`. |
 | [`@`](#fetch) | `( addr -- x )` | Fetch the cell at addr. |
 | [`BASE`](#base) | `( -- addr )` | The variable that holds the number base for input and output. |
 | [`BLANK`](#blank) | `( addr u -- )` | Store spaces in u bytes. |
@@ -233,7 +234,7 @@ This chapter lists every word pkforth knows on every target: first a summary in 
 | [`;`](#semi) (T) | `( -- )` | End the definition. |
 | [`>BODY`](#gt-body) (T) | `( xt -- addr )` | The data address of a word made with `CREATE`. |
 | [`ACTION-OF`](#action-minus-of) | `( "name" -- xt )` | The xt that a deferred word calls. |
-| [`ALIGN`](#align) (T) | `( -- )` | Align the data space: does nothing on the Z80. |
+| [`ALIGN`](#align) (T) | `( -- )` | Align the data space to the processor's alignment: 2 on the 68000; does nothing elsewhere. |
 | [`ALLOT`](#allot) (T) | `( n -- )` | Reserve n bytes of data space. |
 | [`BUFFER:`](#buffer-colon) (T) | `( u "name" -- )` | Define a word that gives the address of u bytes. |
 | [`C,`](#c-comma) (T) | `( char -- )` | Store a byte in the data space. |
@@ -277,10 +278,10 @@ This chapter lists every word pkforth knows on every target: first a summary in 
 |---|---|---|
 | [`ABORT`](#abort) (C) | `( -- )` | Raise -1: ends the program without a message, unless it is caught. |
 | [`ABORT"`](#abort-quote) (C) | `( flag "text<">" -- )` | If flag is true, raise -2 with the message: shows it and ends the program, unless it is caught. |
-| [`BYE`](#bye) (C) | `( -- )` | End the program now, back to BASIC or the monitor. |
+| [`BYE`](#bye) (C) | `( -- )` | End the program now, back to its caller (BASIC, the calculator's OS, or the emulator). |
 | [`CATCH`](#catch) (C) | `( ... xt -- ... 0 \| ... n )` | Run xt. If it raises an exception, restore the data stack depth and give the code n; else 0. |
-| [`INP`](#inp) (C) | `( port -- char )` | Read a byte from an I/O port. |
-| [`OUT`](#out) (C) | `( char port -- )` | Write a byte to an I/O port. (With `--target z80`, port 1 is the console.) |
+| [`INP`](#inp) (C) | `( port -- char )` | Read a byte from an I/O port (Z80 and eZ80 only). |
+| [`OUT`](#out) (C) | `( char port -- )` | Write a byte to an I/O port (Z80 and eZ80 only). (With `--target z80` and `ez80`, port 1 is the console.) |
 | [`THROW`](#throw) | `( n -- )` | Raise exception n, if n is not 0. |
 | [`UNDEF`](#undef) (C) | `( -- )` | Raise -256: what a deferred word does before `IS`. |
 
@@ -337,7 +338,7 @@ This chapter lists every word pkforth knows on every target: first a summary in 
 
 ## 5.2 Stack
 
-The data stack holds 16-bit cells. In the stack comments, the top of the stack is on the right.
+The data stack holds cells ([4.2](04-runtime-model.md#42-cells-and-addresses)). In the stack comments, the top of the stack is on the right.
 
 <a id="dup"></a>
 #### `DUP` `( x -- x x )`
@@ -556,7 +557,7 @@ Prints `3 4 5 6 1 2`.
 <a id="gt-r"></a>
 #### `>R` `( x -- ) ( R: -- x )` (C)
 
-Move the top item to the return stack. Within one word, every `>R` must be matched by an `R>` (or `RDROP`) on each path, and the paths that meet at a `THEN` must have the same depth. Inside a `DO` loop, values pushed before the loop stay reachable with `R@` (the loop parameters are kept elsewhere; see [8.a.12](08a-g850.md#8a12-differences-from-forth850)).
+Move the top item to the return stack. Within one word, every `>R` must be matched by an `R>` (or `RDROP`) on each path, and the paths that meet at a `THEN` must have the same depth. Inside a `DO` loop, values pushed before the loop stay reachable with `R@` (the loop parameters are kept elsewhere; see [8.a.11](08a-g850.md#8a11-differences-from-forth850)).
 
 ```forth
 : MAIN  5 >R  1 .  R> . ;
@@ -635,7 +636,7 @@ Prints `2 1`.
 
 ## 5.3 Arithmetic
 
-Numbers are 16-bit two's complement. `+`, `-` and `*` wrap around on overflow; nothing is checked. Division by zero is not checked either: the result is meaningless.
+Numbers are two's complement, as wide as a cell. `+`, `-` and `*` wrap around on overflow; nothing is checked. Division by zero is not checked either: the result is meaningless.
 
 ### Single cells
 
@@ -662,7 +663,7 @@ Prints `4`.
 <a id="star"></a>
 #### `*` `( n1 n2 -- n3 )`
 
-Multiply (the low 16 bits of the product).
+Multiply (the low cell of the product).
 
 ```forth
 : MAIN  7 3 * . ;
@@ -702,7 +703,7 @@ Prints `3 1`.
 <a id="star-slash"></a>
 #### `*/` `( n1 n2 n3 -- n4 )`
 
-n1 × n2 / n3, with a 32-bit intermediate product, so no precision is lost.
+n1 × n2 / n3, with a double-cell intermediate product, so no precision is lost.
 
 ```forth
 : MAIN  1000 1000 300 */ . ;
@@ -842,7 +843,7 @@ Prints `-4`.
 <a id="lshift"></a>
 #### `LSHIFT` `( x u -- x' )`
 
-Shift left by u bits (0 when u is 16 or more).
+Shift left by u bits (0 when u is the cell width or more).
 
 ```forth
 : MAIN  1 4 LSHIFT . ;
@@ -862,7 +863,7 @@ Prints `16380`.
 ### Cell and character sizes
 
 <a id="cell-plus"></a>
-#### `CELL+` `( addr -- addr+2 )`
+#### `CELL+` `( addr -- addr+cell )`
 
 Add the size of a cell.
 
@@ -872,9 +873,9 @@ Add the size of a cell.
 Prints `102`.
 
 <a id="cells"></a>
-#### `CELLS` `( n -- n*2 )`
+#### `CELLS` `( n -- n*cell )`
 
-The size of n cells.
+The size of n cells: 2 bytes each with 16-bit cells, 3 on the eZ80, 4 on the 68000.
 
 ```forth
 : MAIN  3 CELLS . ;
@@ -902,9 +903,9 @@ The size of n characters: does nothing.
 Prints `3`.
 
 <a id="aligned"></a>
-#### `ALIGNED` `( addr -- addr )`
+#### `ALIGNED` `( addr -- addr' )`
 
-The Z80 needs no alignment: does nothing.
+Round addr up to the processor's alignment: to an even address on the 68000; elsewhere cells need no alignment and it does nothing.
 
 ```forth
 : MAIN  5 ALIGNED . ;
@@ -928,7 +929,7 @@ Prints `-5`.
 <a id="d-gt-s"></a>
 #### `D>S` `( d -- n )`
 
-Convert a double to a single. Raises -11 (result out of range) when d is not in -32768 … 65535, as Forth850 does.
+Convert a double to a single. Raises -11 (result out of range) when d does not fit in a cell, signed or unsigned (-32768 … 65535 with 16-bit cells), as Forth850 does.
 
 ```forth
 : MAIN  -5. D>S . ;
@@ -1058,7 +1059,7 @@ Prints `-3 -1`.
 <a id="fm-slash-mod"></a>
 #### `FM/MOD` `( d n -- rem quot )`
 
-Divide a double by a single, rounding toward minus infinity (floored). Follows the standard; Forth850's `FM/MOD` gives wrong results in some cases (see [8.a.12](08a-g850.md#8a12-differences-from-forth850)).
+Divide a double by a single, rounding toward minus infinity (floored). Follows the standard; Forth850's `FM/MOD` gives wrong results in some cases (see [8.a.11](08a-g850.md#8a11-differences-from-forth850)).
 
 ```forth
 : MAIN  -7 S>D 2 FM/MOD . . ;
@@ -1078,7 +1079,7 @@ Prints `0`.
 <a id="m-star-slash"></a>
 #### `M*/` `( d n1 n2 -- d' )`
 
-d × n1 / n2 with a 48-bit intermediate product, rounded toward zero.
+d × n1 / n2 with a triple-cell intermediate product (48 bits with 16-bit cells), rounded toward zero.
 
 ```forth
 : MAIN  100000. 3 2 M*/ D. ;
@@ -1088,7 +1089,7 @@ Prints `150000`.
 <a id="um-star-slash-mod"></a>
 #### `UM*/MOD` `( ud u1 u2 -- rem ud' )`
 
-ud × u1 / u2, unsigned, with a 48-bit intermediate product, and the remainder.
+ud × u1 / u2, unsigned, with a triple-cell intermediate product (48 bits with 16-bit cells), and the remainder.
 
 ```forth
 : MAIN  100000. 3 7 UM*/MOD D. . ;
@@ -1307,7 +1308,7 @@ Prints `0`.
 
 ## 5.5 Memory
 
-Addresses are 16 bits. Cells are stored low byte first, as the Z80 does.
+An address is one cell. The byte order of a cell in memory depends on the processor: low byte first on the Z80 and the eZ80, high byte first on the 68000 and the LH5801 ([4.2](04-runtime-model.md#42-cells-and-addresses)).
 
 <a id="fetch"></a>
 #### `@` `( addr -- x )`
@@ -1356,7 +1357,7 @@ Prints `x`.
 <a id="2-fetch"></a>
 #### `2@` `( addr -- x1 x2 )`
 
-Fetch a pair: x2 from addr, x1 from addr+2. Fetches a double stored with `2!`.
+Fetch a pair: x2 from addr, x1 from the next cell (`addr CELL+`). Fetches a double stored with `2!`.
 
 ```forth
 2VARIABLE DV
@@ -1367,7 +1368,7 @@ Prints `123456`.
 <a id="2-store"></a>
 #### `2!` `( x1 x2 addr -- )`
 
-Store a pair: x2 at addr, x1 at addr+2.
+Store a pair: x2 at addr, x1 at the next cell (`addr CELL+`).
 
 ```forth
 2VARIABLE DV
@@ -1476,7 +1477,7 @@ Prints `|   |`.
 
 ### Fixed buffers
 
-The addresses are the machine's: 7B00h and 7C00h on the PC-G850VS, as in Forth850; FB00h and FC00h with `--target z80`.
+Their addresses are the platform's (see its page in [chapter 8](08-platforms.md)): on the PC-G850VS, 7B00h and 7C00h, as in Forth850. On a machine that loads programs anywhere, they are inside the program.
 
 <a id="pad"></a>
 #### `PAD` `( -- addr )` (C)
@@ -1496,7 +1497,7 @@ The 256-byte terminal input buffer of Forth850, where its `ACCEPT` puts a line t
 ```forth
 : MAIN  TIB HEX U. ;
 ```
-Prints `FC00`.
+Prints `FC00`, its address with `--target z80`.
 
 <a id="base"></a>
 #### `BASE` `( -- addr )`
@@ -1723,7 +1724,7 @@ Prints `x/123`.
 
 ## 5.7 Output
 
-Output goes to the screen on the PC-G850VS (24 × 6 characters, with Forth850's cursor, wrapping and scrolling: see [Screen output](08a-g850.md#8a4-screen-output), and the cursor words in [8.a-1.2](08a-1-g850-words.md#8a-12-cursor)) and to the console with `--target z80` ([8.b](08b-z80.md#8b4-console)).
+Output goes to the platform's console ([4.6](04-runtime-model.md#46-output), and its page in [chapter 8](08-platforms.md)). On the PC-G850VS it is the screen (24 × 6 characters, with Forth850's cursor, wrapping and scrolling: see [Screen output](08a-g850.md#8a5-screen-output), and the cursor words in [8.a-1.2](08a-1-g850-words.md#8a-12-cursor)).
 
 ### Characters and text
 
@@ -2386,7 +2387,7 @@ Prints `ok`.
 <a id="align"></a>
 #### `ALIGN` `( -- )` (T)
 
-Align the data space: does nothing on the Z80.
+Align the data space to the processor's alignment: to an even address on the 68000; elsewhere it does nothing.
 
 ```forth
 CREATE T  'a' C, ALIGN 'b' C,
@@ -2746,7 +2747,8 @@ Prints `ERROR -256`.
 <a id="bye"></a>
 #### `BYE` `( -- )` (C)
 
-End the program now, back to BASIC or the monitor.
+End the program now, back to its caller (BASIC, the calculator's OS, or the emulator).
+
 
 ```forth
 : MAIN  1 . BYE 2 . ;
@@ -2756,7 +2758,7 @@ Prints `1`.
 <a id="inp"></a>
 #### `INP` `( port -- char )` (C)
 
-Read a byte from an I/O port.
+Read a byte from an I/O port. Only on the Z80 and the eZ80: the 68000 and pkforth's LH5801 machines have no I/O ports, and a program that uses `INP` or `OUT` does not compile for them.
 
 ```forth
 : MAIN  5 INP . ;
@@ -2766,7 +2768,8 @@ Prints `255`.
 <a id="out"></a>
 #### `OUT` `( char port -- )` (C)
 
-Write a byte to an I/O port. (With `--target z80`, port 1 is the console.)
+Write a byte to an I/O port, on the Z80 and the eZ80 only, as `INP`. (With `--target z80` and `--target ez80`, port 1 is the console.)
+
 
 ```forth
 : MAIN  72 1 OUT  105 1 OUT ;
@@ -2774,22 +2777,13 @@ Write a byte to an I/O port. (With `--target z80`, port 1 is the console.)
 Prints `Hi`.
 ## 5.12 Floating point
 
-pkforth has five float formats, chosen with `--float` ([2](02-command-line.md)); [chapter 6](06-float.md) explains them. The float words of this section work with each, and give the same results where the formats can represent them:
+pkforth has five float formats, chosen with `--float` ([2](02-command-line.md)): `f32` (the default) and `f64`, IEEE 754 single and double precision on the data stack; `f32-stack` and `f64-stack`, the same on a float stack; and `bcd`, the PC-G850's BASIC numbers (`--target g850` only). [Chapter 6](06-float.md) describes them: their precision and range, how a float is laid out on the stacks and in memory ([6.3](06-float.md#63-how-a-float-is-laid-out)), the IEEE rules ([6.2](06-float.md#62-ieee-754)), and their speed and size. The float words of this section work with each format, and give the same results where the formats can represent them.
 
-| `--float` | Format | Where the floats are |
-|---|---|---|
-| `f32` (the default) | IEEE 754 single precision (binary32) | two cells on the data stack |
-| `f32-stack` | the same | a float stack of their own, two cells each (as on the data stack) |
-| `f64` | IEEE 754 double precision (binary64) | four cells on the data stack |
-| `f64-stack` | the same | a float stack of their own, four cells each |
-| `bcd` (`--target g850` only) | the PC-G850's BASIC numbers, 10 decimal digits ([8.a-1.10](08a-1-g850-words.md#8a-110-basics-numbers)) | a float stack of their own, 8 bytes each |
-
-- **The float stack.** With `f32-stack`, `f64-stack` and `bcd`, floats have a stack of their own, as in most Forths: `1E 2E F+` leaves nothing on the data stack. It holds 16 floats; `--fstack N` changes that. Nothing checks its depth at run time. The stack comments show it as `F:` where the two stacks meet: `F>S` is `( -- n ) ( F: r -- )`. Elsewhere, `r` is a float, on the data stack or on the float stack according to the format. A program that uses the float words only (`FDUP` and not `2DUP`, `F@` and not `2@`, `FCONSTANT` and not `2CONSTANT`) works with each format.
-- **On the data stack.** With `f32`, a float takes two cells on the data stack, like a double, with the high cell on top: the high 16 bits of the float, sign-extended to a cell, then the low 16 bits. As in Forth850, there is no separate float stack. The double-cell words then work on floats too: `2DUP` `2DROP` `2SWAP` `2OVER` `2@` `2!` `2VARIABLE` `2CONSTANT` `2LITERAL`. With `f64`, a float takes four cells of 16 bits each, the highest on top, sign-extended: `x0 x1 x2 x3`, x0 the lowest 16 bits of the float. In memory (`F!`, `F,`, `FVARIABLE`), it is four cells, the highest first.
-- **IEEE.** With `f32`, `f32-stack`, `f64` and `f64-stack`, every operation gives the IEEE result, rounded to the nearest float (ties to even), the same bits on every processor and in the compiler. In single precision, about 7 significant digits, from about 1.2E-38 to 3.4E38, then the subnormal numbers down to 1.4E-45; in double precision, about 16 digits, from about 2.2E-308 to 1.8E308, then the subnormal numbers down to 4.9E-324. A result that is too large is an infinity, and one without a value (`0E 0E F/`, infinity minus infinity) is a NaN ("not a number"). Zero has a sign: `0E FNEGATE` is -0, which equals 0. The float words raise no exception, except [`F>D`](#f-gt-d) and [`F>S`](#f-gt-s) (-11) for a float that is not in their range. `F.` prints `inf`, `-inf` and `nan`.
-- **BASIC's numbers.** With `bcd`, the floats are BASIC's, computed by the ROM's routines: 10 digits, from 1E-99 to 9.999999999E99, with neither infinities, NaNs nor -0; an overflow throws -43, a division by zero -42 ([8.a-1.10](08a-1-g850-words.md#8a-110-basics-numbers)). BASIC's functions are there too (`FSQRT` `FSIN` `FLN` `F**`…), and `PRECISION` is 10.
-- **Literals.** `1E`, `1.5E3`, `-2.5e-3`: see [5.13](#513-number-syntax). `1.5` without an `E` is a double, not a float. An IEEE literal is the float nearest to its value (its first 9 significant digits in single precision, 19 in double precision), as `>FLOAT` gives.
-- **How it works.** Where the code of each format is (the processor's own routines, Forth, the ROM), how a float is laid out on the stacks and in memory, what the compiler computes while compiling, and the speed and size of each format on each processor: [6](06-float.md).
+- **Stack comments.** `r` is a float, on the data stack or on the float stack according to the format. Where the two stacks meet, the float stack is shown as `F:`: `F>S` is `( -- n ) ( F: r -- )`. A program that uses the float words only (`FDUP` and not `2DUP`, `F@` and not `2@`, `FCONSTANT` and not `2CONSTANT`) works with each format.
+- **On the data stack.** With `f32`, a float is two cells, like a double, so the double-cell words work on floats too: `2DUP` `2DROP` `2SWAP` `2OVER` `2@` `2!` `2VARIABLE` `2CONSTANT` `2LITERAL`. With `f64`, it is four cells.
+- **The float stack** of `f32-stack`, `f64-stack` and `bcd` holds 16 floats; `--fstack N` changes that. Nothing checks its depth at run time.
+- **Exceptions.** With the IEEE formats, the float words raise none, except [`F>D`](#f-gt-d) and [`F>S`](#f-gt-s) (-11) for a float that is not in their range; `F.` prints `inf`, `-inf` and `nan`. With `bcd`, an overflow throws -43 and a division by zero -42, and BASIC's functions are there too (`FSQRT` `FSIN` `FLN` `F**`…) ([8.a-1.10](08a-1-g850-words.md#8a-110-basics-numbers)).
+- **Literals.** `1E`, `1.5E3`, `-2.5e-3`: see [5.13](#513-number-syntax). `1.5` without an `E` is a double, not a float.
 
 <a id="fdup"></a>
 #### `FDUP` `( r -- r r )`
@@ -3213,7 +3207,8 @@ Prints `1500. 15 30`.
 
 ## 5.14 Not available yet
 
-These Forth850 words are planned. They are recognised, but compiled code that uses them fails with "not implemented in the Z80 back end yet":
+These Forth850 words are planned. They are recognised, but compiled code that uses them fails with "not implemented in the … back end yet":
+
 
 - `TMP` `UMD*` `MD*`
 

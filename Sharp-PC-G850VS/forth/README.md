@@ -43,7 +43,7 @@ Forth850 is a second reference that shares no code with pkforth.
 - `python3 Sharp-PC-G850VS/forth/f850.py prog.fs -v` runs a file and shows the exceptions and the screen.
 - `python3 Sharp-PC-G850VS/forth/f850.py --suite` runs the Forth 2012 files unmodified, with the harness `tester850.fs`. `--compat` first loads `f850compat.fs`, which defines the few words pkforth has and Forth850 lacks.
 
-The suite in Forth850, with `--compat`. Every remaining failure is one of the differences in [pkforth's 8.a.12](../../docs/pkforth/08a-g850.md#8a12-differences-from-forth850):
+The suite in Forth850, with `--compat`. Every remaining failure is one of the differences in [pkforth's 8.a.11](../../docs/pkforth/08a-g850.md#8a11-differences-from-forth850):
 
 | File | Tests | Failed in Forth850 | Cause |
 |---|---|---|---|

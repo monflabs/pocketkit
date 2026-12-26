@@ -6,7 +6,7 @@ pkforth reads the source the way a Forth system would, from top to bottom:
 
 - **Inside a definition** (`:` … `;`), words are compiled.
 - **Outside a definition**, words are executed immediately by the compiler's evaluator.
-  - The evaluator simulates a 64 KB data space.
+  - The evaluator simulates the target's memory, with its cells and byte order.
   - This is where constants are computed, tables are built with `CREATE`, `,`, `C,` and `ALLOT`, `DOES>` words are defined, and your own `IMMEDIATE` words run.
 
 ```forth
@@ -17,7 +17,7 @@ CREATE SQUARES FILL-SQUARES          \ runs at compile time: 16 cells of data
 ```
 Prints `25`.
 
-After the whole source has been read, the **entry word** becomes the root of the program. Everything that can be reached from it is compiled to Z80 code:
+After the whole source has been read, the **entry word** becomes the root of the program. Everything that can be reached from it is compiled to the target processor's code:
 - words that are called,
 - words whose execution token is taken with `'` or `[']`,
 - `CREATE`/`VARIABLE`/`VALUE` data that is referenced, including addresses stored inside other data,
@@ -25,7 +25,7 @@ After the whole source has been read, the **entry word** becomes the root of the
 
 Anything that cannot be reached is not emitted. That includes the words of the prelude and the compile-time helper words, such as `FILL-SQUARES` above.
 
-The data space built at compile time is copied into the output as `defb` lines, with labels for every word that owns data. Pointers inside it, such as an address stored with `,` or an xt stored in a table, become symbolic references to labels, not fixed numbers, so the program can be placed at any `--org`.
+The data space built at compile time is copied into the output as data lines (`defb`, `dc.b` or `.byte`, by processor), with labels for every word that owns data. Pointers inside it, such as an address stored with `,` or an xt stored in a table, become symbolic references to labels, not fixed numbers, so the program can be placed at any `--org`.
 
 ## 3.2 Compile-time-only words
 
@@ -51,17 +51,17 @@ prog.fs:1:6: error: MK uses compile-time words (DOES>, POSTPONE, defining words)
 
 ## 3.3 The prelude
 
-Some Forth850 words are themselves written in Forth. They live in `lib/prelude.fs`, which is compiled before your program. Like everything else, a prelude word reaches the output only if the program uses it.
+Some Forth850 words are themselves written in Forth. They live in `lib/prelude.fs`, which is compiled before your program, followed by the platform's own prelude (`lib/targets/NAME/prelude.fs`, if it has one) and the float words of `--float` (`lib/float/`, [chapter 6](06-float.md)). Like everything else, a prelude word reaches the output only if the program uses it.
 
 ## 3.4 Reading the output
 
 A generated file has these parts, in order:
 
-1. **Header:** three comment lines (the version of pkforth, the entry word, the target), then `org`. The file includes nothing: the ROM addresses a target needs are defined in its runtime modules.
-2. **Start-up and exit code** (`forth_start`, `rt_exit`), and the cells `rt_bsp`, `rt_sp0`, and `rt_rp` and `rt_bp` when they are used ([4.1](04-runtime-model.md#41-registers-and-stacks)).
-3. **The words**, the entry word last. Each word starts with `; ---- NAME   (file:line)   [class]`; on the Z80, the classes are in [4.a.3](04a-z80.md#4a3-how-calls-are-compiled). Source comments follow the `--comments` option ([3.4.1](#341-source-comments)).
+1. **Header:** a few comment lines (the version of pkforth and the syntax, the registers of the stacks and the entry word, the target), then the processor's directives and `org`. The file includes nothing: the ROM addresses a target needs are defined in its runtime modules.
+2. **Start-up and exit code** (`forth_start`, `rt_exit`), and the cells `rt_bsp` and `rt_sp0`, and the processor's others when they are used ([4.1](04-runtime-model.md#41-registers-and-stacks)).
+3. **The words**, the entry word last. Each word starts with `; ---- NAME   (file:line)`, followed on the Z80 by its class, such as `[leaf]` ([4.a.3](04a-z80.md#4a3-how-calls-are-compiled)). Source comments follow the `--comments` option ([3.4.1](#341-source-comments)).
 4. **`; ======== data`:** the data space built at compile time, with a label for each owning word.
-5. **String literals** (`s_N`) and **static cells**: return addresses, `>R` cells and loop cells.
+5. **String literals** (`s_N`) and, on the Z80 and the LH5801, the **static cells** of the words that are not recursive: return addresses (Z80), `>R` cells and loop cells.
 6. **`; ======== runtime library`:** the runtime routines that are used, copied with their comments, under a `; ---- module.asm` line for each module they come from. A module's routines that the program does not use are left out.
 7. **`forth_end:`**
 
@@ -71,14 +71,15 @@ The labels follow these patterns:
 |---|---|
 | `w_name` | A word. Symbols in the name are spelled out: `.` → `w_dot`, `HOLD-AREA` → `v_hold_minus_area` |
 | `w_name__N`, `w_name__kN` | Internal labels |
-| `w_name__ret`, `__r0`, `__i0`, `__l0` | Static return address, `>R` cell, loop index, loop limit |
+| `w_name__ret`, `__r0`, `__i0`, `__l0` | On the Z80: static return address, `>R` cell, loop index, loop limit |
+| `w_name__f` | On the LH5801: the static `>R` cells and loop cells of a word |
 | `v_name` | Data owned by a `CREATE`, `VARIABLE`, `VALUE` or `BUFFER:` word |
 | `s_N` | A string literal |
 | `rt_…` | Runtime routines |
 
 A long name is cut: a label is at most 64 characters (32 on the LH5801 and the PC-1500, TASM's limit), with `_2`, `_3`… when two names would give the same label.
 
-The output assembles on its own: pkforth assembles it when `-o` names a `.bin` ([chapter 13](13-the-assembler.md)), and the Z80's also assembles with `z88dk-z80asm -b file.asm`. Each processor's output is in its maker's syntax, so that its usual tools and editors take it. For the PC-G850VS, `pocket build` also makes the `.hex` and `.txt` files to load.
+The output assembles on its own: pkforth assembles it when `-o` names a `.bin`, `.8xp` or `.9xz` ([chapter 13](13-the-assembler.md)), and the Z80's also assembles with `z88dk-z80asm -b file.asm`. Each processor's output is in its maker's syntax, so that its usual tools and editors take it. For the PC-G850VS, `pocket build` also makes the `.hex` and `.txt` files to load.
 
 ### 3.4.1 Source comments
 
@@ -114,9 +115,9 @@ VARIABLE TOTAL
 
 How to read the `code` comments:
 
-- **Delayed code.** Words that produce no code on their own are shown with the code that finally uses them. A literal or a variable address waits in the virtual stack ([10.a.3](10a-z80.md#10a3-virtual-stack)), so `3 STARS` appears as one comment above `push hl` / `ld hl,3` / `call w_stars`.
+- **Delayed code.** Words that produce no code on their own are shown with the code that finally uses them. A literal or a variable address waits in the virtual stack ([10.2](10-processor-optimisations.md#102-the-virtual-stack)), so `3 STARS` appears as one comment above `push hl` / `ld hl,3` / `call w_stars`.
 - **Folded words.** Words removed by constant folding or by a peephole stay in the comment of the word they were folded into. For example, `3 4 + .` appears above `ld hl,7` / `call w_dot`.
 - **Inlined words.** Inlined words show the words of their own body, under their own line header. For example, `DUP * ;` from `SQUARE` appears inside `MAIN`. Words from different places that end up in one piece of code are separated by `|`.
 - **Parsing words.** A parsing word is shown with what it parsed: `." SUM "`, `['] FOO`, `[CHAR] x`, `TO X`.
-- **Repeats.** A word that produces several pieces of code, such as `LOOP` (the BREAK test, then the loop end), is printed once.
+- **Repeats.** A word that produces several pieces of code, such as `LOOP` on the PC-G850 (the BREAK test, then the loop end), is printed once.
 - **Removed code.** Code later removed by the assembly peephole can leave a comment with nothing under it.

@@ -4,8 +4,8 @@ What the back ends do with the IR that [chapter 9](09-optimisations.md) produced
 
 | Page | Back end | Cells | What it adds |
 |---|---|---|---|
-| [10.a Z80](10a-z80.md) | `src/z80/` | 16 bits | five word classes, loops on BC that count down or run on an address, `>R` in BC, redundant loads, `djnz` and `jr` |
-| [10.b eZ80](10b-ez80.md) | `src/ez80/` | 24 bits | the Z80's registers at 24 bits, the data stack at IX, a loop index in BC, the frame's base kept across labels |
+| [10.a Z80](10a-z80.md) | `src/z80/` | 16 bits | five word classes, byte-wise arithmetic and comparisons, loops on BC that count down or run on an address, `>R` in BC, redundant loads, `djnz` and `jr` |
+| [10.b eZ80](10b-ez80.md) | `src/ez80/` | 24 bits | the Z80's instructions at 24 bits, a loop index in BC, the frame's base kept across labels |
 | [10.c 68000](10c-m68k.md) | `src/m68k/` | 32 bits | six data registers for the stack, three at a loop's start, three loop indexes in registers, shifts for `*` `/` `MOD` |
 | [10.d LH5801](10d-lh5801.md) | `src/lh5801/` | 16 bits | two registers, byte-wise arithmetic through A, static cells for words that are not recursive, flags kept across the moves that need A |
 
@@ -15,12 +15,12 @@ The runtime model that the code follows (where the TOS, the data stack and the r
 
 A back end gives the engine its instructions, and the engine decides when to use them:
 
-- **`src/gen/vgen.c`**, the engine: the virtual stack ([10.2](#102-the-virtual-stack)), the layouts at labels ([10.4](#104-registers-at-labels)), constant folding on the items it holds, the stack shuffles, and the walk over a word's IR. It calls the processor's operations through a table (`VOps`): push and pop a register, load a constant, move or exchange two registers, turn a condition into -1 or 0, jump, call.
+- **`src/gen/vgen.c`**, the engine, and **`src/gen/vstack.c`**, the items of the model: the virtual stack ([10.2](#102-the-virtual-stack)), the layouts at labels ([10.4](#104-registers-at-labels)), constant folding on the items it holds, the stack shuffles, and the walk over a word's IR. It calls the processor's operations through a table (`VOps`): push and pop a register, load a constant, move or exchange two registers, turn a condition into -1 or 0, jump, call.
 - **`src/gen/loops.c`**: analyses of the IR that any back end can use: how deep a loop's body reaches into the stack, whether a value is certainly a flag (`below_is_flag()`), and which `DO` loops could run on an address.
 - **`src/gen/runtime.c`**: the runtime routines, linked one by one ([10.8](#108-the-runtime-routines)). **`src/gen/output.c`**: the assembly text, labels from Forth names, data and strings.
 - **The back end**, in three parts:
-  - `CPU_gen.c`: the runtime model, the code of a word (prologue, epilogue, frame), the IR ops that are its own (`DO` loops, `I`, `>R` `R@` `R>`), and the peephole pass;
-  - `CPU_opt.c` (`z80_arith.c`, `z80_mem.c`… on the Z80): the **fast path** of each primitive on the virtual stack, with its operands where they are;
+  - `CPU_gen.c`: the runtime model, the code of a word (prologue, epilogue, frame), the IR ops that are its own (`DO` loops, `I`, `>R` `R@` `R>`), and the peephole pass (`z80_peep.c` on the Z80);
+  - `CPU_opt.c` (on the Z80, `z80_ir.c` with `z80_arith.c` and `z80_mem.c`, and `z80_vstack.c` for its `VOps`): the **fast path** of each primitive on the virtual stack, with its operands where they are;
   - `CPU_prim.c`: the **generic code** of each primitive, for the standard form of the stack. Every primitive has one, so a fast path only has to cover the common cases.
 
 ## 10.2 The virtual stack
@@ -43,9 +43,9 @@ The rest of the stack is in memory. The **standard form** is the TOS in its regi
 - **Fill:** when an operation needs more items than the model holds, they are popped into free registers.
 - **Flush:** the model is brought to the standard form, before a call and before a primitive's generic code.
 
-Each primitive's **fast path** (`v_prim()`) either does the whole job on the model or gives up without changing anything; the generic code then takes over. The stack shuffles (`SWAP` `OVER` `ROT` `-ROT` `NIP` `TUCK` `DUP` `DROP` `2DUP` `2DROP`) usually emit nothing: only the model changes. Constants are folded a second time here, for values that only become constant after inlining. A constant address is used as one: `X @ 1+ X !` is a load from `X`, an increment and a store on every processor.
+Each primitive's **fast path** (`v_prim()`) either does the whole job on the model or gives up without changing anything; the generic code then takes over. The stack shuffles (`SWAP` `OVER` `ROT` `-ROT` `NIP` `TUCK` `DUP` `DROP` `2DUP` `2DROP`) usually emit nothing: only the model changes. (On the LH5801, which has two registers for items, `ROT` and `-ROT` of three items call a routine.) Constants are folded a second time here, for values that only become constant after inlining. A constant address is used as one: `X @ 1+ X !` is a load from `X`, an increment and a store on every processor.
 
-**Runtime calls without a flush.** `EMIT` `CR` `SPACE` `PAGE` call `rt_emit`, which keeps the registers the stack is in (every register, on the eZ80 and the 68000; BC, DE and HL on the Z80; X, Y and U on the LH5801), so the model stays as it is around the call.
+**Runtime calls without a flush.** `EMIT` `CR` `SPACE` `PAGE` call `rt_emit`, which keeps the registers the stack is in ([4.6](04-runtime-model.md#46-output)), so the model stays as it is around the call.
 
 ## 10.3 Comparisons in the flags
 
@@ -64,20 +64,31 @@ The four processors do not have the same flags, so "less than" costs each a diff
 
 ## 10.4 Registers at labels
 
-Forth's control structures join paths: at `THEN` both branches of an `IF` meet, and at `BEGIN` the loop comes back to its start. The model cannot be different on the two paths, so each label has a **layout**, fixed by the first path that reaches it: the whole stack in memory (k = 0), the TOS in its register (k = 1), or the TOS and the next item in registers (k = 2). Every other path to the label is made to match before it jumps, with moves that keep the flags of a conditional jump ([10.3](#103-comparisons-in-the-flags)).
+Forth's control structures join paths: at `THEN` both branches of an `IF` meet, and at `BEGIN` the loop comes back to its start. The model cannot be different on the two paths, so each label has a **layout**, fixed by the first path that reaches it:
+- **k = 0:** the whole stack in memory;
+- **k = 1:** the TOS in its register, the rest in memory;
+- **k = 2:** the TOS and the next item in registers, the rest in memory.
 
-The engine chooses the layout (`vg_to_label()`): for a loop's start, a pass over the body (`body_reach()`) finds how deep it reaches below the items it found there, so that an item it uses on every turn stays in a register for the whole loop instead of being pushed and popped each time; a loop whose body calls a word keeps only the TOS. The second register is DE on the Z80 and the eZ80, D6 on the 68000, X on the LH5801. A processor with more registers can give the engine a third and more (`VOps.more`): the 68000 has D2, used at the start of a loop whose body uses three items and at the labels inside it ([10.c.4](10c-m68k.md#10c4-labels-flags-and-the-peephole-pass)). The LH5801's X is also its only pointer, so the labels that its `LOOP` branches back to keep only the TOS when the loop's cells are in a frame.
+Every other path to the label is made to match before it jumps, with moves that keep the flags of a conditional jump ([10.3](#103-comparisons-in-the-flags)). The second register is DE on the Z80 and the eZ80, D6 on the 68000, X on the LH5801.
+
+**Choosing the layout** (`vg_to_label()`, `src/gen/vgen.c`; the analyses are in `src/gen/loops.c`):
+- For a **loop start** (a label reached again by a backward jump), a pass over the body (`body_reach()`) finds how deep it reaches below the items it found at the start:
+  - it uses the item under the TOS: **k = 2**, so that item stays in a register for the whole loop instead of being pushed and popped on every turn;
+  - it uses only the TOS: **k = 1**;
+  - it uses nothing below its own items, and calls no word: **k = 0**. A value left under a `DO` loop is pushed once before the loop, and the body has all the registers.
+- A loop whose body **calls a word** (or exits the word), and the labels of **`+LOOP`**, use **k = 1**: with a call, k = 2 would cost a push and a pop of the second register on every turn.
+- Other labels take the layout of the first path: k = 2 if it has two or more items in registers, else what it has (0 or 1).
+- A label reached only by jumps (the code before it ends in a jump) takes the layout already fixed for it, or k = 1.
+
+**More registers.** A processor with more registers can give the engine a third and more (`VOps.more`): the 68000 has D2, used at the start of a loop whose body uses three items and at the labels inside it that the first path reaches with three items in registers ([10.c.4](10c-m68k.md#10c4-labels-flags-and-the-peephole-pass)). A back end can also force k = 1 at its own labels: the LH5801's X is also its only pointer, so the labels that a `LOOP` with its cells in a frame branches back to keep only the TOS ([10.d.4](10d-lh5801.md#10d4-labels-flags-and-the-peephole-pass)).
 
 The same loop, `BEGIN DUP WHILE SWAP 1+ SWAP 1- REPEAT`, keeps its two items in registers on every processor ([10.6](#106-side-by-side)).
 
 ## 10.5 Calls, frames and tail calls
 
-A Forth word is a subroutine: `call`, `jsr` or `SJP`. Its return address goes on the processor's stack, which is the data stack on the Z80 and the return stack on the others:
+Where a word's return address, its `>R` cells and its loop parameters go is the runtime model ([4.3](04-runtime-model.md#43-how-calls-are-compiled), [4.4](04-runtime-model.md#44-return-stack-loop-parameters)): on the Z80, one of five word classes ([4.a.3](04a-z80.md#4a3-how-calls-are-compiled)); on the other processors, a frame on the return stack, or static cells on the LH5801, and no prologue or epilogue for a word that needs neither.
 
-- **Z80.** The data stack is SP, so the return address lies under the word's items. Each word gets the cheapest of five ways to deal with it: leave it there (keep), not touch SP (leaf), pop it into IX (ix), keep it in a static cell (static), or a frame on a memory return stack (rstack) ([10.a.1](10a-z80.md#10a1-word-classes)). Its `>R` cells and loop parameters are static cells, or in that frame.
-- **eZ80, 68000, LH5801.** The data stack has a register of its own (IX, A6, U), and the return stack is SP (S on the LH5801). A word with `>R` cells or `DO` loops reserves a **frame** there, at a fixed offset from SP while the word runs; a word without them has no prologue and no epilogue at all. The LH5801, which has no indexed addressing, gives a word that is not recursive static cells instead, as the Z80 does ([10.d.1](10d-lh5801.md#10d1-words-and-their-frame)).
-
-**Tail calls.** A call followed by the end of the word (`CALL w EXIT`) becomes a jump, so the called word returns directly to the caller: on the eZ80, the 68000 and the LH5801 in every word that has no frame to free (`tail_ok()`), on the Z80 in its keep, leaf and ix words ([10.a.2](10a-z80.md#10a2-tail-calls)).
+**Tail calls.** A call followed by the end of the word (`CALL w EXIT`) becomes a jump, so the called word returns directly to the caller: on the eZ80, the 68000 and the LH5801 in every word that has no frame to free (`tail_ok()`), on the Z80 in its keep, leaf and ix words ([10.a.1](10a-z80.md#10a1-words-and-their-class)).
 
 ## 10.6 Side by side
 
@@ -91,8 +102,8 @@ What each back end does, beyond the engine:
 | A `DO` loop's index in a register | BC, in an innermost loop whose body leaves BC alone, when that is cheaper | BC, in an innermost loop whose body calls no word | D5, D4, D3: three nested loops whose bodies call no word | no: in static cells, or the frame of a recursive word |
 | Items in registers at a loop's start | 2 | 2 | 3 | 2 (1 with a frame) |
 | A constant limit | in the code | in the code | in the code | in the code |
-| Loops counting down (`djnz`), loops over tables on an address, `>R` in BC | yes ([10.a.6](10a-z80.md#10a6-loops-and-the-return-stack)) | | | |
-| Peephole | push/pop pairs, copies back, jumps, redundant loads, `djnz`, `jr` with `--size` ([10.a.10](10a-z80.md#10a10-assembly-peephole)) | the TOS pushed and popped, `ret cc` | the TOS pushed and popped, an operation with an immediate, `@` at a constant address, a `tst` that the instruction before made useless | a push and a pop, an `INC` undone by a `DEC` |
+| Loops counting down (`djnz`), loops over tables on an address, `>R` in BC | yes ([10.a.3](10a-z80.md#10a3-loops)) | | | |
+| Peephole | push/pop pairs, copies back, jumps, redundant loads, `djnz`, `jr` with `--size` ([10.a.4](10a-z80.md#10a4-labels-and-the-peephole-pass)) | the TOS pushed then popped, popped then pushed, pushed then popped into DE, `ret cc` | the TOS pushed and popped, an operation with an immediate, `@` at a constant address, a `tst` that the instruction before made useless | a push and a pop, an `INC` undone by a `DEC` |
 
 The same word on each processor (`--no-opt`, so that it is not inlined), a loop that keeps both its items in registers ([10.4](#104-registers-at-labels)):
 
@@ -113,23 +124,23 @@ The benchmarks of [12](12-testing-the-compiler.md) (`python3 pkforth/tests/bench
 | `sieve` | 3,368,950 (8,339) | 1,702,856 (8,465) | 2,270,506 (8,374) | 6,814,690 (8,532) |
 | `bubble` | 12,978,391 (968) | 6,559,709 (1,356) | 7,827,542 (1,506) | 30,022,211 (1,294) |
 
-The cycles of different processors do not compare as times: each machine's clock decides that (the Z80 of the PC-G850VS runs at 8 MHz, the eZ80 of the TI-84 Plus CE at 48 MHz). They compare the code: the eZ80 and the 68000 take a third to a half fewer cycles than the Z80 on most of them, and the LH5801, which computes a byte at a time through A, about twice as many.
+The cycles of different processors do not compare as times: each machine's clock decides that (the Z80 of the PC-G850VS runs at 8 MHz, the eZ80 of the TI-84 Plus CE at 48 MHz). They compare the code: the eZ80 takes a third to a half fewer cycles than the Z80, the 68000 from 4 % (`fib`) to 40 % (`bubble`) fewer, and the LH5801, which computes a byte at a time through A, about twice as many.
 
 ## 10.7 BREAK checks
 
-On a platform with a BREAK key, the engine puts the platform's check on every backward jump: `LOOP`, `+LOOP`, `REPEAT`, `AGAIN`, and the jump back of `UNTIL`. Not on calls, and not on forward jumps: a program cannot loop without passing one, and straight code pays nothing. The check is the platform's text (`src/platform.c`); today only `--target g850` has one ([10.a.7](10a-z80.md#10a7-break-checks)), and `--no-break` removes it.
+On a platform with a BREAK key, the engine puts the platform's check on every backward jump: `LOOP`, `+LOOP`, `REPEAT`, `AGAIN`, and the jump back of `UNTIL`. Not on calls, and not on forward jumps: a program cannot loop without passing one, and straight code pays nothing. The check is the platform's text (`src/platform.c`); today only `--target g850` has one ([8.a.6](08a-g850.md#8a6-break)), and `--no-break` removes it ([4.7](04-runtime-model.md#47-break)).
 
 ## 10.8 The runtime routines
 
-**In registers.** The runtime routines (multiplication, division, `TYPE`, floating point…) take their arguments in registers, so calling one needs no stack frame, and often no flush ([10.2](#102-the-virtual-stack)). The conventions are each processor's: [10.a.9](10a-z80.md#10a9-runtime-routines-and-linking) for the Z80, and the headers of `rt/CPU/*.asm`. A float word is a call of its routine, inline ([6.4](06-float.md#64-where-the-code-is)).
+**In registers.** The runtime routines (multiplication, division, `TYPE`, floating point…) take their arguments in registers, so calling one needs no stack frame, and often no flush ([10.2](#102-the-virtual-stack)). The conventions are each processor's: [10.a.2](10a-z80.md#10a2-the-primitives) for the Z80, and the headers of `rt/CPU/*.asm`. A float word is a call of its routine, inline ([6.4](06-float.md#64-where-the-code-is)).
 
-**Linked routine by routine** (`gen_runtime()`, `src/gen/runtime.c`). The code is scanned for `rt_` names. Each module of `rt/CPU/` is cut at its labels, and a routine is included only when a name it defines is used, by the program or by a routine already included, until nothing new is needed. A routine that runs into the next one brings that one too (the back end's `falls_through()` tells). So a program that prints but never divides does not get the division.
+**Linked routine by routine** (`gen_runtime()`, `src/gen/runtime.c`). The code is scanned for `rt_` names. Each module of `rt/CPU/` is cut at its labels, and a routine is included only when a name it defines is used, by the program or by a routine already included, until nothing new is needed. A routine that runs into the next one brings that one too (the back end's `falls_through()` tells). So a program that uses `UM*` but not `M*` gets only `rt_umstar` from the Z80's `umstar.asm`, and a program that prints but never divides does not get the division. Compared with including whole modules, this saves from about 100 bytes on the kit's Forth applications to about 780 on those that use BASIC's numbers (PC-G850VS).
 
 ## 10.9 What is not optimised yet
 
 On every processor:
 - Values are not kept in registers across a call: the model is flushed before it, and a variable read before a call and after it is loaded twice.
-- At labels, at most two values stay in registers (three at a loop's start on the 68000).
+- At labels, at most two values stay in registers (three on the 68000, at a loop's start and the labels inside it).
 - `UM/MOD`, `*/`, and `/` `MOD` `/MOD` by a variable go through the standard form and a routine.
 - `+LOOP`'s index is in memory.
 

@@ -80,7 +80,7 @@ The target is the pocket computer a project is for. `pocket new` writes it in `p
 | Key | Used by |
 |---|---|
 | `org` | build: the start address (`--org` overrides it) |
-| `pkforth` | build, test, and `pocket pkforth`: pkforth's options. pkforth's `--target` is always the project's (`g850`), so a `--target` here is an error. A source's `\ pkforth` lines come after these, then the options after `--` on the command line |
+| `pkforth` | build, test, and `pocket pkforth`: pkforth's options. pkforth's `--target` is always the project's (`g850`), so a `--target` here is an error. A source's `\ pkforth` lines come after these, then the options after `--` on the command line, where a `--target` compiles for another of pkforth's platforms (`pocket pkforth` only) |
 | `z80asm` | build and test of an assembly source: options for its assembler, z88dk's z80asm (pkforth assembles a Forth program itself) |
 | `test.user`, `run.user` | the end of the machine's USER area for `pocket test` (Forth) and `pocket run` (`--user` overrides it) |
 | `serial` | deploy: the port, the baud rate and RTS/CTS flow control (`--port`, `--baud`, `--noflow` override them) |
@@ -154,7 +154,7 @@ A source says in comments what the program must do; `pocket test` runs it and ch
 \ expect text 1 "144"
 ```
 
-`pocket keys "12"` gives the codes `2C 2D`; 28 is RETURN. pkforth's [chapter 7](../pkforth/07-testing-programs.md#72-directives) lists every line: `\ expect text`, `mem`, `pixel`, `out`, `beeps`, `halt` and `size-max`, `\ setup`, `\ pkforth`, `\ error` and `\ floats`.
+`pocket keys "12"` gives the codes `2C 2D`; 28 is RETURN. pkforth's [chapter 7](../pkforth/07-testing-programs.md#72-directives) lists every line: `\ expect text`, `mem`, `pixel`, `out`, `beeps`, `halt` and `size-max`, `\ setup`, `\ pkforth`, `\ error` and `\ floats`, and those for programs meant for several processors.
 
 **Assembly**: `; @` then the line:
 

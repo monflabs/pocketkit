@@ -21,8 +21,8 @@
   * Platforms
     * [8. Platforms](/pkforth/08-platforms)
     * [8.a PC-G850V/VS](/pkforth/08a-g850)
-      * [8.a-1 PC-G850VS words](/pkforth/08a-1-g850-words)
-      * [8.a-2 PC-G850VS performance](/pkforth/08a-2-g850-performance)
+      * [8.a-1 PC-G850V/VS words](/pkforth/08a-1-g850-words)
+      * [8.a-2 PC-G850V/VS performance](/pkforth/08a-2-g850-performance)
     * [8.b Plain Z80](/pkforth/08b-z80)
     * [8.c Plain eZ80](/pkforth/08c-ez80)
     * [8.d TI-84 Plus CE](/pkforth/08d-ti84ce)

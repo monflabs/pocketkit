@@ -53,7 +53,7 @@ The instructions of each processor:
 - **Z80:** every documented instruction, and those that use IXH, IXL, IYH and IYL.
 - **eZ80:** ADL mode only (24-bit addresses: `jp`, `call`, `ld rr,nn` and `ld (nn)` take 3 bytes), with the eZ80's own instructions: `ld rr,(hl)` and `ld (hl),rr`, `ld rr,(ix+d)` and back, `lea`, `pea`, `mlt`, `tst`, `in0`, `out0`, `ld mb,a`, `slp`, `stmix`, `rsmix`. Of the mode suffixes, only `.sil` is taken, on `add`, `adc` and `sbc hl,rr` (`rr` not `sp`): 16-bit arithmetic with the carry out of bit 15, for the Z80's float routines. The others (`.lil`, `.sis`...) are not, and nor are `ld b,b`, `ld c,c`, `ld d,d` and `ld e,e`, whose opcodes are the suffixes.
 - **68000:** the 68000's instructions and addressing modes, with the sizes `.b`, `.w` and `.l`. Not taken: the 68010's and later, `movep`, `abcd`, `sbcd`, `nbcd`, `chk`, `tas`, `reset`, `move usp`.
-- **LH5801:** every instruction, with `(X)` for memory in ME0 and `#(X)` for ME1. The encodings come from MAME's LH5801 disassembler ([8.g](08g-lh5801.md#8g7-assembling)).
+- **LH5801:** every instruction, with `(X)` for memory in ME0 and `#(X)` for ME1. The encodings come from MAME's LH5801 disassembler (`5801dasm.cpp`, Peter Trauner, BSD-3-Clause).
 
 ## 13.3 How it assembles
 
@@ -62,13 +62,13 @@ The engine reads the text once into lines, then runs passes over them until no a
 Some instructions have two lengths, and each processor chooses:
 - **68000:** an unsized branch (`bra`, `bne`...) starts as a word branch. At the end of each pass, one whose target is within reach of a byte, with a margin of 2, becomes short for good. `.s` and `.w` choose the length themselves.
 - **LH5801:** a branch reaches 255 bytes. A branch whose target is further away becomes the opposite branch over a `JMP` (`BZS far` becomes `BZR $+5` / `JMP far`, and `BCH far` becomes `JMP far`), and the source that pkforth writes holds those two instructions, so that another assembler gives the same bytes.
-- **Z80 and eZ80:** every instruction has one length; pkforth's back end chooses `jr` or `jp` itself ([10.a.10](10a-z80.md#10a10-assembly-peephole)).
+- **Z80 and eZ80:** every instruction has one length; pkforth's back end chooses `jr` or `jp` itself ([10.a](10a-z80.md)).
 
-A program that passes the end of the processor's memory (FFFFh for the Z80 and the LH5801, FFFFFFh for the eZ80) is refused as too large.
+A program that passes the end of the processor's memory (FFFFh for the Z80 and the LH5801, FFFFFFh for the eZ80, FFFFFFFFh for the 68000) is refused as too large.
 
 ## 13.4 Relocations
 
-A TI-92 Plus program is loaded anywhere in RAM, so AMS adds the program's address to every 32-bit field that holds an address of the program. The assembler lists those fields: each value carries a count of the program's labels in it, so `lab`, `lab+4` and `lab2-lab+lab` are addresses and `lab2-lab` is a number. A field whose value is neither (`lab*2`) cannot be moved, and a `.9xz` with one is refused. The `.9xz` holds the list as AMS's relocation table ([8.f](08f-ti92p.md#8f1-the-program)).
+A TI-92 Plus program is loaded anywhere in RAM, so AMS adds the program's address to every 32-bit field that holds an address of the program. The assembler lists those fields: each value carries a count of the program's labels in it, so `lab`, `lab+4` and `lab2-lab+lab` are addresses and `lab2-lab` is a number. A field whose value is neither (`lab*2`) cannot be moved, and a `.9xz` with one is refused. The `.9xz` holds the list as AMS's relocation table ([8.f](08f-ti92p.md#8f1-the-machine)).
 
 ## 13.5 Testing
 
@@ -78,4 +78,4 @@ A TI-92 Plus program is loaded anywhere in RAM, so AMS adds the program's addres
 - for each processor, errors that must stay errors (a branch out of reach, a byte out of range, a label defined twice, an instruction at an odd address on the 68000, an operand or a label too long);
 - long text that must assemble whole: a long comment, a label of 255 characters, a data line of 64 items.
 
-The rest of the tests run every program through the assembler: on the four emulators, each binary is pkforth's ([chapter 12](12-testing-the-compiler.md)). When the assembler replaced the earlier ones (z88dk for the Z80 and the eZ80, and Python assemblers and packers for the 68000 and the LH5801), it gave the same bytes as they did for every test program of the time on the Z80, the eZ80 and the 68000 (797 binaries over six targets), and the same `.8xp` and `.9xz` files. On the LH5801 its code is about 1.7% smaller: the earlier assembler took a label not yet defined for address 0 in its first pass, and so made most forward branches long for good.
+The rest of the tests run every program through the assembler: on the four emulators, each binary is pkforth's ([chapter 12](12-testing-the-compiler.md)).

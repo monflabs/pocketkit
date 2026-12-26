@@ -2,6 +2,8 @@
 
 The `pocket` command is the way to use pkforth. It needs only Node.js 18 or later: pkforth, the assembler and the emulators come prebuilt for macOS, Linux and Windows, so there is nothing to compile or install by hand. (To build pkforth from source, or to call it from another toolchain, see [appendix A](A-pkforth-on-its-own.md).)
 
+`pocket`'s projects are for the PC-G850V(S), and this chapter is about that platform. For another platform, `pocket pkforth -- --target NAME prog.fs -o FILE` compiles a program with the same pkforth ([chapter 2](02-command-line.md)); [chapter 8](08-platforms.md) has the `--target` names and how each platform loads, runs and tests a program.
+
 ## 1.1 A project
 
 ```sh
@@ -36,7 +38,7 @@ pocket build src/squares.fs
 `pocket build` compiles the file with pkforth, assembles it, and prints the size and the `USER` command the program needs:
 
 ```text
-squares: 848 bytes, 0100h-044Fh
+squares: 847 bytes, 0100h-044Eh
 wrote build/squares.bin, build/squares.hex, build/squares.txt, build/squares.asm
 on the machine: MON, then USER05FF (or larger), then load, then G100
 (this includes 386 bytes for pkforth's stacks; a program that uses files, CIRCLE or PAINT also needs BASIC's free memory above the USER area)
@@ -52,11 +54,7 @@ pkforth's options ([chapter 2](02-command-line.md)) go in the project's `pocket.
 
 ## 1.4 On the machine
 
-1. In the monitor (`MON`), reserve the user area with `USER` and an end address. It must hold the program and its stacks: `pocket build` prints an end address that includes them ([8.a](08a-g850.md#8a2-running-a-program)).
-2. With a serial cable, run `R` on the machine and `pocket deploy src/squares.fs --port PORT` on the computer. Without one, type in `build/squares.txt` with the monitor ([developer guide, 1.2](../g850/01-running-programs.md#12-loading-a-program)).
-3. Start the program with `G100`, or from BASIC with `CALL &H100`.
-
-It returns to the monitor or to BASIC when the entry word ends, when it runs `BYE`, or after an uncaught error. An uncaught error prints `ERROR n` first, except -1 (`ABORT`), -2 (`ABORT"`) and -56, which leave quietly ([4.5](04-runtime-model.md#45-execution-tokens-defer-catch)).
+In the monitor (`MON`), reserve the user area with the `USER` command that `pocket build` printed, load the program (`pocket deploy src/squares.fs --port PORT` over a serial cable, after `R` on the machine), and start it with `G100`. [8.a](08a-g850.md) has the details: the stacks in the user area, loading without a cable, starting from BASIC, and how the program ends.
 
 For complete programs, see the [example applications](https://github.com/monflabs/pocketkit/blob/main/Sharp-PC-G850VS/examples/forth/README.md) of the kit: each does a real job and shows a part of pkforth.
 

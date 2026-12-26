@@ -39,7 +39,7 @@ A float's bits are IEEE's: the sign, then the exponent, then the fraction, the h
 
 - **`f32`, on the data stack:** two cells, the high 16 bits on top, sign-extended to the cell's width, the low 16 bits under them. 1.0 (3F800000h) is `0 $3F80`, the high cell on top. With 24-bit or 32-bit cells (the eZ80, the 68000), the cells hold only 16 bits each.
 - **`f64`, on the data stack:** four cells of 16 bits each, the highest on top, sign-extended: `x0 x1 x2 x3`, x0 the lowest 16 bits.
-- **In memory** (`F!` `F@` `F,` `FVARIABLE`): the same cells as `2!` stores a double, the highest first, each in the processor's byte order. On the Z80, 1.0 is the bytes `80 3F 00 00`, neither a big-endian nor a little-endian float; on the LH5801 `3F 80 00 00`; with the 68000's 32-bit cells, a float takes 8 bytes. A float's memory is to be read with `F@`.
+- **In memory** (`F!` `F@` `F,` `FVARIABLE`): the same cells as `2!` stores a double, the highest first, each in the processor's byte order. A float takes two cells: 4 bytes with 16-bit cells, 6 on the eZ80, 8 on the 68000. On the Z80, 1.0 is the bytes `80 3F 00 00`, neither a big-endian nor a little-endian float; on the LH5801 `3F 80 00 00`; on the eZ80 `80 3F 00 00 00 00`; on the 68000 `00 00 3F 80 00 00 00 00`. A float's memory is to be read with `F@`.
 - **On a float stack** (`f32-stack`, `f64-stack`): the same cells, laid out as they would be on the data stack, in a buffer of their own that grows down. A cell `(FSP)` holds the address of the top float.
 - **`bcd`:** BASIC's 8 bytes, 12 BCD digits with the exponent and the sign ([8.a-1.10](08a-1-g850-words.md#8a-110-basics-numbers)), on a stack below the return stack ([8.a](08a-g850.md)).
 
@@ -51,7 +51,7 @@ A float's bits are IEEE's: the sign, then the exponent, then the fraction, the h
 
 | Processor | Files | How |
 |---|---|---|
-| Z80 | `rt/z80/fmath_*.asm` (the arithmetic, rounding and packing, the special values), `fop_*.asm` (the words' entries), `fcmp.asm`, `fscale.asm`, `fstack.asm` | the operands in BCDE and BCDE′, with 16-bit additions and shifts; the multiplication by shift and add ([10.a.8](10a-z80.md#10a8-floating-point)) |
+| Z80 | `rt/z80/fmath_*.asm` (the arithmetic, rounding and packing, the special values), `fop_*.asm` (the words' entries), `fcmp.asm`, `fscale.asm`, `fstack.asm` | the operands in BCDE and BCDE′, with 16-bit additions and shifts; the multiplication by shift and add ([10.a](10a-z80.md)) |
 | eZ80 | `rt/ez80/`: the Z80's code in ADL mode, `fop.asm` for the entries | the 16-bit operations take the `.sil` suffix ([8.c](08c-ez80.md)) |
 | 68000 | `rt/m68k/fadd.asm` `fmul.asm` `fdiv.asm` `fint.asm` `fconv.asm` `fcmp.asm` `fmath.asm`… | the float in one register; `MULU` and `DIVU` for the significands |
 | LH5801 | `rt/lh5801/fadd.asm` `fmul.asm` `fdiv.asm` `fint.asm` `fconv.asm` `fcmp.asm` `fmath.asm`… | the floats in scratch memory, a byte at a time ([8.g](08g-lh5801.md)) |
@@ -81,7 +81,7 @@ Then:
 
 ### BASIC's numbers
 
-With `bcd`, `F+` `F-` `F*` `F/` `FNEGATE` `FABS` `FLOOR`, the comparisons, BASIC's functions, `S>F` and the float stack's words are BASIC's routines in the ROM, called through the kit's `bcd.asm` ([8.a](08a-g850.md)). Each copies its numbers between the float stack and the ROM's registers. The other float words are Forth, in `lib/targets/g850/bcd.fs`.
+With `bcd`, `F+` `F-` `F*` `F/` `FNEGATE` `FABS` `FLOOR`, the comparisons, BASIC's functions, `S>F` and the float stack's words are BASIC's routines in the ROM, called through `rt/z80/targets/g850/bcd.asm` ([8.a](08a-g850.md)). Each copies its numbers between the float stack and the ROM's registers. The other float words are Forth, in `lib/targets/g850/bcd.fs`.
 
 ## 6.5 At compile time
 
@@ -134,7 +134,7 @@ A program includes only the routines it uses. On the Z80:
 | every float word | | 9,900 |
 
 - `>FLOAT`, whose exact conversion is in Forth, adds about 3,000 bytes.
-- By default, each float word is inline: 9 to 20 bytes around the call to its routine. With `--size`, it is a 3-byte call ([10.a.8](10a-z80.md#10a8-floating-point)).
+- By default, each float word is inline: 9 to 20 bytes around the call to its routine. With `--size` (Z80 platforms only), it is a 3-byte call ([10.a](10a-z80.md)).
 - `f32-stack` adds the float stack's words, about 400 bytes for a program that uses most of them; `f64-stack` about 300.
 - On each processor, a program that uses the main float words takes about 1,500 bytes on the Z80, 1,250 on the 68000, 1,700 on the eZ80 and 2,400 on the LH5801 with `f32`; 5,100, 5,900, 9,100 and 9,400 with `f64`.
 

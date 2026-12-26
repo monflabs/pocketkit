@@ -1,6 +1,6 @@
-# 8.a-2 PC-G850VS performance
+# 8.a-2 PC-G850V/VS performance
 
-How fast pkforth's programs run on the PC-G850VS, and how much memory they take, compared with Forth850 on the same machine, and with pkforth's options `--size` and `--no-opt`. [8.a-2.5](#8a-25-the-sieve-integers-floats-basics-numbers-and-basic) compares the same program in the machine's own BASIC and in pkforth with three kinds of numbers: BASIC's decimal numbers, floats and integers.
+How fast pkforth's programs run on the PC-G850V and PC-G850VS, and how much memory they take, compared with Forth850 on the same machine, and with pkforth's options `--size` and `--no-opt`. [8.a-2.5](#8a-25-the-sieve-integers-floats-basics-numbers-and-basic) compares the same program in the machine's own BASIC and in pkforth with three kinds of numbers: BASIC's decimal numbers, floats and integers, and [8.a-2.6](#8a-26-basics-numbers-word-by-word) gives the time of each word of BASIC's numbers.
 
 ## 8.a-2.1 How it is measured
 
@@ -31,10 +31,10 @@ How fast pkforth's programs run on the PC-G850VS, and how much memory they take,
 
 pkforth is **5.0 to 7.3 times faster** than Forth850. Where the time goes:
 
-- **`fib`** gains most (7.3×): `FIB` is a recursive word of class keep ([10.a.1](10a-z80.md#10a1-word-classes)), so a call is a plain `call` and `ret`, with no frame and no return stack, and `DUP 2 < IF EXIT THEN` is a signed compare of HL and one conditional `ret m`.
-- **`sieve`** (5.9×) spends its time in a `DO` loop over the flags, whose index stays in BC, and in the inner `BEGIN ... WHILE ... REPEAT` loop that crosses out multiples, whose two values stay in registers ([10.a.5](10a-z80.md#10a5-registers-across-branches-and-loops)). Its `DO` loop does not run on the address, because it also uses `I` as a number (`I 2* 3 +`).
-- **`nqueens`** (5.4×) works on `VALUE`s and a byte array, which live in memory on both sides; pkforth's gain is in the compares, the branches and `+TO`, and in not reloading a `VALUE` that a register still holds ([10.a.10](10a-z80.md#10a10-assembly-peephole)): 1,357,897 T-states before that pass, 1,308,591 after (−3.6 %), when it was added. Its `0= SWAP ABS XX YY - = OR IF` jumps on the flags of its second condition ([10.a.4](10a-z80.md#10a4-compare-and-branch)): 1,282,814 T-states, −2.0 %, when that was added.
-- **`bubble`** (5.0×) is the case of [10.a.6](10a-z80.md#10a6-loops-and-the-return-stack): its inner loop runs on the address of the table (strength reduction), with `ROT` compiled without BC so that the index can stay in BC.
+- **`fib`** gains most (7.3×): `FIB` is a recursive word of class keep ([10.a.1](10a-z80.md#10a1-words-and-their-class)), so a call is a plain `call` and `ret`, with no frame and no return stack, and `DUP 2 < IF EXIT THEN` is a signed compare of HL and one conditional `ret m`.
+- **`sieve`** (5.9×) spends its time in a `DO` loop over the flags, whose index stays in BC, and in the inner `BEGIN ... WHILE ... REPEAT` loop that crosses out multiples, whose two values stay in registers ([10.4](10-processor-optimisations.md#104-registers-at-labels)). Its `DO` loop does not run on the address, because it also uses `I` as a number (`I 2* 3 +`).
+- **`nqueens`** (5.4×) works on `VALUE`s and a byte array, which live in memory on both sides; pkforth's gain is in the compares, the branches and `+TO`, and in not reloading a `VALUE` that a register still holds ([10.a.4](10a-z80.md#10a4-labels-and-the-peephole-pass)): 1,357,897 T-states before that pass, 1,308,591 after (−3.6 %), when it was added. Its `0= SWAP ABS XX YY - = OR IF` jumps on the flags of its second condition ([10.a.2](10a-z80.md#10a2-the-primitives)): 1,282,814 T-states, −2.0 %, when that was added.
+- **`bubble`** (5.0×) is the case of [10.a.3](10a-z80.md#10a3-loops): its inner loop runs on the address of the table (strength reduction), with `ROT` compiled without BC so that the index can stay in BC.
 
 **`--size`** costs nothing on `fib` (`nqueens` is even 0.3 % faster) and 1.3 % on `sieve` (its `jr` are 2 T-states slower when taken). On `bubble` it costs 8.9 %: its inner loop has a variable count (`N I - 0 DO`), so `--size` does not compile it twice, and it runs on the index.
 
@@ -46,9 +46,9 @@ pkforth is **5.0 to 7.3 times faster** than Forth850. Where the time goes:
 |---|---|---|
 | before | 16,082,222 | 4.4× |
 | `ROT` and `-ROT` without BC, so that the inner loop keeps its index in BC | 15,281,637 | 4.6× |
-| and the loop on the address, with the test of the count ([10.a.6](10a-z80.md#10a6-loops-and-the-return-stack)) | 14,156,333 | 5.0× |
-| and no reloads of what a register holds ([10.a.10](10a-z80.md#10a10-assembly-peephole)) | 14,153,333 | 5.0× |
-| and the later back-end changes: multiplication by a constant, more loops with their index in BC ([10.a.3](10a-z80.md#10a3-virtual-stack), [10.a.6](10a-z80.md#10a6-loops-and-the-return-stack)) | 14,122,128 | 5.0× |
+| and the loop on the address, with the test of the count ([10.a.3](10a-z80.md#10a3-loops)) | 14,156,333 | 5.0× |
+| and no reloads of what a register holds ([10.a.4](10a-z80.md#10a4-labels-and-the-peephole-pass)) | 14,153,333 | 5.0× |
+| and the later back-end changes: multiplication by a constant, more loops with their index in BC ([10.2](10-processor-optimisations.md#102-the-virtual-stack), [10.a.3](10a-z80.md#10a3-loops)) | 14,122,128 | 5.0× |
 
 ## 8.a-2.3 Memory
 
@@ -61,18 +61,18 @@ pkforth is **5.0 to 7.3 times faster** than Forth850. Where the time goes:
 
 All sizes are in bytes. Some points to read it correctly:
 
-- **To run, Forth850 needs its whole system** in memory, 11,289 bytes, whatever the program. A pkforth program needs nothing else: its file and its stacks. So a pkforth program takes **2.1 to 24 times less memory** than Forth850 with the same program: `fib` 473 bytes of USER area against 11,351, `bubble` 1,797 against 12,148, and `sieve`, whose 8 KB table weighs the same on both sides, 9,150 against 19,597. With the 32 KB of the PC-G850VS shared with BASIC and the files, this is often what matters most.
+- **To run, Forth850 needs its whole system** in memory, 11,289 bytes, whatever the program. A pkforth program needs nothing else: its file and its stacks. So a pkforth program takes **2.1 to 24 times less memory** than Forth850 with the same program: `fib` 473 bytes of USER area against 11,351, `bubble` 1,797 against 12,148, and `sieve`, whose 8 KB table weighs the same on both sides, 9,150 against 19,597. With the machine's 32 KB shared with BASIC and the files, this is often what matters most.
 - **The program alone is larger in pkforth.** Forth850's compiled code is a list of 2-byte addresses of its words, which is very compact; pkforth's is Z80 code, plus the runtime routines the program uses. `bubble` takes 859 bytes of dictionary in Forth850 and a 1,413-byte file in pkforth, which includes its 600-byte table and the runtime routines it uses: the terminal `EMIT`, multiplication, the division behind `.`, and `CATCH`/`THROW` with the uncaught-error message.
 - **Data** costs the same on both sides: most of `sieve` is its 8,190-byte flag table.
 - **`--size`** saves 110 bytes on `bubble` (7.8 %), the second copy of its inner loop, and a few bytes elsewhere (`jr` instead of `jp`).
 - **`--no-opt`** makes the files 0.2 to 8 % larger (`fib` 7.9 %, `bubble` 6.3 %, `nqueens` 5.5 %, `sieve` 0.2 %): without inlining, every small word keeps its own entry and exit code.
 - **The stacks.** pkforth's data stack has a fixed size (`--dstack`, 256 bytes by default); the memory return stack (`--rstack`, 128 bytes) is there when the program needs one, which is the case of all four here (`fib` for its recursion, the others for the `CATCH` frame of the uncaught-error handler). Both can be made smaller when a program is known to need less. Forth850's stacks are inside its own memory and are not counted here.
 
-The USER area to reserve on the machine is the file plus the stacks, rounded up to the end of a page ([8.a](08a-g850.md#8a2-running-a-program)): for `bubble`, 0100h + 1,797 bytes ends at 0804h, so `USER08FF`.
+The USER area to reserve on the machine is the file plus the stacks, rounded up to the end of a page ([8.a.2](08a-g850.md#8a2-running-a-program)): for `bubble`, 0100h + 1,797 bytes ends at 0804h, so `USER08FF`.
 
 ## 8.a-2.4 On z80sim
 
-pkforth's own benchmark script, `python3 pkforth/tests/bench.py`, runs the same programs with `--target z80` on z80sim. The times are lower and the files smaller than on the PC-G850VS: that target has no BREAK checks, and its `EMIT` is one `out` instruction instead of the terminal code that calls the ROM ([8](08-platforms.md#81-what-differs-between-platforms)). For example `bubble` takes 12,978,391 T-states and 968 bytes on z80sim, against 14,122,128 and 1,413 on the PC-G850VS.
+pkforth's own benchmark script, `python3 pkforth/tests/bench.py`, runs the same programs with `--target z80` on z80sim. The times are lower and the files smaller than on the PC-G850V/VS: that target has no BREAK checks, and its `EMIT` is one `out` instruction instead of the terminal code that calls the ROM ([8.1](08-platforms.md#81-what-differs-between-platforms)). For example `bubble` takes 12,978,391 T-states and 968 bytes on z80sim, against 14,122,128 and 1,413 on the PC-G850V/VS.
 
 ## 8.a-2.5 The sieve: integers, floats, BASIC's numbers, and BASIC
 
@@ -119,3 +119,25 @@ What each step costs, from the sieve-alone times:
 The USER areas include pkforth's stacks ([8.a-2.3](#8a-23-memory)). `sieve-b.fs` clears BASIC's variables and arrays when it starts (`BCLEAR`, as `RUN` does), then creates `F(,)` with `DIM`.
 
 To measure them again, in a project: `pocket examples add sieve sieve-f sieve-b` (the first copies `sieve.fs` and `sieve.bas`), then `pocket test -v examples/sieve.bas examples/sieve-b.fs examples/sieve-f.fs examples/sieve.fs`.
+
+## 8.a-2.6 BASIC's numbers, word by word
+
+Each word of BASIC's numbers ([8.a-1.10](08a-1-g850-words.md#8a-110-basics-numbers)) copies its numbers between the float stack and the ROM's work registers, then calls the ROM, and the ROM's decimal arithmetic takes most of the time. T-states on rt850 (at 8 MHz, 8,000 is 1 ms), measured with several numbers of up to 10 digits, each as the difference between a program with the word and the same program without it; the time depends on the digits:
+
+| Word | T-states | Note |
+|---|---|---|
+| a literal, `B@ A` | 290–310 | a copy of 8 bytes |
+| `B@ AB` | 1,200 | found in BASIC's table by its name |
+| `FDROP` | 100 | |
+| `F+` `F-` | 4,700–9,000 | |
+| `F*` | 10,000–24,000 | |
+| `F/` | 26,000–37,000 | |
+| `FSQRT` | 31,000–53,000 | |
+| `FSIN` | 236,000–283,000 | |
+| `F<` and the other comparisons | 620 | pkforth's own code, not the ROM's |
+| `S>F` | 600–2,300 | pkforth's own code, not the ROM's |
+| `F>S` | 5,400 | for 1234.5 |
+| `STR$` | 14,100 | for 1.234567891 |
+| `F.` | 73,000 | for 1.234567891, with the printing |
+
+IEEE floats (`--float f32`) are faster (`F+` takes about 750 T-states, `F*` about 2,000), but they are binary, with 7 digits.
