@@ -51,7 +51,7 @@ A float's bits are IEEE's: the sign, then the exponent, then the fraction, the h
 
 | Processor | Files | How |
 |---|---|---|
-| Z80 | `rt/z80/fmath_*.asm` (the arithmetic, rounding and packing, the special values), `fop_*.asm` (the words' entries), `fcmp.asm`, `fscale.asm`, `fstack.asm` | the operands in BCDE and BCDE′, with 16-bit additions and shifts; the multiplication by shift and add ([12.8](12-z80-optimisations.md#128-floating-point)) |
+| Z80 | `rt/z80/fmath_*.asm` (the arithmetic, rounding and packing, the special values), `fop_*.asm` (the words' entries), `fcmp.asm`, `fscale.asm`, `fstack.asm` | the operands in BCDE and BCDE′, with 16-bit additions and shifts; the multiplication by shift and add ([12.a.8](12a-z80.md#12a8-floating-point)) |
 | eZ80 | `rt/ez80/`: the Z80's code in ADL mode, `fop.asm` for the entries | the 16-bit operations take the `.sil` suffix ([10.5](platforms/ez80.md)) |
 | 68000 | `rt/m68k/fadd.asm` `fmul.asm` `fdiv.asm` `fint.asm` `fconv.asm` `fcmp.asm` `fmath.asm`… | the float in one register; `MULU` and `DIVU` for the significands |
 | LH5801 | `rt/lh5801/fadd.asm` `fmul.asm` `fdiv.asm` `fint.asm` `fconv.asm` `fcmp.asm` `fmath.asm`… | the floats in scratch memory, a byte at a time ([10.9](platforms/lh5801.md)) |
@@ -134,7 +134,7 @@ A program includes only the routines it uses. On the Z80:
 | every float word | | 9,900 |
 
 - `>FLOAT`, whose exact conversion is in Forth, adds about 3,000 bytes.
-- By default, each float word is inline: 9 to 20 bytes around the call to its routine. With `--size`, it is a 3-byte call ([12.8](12-z80-optimisations.md#128-floating-point)).
+- By default, each float word is inline: 9 to 20 bytes around the call to its routine. With `--size`, it is a 3-byte call ([12.a.8](12a-z80.md#12a8-floating-point)).
 - `f32-stack` adds the float stack's words, about 400 bytes for a program that uses most of them; `f64-stack` about 300.
 - On each processor, a program that uses the main float words takes about 1,500 bytes on the Z80, 1,250 on the 68000, 1,700 on the eZ80 and 2,400 on the LH5801 with `f32`; 5,100, 5,900, 9,100 and 9,400 with `f64`.
 

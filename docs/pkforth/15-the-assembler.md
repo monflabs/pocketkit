@@ -62,7 +62,7 @@ The engine reads the text once into lines, then runs passes over them until no a
 Some instructions have two lengths, and each processor chooses:
 - **68000:** an unsized branch (`bra`, `bne`...) starts as a word branch. At the end of each pass, one whose target is within reach of a byte, with a margin of 2, becomes short for good. `.s` and `.w` choose the length themselves.
 - **LH5801:** a branch reaches 255 bytes. A branch whose target is further away becomes the opposite branch over a `JMP` (`BZS far` becomes `BZR $+5` / `JMP far`, and `BCH far` becomes `JMP far`), and the source that pkforth writes holds those two instructions, so that another assembler gives the same bytes.
-- **Z80 and eZ80:** every instruction has one length; pkforth's back end chooses `jr` or `jp` itself ([12.10](12-z80-optimisations.md#1210-assembly-peephole)).
+- **Z80 and eZ80:** every instruction has one length; pkforth's back end chooses `jr` or `jp` itself ([12.a.10](12a-z80.md#12a10-assembly-peephole)).
 
 A program that passes the end of the processor's memory (FFFFh for the Z80 and the LH5801, FFFFFFh for the eZ80) is refused as too large.
 

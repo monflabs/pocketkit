@@ -54,7 +54,7 @@ after the call:   HL = TOS, (SP) = return address, 2nd item, ...
 ```
 
 **In the caller.**
-1. The virtual stack ([12.3](12-z80-optimisations.md#123-virtual-stack)) is put into its standard form: TOS in HL and everything else pushed on SP. Values the code generator was holding in DE, BC or as constants get pushed or loaded first.
+1. The virtual stack ([12.a.3](12a-z80.md#12a3-virtual-stack)) is put into its standard form: TOS in HL and everything else pushed on SP. Values the code generator was holding in DE, BC or as constants get pushed or loaded first.
 2. Then a plain `call w_name` is emitted.
 3. After the call, the generator assumes only that HL is the TOS. DE, BC and A may have been destroyed.
 
@@ -122,7 +122,7 @@ The fixed cells act like a return stack spread across the words. That works beca
 ## 4.4 Return stack, loop parameters
 
 - **`>R` cells, DO-loop index and limit** live in fixed memory cells (`w_X__r0`, `w_X__i0`, `w_X__l0`) in non-recursive words. In recursive words they live in the word's frame on the memory return stack.
-- **In BC instead:** an innermost DO loop whose body calls no Forth word, and uses only operations that leave BC alone, keeps its index (or, when `I` is not used, its remaining count) in **BC**. A `>R` value used only by such code also stays in BC (see [12.6](12-z80-optimisations.md#126-loops-and-the-return-stack)).
+- **In BC instead:** an innermost DO loop whose body calls no Forth word, and uses only operations that leave BC alone, keeps its index (or, when `I` is not used, its remaining count) in **BC**. A `>R` value used only by such code also stays in BC (see [12.a.6](12a-z80.md#12a6-loops-and-the-return-stack)).
 - **Balance:** the return stack must balance inside each word. A `>R` without its `R>`, or an `R>` that takes a value pushed by the caller, is a compile error.
 
 ## 4.5 Execution tokens, DEFER, CATCH

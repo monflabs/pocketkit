@@ -31,10 +31,10 @@ How fast pkforth's programs run on the PC-G850VS, and how much memory they take,
 
 pkforth is **5.0 to 7.3 times faster** than Forth850. Where the time goes:
 
-- **`fib`** gains most (7.3×): `FIB` is a recursive word of class keep ([12.1](../12-z80-optimisations.md#121-word-classes)), so a call is a plain `call` and `ret`, with no frame and no return stack, and `DUP 2 < IF EXIT THEN` is a signed compare of HL and one conditional `ret m`.
-- **`sieve`** (5.9×) spends its time in a `DO` loop over the flags, whose index stays in BC, and in the inner `BEGIN ... WHILE ... REPEAT` loop that crosses out multiples, whose two values stay in registers ([12.5](../12-z80-optimisations.md#125-registers-across-branches-and-loops)). Its `DO` loop does not run on the address, because it also uses `I` as a number (`I 2* 3 +`).
-- **`nqueens`** (5.4×) works on `VALUE`s and a byte array, which live in memory on both sides; pkforth's gain is in the compares, the branches and `+TO`, and in not reloading a `VALUE` that a register still holds ([12.10](../12-z80-optimisations.md#1210-assembly-peephole)): 1,357,897 T-states before that pass, 1,308,591 after (−3.6 %), when it was added. Its `0= SWAP ABS XX YY - = OR IF` jumps on the flags of its second condition ([12.4](../12-z80-optimisations.md#124-compare-and-branch)): 1,282,814 T-states, −2.0 %, when that was added.
-- **`bubble`** (5.0×) is the case of [12.6](../12-z80-optimisations.md#126-loops-and-the-return-stack): its inner loop runs on the address of the table (strength reduction), with `ROT` compiled without BC so that the index can stay in BC.
+- **`fib`** gains most (7.3×): `FIB` is a recursive word of class keep ([12.a.1](../12a-z80.md#12a1-word-classes)), so a call is a plain `call` and `ret`, with no frame and no return stack, and `DUP 2 < IF EXIT THEN` is a signed compare of HL and one conditional `ret m`.
+- **`sieve`** (5.9×) spends its time in a `DO` loop over the flags, whose index stays in BC, and in the inner `BEGIN ... WHILE ... REPEAT` loop that crosses out multiples, whose two values stay in registers ([12.a.5](../12a-z80.md#12a5-registers-across-branches-and-loops)). Its `DO` loop does not run on the address, because it also uses `I` as a number (`I 2* 3 +`).
+- **`nqueens`** (5.4×) works on `VALUE`s and a byte array, which live in memory on both sides; pkforth's gain is in the compares, the branches and `+TO`, and in not reloading a `VALUE` that a register still holds ([12.a.10](../12a-z80.md#12a10-assembly-peephole)): 1,357,897 T-states before that pass, 1,308,591 after (−3.6 %), when it was added. Its `0= SWAP ABS XX YY - = OR IF` jumps on the flags of its second condition ([12.a.4](../12a-z80.md#12a4-compare-and-branch)): 1,282,814 T-states, −2.0 %, when that was added.
+- **`bubble`** (5.0×) is the case of [12.a.6](../12a-z80.md#12a6-loops-and-the-return-stack): its inner loop runs on the address of the table (strength reduction), with `ROT` compiled without BC so that the index can stay in BC.
 
 **`--size`** costs nothing on `fib` (`nqueens` is even 0.3 % faster) and 1.3 % on `sieve` (its `jr` are 2 T-states slower when taken). On `bubble` it costs 8.9 %: its inner loop has a variable count (`N I - 0 DO`), so `--size` does not compile it twice, and it runs on the index.
 
@@ -46,9 +46,9 @@ pkforth is **5.0 to 7.3 times faster** than Forth850. Where the time goes:
 |---|---|---|
 | before | 16,082,222 | 4.4× |
 | `ROT` and `-ROT` without BC, so that the inner loop keeps its index in BC | 15,281,637 | 4.6× |
-| and the loop on the address, with the test of the count ([12.6](../12-z80-optimisations.md#126-loops-and-the-return-stack)) | 14,156,333 | 5.0× |
-| and no reloads of what a register holds ([12.10](../12-z80-optimisations.md#1210-assembly-peephole)) | 14,153,333 | 5.0× |
-| and the later back-end changes: multiplication by a constant, more loops with their index in BC ([12.3](../12-z80-optimisations.md#123-virtual-stack), [12.6](../12-z80-optimisations.md#126-loops-and-the-return-stack)) | 14,122,128 | 5.0× |
+| and the loop on the address, with the test of the count ([12.a.6](../12a-z80.md#12a6-loops-and-the-return-stack)) | 14,156,333 | 5.0× |
+| and no reloads of what a register holds ([12.a.10](../12a-z80.md#12a10-assembly-peephole)) | 14,153,333 | 5.0× |
+| and the later back-end changes: multiplication by a constant, more loops with their index in BC ([12.a.3](../12a-z80.md#12a3-virtual-stack), [12.a.6](../12a-z80.md#12a6-loops-and-the-return-stack)) | 14,122,128 | 5.0× |
 
 ## 10.3.3 Memory
 

@@ -59,7 +59,7 @@ VARIABLE TOTAL
 
 How to read the `code` comments:
 
-- **Delayed code.** Words that produce no code on their own are shown with the code that finally uses them. A literal or a variable address waits in the virtual stack ([12.3](12-z80-optimisations.md#123-virtual-stack)), so `3 STARS` appears as one comment above `push hl` / `ld hl,3` / `call w_stars`.
+- **Delayed code.** Words that produce no code on their own are shown with the code that finally uses them. A literal or a variable address waits in the virtual stack ([12.a.3](12a-z80.md#12a3-virtual-stack)), so `3 STARS` appears as one comment above `push hl` / `ld hl,3` / `call w_stars`.
 - **Folded words.** Words removed by constant folding or by a peephole stay in the comment of the word they were folded into. For example, `3 4 + .` appears above `ld hl,7` / `call w_dot`.
 - **Inlined words.** Inlined words show the words of their own body, under their own line header. For example, `DUP * ;` from `SQUARE` appears inside `MAIN`. Words from different places that end up in one piece of code are separated by `|`.
 - **Parsing words.** A parsing word is shown with what it parsed: `." SUM "`, `['] FOO`, `[CHAR] x`, `TO X`.

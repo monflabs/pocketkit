@@ -33,7 +33,7 @@ A platform's processor chooses the cell size and the back end ([13.15](13-inside
 | Prelude of its own | `lib/targets/g850.fs`: the machine words written in Forth | none |
 | Machine words | 132, marked (G) in [chapter 10.2](platforms/g850-words.md) | none |
 
-The other runtime modules, in `rt/z80/`, are shared by all platforms: multiplication and division, CATCH and THROW, MOVE and FILL, TYPE, the double-cell words, floating point and the uncaught-error message (which prints through `rt_emit`). The linker looks for a routine in the shared modules first, then in the platform's ([12.9](12-z80-optimisations.md#129-runtime-routines-and-linking)).
+The other runtime modules, in `rt/z80/`, are shared by all platforms: multiplication and division, CATCH and THROW, MOVE and FILL, TYPE, the double-cell words, floating point and the uncaught-error message (which prints through `rt_emit`). The linker looks for a routine in the shared modules first, then in the platform's ([12.a.9](12a-z80.md#12a9-runtime-routines-and-linking)).
 
 The generated file includes no other file: a platform's modules define the ROM addresses they call.
 
@@ -101,4 +101,4 @@ A new Z80, eZ80, 68000 or LH5801 machine takes:
 
 Adding a machine word takes its `PRIM` in `prims.h` with the flag `PF_MACHINE`, an `MCALL(word, "routine")` line in `MACHINE_LIST`, and the routine in the modules of the platforms that have it, following the `MCALL` calling convention ([13.5](13-inside-the-compiler.md#machine-words-internals)).
 
-The front end, the analyser, the optimiser and the code generator need no change. Another processor would add a `Cpu` (`src/cpu.c`: its cell size, byte order and alignment), a back end next to `src/z80/` and its own `rt/<cpu>/`, as the eZ80, the 68000 and the LH5801 did ([13.15](13-inside-the-compiler.md#1315-extending-pkforth)); the target-independent optimisations of [chapter 11](11-optimisations.md) would apply to it unchanged, its back end would be built on the optimising engine that every back end shares ([13.11](13-inside-the-compiler.md#1311-the-z80-back-end)), and [chapter 12](12-z80-optimisations.md) shows what that engine does on the Z80.
+The front end, the analyser, the optimiser and the code generator need no change. Another processor would add a `Cpu` (`src/cpu.c`: its cell size, byte order and alignment), a back end next to `src/z80/` and its own `rt/<cpu>/`, as the eZ80, the 68000 and the LH5801 did ([13.15](13-inside-the-compiler.md#1315-extending-pkforth)); the target-independent optimisations of [chapter 11](11-optimisations.md) would apply to it unchanged, its back end would be built on the optimising engine that every back end shares ([13.11](13-inside-the-compiler.md#1311-the-z80-back-end)), and [chapter 12](12-processor-optimisations.md) shows what that engine does, and what each back end adds.

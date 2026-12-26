@@ -59,15 +59,15 @@ A stage that finds an error reports it and keeps going, so that one run shows as
 | `src/z80/z80_ir.c` | the IR ops the engine leaves to the back end (`z80_ir()`): primitives, with the choice of their specialised code (`v_prim()`), DO loops in BC, `I`, `>R`, `R@`, `R>`; tail calls |
 | `src/z80/z80.h` | what the Z80 back end's files share: `G`, the generator's state |
 | `src/z80/z80_peep.c` | the passes over a word's Z80 assembly: peephole, redundant loads, `djnz`, `jr`, T-states |
-| `src/ez80/ez80_gen.c` | the eZ80 back end, ADL mode, on the engine ([10.5](platforms/ez80.md#the-code)): its runtime model, its operations for the engine (`ez80_vops`), the IR ops that are its own (DO loops, with the index of an innermost one in BC), the peephole pass, words and the program |
+| `src/ez80/ez80_gen.c` | the eZ80 back end, ADL mode, on the engine ([12.b](12b-ez80.md)): its runtime model, its operations for the engine (`ez80_vops`), the IR ops that are its own (DO loops, with the index of an innermost one in BC), the peephole pass, words and the program |
 | `src/ez80/ez80_opt.c` | the eZ80's specialised code of the primitives, on the virtual stack |
 | `src/ez80/ez80_prim.c` | the eZ80's generic code of each primitive (`gen_prim()`), for the canonical stack |
 | `src/ez80/ez80.h` | what the eZ80 back end's files share: `E`, the generator's state |
-| `src/m68k/m68k_gen.c` | the 68000 back end, on the engine ([10.7](platforms/m68k.md#the-code)): its runtime model, its operations for the engine (`m68k_vops`), the IR ops that are its own (DO loops, with their index in a register when the body makes no call), words and the program |
+| `src/m68k/m68k_gen.c` | the 68000 back end, on the engine ([12.c](12c-m68k.md)): its runtime model, its operations for the engine (`m68k_vops`), the IR ops that are its own (DO loops, with their index in a register when the body makes no call), words and the program |
 | `src/m68k/m68k_opt.c` | the 68000's specialised code of the primitives, on the virtual stack |
 | `src/m68k/m68k_prim.c` | the 68000's generic code of each primitive (`gen_prim()`), for the canonical stack |
 | `src/m68k/m68k.h` | what the 68000 back end's files share: `M`, the generator's state |
-| `src/lh5801/lh5801_gen.c` | the LH5801 back end, on the engine ([10.9](platforms/lh5801.md#the-code)): its runtime model, its operations for the engine (`lh_vops`), the IR ops that are its own (DO loops), the peephole pass, words and the program |
+| `src/lh5801/lh5801_gen.c` | the LH5801 back end, on the engine ([12.d](12d-lh5801.md)): its runtime model, its operations for the engine (`lh_vops`), the IR ops that are its own (DO loops), the peephole pass, words and the program |
 | `src/lh5801/lh5801_opt.c` | the LH5801's specialised code of the primitives, on the virtual stack |
 | `src/lh5801/lh5801_prim.c` | the LH5801's generic code of each primitive (`gen_prim()`), for the canonical stack: most words are runtime calls |
 | `src/lh5801/lh5801.h` | what the LH5801 back end's files share: `L`, the generator's state |
@@ -269,7 +269,7 @@ The back end then generates the word's code without checking anything. [4.8](04-
 - `rpush()` gives each `>R` the next slot number of the definition (`I_RPUSH a`). `R>` and `R@` use the newest one, and `nslots` keeps the highest number used.
 - `compile_prim()` expands `RDROP`, `DUP>R`, `2>R`, `2R>` and `2R@` into slot operations.
 - `R>` or `R@` with nothing pushed in the same definition is an error.
-- Where the slots end up (BC, a fixed cell, or a frame) is the back end's choice ([12.6](12-z80-optimisations.md#126-loops-and-the-return-stack)).
+- Where the slots end up (BC, a fixed cell, or a frame) is the back end's choice ([12.a.6](12a-z80.md#12a6-loops-and-the-return-stack)).
 
 **Control flow.** A control-flow stack (`cf[]`, `cf_push()`/`cf_pop()`) holds the open structures: an origin (`IF`, `AHEAD`, `WHILE`, `OF`), a destination (`BEGIN`), a DO loop, or a `CASE`. Each entry records its label, the return-stack depth, and whether the path that reaches it is dead (after `EXIT`).
 - At `THEN`, `ELSE` or `REPEAT` the depths of the paths that meet must match, unless one is dead. When the branches of an `IF` do their own `R>`, `rsplit` is set.
@@ -418,7 +418,7 @@ What does not depend on the processor is in `src/gen/` (`gen.h`), for every back
 - the items of the virtual stack (`vstack.c`): `vs[]`, `refs()`, `vpush_reg()` and the like;
 - the engine of the optimising generator (`vgen.c`), described below.
 
-**The engine** (`vgen.c`). The ideas of the virtual stack ([12.3](12-z80-optimisations.md#123-virtual-stack)) do not depend on the processor, only their instructions do. A back end gives the engine its `VOps` (`gen.h`): its registers for items, in order of preference, the register of the TOS and of a label's second item, and how to push, pop, move and exchange registers, load a constant, turn a condition into -1/0, test the top for zero, jump, call, and whether a call can be a tail call. The engine then provides:
+**The engine** (`vgen.c`). The ideas of the virtual stack ([12.a.3](12a-z80.md#12a3-virtual-stack)) do not depend on the processor, only their instructions do. A back end gives the engine its `VOps` (`gen.h`): its registers for items, in order of preference, the register of the TOS and of a label's second item, and how to push, pop, move and exchange registers, load a constant, turn a condition into -1/0, test the top for zero, jump, call, and whether a call can be a tail call. The engine then provides:
 - the moves of the virtual stack: `vg_fill()`, `vg_spill_bottom()`, `vg_materialize()`, `vg_to_reg()`, `vg_own()`, `vg_own_any()`, `vg_get_free()`, `vg_flush()`;
 - the stack layouts at labels (`vg_to_label()`);
 - constant folding (`vg_fold()`) and the stack operations, which only move items (`vg_stackop()`);
@@ -451,12 +451,12 @@ There are no sections: the data and the cells are `defb`/`defw` after the code.
 
 1. It chooses the word's class ([4.3](04-runtime-model.md#43-how-calls-are-compiled)): **rstack** if it is recursive; **keep** if its stack effect allows it (known, balanced, no peeking, cannot throw); otherwise **static** for now.
 2. It makes the register choices for loops and `>R` (below), then the engine generates each IR op (`vg_body()`). Exits and tail calls are written as markers, because their code depends on the final class.
-   Steps 1 to 4 are `gen_code()`, which can run several times: a loop whose index could go to BC is first generated both ways, and keeps its index in memory only when that turn is estimated to cost at least 2 % fewer T-states (`trial_cost()`, `lines_loop_cost()`, `tstates()`, [12.6](12-z80-optimisations.md#126-loops-and-the-return-stack)). Only the final run's code is kept.
+   Steps 1 to 4 are `gen_code()`, which can run several times: a loop whose index could go to BC is first generated both ways, and keeps its index in memory only when that turn is estimated to cost at least 2 % fewer T-states (`trial_cost()`, `lines_loop_cost()`, `tstates()`, [12.a.6](12a-z80.md#12a6-loops-and-the-return-stack)). Only the final run's code is kept.
 3. It looks at the code it made (`scan_body()`). A static word that makes no call becomes **ix**, or **leaf** if it does not touch the stack either. `expand_body()` then replaces the markers with that class's prologue, epilogue and tail calls (`prologue()`, `epilogue()`).
 4. It runs the assembly peephole, then `use_djnz()`, then, with `--size`, `use_jr()`.
 5. It adds the word's fixed cells that the final code still names (`gen_names_label()`).
 
-**The virtual stack** ([12.3](12-z80-optimisations.md#123-virtual-stack)). While a word is generated, `vs[]` describes the top cells of the data stack. It holds up to 12 items, each a register (HL, DE, BC), a constant `Value`, or a condition held in the CPU flags (only on top). The normal state is one item, TOS in HL, with the rest in memory.
+**The virtual stack** ([12.a.3](12a-z80.md#12a3-virtual-stack)). While a word is generated, `vs[]` describes the top cells of the data stack. It holds up to 12 items, each a register (HL, DE, BC), a constant `Value`, or a condition held in the CPU flags (only on top). The normal state is one item, TOS in HL, with the rest in memory.
 
 - `I_LIT` pushes a constant: no code yet.
 - `I_PRIM` first tries `v_prim()`, which works on the virtual stack:
@@ -467,13 +467,13 @@ There are no sections: the data and the cells are `defb`/`defw` after the code.
 - `I_CALL` flushes, as every call expects the normal state.
 - Helpers move items: `free_reg()`, `spill_bottom()`, `fill()`, `to_reg()`, `own()` and `materialize()`, which turns a condition into -1 or 0, are the engine's (`vg_free_reg()`... in `vgen.c`, called through macros of `z80.h`); `pair_hl()` is the Z80's.
 
-**Branches** ([12.4](12-z80-optimisations.md#124-compare-and-branch), [12.5](12-z80-optimisations.md#125-registers-across-branches-and-loops)).
+**Branches** ([12.a.4](12a-z80.md#12a4-compare-and-branch), [12.a.5](12a-z80.md#12a5-registers-across-branches-and-loops)).
 - A comparison leaves a condition, and `I_0BRANCH` on a condition is one conditional jump. A constant flag makes the jump static.
 - `v_logic_test()` fuses `AND` or `OR` with the branch, and `v_cfetch_test()` fuses `C@ n =` and similar tests.
 - Each label has a fixed layout, `k` = 0, 1 or 2 items in registers. The first path to reach a label fixes it, and the other paths conform (`vg_to_label()`), using only moves that keep the flags.
 - For a loop start, `body_reach()` decides the layout from what the body uses.
 
-**Loops and `>R`** ([12.6](12-z80-optimisations.md#126-loops-and-the-return-stack)).
+**Loops and `>R`** ([12.a.6](12a-z80.md#12a6-loops-and-the-return-stack)).
 - `bc_loop_ok()` keeps the index of an innermost loop in BC when its body makes no call, has no other loop, and uses only primitives that leave BC alone (`bc_safe_prim()`).
 - A loop in BC that never reads `I` counts down (`gen_countdown_do()`), ending with `djnz` or `dec bc`.
 - Otherwise the index and limit are fixed cells, or frame cells in a recursive word.
@@ -505,7 +505,7 @@ There are no sections: the data and the cells are `defb`/`defw` after the code.
 - The modules that have an included piece are written in table order, each under `; ---- name`: the header, then the included pieces in their order in the module. Leaving pieces out only brings the others closer, so every `jr` stays in range.
 - The `;! needs:` line of a module is documentation only: what is linked comes from the `rt_` names in the code.
 
-**Assembly peephole** ([12.10](12-z80-optimisations.md#1210-assembly-peephole)). `peephole_asm()` repeats these rules until nothing changes:
+**Assembly peephole** ([12.a.10](12a-z80.md#12a10-assembly-peephole)). `peephole_asm()` repeats these rules until nothing changes:
 - a `jp` to the next line is removed;
 - `jp cc,L / ret / L:` → `ret !cc`;
 - `push X / pop X` is removed;

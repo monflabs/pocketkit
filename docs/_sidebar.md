@@ -30,7 +30,11 @@
     * [10.10 Sharp PC-1500](/pkforth/platforms/pc1500)
   * Inside pkforth
     * [11. Optimisations](/pkforth/11-optimisations)
-    * [12. Z80 optimisations](/pkforth/12-z80-optimisations)
+    * [12. Processor optimisations](/pkforth/12-processor-optimisations)
+    * [12.a Z80](/pkforth/12a-z80)
+    * [12.b eZ80](/pkforth/12b-ez80)
+    * [12.c 68000](/pkforth/12c-m68k)
+    * [12.d LH5801](/pkforth/12d-lh5801)
     * [13. Inside the compiler](/pkforth/13-inside-the-compiler)
     * [14. Testing the compiler](/pkforth/14-testing-the-compiler)
     * [15. The assembler](/pkforth/15-the-assembler)
