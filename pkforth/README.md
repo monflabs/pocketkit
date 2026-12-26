@@ -1,6 +1,6 @@
 # pkforth (Pocket Forth): a Forth compiler for the PC-G850VS and the Z80
 
-`pkforth` (Pocket Forth) is an optimising ahead-of-time (AOT) compiler. Its goal is to generate code as close as possible to what a programmer would write by hand in Z80 assembly, from a Forth program: no interpreter, no Forth system in memory, values kept in registers. On the PC-G850VS, its programs run 5 to 7 times faster than the same source on Forth850 ([9.3](../docs/pkforth/platforms/g850-performance.md)).
+`pkforth` (Pocket Forth) is an optimising ahead-of-time (AOT) compiler. Its goal is to generate code as close as possible to what a programmer would write by hand in Z80 assembly, from a Forth program: no interpreter, no Forth system in memory, values kept in registers. On the PC-G850VS, its programs run 5 to 7 times faster than the same source on Forth850 ([10.3](../docs/pkforth/platforms/g850-performance.md)).
 
 It runs on a Mac, Linux or Windows PC. It compiles a Forth program, using the words and behaviour of [Forth850](https://github.com/Robert-van-Engelen/Forth850), into a single readable Z80 assembly file, which it assembles itself (`-o prog.bin`; z88dk assembles the file too). The result runs as native code with no Forth system in memory: on the PC-G850V(S) (`--target g850`, the default) or on a plain Z80 (`--target z80`).
 
@@ -49,7 +49,7 @@ Load the program at 0100h and start it with `G100` in the monitor, or with `CALL
 - **Portable.**
   - Plain C99 with only the standard library, no dependencies.
   - The code is split into a front end, a target-independent analyser and optimiser, and a Z80 back end, so other processors can be added later.
-  - Each machine is one entry in a platform table plus a folder of runtime modules, and has its own page in the guide ([chapter 9](../docs/pkforth/09-platforms.md)).
+  - Each machine is one entry in a platform table plus a folder of runtime modules, and has its own page in the guide ([chapter 10](../docs/pkforth/10-platforms.md)).
 
 The full guide is in the repository's [`docs/pkforth/`](../docs/pkforth/00-introduction.md) (published at <https://monflabs.github.io/pocketkit/>), one file per chapter; start with [the introduction and contents](../docs/pkforth/00-introduction.md). It has three parts: using pkforth (the command line, the runtime model, the word list, the differences from Forth850, testing your programs), the platforms (one page per machine, with the PC-G850VS's own words and its benchmarks), and the inside of the compiler (every optimisation, the source, and its tests); [appendix A](../docs/pkforth/A-pkforth-on-its-own.md) is for building and calling pkforth without `pocket`.
 
@@ -71,7 +71,7 @@ Any C99 compiler works. `build.py` uses `$CC`, else `cc`, `gcc`, `clang` or `cl`
   cc -std=c99 -O2 -Isrc -o pkforth src/*.c src/*/*.c
   ```
 
-pkforth assembles its output itself (`-o prog.bin`, [chapter 14](../docs/pkforth/14-the-assembler.md)), and the output includes no file, so other assemblers take it too: z88dk's `z88dk-z80asm` for the Z80.
+pkforth assembles its output itself (`-o prog.bin`, [chapter 15](../docs/pkforth/15-the-assembler.md)), and the output includes no file, so other assemblers take it too: z88dk's `z88dk-z80asm` for the Z80.
 
 **Calling `pkforth` from any folder.** `pkforth` is a single file that holds its runtime and prelude, so it runs from anywhere. To type `pkforth` instead of its path, put its folder on the PATH, or link it into a folder that is already there:
 ```sh
@@ -181,7 +181,7 @@ python3 pkforth/tests/fconv.py --target lh5801  # the same on a machine
 ```
 
 Or all of them: `python3 pkforth/check.py` (`--quick` for the test files, the documentation's examples and the float checks only), or `make -C pkforth check` (`make -C pkforth test` for `--quick`). They need Python 3 and z88dk; the Makefile builds `tools/z80sim`. The Forth 2012 suite files are in the repository ([`tests/ext/forth2012-test-suite/`](tests/ext/forth2012-test-suite/README.md)), so nothing is downloaded.
-On the files it runs, all 1137 tests converted to Z80 code pass, plus 167 run at compile time ([13](../docs/pkforth/13-testing-the-compiler.md)).
+On the files it runs, all 1137 tests converted to Z80 code pass, plus 167 run at compile time ([14](../docs/pkforth/14-testing-the-compiler.md)).
 
 The same scripts run with `--target g850` on the PC-G850VS emulator, and against the real Forth850, from [`Sharp-PC-G850VS/forth/`](../Sharp-PC-G850VS/forth/README.md).
 

@@ -26,7 +26,7 @@ The command lines below are written from the repository root; the scripts find t
 | `fuzz.py [N] [SEED] [--f850]` | pkforth's differential fuzzer (N programs, default 50; SEED default 1): the evaluator (`pkforth --run`) against the compiled code on rt850. `--f850` also runs every program in Forth850, leaves out the templates that are not Forth 2012, and requires all three results to agree. |
 | `suite.py [FILE...] [-v] [--no-opt]` | The Forth 2012 test suite through pkforth, with the runtime tests on rt850 in chunks that fit the USER area (0100h–1FFFh). The options are those of `pkforth/tests/suite.py`: a file name (`core`, `coreplus`, `coreext`, `double`, `exception`, `string`; all by default), `-v` to list every failing test, `--no-opt` to turn off pkforth's optimiser. |
 | `bench.py [NAME...] [--no-f850]` | pkforth's benchmarks (`pkforth/tests/bench/`), compiled with `--target g850` (BREAK checks included) and timed on rt850 against Forth850 running the same source. `--no-f850` times pkforth only. |
-| `perf.py [NAME...]` | The same benchmarks, time and memory, with pkforth's default options, `--size` and `--no-opt`, against Forth850: prints the tables of pkforth's [9.3](../../docs/pkforth/platforms/g850-performance.md). |
+| `perf.py [NAME...]` | The same benchmarks, time and memory, with pkforth's default options, `--size` and `--no-opt`, against Forth850: prints the tables of pkforth's [10.3](../../docs/pkforth/platforms/g850-performance.md). |
 | `f850.py FILE [-v]`, `--suite [FILE...] [--compat]`, `--rebuild` | Runs Forth source in the real Forth850 on rt850 (see below). `--rebuild` rebuilds its snapshot. |
 | `ffuzz.py [N] [SEED]` | pkforth's floating-point fuzzer (`pkforth/tests/ffuzz.py`; N programs, default 20; SEED default 1): float operations on literals (computed at compile time) and on variables (computed by the program), run in the evaluator and compiled on rt850. Both must agree to the bit. Forth850 is not compared: its floats are not complete IEEE 754, as pkforth's are. |
 | `bfuzz.py [N] [SEED] [DEPTH]` | BASIC's numbers and strings (defaults 10, 1, 3): N rounds of 26 random number expressions (operators, functions, comparisons) and 26 string expressions (`LEFT$` `RIGHT$` `MID$` `CHR$` `STR$` `HEX$` `DMS$` `S+`, with `LEN` and `ASC`), computed by pkforth on rt850 and by BASIC's own `EVAL`. The numbers stored by `B!` and by BASIC must be the same 8 bytes, the strings the same characters, and an expression that fails in BASIC must `THROW` pkforth's code for that error. |
@@ -43,7 +43,7 @@ Forth850 is a second reference that shares no code with pkforth.
 - `python3 Sharp-PC-G850VS/forth/f850.py prog.fs -v` runs a file and shows the exceptions and the screen.
 - `python3 Sharp-PC-G850VS/forth/f850.py --suite` runs the Forth 2012 files unmodified, with the harness `tester850.fs`. `--compat` first loads `f850compat.fs`, which defines the few words pkforth has and Forth850 lacks.
 
-The suite in Forth850, with `--compat`. Every remaining failure is one of the differences in [pkforth's chapter 6](../../docs/pkforth/06-differences-from-forth850.md):
+The suite in Forth850, with `--compat`. Every remaining failure is one of the differences in [pkforth's chapter 7](../../docs/pkforth/07-differences-from-forth850.md):
 
 | File | Tests | Failed in Forth850 | Cause |
 |---|---|---|---|
@@ -67,7 +67,7 @@ Setting this up found a bug in the emulator: g800's Z80 core got the flags of `c
 | `fib` | recursive `20 FIB` | 16461008 | 2265743 | 0.283 | 7.3× | 89 |
 | `bubble` | bubble sort of 300 cells | 70855275 | 14122128 | 1.765 | 5.0× | 1413 |
 
-`python3 Sharp-PC-G850VS/forth/perf.py` also measures `--size` and `--no-opt`, and the memory each program takes in both systems: the results are in pkforth's [9.3 PC-G850VS performance](../../docs/pkforth/platforms/g850-performance.md).
+`python3 Sharp-PC-G850VS/forth/perf.py` also measures `--size` and `--no-opt`, and the memory each program takes in both systems: the results are in pkforth's [10.3 PC-G850VS performance](../../docs/pkforth/platforms/g850-performance.md).
 
 Forth850's n-queens time on rt850, 6923319 T-states or 0.865 s, is the time its README gives for the real machine, so rt850's timing can be trusted.
 

@@ -1,10 +1,10 @@
-# 7. Reading the output
+# 8. Reading the output
 
 A generated file has these parts, in order:
 
 1. **Header:** three comment lines (the version of pkforth, the entry word, the target), then `org`. The file includes nothing: the ROM addresses a target needs are defined in its runtime modules.
 2. **Start-up and exit code** (`forth_start`, `rt_exit`), and the cells `rt_bsp`, `rt_sp0`, and `rt_rp` and `rt_bp` when they are used ([4.1](04-runtime-model.md#41-registers-and-stacks)).
-3. **The words**, the entry word last. Each word starts with `; ---- NAME   (file:line)   [class]`; the classes are in [4.3](04-runtime-model.md#43-how-calls-are-compiled). Source comments follow the `--comments` option ([7.1](#71-source-comments)).
+3. **The words**, the entry word last. Each word starts with `; ---- NAME   (file:line)   [class]`; the classes are in [4.3](04-runtime-model.md#43-how-calls-are-compiled). Source comments follow the `--comments` option ([8.1](#81-source-comments)).
 4. **`; ======== data`:** the data space built at compile time, with a label for each owning word.
 5. **String literals** (`s_N`) and **static cells**: return addresses, `>R` cells and loop cells.
 6. **`; ======== runtime library`:** the runtime routines that are used, copied with their comments, under a `; ---- module.asm` line for each module they come from. A module's routines that the program does not use are left out.
@@ -23,9 +23,9 @@ The labels follow these patterns:
 
 A long name is cut: a label is at most 64 characters (32 on the LH5801 and the PC-1500, TASM's limit), with `_2`, `_3`… when two names would give the same label.
 
-The output assembles on its own: pkforth assembles it when `-o` names a `.bin` ([chapter 14](14-the-assembler.md)), and the Z80's also assembles with `z88dk-z80asm -b file.asm`. Each processor's output is in its maker's syntax, so that its usual tools and editors take it. For the PC-G850VS, `pocket build` also makes the `.hex` and `.txt` files to load.
+The output assembles on its own: pkforth assembles it when `-o` names a `.bin` ([chapter 15](15-the-assembler.md)), and the Z80's also assembles with `z88dk-z80asm -b file.asm`. Each processor's output is in its maker's syntax, so that its usual tools and editors take it. For the PC-G850VS, `pocket build` also makes the `.hex` and `.txt` files to load.
 
-## 7.1 Source comments
+## 8.1 Source comments
 
 `--comments` chooses how much of the Forth source is copied into the asm. It changes only comment lines: the instructions are identical in all three modes.
 
@@ -59,7 +59,7 @@ VARIABLE TOTAL
 
 How to read the `code` comments:
 
-- **Delayed code.** Words that produce no code on their own are shown with the code that finally uses them. A literal or a variable address waits in the virtual stack ([11.3](11-z80-optimisations.md#113-virtual-stack)), so `3 STARS` appears as one comment above `push hl` / `ld hl,3` / `call w_stars`.
+- **Delayed code.** Words that produce no code on their own are shown with the code that finally uses them. A literal or a variable address waits in the virtual stack ([12.3](12-z80-optimisations.md#123-virtual-stack)), so `3 STARS` appears as one comment above `push hl` / `ld hl,3` / `call w_stars`.
 - **Folded words.** Words removed by constant folding or by a peephole stay in the comment of the word they were folded into. For example, `3 4 + .` appears above `ld hl,7` / `call w_dot`.
 - **Inlined words.** Inlined words show the words of their own body, under their own line header. For example, `DUP * ;` from `SQUARE` appears inside `MAIN`. Words from different places that end up in one piece of code are separated by `|`.
 - **Parsing words.** A parsing word is shown with what it parsed: `." SUM "`, `['] FOO`, `[CHAR] x`, `TO X`.

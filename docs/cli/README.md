@@ -154,7 +154,7 @@ A source says in comments what the program must do; `pocket test` runs it and ch
 \ expect text 1 "144"
 ```
 
-`pocket keys "12"` gives the codes `2C 2D`; 28 is RETURN. pkforth's [chapter 8](../pkforth/08-testing-programs.md#82-directives) lists every line: `\ expect text`, `mem`, `pixel`, `out`, `beeps`, `halt` and `size-max`, `\ setup`, `\ pkforth`, `\ error` and `\ floats`.
+`pocket keys "12"` gives the codes `2C 2D`; 28 is RETURN. pkforth's [chapter 9](../pkforth/09-testing-programs.md#92-directives) lists every line: `\ expect text`, `mem`, `pixel`, `out`, `beeps`, `halt` and `size-max`, `\ setup`, `\ pkforth`, `\ error` and `\ floats`.
 
 **Assembly**: `; @` then the line:
 
@@ -207,7 +207,7 @@ The machine's own ROM does the work, in rt850, as on the machine:
 - `pocket test` puts that program in the memory of a machine just reset, types `RUN`, then checks the test lines.
 - `pocket run` opens g800 with the program in BASIC's memory, in RUN mode: type `RUN`. When you close the window, g800 saves its memory. If you changed the program there (BASIC key, PRO mode), pocket lists it, again with the ROM, into `build/run/NAME.bas`; copy what you want to keep into your source.
 
-**Examples.** `pocket examples list --basic` lists the kit's 17 BASIC programs, each with its test: games, puzzles, graphics, sound and mathematics, 6 of them by other authors under open licences ([the list and the credits](https://github.com/monflabs/pocketkit/blob/main/Sharp-PC-G850VS/examples/basic/README.md)). `sieve.bas` and the Forth applications `sieve.fs`, `sieve-f.fs` and `sieve-b.fs` are the same program, line for line, to compare the languages and the kinds of numbers: 30.6 s in BASIC; compiled by pkforth, 17.3 s with BASIC's decimal numbers, 1.1 s with floats, 0.19 s with integers ([the measurements](../pkforth/platforms/g850-performance.md#935-the-sieve-integers-floats-basics-numbers-and-basic)).
+**Examples.** `pocket examples list --basic` lists the kit's 17 BASIC programs, each with its test: games, puzzles, graphics, sound and mathematics, 6 of them by other authors under open licences ([the list and the credits](https://github.com/monflabs/pocketkit/blob/main/Sharp-PC-G850VS/examples/basic/README.md)). `sieve.bas` and the Forth applications `sieve.fs`, `sieve-f.fs` and `sieve-b.fs` are the same program, line for line, to compare the languages and the kinds of numbers: 30.6 s in BASIC; compiled by pkforth, 17.3 s with BASIC's decimal numbers, 1.1 s with floats, 0.19 s with integers ([the measurements](../pkforth/platforms/g850-performance.md#1035-the-sieve-integers-floats-basics-numbers-and-basic)).
 
 **To the machine and back.** The PC-G850V(S) reads and writes BASIC programs as text, in its TEXT mode, over the 11-pin serial cable that `deploy` already uses. Its settings are in TEXT, S (Sio), F (Format): pocket's defaults are the machine's, 1200 baud, 8 bits, 1 stop bit, no parity, end of line CR LF, end of file 1A, line number yes, flow RS/CS.
 

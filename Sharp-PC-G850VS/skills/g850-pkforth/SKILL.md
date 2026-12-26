@@ -83,7 +83,7 @@ This exact program passes `g850test.py`: it types `12` and RETURN, and checks th
 - **What the program sees:** pkforth's docs (`../docs/pkforth/`) give the full word list:
   - 05-words.md covers every word, with examples;
   - platforms/g850-words.md covers the machine words;
-  - 06-differences-from-forth850.md lists the differences from Forth850.
+  - 07-differences-from-forth850.md lists the differences from Forth850.
 
   Check a word there before using it.
 

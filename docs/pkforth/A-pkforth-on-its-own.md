@@ -12,11 +12,11 @@ You need Python 3 and a C compiler; pkforth assembles its programs itself. The P
 python3 pkforth/build.py        # pkforth/pkforth and pkforth/tools/z80sim, on any system
 ```
 
-`build.py` finds a C compiler on macOS, Linux and Windows. `make -C pkforth` builds the compiler alone, and `make -C pkforth tools/z80sim` the emulator; [12.13](12-inside-the-compiler.md#1213-building) has the details. pkforth is one program with no files beside it: its runtime and prelude are compiled in.
+`build.py` finds a C compiler on macOS, Linux and Windows. `make -C pkforth` builds the compiler alone, and `make -C pkforth tools/z80sim` the emulator; [13.13](13-inside-the-compiler.md#1313-building) has the details. pkforth is one program with no files beside it: its runtime and prelude are compiled in.
 
 ## A.2 A program on a plain Z80
 
-The program of the [quick start](01-quick-start.md#12-a-program), compiled for a plain Z80, assembled, and run on pkforth's own Z80 emulator ([9.4](platforms/z80.md)):
+The program of the [quick start](01-quick-start.md#12-a-program), compiled for a plain Z80, assembled, and run on pkforth's own Z80 emulator ([10.4](platforms/z80.md)):
 
 ```sh
 pkforth/pkforth --target z80 squares.fs -o squares.bin
@@ -40,13 +40,13 @@ python3 Sharp-PC-G850VS/tools/g850build.py squares.fs   # Sharp-PC-G850VS/build/
 
 It compiles the file with pkforth (`--target g850`; more pkforth options can follow the file name) and assembles it. It prints the same as `pocket build`, with its files in `Sharp-PC-G850VS/build/`; the assembly is `Sharp-PC-G850VS/build/squares.asm`. This version is larger than the 437 bytes of the z80 one: `EMIT` is Forth850's terminal output, and the loop has a BREAK check, which brings in `THROW` and the error message.
 
-`python3 tools/g850test.py squares.fs -v`, run from `Sharp-PC-G850VS/`, tests it on rt850 as `pocket test` does ([chapter 8](08-testing-programs.md)).
+`python3 tools/g850test.py squares.fs -v`, run from `Sharp-PC-G850VS/`, tests it on rt850 as `pocket test` does ([chapter 9](09-testing-programs.md)).
 
 ## A.4 Calling pkforth from another toolchain
 
 What a build system needs to know:
-- **Input and output.** pkforth reads one source file, and the files it `INCLUDE`s, and writes one file: the assembly (`-o prog.asm`), the raw binary for `--org` (`-o prog.bin`), or a calculator's program file (`.8xp`, `.9xz`). The assembly includes nothing: the runtime routines the program uses are copied into it ([chapter 7](07-reading-the-output.md)), and it is in the processor's own syntax, for other assemblers too ([chapter 14](14-the-assembler.md)).
+- **Input and output.** pkforth reads one source file, and the files it `INCLUDE`s, and writes one file: the assembly (`-o prog.asm`), the raw binary for `--org` (`-o prog.bin`), or a calculator's program file (`.8xp`, `.9xz`). The assembly includes nothing: the runtime routines the program uses are copied into it ([chapter 8](08-reading-the-output.md)), and it is in the processor's own syntax, for other assemblers too ([chapter 15](15-the-assembler.md)).
 - **The command line** is in [chapter 2](02-command-line.md): options, errors as `file:line:col: error: ...` on stderr, and the exit status (0, 1 for a compile error, 2 for a usage error).
-- **Memory.** The program needs room after its code for its stacks: [9.1](platforms/g850.md#running-a-program) gives the count for the PC-G850VS, [9.4](platforms/z80.md#memory-map) the plain Z80's map.
-- **Another Z80 machine** is a new platform: [chapter 9](09-platforms.md#adding-a-platform).
+- **Memory.** The program needs room after its code for its stacks: [10.1](platforms/g850.md#running-a-program) gives the count for the PC-G850VS, [10.4](platforms/z80.md#memory-map) the plain Z80's map.
+- **Another Z80 machine** is a new platform: [chapter 10](10-platforms.md#adding-a-platform).
 - **A binary.** `pocket pkforth -- ARGS` runs the prebuilt pkforth that `pocket` installs. pkforth's own release packages, made by `release.py`, hold the program alone with its guide ([RELEASING.md](https://github.com/monflabs/pocketkit/blob/main/pkforth/RELEASING.md)).

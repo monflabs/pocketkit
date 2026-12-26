@@ -1,16 +1,16 @@
-# 9.2 PC-G850VS words
+# 10.2 PC-G850VS words
 
-The words that only the PC-G850V and PC-G850VS have: the cursor, keyboard, screen, sound, graphics, time and system, file, serial-port and printer words, and BASIC's numbers. The words of [chapter 5](../05-words.md) work on every target; the machine itself (memory map, screen, BREAK, the ROM, errors) is described on its platform page, [9.1](g850.md).
+The words that only the PC-G850V and PC-G850VS have: the cursor, keyboard, screen, sound, graphics, time and system, file, serial-port and printer words, and BASIC's numbers. The words of [chapter 5](../05-words.md) work on every target; the machine itself (memory map, screen, BREAK, the ROM, errors) is described on its platform page, [10.1](g850.md).
 
 These words exist only on this machine. They are **(G)**: with `--target z80` a program that uses one does not compile, and the error points at the use (`LINE is only available with --target g850`). A machine word runs only in compiled code: outside definitions, at compile time, it is an error (`BEEP is a machine word: it runs only in compiled code, not at compile time`). A definition that is never called is not compiled, so the words of this page that are primitives (`X!`, `BEEP`, `B+`…) are not checked in it; those written in Forth in `lib/targets/g850.fs` (`LINE`, `PSET`, `OPEN-FILE`, `LEFT$`…) are reported at once, even there ([4.8](../04-runtime-model.md#machine-words)).
 
-Those that also exist in Forth850 (the cursor and keyboard words, `BEEP`, `DRAW`, `VIEW`, `REVERSE`, `EDIT`, `ACCEPT`) behave as in Forth850: `Sharp-PC-G850VS/forth/machinecheck.py` runs the same programs, with the same keys, in both and compares the screens. The others are new. **They keep the names of the machine's BASIC**, so that whoever knows the PC-G850's BASIC, or its manual, finds them at once: `PSET`, `PRESET`, `POINT`, `LINE`, `CIRCLE`, `PAINT`, `GCURSOR` and `GPRINT` are BASIC's commands, and they draw the same thing, since they call the same routines in ROM. The arguments are BASIC's, in Forth's order: `PSET (10,20)` becomes `10 20 PSET`. Where Forth needs one word per form, the name says which form of BASIC's command it is: `BOX` and `BOXF` are `LINE` with its `B` and `BF` options, and `GMODE` and `GPATTERN` set what BASIC passes as the mode and pattern arguments (they are the ROM's names for these two settings). `SOUND` is BASIC's `BEEP n,tone,length`, renamed because `BEEP` already exists in Forth850 with no arguments. The file words keep the Forth 2012 names (`OPEN-FILE`, `READ-LINE`…), which Forth programmers already know. The table in [9.2.6](#926-graphics) gives the BASIC form of each graphics word. Names in parentheses, such as `(PSET)` or `(FINIT)`, are internal parts of these words.
+Those that also exist in Forth850 (the cursor and keyboard words, `BEEP`, `DRAW`, `VIEW`, `REVERSE`, `EDIT`, `ACCEPT`) behave as in Forth850: `Sharp-PC-G850VS/forth/machinecheck.py` runs the same programs, with the same keys, in both and compares the screens. The others are new. **They keep the names of the machine's BASIC**, so that whoever knows the PC-G850's BASIC, or its manual, finds them at once: `PSET`, `PRESET`, `POINT`, `LINE`, `CIRCLE`, `PAINT`, `GCURSOR` and `GPRINT` are BASIC's commands, and they draw the same thing, since they call the same routines in ROM. The arguments are BASIC's, in Forth's order: `PSET (10,20)` becomes `10 20 PSET`. Where Forth needs one word per form, the name says which form of BASIC's command it is: `BOX` and `BOXF` are `LINE` with its `B` and `BF` options, and `GMODE` and `GPATTERN` set what BASIC passes as the mode and pattern arguments (they are the ROM's names for these two settings). `SOUND` is BASIC's `BEEP n,tone,length`, renamed because `BEEP` already exists in Forth850 with no arguments. The file words keep the Forth 2012 names (`OPEN-FILE`, `READ-LINE`…), which Forth programmers already know. The table in [10.2.6](#1026-graphics) gives the BASIC form of each graphics word. Names in parentheses, such as `(PSET)` or `(FINIT)`, are internal parts of these words.
 
 The examples compile with `--target g850`; those that say what they print are run on rt850, which compares the screen ([Testing](g850.md#testing)).
 
-## 9.2.1 Summary
+## 10.2.1 Summary
 
-**[9.2.2 Cursor](#922-cursor)**
+**[10.2.2 Cursor](#1022-cursor)**
 
 | Word | Stack | Description |
 |---|---|---|
@@ -20,7 +20,7 @@ The examples compile with `--target g850`; those that say what they print are ru
 | [`Y!`](#y-store) (G) | `( y -- )` | Set the cursor row. |
 | [`Y@`](#y-fetch) (G) | `( -- y )` | The cursor row. |
 
-**[9.2.3 Keyboard](#923-keyboard)**
+**[10.2.3 Keyboard](#1023-keyboard)**
 
 | Word | Stack | Description |
 |---|---|---|
@@ -32,7 +32,7 @@ The examples compile with `--target g850`; those that say what they print are ru
 | [`KEY-CLEAR`](#key-minus-clear) (G) | `( -- )` | Wait until no key is down. |
 | [`KEY?`](#key-q) (G) | `( -- flag )` | True if a key is down now. |
 
-**[9.2.4 Screen](#924-screen)**
+**[10.2.4 Screen](#1024-screen)**
 
 | Word | Stack | Description |
 |---|---|---|
@@ -40,14 +40,14 @@ The examples compile with `--target g850`; those that say what they print are ru
 | [`REVERSE`](#reverse) (G) | `( +n -- )` | Invert the +n characters at the cursor position (as `KEY` does to show the cursor). |
 | [`VIEW`](#view) (G) | `( c-addr u -- )` | Copy u columns of the screen at the cursor position into c-addr, one byte per column, as `DRAW` takes them. |
 
-**[9.2.5 Sound](#925-sound)**
+**[10.2.5 Sound](#1025-sound)**
 
 | Word | Stack | Description |
 |---|---|---|
 | [`BEEP`](#beep) (G) | `( -- )` | A short beep, as Forth850's. |
 | [`SOUND`](#sound) (G) | `( n tone length -- )` | n beeps, as BASIC's `BEEP n,tone,length`. |
 
-**[9.2.6 Graphics](#926-graphics)**
+**[10.2.6 Graphics](#1026-graphics)**
 
 | Word | Stack | Description |
 |---|---|---|
@@ -64,7 +64,7 @@ The examples compile with `--target g850`; those that say what they print are ru
 | [`PRESET`](#preset) (G) | `( x y -- )` | Clear the point (x, y). |
 | [`PSET`](#pset) (G) | `( x y -- )` | Draw the point (x, y), with `GMODE`. |
 
-**[9.2.7 Time and system](#927-time-and-system)**
+**[10.2.7 Time and system](#1027-time-and-system)**
 
 | Word | Stack | Description |
 |---|---|---|
@@ -74,7 +74,7 @@ The examples compile with `--target g850`; those that say what they print are ru
 | [`POWER-OFF`](#power-minus-off) (G) | `( -- )` | Switch the machine off, as the OFF key. |
 | [`WAITSEC`](#waitsec) (G) | `( u -- flag )` | Wait u seconds (0–255), or until a key is pressed. |
 
-**[9.2.8 Files](#928-files)**
+**[10.2.8 Files](#1028-files)**
 
 | Word | Stack | Description |
 |---|---|---|
@@ -92,7 +92,7 @@ The examples compile with `--target g850`; those that say what they print are ru
 | [`WRITE-FILE`](#write-minus-file) (G) | `( c-addr u fileid -- ior )` | Write u bytes. |
 | [`WRITE-LINE`](#write-minus-line) (G) | `( c-addr u fileid -- ior )` | Write the line and CR LF. |
 
-**[9.2.9 Serial port and printer](#929-serial-port-and-printer)**
+**[10.2.9 Serial port and printer](#1029-serial-port-and-printer)**
 
 | Word | Stack | Description |
 |---|---|---|
@@ -108,7 +108,7 @@ The examples compile with `--target g850`; those that say what they print are ru
 | [`SIO-OPEN`](#sio-minus-open) (G) | `( -- ior )` | Start the port. |
 | [`SIO-TYPE`](#sio-minus-type) (G) | `( c-addr u -- ior )` | Send a string. |
 
-**[9.2.10 BASIC's numbers](#9210-basics-numbers)**
+**[10.2.10 BASIC's numbers](#10210-basics-numbers)**
 
 The `F` words, `DEGREE`, `RADIAN` and `GRAD`, and `B@` `B!` of a number need `--float bcd`, which also makes BASIC's numbers the floats of [5.12](../05-words.md#512-floating-point).
 
@@ -152,7 +152,7 @@ The `F` words, `DEGREE`, `RADIAN` and `GRAD`, and `B@` `B!` of a number need `--
 | [`GRAD`](#grad) (G) | `( -- )` | Angles in grads (BASIC's `GRAD`). |
 | [`RADIAN`](#radian) (G) | `( -- )` | Angles in radians (BASIC's `RADIAN`). |
 
-**[9.2.11 BASIC's strings](#9211-basics-strings)**
+**[10.2.11 BASIC's strings](#10211-basics-strings)**
 
 | Word | Stack | Description |
 |---|---|---|
@@ -169,7 +169,7 @@ The `F` words, `DEGREE`, `RADIAN` and `GRAD`, and `B@` `B!` of a number need `--
 | [`STR$`](#str-dollar) (G) | `( -- c-addr u ) ( F: r -- )` | r as text, as BASIC prints it. |
 | [`VAL`](#val) (G) | `( c-addr u -- ) ( F: -- r )` | The number at the start of the string (BASIC's `VAL`). |
 
-## 9.2.2 Cursor
+## 10.2.2 Cursor
 
 The PC-G850VS screen has 24 columns (x 0–23) and 6 rows (y 0–5). They are the cursor of `EMIT` ([Screen output](g850.md#screen-output)).
 
@@ -213,7 +213,7 @@ AB2       *
 2
 ```
 
-## 9.2.3 Keyboard
+## 10.2.3 Keyboard
 
 <a id="key"></a>
 ### `KEY` `( -- char )` (G)
@@ -279,7 +279,7 @@ CREATE BUF 30 ALLOT
 ```
 The line starts as `Name: Bob` with the cursor at its end, and `Name: ` cannot be changed.
 
-## 9.2.4 Screen
+## 10.2.4 Screen
 
 <a id="draw"></a>
 ### `DRAW` `( c-addr u -- )` (G)
@@ -313,7 +313,7 @@ Invert the +n characters at the cursor position (as `KEY` does to show the curso
 : MAIN  PAGE ." HELLO WORLD" 6 0 AT-XY 5 REVERSE ;
 ```
 
-## 9.2.5 Sound
+## 10.2.5 Sound
 
 <a id="beep"></a>
 ### `BEEP` `( -- )` (G)
@@ -333,7 +333,7 @@ n beeps, as BASIC's `BEEP n,tone,length`: tone 0–255, 0 the highest (one cycle
 : MAIN  1 30 400 SOUND  3 0 1000 SOUND ;
 ```
 
-## 9.2.6 Graphics
+## 10.2.6 Graphics
 
 The screen is 144 × 48 dots: x 0–143 from the left, y 0–47 from the top. Points outside are clipped. These words use BASIC's graphics engine in ROM, so they draw what BASIC's commands draw.
 
@@ -479,7 +479,7 @@ CREATE SHIP 24 C, 60 C, 126 C, 219 C, 126 C, 60 C, 24 C,
 : MAIN  PAGE  50 20 GCURSOR SHIP 7 GPRINT  SHIP 7 GPRINT ;
 ```
 
-## 9.2.7 Time and system
+## 10.2.7 Time and system
 
 <a id="waitsec"></a>
 ### `WAITSEC` `( u -- flag )` (G)
@@ -526,7 +526,7 @@ The 3 input lines of the 11-pin port, in bits 0–2. The other bits are 0.
 
 Prints `0` on rt850, where nothing is connected to the port. Which pins these lines are is in the developer guide ([chapter 4](../../g850/04-keyboard-system.md)); the effect on the pins was not tested.
 
-## 9.2.8 Files
+## 10.2.8 Files
 
 The RAM disk's data files (the DAT files of BASIC's `OPEN`, `PRINT #` and `INPUT #`), with the Forth 2012 File-Access words. As in BASIC:
 - **Names** are `NAME.EXT`: 1–8 characters, then at most 3 (`.BAS` when there is no extension). Another name gives the ior 10h.
@@ -658,7 +658,7 @@ first line
 second
 ```
 
-## 9.2.9 Serial port and printer
+## 10.2.9 Serial port and printer
 
 The serial words use the USART of the PC-G850V and VS (the 11-pin port in its UART mode), with BASIC's settings: the speed set by `SIO-BAUD`, the format at 78EEh, the end-of-file character at 78EFh, and the timeout at 779Eh, in seconds (720 at the start). Their ior is 0 on success, 81h on a timeout, 72h when the port does not answer, 99h when the battery is too low, -28 on BREAK. The older bit-banged serial mode of the 11-pin port is not supported.
 
@@ -742,15 +742,15 @@ End the line.
   S" Total: " PRT-TYPE DROP  S" 42" PRT-TYPE DROP  PRT-CR DROP ;
 ```
 
-## 9.2.10 BASIC's numbers
+## 10.2.10 BASIC's numbers
 
-The PC-G850's BASIC computes with decimal numbers of 10 digits, from 1E-99 to 9.999999999E99, which it keeps in 8 bytes (BCD). With **`--float bcd`** ([2](../02-command-line.md)), these are pkforth's floats: the float words of [5.12](../05-words.md#512-floating-point) (`F+` `F*` `F<` `F.` `FDUP` `FCONSTANT` `>FLOAT`…) compute with BASIC's numbers, by the same routines of the ROM, so the results are BASIC's to the last digit. The words of this section add BASIC's functions under Forth's names (`FSQRT` is BASIC's `SQR`, `FSIN` its `SIN`), and read and write BASIC's variables and arrays ([BASIC's string functions](#9211-basics-strings) are in 9.2.11).
+The PC-G850's BASIC computes with decimal numbers of 10 digits, from 1E-99 to 9.999999999E99, which it keeps in 8 bytes (BCD). With **`--float bcd`** ([2](../02-command-line.md)), these are pkforth's floats: the float words of [5.12](../05-words.md#512-floating-point) (`F+` `F*` `F<` `F.` `FDUP` `FCONSTANT` `>FLOAT`…) compute with BASIC's numbers, by the same routines of the ROM, so the results are BASIC's to the last digit. The words of this section add BASIC's functions under Forth's names (`FSQRT` is BASIC's `SQR`, `FSIN` its `SIN`), and read and write BASIC's variables and arrays ([BASIC's string functions](#10211-basics-strings) are in 9.2.11).
 
 Without `--float bcd`, the floats are IEEE binary floats ([5.12](../05-words.md#512-floating-point)), and the words of this section that compute with numbers are not available: the compiler says so ("FSIN is only available with --float bcd"). `B@` and `B!` of BASIC's strings, `DIM`, `BERASE` and `BCLEAR` work with every format. Put `\ pkforth --float bcd` in the source so that the kit's tools use the option too.
 
 <!-- pkforth: --float bcd -->
 
-- **The float stack.** BASIC's numbers live on a stack of their own, 8 bytes each, as floats do with `--float f32-stack`; the stack comments show it as `F:`. `2E FSQRT` leaves √2 on the float stack and nothing on the data stack (`S>F`, `F>S` and the comparisons move values between the two). It holds 16 numbers, 128 bytes; `--fstack N` changes that. Only a program that uses floats has one, placed below the other stacks ([9.1](g850.md#memory-map)), and nothing checks its depth at run time.
+- **The float stack.** BASIC's numbers live on a stack of their own, 8 bytes each, as floats do with `--float f32-stack`; the stack comments show it as `F:`. `2E FSQRT` leaves √2 on the float stack and nothing on the data stack (`S>F`, `F>S` and the comparisons move values between the two). It holds 16 numbers, 128 bytes; `--fstack N` changes that. Only a program that uses floats has one, placed below the other stacks ([10.1](g850.md#memory-map)), and nothing checks its depth at run time.
 - **Literals.** `1.5E`, `-2E-3`, `1.5E3`, and `1.5D3` as BASIC also writes it. A literal is converted when the program is compiled, so it costs only a copy at run time. As in BASIC, the digits after the tenth are dropped, not rounded (`1.2345678905E` is 1.234567890), and a number smaller than 1E-99 is 0. A number larger than 9.999999999E99 is a compile error. `FCONSTANT`, `FVARIABLE`, `FLITERAL` and `F,` take 8 bytes; `FLOATS` is `8 *`.
 - **At compile time.** The float words compute only in compiled code: outside a definition, the evaluator handles literals, `FCONSTANT`, `FDUP` `FDROP` `FSWAP` `FOVER` `F@` and `F!`, and any other float word is a compile error.
 - **Printing.** `F.` prints as it does with every format ([5.12](../05-words.md#512-floating-point)), with 10 digits ([`PRECISION`](../05-words.md#precision) is 10): `1024E F.` prints `1024.`. [`STR$`](#str-dollar) gives the text that BASIC's `PRINT` and `STR$` show (`1024`), and is about 5 times faster than `F.`.
@@ -843,7 +843,7 @@ A fixed variable is a copy from a fixed address. The others are found in BASIC's
 <a id="b-fetch"></a>
 ### `B@` `( "name" -- ) ( F: -- r )  or  ( "name$" -- c-addr u )` (G)
 
-Read the BASIC variable named after the word ([BASIC's variables](#9210-basics-numbers)). `B@ A` and `B@ AB` push the number in A or AB on the float stack (with `--float bcd` only); `B@ A$` and `B@ AB$` give the text as a string on the data stack: the address of its characters in the variable, and their number. An array element takes its indexes first, from the data stack, as integers: `3 B@ C()` reads C(3), `1 2 B@ M(,)` reads M(1,2), `3 B@ S$()` gives the string S$(3).
+Read the BASIC variable named after the word ([BASIC's variables](#10210-basics-numbers)). `B@ A` and `B@ AB` push the number in A or AB on the float stack (with `--float bcd` only); `B@ A$` and `B@ AB$` give the text as a string on the data stack: the address of its characters in the variable, and their number. An array element takes its indexes first, from the data stack, as integers: `3 B@ C()` reads C(3), `1 2 B@ M(,)` reads M(1,2), `3 B@ S$()` gives the string S$(3).
 
 The name is resolved when the program is compiled: `A` to `Z` are a copy from a fixed address; the others are looked up in BASIC's table at run time. A two-character variable that does not exist is 0, or the empty string; a fixed one that was never set (all zero, after `CLEAR`) too. A fixed variable that holds the other type throws -1144 (BASIC's error 90h, type mismatch). An array that does not exist throws -1049, an index above its `DIM` -1050, an index outside 0–255 -11. Only inside a definition.
 
@@ -1100,7 +1100,7 @@ Prints `30.875`.
 <a id="fdms"></a>
 ### `FDMS` `( F: r1 -- r2 )` (G)
 
-Decimal degrees as degrees, minutes and seconds (`DMS`). As in BASIC, the number keeps its value and is only marked: `STR$` then shows it as degrees, minutes and seconds, 30.875 as `30°52'30"` (with the machine's characters DFh for ° and F8h for the seconds). A sum drops the mark ([BASIC's numbers](#9210-basics-numbers) says more). `F.` prints its value.
+Decimal degrees as degrees, minutes and seconds (`DMS`). As in BASIC, the number keeps its value and is only marked: `STR$` then shows it as degrees, minutes and seconds, 30.875 as `30°52'30"` (with the machine's characters DFh for ° and F8h for the seconds). A sum drops the mark ([BASIC's numbers](#10210-basics-numbers) says more). `F.` prints its value.
 
 ```forth
 : MAIN  30.875E FDMS STR$ NIP .  30.875E FDMS 0E F+ STR$ TYPE ;
@@ -1141,9 +1141,9 @@ Angles in grads (BASIC's `GRAD`).
 ```
 Prints `50.`.
 
-## 9.2.11 BASIC's strings
+## 10.2.11 BASIC's strings
 
-BASIC's string functions, with BASIC's names, on Forth's strings: a string is an address and a length on the data stack, `( c-addr u )`, as `S"` gives one. They take the same arguments as in BASIC, in the same order, and give the same results: `Sharp-PC-G850VS/forth/bfuzz.py` checks them against BASIC's `EVAL` on random expressions ([Testing](g850.md#testing)). With `B@` and `B!` ([9.2.10](#9210-basics-numbers)) they read and write BASIC's string variables. `STR$`, `HEX$`, `DMS$` and `VAL`, which take or give a number, need `--float bcd`; the others work with every float format.
+BASIC's string functions, with BASIC's names, on Forth's strings: a string is an address and a length on the data stack, `( c-addr u )`, as `S"` gives one. They take the same arguments as in BASIC, in the same order, and give the same results: `Sharp-PC-G850VS/forth/bfuzz.py` checks them against BASIC's `EVAL` on random expressions ([Testing](g850.md#testing)). With `B@` and `B!` ([10.2.10](#10210-basics-numbers)) they read and write BASIC's string variables. `STR$`, `HEX$`, `DMS$` and `VAL`, which take or give a number, need `--float bcd`; the others work with every float format.
 
 - **No copy.** `LEFT$`, `RIGHT$` and `MID$` give a part of the string itself: they only change the address and the length.
 - **New strings.** `CHR$` gives a character of a table of the 256 characters, which does not change. `S+`, `STR$`, `HEX$`, `DMS$` and `INKEY$` write their result into a ring of 1024 bytes: it stays valid while the results made after it total less than 512 characters. To keep a string longer, store it in a variable with `B!`, or copy it with `MOVE`. When its first string is the last result of `S+`, `S+` adds the second one to it in place, as BASIC joins strings in its buffer, so a chain `S+ S+ S+` takes the room of its result only.
