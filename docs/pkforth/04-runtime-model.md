@@ -17,7 +17,7 @@ On every processor:
 - **The top of the data stack (TOS) is in a register.** Most words take their operands there and leave their result there.
 - **The rest of the data stack is in memory**, reached through a register that points to it.
 - **The return stack is the processor's own call stack**, so a word is called with the processor's call instruction and returns with its return instruction. The Z80 is the exception: there the data stack has the processor's stack pointer, SP, and each word handles its return address ([4.a.2](04a-z80.md#4a2-why-sp-is-the-data-stack)).
-- **Between calls, the code keeps more items in registers** than the TOS: the next items, constants, a comparison left in the flags ([chapter 12](12-processor-optimisations.md)). At a call, the stack is put back into its canonical form, the TOS in its register and the rest in memory, so any word can call any other.
+- **Between calls, the code keeps more items in registers** than the TOS: the next items, constants, a comparison left in the flags ([chapter 10](10-processor-optimisations.md)). At a call, the stack is put back into its canonical form, the TOS in its register and the rest in memory, so any word can call any other.
 
 | | Z80 | eZ80 | 68000 | LH5801 |
 |---|---|---|---|---|
@@ -28,7 +28,7 @@ On every processor:
 | Free between words | DE, BC, A | DE, BC, A, IY | D0–D6, A0–A4 | A, X |
 | Call, return | `call`, then `ret` or `jp (ix)` | `call`, `ret` | `jsr`, `rts` | `SJP`, `RTN` |
 
-Floats, with the `--float` options of [chapter 6](06-float.md), are two or four cells on the data stack, or on a float stack in the program's data (`--float f32-stack`, `f64-stack`). `--float bcd`, on the PC-G850VS only, keeps BASIC's numbers on a float stack of their own ([10.b.10](10b-g850-words.md#10b10-basics-numbers)).
+Floats, with the `--float` options of [chapter 6](06-float.md), are two or four cells on the data stack, or on a float stack in the program's data (`--float f32-stack`, `f64-stack`). `--float bcd`, on the PC-G850VS only, keeps BASIC's numbers on a float stack of their own ([8.b.10](08b-g850-words.md#8b10-basics-numbers)).
 
 **Where the stacks are** is the platform's choice:
 
@@ -43,7 +43,7 @@ Floats, with the `--float` options of [chapter 6](06-float.md), are two or four 
 | `lh5801` | from C000h, growing up | from EFFFh |
 | `pc1500` | 64 cells at the end of the program | 192 bytes at the end of the program |
 
-**At start-up**, the code at the load address saves the caller's stack pointer, sets up the stacks, keeps the empty data stack's pointer in `rt_sp0` (for `DEPTH` and `CLEAR`), does what the machine needs (clear the screen, set a font), and calls the entry word. **On exit** (the entry word returned, `BYE`, or an uncaught `THROW`) it puts the caller's stack pointer back, undoes what it changed for the machine, and returns to the caller: BASIC, the monitor, TI-OS or AMS. Each processor's page shows the start-up code; each platform's page has its memory map ([chapter 10](10-platforms.md)).
+**At start-up**, the code at the load address saves the caller's stack pointer, sets up the stacks, keeps the empty data stack's pointer in `rt_sp0` (for `DEPTH` and `CLEAR`), does what the machine needs (clear the screen, set a font), and calls the entry word. **On exit** (the entry word returned, `BYE`, or an uncaught `THROW`) it puts the caller's stack pointer back, undoes what it changed for the machine, and returns to the caller: BASIC, the monitor, TI-OS or AMS. Each processor's page shows the start-up code; each platform's page has its memory map ([chapter 8](08-platforms.md)).
 
 ## 4.2 Cells and addresses
 
@@ -64,9 +64,9 @@ A cell is as wide as the processor's address registers, so **an address always f
 
 So pkforth needs no far pointers, segments or double-cell addresses: on every processor an address is a cell, `@` and `!` take it as it is, and address arithmetic is cell arithmetic. A wider address changes four things.
 
-**1. The numbers.** Everything that depends on the cell's width changes with it: the range of numbers, `-1 U.` (65535, 16777215 or 4294967295), `CELLS` and `CELL+`, the double cells, and where `D>S` throws −11. Characters are 8 bits everywhere. The compile-time evaluator computes at the target's width ([13.7](13-inside-the-compiler.md#137-the-compile-time-evaluator)), so a constant folds to the value the machine would compute: `$10000 1-` is −1 on the Z80 and 65535 on the eZ80.
+**1. The numbers.** Everything that depends on the cell's width changes with it: the range of numbers, `-1 U.` (65535, 16777215 or 4294967295), `CELLS` and `CELL+`, the double cells, and where `D>S` throws −11. Characters are 8 bits everywhere. The compile-time evaluator computes at the target's width ([11.7](11-inside-the-compiler.md#117-the-compile-time-evaluator)), so a constant folds to the value the machine would compute: `$10000 1-` is −1 on the Z80 and 65535 on the eZ80.
 
-**2. Addresses known when compiling.** The front end never knows where the program will be in memory. The address of a variable, a string or a word stays symbolic, a label and an offset such as `v_count+2`, through folding, the evaluator and the data space ([13.7](13-inside-the-compiler.md#137-the-compile-time-evaluator)). The assembler gives it its value, in the processor's width: `defw` on the Z80, `dw24` on the eZ80, `dc.l` on the 68000, `.word` on the LH5801. So the same program compiles for any load address: 0100h on the PC-G850VS, D1A87Fh on the TI-84 Plus CE. AMS loads a TI-92 Plus program anywhere: pkforth writes a relocation table with the program, and AMS adds the load address to every absolute address in the code ([10.h](10h-ti92p.md)). `PAD` and `TIB` are fixed addresses on most platforms, and labels in the program on `ti92p` and `pc1500`.
+**2. Addresses known when compiling.** The front end never knows where the program will be in memory. The address of a variable, a string or a word stays symbolic, a label and an offset such as `v_count+2`, through folding, the evaluator and the data space ([11.7](11-inside-the-compiler.md#117-the-compile-time-evaluator)). The assembler gives it its value, in the processor's width: `defw` on the Z80, `dw24` on the eZ80, `dc.l` on the 68000, `.word` on the LH5801. So the same program compiles for any load address: 0100h on the PC-G850VS, D1A87Fh on the TI-84 Plus CE. AMS loads a TI-92 Plus program anywhere: pkforth writes a relocation table with the program, and AMS adds the load address to every absolute address in the code ([8.h](08h-ti92p.md)). `PAD` and `TIB` are fixed addresses on most platforms, and labels in the program on `ti92p` and `pc1500`.
 
 **3. Addresses written as numbers.** A machine's own addresses, such as a ROM variable or a port in memory, are plain numbers, and must fit in a cell: `$D00080 C@` reads TI-OS's flags on the eZ80, but on the Z80 the number wraps to 0080h. The 68000 ignores an address's top 8 bits, so `$FFFF01` and `$FFFFFF01` are the same byte; the addresses pkforth makes always have those bits clear.
 
@@ -76,11 +76,11 @@ So pkforth needs no far pointers, segments or double-cell addresses: on every pr
 
 The data space that the compiler builds, with `,`, `ALLOT`, `CREATE` and the others, has at most 32 KB, or 64 KB on the 68000, whatever the processor can address: it is the program's data, written into its file. At run time, the program reaches the rest of memory through addresses written as numbers. The LH5801's second memory space, ME1, is reached only by the runtime routines that need it (the console of `--target lh5801`): `@` and `!` reach ME0.
 
-**Writing a program for several processors.** Write `CELLS`, `CELL+` and `ALIGNED`, never 2. Keep the numbers within 16 bits, or test them on each processor. Keep the machine's own addresses in the platform's words ([10.b](10b-g850-words.md)) or in one place of the program.
+**Writing a program for several processors.** Write `CELLS`, `CELL+` and `ALIGNED`, never 2. Keep the numbers within 16 bits, or test them on each processor. Keep the machine's own addresses in the platform's words ([8.b](08b-g850-words.md)) or in one place of the program.
 
 ## 4.3 How calls are compiled
 
-A colon definition becomes a subroutine. A call is the processor's call instruction to the word's label (`w_NAME`), after the stack is put into its canonical form. Nothing stays in the free registers across a call. A call that is the last thing in a word becomes a jump ([12.5](12-processor-optimisations.md#125-calls-frames-and-tail-calls)).
+A colon definition becomes a subroutine. A call is the processor's call instruction to the word's label (`w_NAME`), after the stack is put into its canonical form. Nothing stays in the free registers across a call. A call that is the last thing in a word becomes a jump ([10.5](10-processor-optimisations.md#105-calls-frames-and-tail-calls)).
 
 `5 .` compiles to:
 
@@ -98,7 +98,7 @@ What a word does with its return address depends on where the data stack is:
 
 **Recursion.** The call-graph analysis finds the words that can be active twice at once: a word that calls itself, directly or through a cycle of words. It is conservative: a word that calls `EXECUTE`, `CATCH` or a `DEFER` is treated as possibly calling every word whose xt has been taken. On the Z80 and the LH5801, a word that is not recursive keeps its return address (Z80) or its `>R` cells and loop parameters in fixed cells of its own; a recursive word keeps them in a frame.
 
-**Inlining:** most small words are never called. Their body is copied in, and constants fold through them ([11.4](11-optimisations.md#114-inlining)).
+**Inlining:** most small words are never called. Their body is copied in, and constants fold through them ([9.4](09-optimisations.md#94-inlining)).
 
 ## 4.4 Return stack, loop parameters
 
@@ -110,7 +110,7 @@ What a word does with its return address depends on where the data stack is:
   | In a recursive word | a frame on the memory return stack `rt_rp` | a frame on SP | a frame on SP | a frame on S |
   | A loop's index in a register | BC, in an innermost loop | BC, in an innermost loop | D5, D4, D3: three nested loops | no |
 
-  A loop's index is in a register only in a loop whose body calls no word ([12.6](12-processor-optimisations.md#126-side-by-side)).
+  A loop's index is in a register only in a loop whose body calls no word ([10.6](10-processor-optimisations.md#106-side-by-side)).
 - **Balance:** the return stack must balance inside each word. A `>R` without its `R>`, or an `R>` that takes a value pushed by the caller, is a compile error.
 
 ## 4.5 Execution tokens, DEFER, CATCH
@@ -127,13 +127,13 @@ What a word does with its return address depends on where the data stack is:
 
 | Platform | `EMIT` |
 |---|---|
-| `g850` | Forth850's terminal output ([10.a](10a-g850.md#10a4-screen-output)): an x/y cursor on the 24×6 screen; a lazy wrap (after column 23 is written, the cursor stays at the end of the line until the next character); scrolling at the bottom; the control codes BS, TAB, LF, VT, FF, CR and 28–31 (cursor right, left, up and down). `AT-XY`, `X!`, `Y!`, `X@` and `Y@` read and set the cursor |
-| `z80`, `ez80` | the byte to I/O port 1 ([10.d](10d-z80.md#10d4-console)) |
+| `g850` | Forth850's terminal output ([8.a](08a-g850.md#8a4-screen-output)): an x/y cursor on the 24×6 screen; a lazy wrap (after column 23 is written, the cursor stays at the end of the line until the next character); scrolling at the bottom; the control codes BS, TAB, LF, VT, FF, CR and 28–31 (cursor right, left, up and down). `AT-XY`, `X!`, `Y!`, `X@` and `Y@` read and set the cursor |
+| `z80`, `ez80` | the byte to I/O port 1 ([8.d](08d-z80.md#8d4-console)) |
 | `m68k` | the byte to FFFF01h |
 | `lh5801` | the byte to F001h in ME1 |
-| `ti84ce` | TI-OS's `PutC`, in the large font ([10.f](10f-ti84ce.md#10f4-console)) |
-| `ti92p` | AMS's `DrawChar`, in the 6×8 font, on 40 columns, with scrolling ([10.h](10h-ti92p.md#10h4-console)) |
-| `pc1500` | the ROM's `CHAR_OUT`, on the display's one line, waiting for a key when it is full ([10.j](10j-pc1500.md#10j4-console)) |
+| `ti84ce` | TI-OS's `PutC`, in the large font ([8.f](08f-ti84ce.md#8f4-console)) |
+| `ti92p` | AMS's `DrawChar`, in the 6×8 font, on 40 columns, with scrolling ([8.h](08h-ti92p.md#8h4-console)) |
+| `pc1500` | the ROM's `CHAR_OUT`, on the display's one line, waiting for a key when it is full ([8.j](08j-pc1500.md#8j4-console)) |
 
 On the plain machines, `CR` writes LF (0Ah) and `PAGE` a form feed (0Ch).
 
@@ -160,7 +160,7 @@ On the PC-G850VS, BREAK makes `MAIN` print `STOPPED`. (Tested on rt850 with the 
 
 ## 4.8 Platforms
 
-The code generator emits the processor's code. Everything that depends on the machine (the start-up and exit code, the BREAK test, `PAD` and `TIB`, `EMIT`, the machine's own runtime modules and words) is collected in one entry of the platform table in `src/platform.c`, chosen with `--target`. What depends on the processor (the cell, the byte order, the alignment, a DEFER's code, the back end) is one entry of the processor table in `src/cpu.c` ([13.15](13-inside-the-compiler.md#1315-extending-pkforth)). [Chapter 10](10-platforms.md) compares the platforms and has a page for each.
+The code generator emits the processor's code. Everything that depends on the machine (the start-up and exit code, the BREAK test, `PAD` and `TIB`, `EMIT`, the machine's own runtime modules and words) is collected in one entry of the platform table in `src/platform.c`, chosen with `--target`. What depends on the processor (the cell, the byte order, the alignment, a DEFER's code, the back end) is one entry of the processor table in `src/cpu.c` ([11.15](11-inside-the-compiler.md#1115-extending-pkforth)). [Chapter 8](08-platforms.md) compares the platforms and has a page for each.
 
 <a id="machine-words"></a>
-**Machine words.** Some words exist only on the targets that have what they need: on the PC-G850VS, the words marked **(G)** in [chapter 10.b](10b-g850-words.md): the cursor, keyboard, screen, sound, graphics, file, serial-port and printer words, most of which call the ROM. A program that uses one does not compile for another target, and a machine word runs only in compiled code, never at compile time. How they are declared, and how to add one, is in [chapter 10](10-platforms.md#103-machine-words); how one is compiled, in [13.5](13-inside-the-compiler.md#machine-words-internals); what the ROM changes around them, in [10.a](10a-g850.md#10a6-the-rom).
+**Machine words.** Some words exist only on the targets that have what they need: on the PC-G850VS, the words marked **(G)** in [chapter 8.b](08b-g850-words.md): the cursor, keyboard, screen, sound, graphics, file, serial-port and printer words, most of which call the ROM. A program that uses one does not compile for another target, and a machine word runs only in compiled code, never at compile time. How they are declared, and how to add one, is in [chapter 8](08-platforms.md#83-machine-words); how one is compiled, in [11.5](11-inside-the-compiler.md#machine-words-internals); what the ROM changes around them, in [8.a](08a-g850.md#8a6-the-rom).

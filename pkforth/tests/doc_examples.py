@@ -18,7 +18,7 @@ exactly that. Blocks without such a line are not run.
 pkforth's options for an example: a "\\ pkforth OPTIONS" line in it, or, for all the examples
 that follow in the page, a line "<!-- pkforth: OPTIONS -->" (an empty one ends them).
 
-Examples of the PC-G850VS pages (10b-g850-words.md and 10a-g850.md), and any
+Examples of the PC-G850VS pages (08b-g850-words.md and 08a-g850.md), and any
 in a heading marked (G), are
 skipped here: Sharp-PC-G850VS/forth/doc_examples.py compiles them with --target g850 and runs
 those that say what they print on rt850, comparing the screen.
@@ -46,13 +46,13 @@ SRC_OPTIONS = re.compile(r"^\\ pkforth (.*)$", re.M)
 
 
 def pages():
-    """The pages of the documentation: the chapters and their sub-pages (04a-z80.md, 10a-g850.md...)."""
+    """The pages of the documentation: the chapters and their sub-pages (04a-z80.md, 08a-g850.md...)."""
     return sorted(glob.glob(os.path.join(DOCS, "*.md")))
 
 
 def g850_page(path):
     """the PC-G850VS pages, whose examples need --target g850"""
-    return os.path.normpath(path) in (os.path.join(DOCS, "10b-g850-words.md"), os.path.join(DOCS, "10a-g850.md"))
+    return os.path.normpath(path) in (os.path.join(DOCS, "08b-g850-words.md"), os.path.join(DOCS, "08a-g850.md"))
 
 
 def page_name(path, line):

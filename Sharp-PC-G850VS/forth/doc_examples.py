@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The examples of pkforth's documentation that use PC-G850VS machine words (the entries
-of docs/pkforth/10b-g850-words.md and 10a-g850.md, and any marked (G) elsewhere), on rt850 with --target g850. Each is
+of docs/pkforth/08b-g850-words.md and 08a-g850.md, and any marked (G) elsewhere), on rt850 with --target g850. Each is
 compiled; those followed by "Prints ..." are also run, and the screen, without trailing spaces
 and blank rows, must be exactly that. pkforth/tests/doc_examples.py runs the other examples on
 z80sim.

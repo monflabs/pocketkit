@@ -21,7 +21,7 @@ Which to choose:
 - **`f32`**, the default, is the fastest and the smallest, and its floats mix with the data stack's other values: a float is a double's two cells, so `2DUP` and `2@` work on it, as in Forth850.
 - **`f32-stack`** gives the floats a stack of their own, as the standard and most Forths do: `1E 2E F+` leaves nothing on the data stack. It costs some speed and about 400 bytes ([6.6](#66-speed)).
 - **`f64`** and **`f64-stack`**, for 16 digits, are 6 to 27 times slower than single precision ([6.6](#66-speed)), and a program that uses the main float words takes 3.5 to 7.5 KB more ([6.7](#67-size)).
-- **`bcd`** computes as BASIC does, in decimal, with BASIC's functions (`FSQRT` `FSIN` `FLN` `F**`…), and shares BASIC's variables ([10.b.10](10b-g850-words.md#10b10-basics-numbers)). It is the slowest: BASIC's routines are about 17 times slower than `f32` ([10.c.5](10c-g850-performance.md#10c5-the-sieve-integers-floats-basics-numbers-and-basic)).
+- **`bcd`** computes as BASIC does, in decimal, with BASIC's functions (`FSQRT` `FSIN` `FLN` `F**`…), and shares BASIC's variables ([8.b.10](08b-g850-words.md#8b10-basics-numbers)). It is the slowest: BASIC's routines are about 17 times slower than `f32` ([8.c.5](08c-g850-performance.md#8c5-the-sieve-integers-floats-basics-numbers-and-basic)).
 
 ## 6.2 IEEE 754
 
@@ -41,7 +41,7 @@ A float's bits are IEEE's: the sign, then the exponent, then the fraction, the h
 - **`f64`, on the data stack:** four cells of 16 bits each, the highest on top, sign-extended: `x0 x1 x2 x3`, x0 the lowest 16 bits.
 - **In memory** (`F!` `F@` `F,` `FVARIABLE`): the same cells as `2!` stores a double, the highest first, each in the processor's byte order. On the Z80, 1.0 is the bytes `80 3F 00 00`, neither a big-endian nor a little-endian float; on the LH5801 `3F 80 00 00`; with the 68000's 32-bit cells, a float takes 8 bytes. A float's memory is to be read with `F@`.
 - **On a float stack** (`f32-stack`, `f64-stack`): the same cells, laid out as they would be on the data stack, in a buffer of their own that grows down. A cell `(FSP)` holds the address of the top float.
-- **`bcd`:** BASIC's 8 bytes, 12 BCD digits with the exponent and the sign ([10.b.10](10b-g850-words.md#10b10-basics-numbers)), on a stack below the return stack ([10.a](10a-g850.md)).
+- **`bcd`:** BASIC's 8 bytes, 12 BCD digits with the exponent and the sign ([8.b.10](08b-g850-words.md#8b10-basics-numbers)), on a stack below the return stack ([8.a](08a-g850.md)).
 
 ## 6.4 Where the code is
 
@@ -51,10 +51,10 @@ A float's bits are IEEE's: the sign, then the exponent, then the fraction, the h
 
 | Processor | Files | How |
 |---|---|---|
-| Z80 | `rt/z80/fmath_*.asm` (the arithmetic, rounding and packing, the special values), `fop_*.asm` (the words' entries), `fcmp.asm`, `fscale.asm`, `fstack.asm` | the operands in BCDE and BCDE′, with 16-bit additions and shifts; the multiplication by shift and add ([12.a.8](12a-z80.md#12a8-floating-point)) |
-| eZ80 | `rt/ez80/`: the Z80's code in ADL mode, `fop.asm` for the entries | the 16-bit operations take the `.sil` suffix ([10.e](10e-ez80.md)) |
+| Z80 | `rt/z80/fmath_*.asm` (the arithmetic, rounding and packing, the special values), `fop_*.asm` (the words' entries), `fcmp.asm`, `fscale.asm`, `fstack.asm` | the operands in BCDE and BCDE′, with 16-bit additions and shifts; the multiplication by shift and add ([10.a.8](10a-z80.md#10a8-floating-point)) |
+| eZ80 | `rt/ez80/`: the Z80's code in ADL mode, `fop.asm` for the entries | the 16-bit operations take the `.sil` suffix ([8.e](08e-ez80.md)) |
 | 68000 | `rt/m68k/fadd.asm` `fmul.asm` `fdiv.asm` `fint.asm` `fconv.asm` `fcmp.asm` `fmath.asm`… | the float in one register; `MULU` and `DIVU` for the significands |
-| LH5801 | `rt/lh5801/fadd.asm` `fmul.asm` `fdiv.asm` `fint.asm` `fconv.asm` `fcmp.asm` `fmath.asm`… | the floats in scratch memory, a byte at a time ([10.i](10i-lh5801.md)) |
+| LH5801 | `rt/lh5801/fadd.asm` `fmul.asm` `fdiv.asm` `fint.asm` `fconv.asm` `fcmp.asm` `fmath.asm`… | the floats in scratch memory, a byte at a time ([8.i](08i-lh5801.md)) |
 
 The comparisons have one routine of their own (`fcmp.asm`): `(FCMP)` `( r1 r2 -- n )` gives -1, 0 or 1 as r1 is below, equal to or above r2, and 2 when one of them is a NaN. `F=` is `(FCMP) 0=`, `F<` is `(FCMP) -1 =`, `F<=` is `(FCMP) 1+ 2 U<`, and so on.
 
@@ -81,20 +81,20 @@ Then:
 
 ### BASIC's numbers
 
-With `bcd`, `F+` `F-` `F*` `F/` `FNEGATE` `FABS` `FLOOR`, the comparisons, BASIC's functions, `S>F` and the float stack's words are BASIC's routines in the ROM, called through the kit's `bcd.asm` ([10.a](10a-g850.md)). Each copies its numbers between the float stack and the ROM's registers. The other float words are Forth, in `lib/targets/g850/bcd.fs`.
+With `bcd`, `F+` `F-` `F*` `F/` `FNEGATE` `FABS` `FLOOR`, the comparisons, BASIC's functions, `S>F` and the float stack's words are BASIC's routines in the ROM, called through the kit's `bcd.asm` ([8.a](08a-g850.md)). Each copies its numbers between the float stack and the ROM's registers. The other float words are Forth, in `lib/targets/g850/bcd.fs`.
 
 ## 6.5 At compile time
 
 The compiler computes floats as the machine would, with the same bits:
 
 - **Literals** (`1E`, `1.5E3`, `-2.5e-3`) are converted while compiling, by the compiler's own IEEE arithmetic (`src/fmath.c`, in C): a literal costs a push at run time. `1.5` without an `E` is a double, not a float ([5.13](05-words.md#513-number-syntax)).
-- **Float words on literals** are computed too: with `f32` and `f32-stack`, `1E 3E F/` compiles to its result, in a definition or outside one (`1E 3E F/ FCONSTANT THIRD`). The evaluator ([13.7](13-inside-the-compiler.md#137-the-compile-time-evaluator)) runs the float primitives with `src/fmath.c` ([13.8](13-inside-the-compiler.md#138-floating-point-at-compile-time)), and the optimiser folds them ([11.5](11-optimisations.md#115-constant-folding)).
+- **Float words on literals** are computed too: with `f32` and `f32-stack`, `1E 3E F/` compiles to its result, in a definition or outside one (`1E 3E F/ FCONSTANT THIRD`). The evaluator ([11.7](11-inside-the-compiler.md#117-the-compile-time-evaluator)) runs the float primitives with `src/fmath.c` ([11.8](11-inside-the-compiler.md#118-floating-point-at-compile-time)), and the optimiser folds them ([9.5](09-optimisations.md#95-constant-folding)).
 - **With `f64` and `f64-stack`**, the float words on literals are computed outside a definition, by the evaluator running `lib/float/f64.fs` as the machine does.
 - **With `bcd`**, only literals, `FCONSTANT` and the float stack's words are computed while compiling.
 
 ## 6.6 Speed
 
-The time of each word, in each format, on each processor's simulator ([10](10-platforms.md#104-simulators)): T-states on the Z80 (8 MHz on the PC-G850VS: 8,000 T-states take 1 ms), cycles on the others. Each is the time of the word alone, the operands already on the stack, with pkforth's default options.
+The time of each word, in each format, on each processor's simulator ([8](08-platforms.md#84-simulators)): T-states on the Z80 (8 MHz on the PC-G850VS: 8,000 T-states take 1 ms), cycles on the others. Each is the time of the word alone, the operands already on the stack, with pkforth's default options.
 
 | Word | Format | Z80 | eZ80 | 68000 | LH5801 |
 |---|---|---|---|---|---|
@@ -120,7 +120,7 @@ The time of each word, in each format, on each processor's simulator ([10](10-pl
 - **The float stack** costs most where the data stack is fastest: on the Z80, whose data stack is its hardware stack, `F+` takes 60% longer on a float stack; on the eZ80 40%, on the 68000 15%, on the LH5801 3%. Moving floats (`FSWAP` `FDUP` `FOVER`) costs 4 to 6 times more there than on the data stack.
 - **Double precision** is 6 to 27 times slower than single precision: the most on the Z80 and the eZ80, whose single-precision routines are quick; the least on the 68000, which multiplies 16 bits by 16 in one instruction, and on the LH5801, whose single precision is already slow.
 - **Printing.** On the Z80, `F.` takes about 160,000 T-states (20 ms) in double precision, and `>FLOAT` about 225,000 for 17 digits.
-- **BASIC's numbers**, on the PC-G850VS: `F+` takes 4,700 to 9,000 T-states ([10.b.10](10b-g850-words.md#10b10-basics-numbers)).
+- **BASIC's numbers**, on the PC-G850VS: `F+` takes 4,700 to 9,000 T-states ([8.b.10](08b-g850-words.md#8b10-basics-numbers)).
 
 ## 6.7 Size
 
@@ -134,15 +134,15 @@ A program includes only the routines it uses. On the Z80:
 | every float word | | 9,900 |
 
 - `>FLOAT`, whose exact conversion is in Forth, adds about 3,000 bytes.
-- By default, each float word is inline: 9 to 20 bytes around the call to its routine. With `--size`, it is a 3-byte call ([12.a.8](12a-z80.md#12a8-floating-point)).
+- By default, each float word is inline: 9 to 20 bytes around the call to its routine. With `--size`, it is a 3-byte call ([10.a.8](10a-z80.md#10a8-floating-point)).
 - `f32-stack` adds the float stack's words, about 400 bytes for a program that uses most of them; `f64-stack` about 300.
 - On each processor, a program that uses the main float words takes about 1,500 bytes on the Z80, 1,250 on the 68000, 1,700 on the eZ80 and 2,400 on the LH5801 with `f32`; 5,100, 5,900, 9,100 and 9,400 with `f64`.
 
 ## 6.8 How the floats are tested
 
-Every format is checked against IEEE 754 on each processor, by programs of `pkforth/tests/` ([14](14-testing-the-compiler.md)):
+Every format is checked against IEEE 754 on each processor, by programs of `pkforth/tests/` ([12](12-testing-the-compiler.md)):
 
 - **`fops.py`** runs random operands through `F+` `F-` `F*` `F/` `FTRUNC` `FLOOR` `FROUND` `F>D` `D>F`, the comparisons, `FMAX` and `FMIN`, compiled for a machine, and compares each result, bit for bit, with Python's IEEE arithmetic (`--stack` through the float stack of `f32-stack`).
 - **`f64ops.py`** does the same for `f64` and `f64-stack`; `f64limb.fs` checks the limb primitives.
 - **`ffuzz.py`** compares the machine's results with the compiler's evaluator on random expressions, and `fmath/fmath_check.py` the compiler's own arithmetic (`src/fmath.c`) with the host's.
-- The test files (`tests/*.fs`) run with each `--float`, on every target, with `--size` and `--no-opt`, and on the PC-G850VS's real ROM in rt850 ([10.a](10a-g850.md)); `forth/bfuzz.py`, in the kit, checks `bcd` against BASIC's own `EVAL`.
+- The test files (`tests/*.fs`) run with each `--float`, on every target, with `--size` and `--no-opt`, and on the PC-G850VS's real ROM in rt850 ([8.a](08a-g850.md)); `forth/bfuzz.py`, in the kit, checks `bcd` against BASIC's own `EVAL`.

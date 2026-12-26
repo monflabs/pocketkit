@@ -1,4 +1,4 @@
-# 9. Testing your programs
+# 7. Testing your programs
 
 A program can say in its own source what it should do: what it prints, what it leaves in memory, which dots it draws. These lines are **directives**, Forth comments that the test runners read and check after running the program. They change nothing in the compiled code.
 
@@ -8,13 +8,13 @@ A program can say in its own source what it should do: what it prints, what it l
 : MAIN ." HELLO" ;
 ```
 
-## 9.1 Running the tests
+## 7.1 Running the tests
 
 In a project, `pocket test` runs every program of `src/`, or the files named, on rt850, an emulator of the PC-G850VS that runs the real ROM, and checks their directives. It prints `ok` or `FAIL` and the reasons for each file. `-v` shows the final screen, and `-a` the LCD as dots.
 
-In this repository, the kit's `tools/g850test.py` ([appendix A](A-pkforth-on-its-own.md#a3-for-the-pc-g850vs-with-the-kits-tools)) and pkforth's own `tests/run_tests.py`, on z80sim ([chapter 14](14-testing-the-compiler.md)), read the same directives.
+In this repository, the kit's `tools/g850test.py` ([appendix A](A-pkforth-on-its-own.md#a3-for-the-pc-g850vs-with-the-kits-tools)) and pkforth's own `tests/run_tests.py`, on z80sim ([chapter 12](12-testing-the-compiler.md)), read the same directives.
 
-## 9.2 Directives
+## 7.2 Directives
 
 A directive is a `\` comment at the start of a line: `\`, a space, a keyword, then its arguments.
 
@@ -46,6 +46,6 @@ With `\ setup brk 1`, the BREAK key is held from the start, so this program chec
 : MAIN  ['] SPIN CATCH  -28 = IF ." STOPPED" THEN ;
 ```
 
-## 9.3 Without an emulator
+## 7.3 Without an emulator
 
 `pkforth --run prog.fs` runs the entry word in the compiler's own evaluator and prints its output ([2](02-command-line.md)). Compare it with what the machine shows: a difference is a bug in pkforth. Machine words (the cursor, keyboard, screen and graphics words of the PC-G850VS) cannot run there.

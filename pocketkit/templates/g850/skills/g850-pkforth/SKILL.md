@@ -85,8 +85,8 @@ This exact program passes `pocket test`: it types `12` and RETURN, and checks th
   - **Speed:** `F*` takes about 2,000 T-states with `f32`, 10,000–24,000 with `bcd` and 36,000 with `f64`. Use cells, or fixed point with `M*`/`*/`, in inner loops.
 - **What the program sees:** pkforth's docs (`.pocket/docs/pkforth/`) give the full word list:
   - 05-words.md covers every word, with examples;
-  - 10b-g850-words.md covers the machine words;
-  - 07-differences-from-forth850.md lists the differences from Forth850.
+  - 08b-g850-words.md covers the machine words;
+  - 08a-g850.md (section 8.a.12) lists the differences from Forth850.
 
   Check a word there before using it.
 
