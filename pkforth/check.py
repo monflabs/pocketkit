@@ -73,7 +73,7 @@ FULL = QUICK + [["tests/fuzz.py", "300", "1"], ["tests/fuzz.py", "300", "1", "--
                 ["tests/f64ops.py", "1000", "2"], ["tests/f64ops.py", "400", "2", "--target", "ez80"],
                 ["tests/f64ops.py", "400", "2", "--target", "m68k"], ["tests/f64ops.py", "400", "2", "--target", "lh5801"],
                 ["tests/f64ops.py", "400", "2", "--target", "6502"], ["tests/f64ops.py", "100", "2", "--target", "6502", "--stack"],
-                ["tests/f64ops.py", "300", "3", "--cpu", "eval32"],
+                ["tests/f64ops.py", "300", "3", "--cpu", "eval32"], ["tests/f64ops.py", "300", "12", "--target", "ti92p"],
                 ["tests/fops.py", "300", "2", "--target", "ez80", "--stack"],
                 ["tests/fops.py", "300", "2", "--target", "m68k", "--stack"],
                 ["tests/f64ops.py", "100", "2", "--stack"], ["tests/f64ops.py", "100", "2", "--target", "m68k", "--stack"],

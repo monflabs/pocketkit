@@ -236,7 +236,8 @@ def gen(rnd, n, cell_bits, op, stack=False):
             u = rnd.choice([1, 2, 7, 16, 17, 20, rnd.randint(1, 20)])
             table += cells(a, cell_bits) + [u, 0, 0, 0]
             t, nn, f1, f2 = represent(a, u)
-            want.append("%s %X %X %X" % (t, nn & cmask, -f1 & cmask, -f2 & cmask))
+            # two lines: with 32-bit cells one would pass the TI-92 Plus's 40 columns, and wrap
+            want.append("%s\n%X %X %X" % (t, nn & cmask, -f1 & cmask, -f2 & cmask))
             continue
         table += cells(a, cell_bits) + cells(b, cell_bits)
         if op in BIN:
@@ -266,7 +267,7 @@ def gen(rnd, n, cell_bits, op, stack=False):
                            " (BA) (B.BITS) 0<> U.",
                 "F>D": "R@ F@ ['] F>D CATCH ?DUP IF %s. ELSE SWAP U. U. THEN" % ("" if stack else ">R FDROP R> "),
                 "D>F": "R@ 2@ D>F P",
-                "REPRESENT": "R@ FLOAT+ @ U ! R@ F@ BUF U @ REPRESENT >R >R >R BUF U @ TYPE SPACE"
+                "REPRESENT": "R@ FLOAT+ @ U ! R@ F@ BUF U @ REPRESENT >R >R >R BUF U @ TYPE CR"
                              " R> U. R> U. R> U.",
                 }.get(op, "R@ F@ R@ FLOAT+ F@ %s %s" % (op, "U." if op in CMP else "P") if op in BIN + CMP
                       else "R@ F@ %s P" % op)
@@ -318,9 +319,13 @@ def main():
                 continue
             res = m.run(asm, max_states=4 * 10 ** 9)
         got = [ln.strip() for ln in res.lines]
+        at = 0                                  # a result may take more than one line
         for i, w in enumerate(want):
-            g = got[i] if i < len(got) else "(nothing)"
-            if g != w.strip():
+            k = w.count("\n") + 1
+            g = " / ".join(got[at:at + k]) if at < len(got) else "(nothing)"
+            w = " / ".join(x.strip() for x in w.split("\n"))
+            at += k
+            if g != w:
                 bad += 1
                 if bad <= 20:
                     print("%s #%d: got %r, want %r" % (op, i, g, w))

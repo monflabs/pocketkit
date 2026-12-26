@@ -150,7 +150,7 @@ How the same files fare in the real Forth850 is in [`Sharp-PC-G850VS/forth/READM
 | `fops.py` | each processor (`z80`, `m68k`, `ez80`, `lh5801`, `6502`); `--stack` on `z80` and `lh5801` | quick |
 | | each processor again with more operands; `--stack` on `ez80`, `m68k` and `6502` | full |
 | `f64ops.py` | `z80`, `m68k`, `6502`, `--cpu eval24` | quick |
-| | each processor with more operands, `--cpu eval32`; `--stack` on `z80`, `m68k` and `6502` | full |
+| | each processor with more operands, `--cpu eval32`, `ti92p` (its screen wraps lines at 40 characters: the test prints shorter ones); `--stack` on `z80`, `m68k` and `6502` | full |
 | `fuzz.py` | 300 programs on each processor, 100 on `c64` | full |
 | `ffuzz.py` | 100 programs on each processor, 30 on `ti84ce` | full |
 | `fconv.py` | each processor; on `6502`, two programs of 150 cases, since 300 pass its 64 KB | full |
