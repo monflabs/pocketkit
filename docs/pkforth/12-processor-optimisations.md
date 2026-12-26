@@ -5,9 +5,9 @@ What the back ends do with the IR that [chapter 11](11-optimisations.md) produce
 | Page | Back end | Cells | What it adds |
 |---|---|---|---|
 | [12.a Z80](12a-z80.md) | `src/z80/` | 16 bits | five word classes, loops on BC that count down or run on an address, `>R` in BC, redundant loads, `djnz` and `jr` |
-| [12.b eZ80](12b-ez80.md) | `src/ez80/` | 24 bits | the Z80's registers at 24 bits, the data stack at IX, a loop index in BC |
-| [12.c 68000](12c-m68k.md) | `src/m68k/` | 32 bits | six data registers for the stack, three loop indexes in registers, shifts for `*` `/` `MOD` |
-| [12.d LH5801](12d-lh5801.md) | `src/lh5801/` | 16 bits | two registers, byte-wise arithmetic through A, flags kept across the moves that need A |
+| [12.b eZ80](12b-ez80.md) | `src/ez80/` | 24 bits | the Z80's registers at 24 bits, the data stack at IX, a loop index in BC, the frame's base kept across labels |
+| [12.c 68000](12c-m68k.md) | `src/m68k/` | 32 bits | six data registers for the stack, three at a loop's start, three loop indexes in registers, shifts for `*` `/` `MOD` |
+| [12.d LH5801](12d-lh5801.md) | `src/lh5801/` | 16 bits | two registers, byte-wise arithmetic through A, static cells for words that are not recursive, flags kept across the moves that need A |
 
 The runtime model that the code follows (where the TOS, the data stack and the return stack are) is each platform's ([chapter 4](04-runtime-model.md) for the Z80, and the processors' pages of [chapter 10](10-platforms.md)).
 
@@ -66,7 +66,7 @@ The four processors do not have the same flags, so "less than" costs each a diff
 
 Forth's control structures join paths: at `THEN` both branches of an `IF` meet, and at `BEGIN` the loop comes back to its start. The model cannot be different on the two paths, so each label has a **layout**, fixed by the first path that reaches it: the whole stack in memory (k = 0), the TOS in its register (k = 1), or the TOS and the next item in registers (k = 2). Every other path to the label is made to match before it jumps, with moves that keep the flags of a conditional jump ([12.3](#123-comparisons-in-the-flags)).
 
-The engine chooses the layout (`vg_to_label()`): for a loop's start, a pass over the body (`body_reach()`) finds how deep it reaches below the items it found there, so that an item it uses on every turn stays in a register for the whole loop instead of being pushed and popped each time; a loop whose body calls a word keeps only the TOS. The second register is DE on the Z80 and the eZ80, D6 on the 68000, X on the LH5801. The LH5801's X is also its only pointer, so the labels that its `LOOP` branches back to keep only the TOS.
+The engine chooses the layout (`vg_to_label()`): for a loop's start, a pass over the body (`body_reach()`) finds how deep it reaches below the items it found there, so that an item it uses on every turn stays in a register for the whole loop instead of being pushed and popped each time; a loop whose body calls a word keeps only the TOS. The second register is DE on the Z80 and the eZ80, D6 on the 68000, X on the LH5801. A processor with more registers can give the engine a third and more (`VOps.more`): the 68000 has D2, used at the start of a loop whose body uses three items and at the labels inside it ([12.c.4](12c-m68k.md#12c4-labels-flags-and-the-peephole-pass)). The LH5801's X is also its only pointer, so the labels that its `LOOP` branches back to keep only the TOS when the loop's cells are in a frame.
 
 The same loop, `BEGIN DUP WHILE SWAP 1+ SWAP 1- REPEAT`, keeps its two items in registers on every processor ([12.6](#126-side-by-side)).
 
@@ -75,7 +75,7 @@ The same loop, `BEGIN DUP WHILE SWAP 1+ SWAP 1- REPEAT`, keeps its two items in 
 A Forth word is a subroutine: `call`, `jsr` or `SJP`. Its return address goes on the processor's stack, which is the data stack on the Z80 and the return stack on the others:
 
 - **Z80.** The data stack is SP, so the return address lies under the word's items. Each word gets the cheapest of five ways to deal with it: leave it there (keep), not touch SP (leaf), pop it into IX (ix), keep it in a static cell (static), or a frame on a memory return stack (rstack) ([12.a.1](12a-z80.md#12a1-word-classes)). Its `>R` cells and loop parameters are static cells, or in that frame.
-- **eZ80, 68000, LH5801.** The data stack has a register of its own (IX, A6, U), and the return stack is SP (S on the LH5801). A word with `>R` cells or `DO` loops reserves a **frame** there, at a fixed offset from SP while the word runs; a word without them has no prologue and no epilogue at all.
+- **eZ80, 68000, LH5801.** The data stack has a register of its own (IX, A6, U), and the return stack is SP (S on the LH5801). A word with `>R` cells or `DO` loops reserves a **frame** there, at a fixed offset from SP while the word runs; a word without them has no prologue and no epilogue at all. The LH5801, which has no indexed addressing, gives a word that is not recursive static cells instead, as the Z80 does ([12.d.1](12d-lh5801.md#12d1-words-and-their-frame)).
 
 **Tail calls.** A call followed by the end of the word (`CALL w EXIT`) becomes a jump, so the called word returns directly to the caller: on the eZ80, the 68000 and the LH5801 in every word that has no frame to free (`tail_ok()`), on the Z80 in its keep, leaf and ix words ([12.a.2](12a-z80.md#12a2-tail-calls)).
 
@@ -88,7 +88,8 @@ What each back end does, beyond the engine:
 | `+` `-` with a small constant | `inc`/`dec` up to 4 | `inc`/`dec` up to 4 | `addq`/`subq` up to 8 | `INC`/`DEC` up to 3 |
 | `AND` `OR` `XOR` | byte by byte in A, skipping the bytes a constant leaves alone | a routine, but `AND` with a byte mask (the eZ80 cannot reach a register's top byte) | one instruction | byte by byte, only the bytes a constant changes |
 | `*` by a constant of at most 4 bits set, `/` `MOD` `/MOD` by a power of two | shifts and adds, in place | a routine | shifts and adds, in place | a routine |
-| A `DO` loop's index in a register | BC, in an innermost loop whose body leaves BC alone, when that is cheaper | BC, in an innermost loop whose body calls no word | D5, D4, D3: three nested loops whose bodies call no word | no: in the frame (X is the only pointer) |
+| A `DO` loop's index in a register | BC, in an innermost loop whose body leaves BC alone, when that is cheaper | BC, in an innermost loop whose body calls no word | D5, D4, D3: three nested loops whose bodies call no word | no: in static cells, or the frame of a recursive word |
+| Items in registers at a loop's start | 2 | 2 | 3 | 2 (1 with a frame) |
 | A constant limit | in the code | in the code | in the code | in the code |
 | Loops counting down (`djnz`), loops over tables on an address, `>R` in BC | yes ([12.a.6](12a-z80.md#12a6-loops-and-the-return-stack)) | | | |
 | Peephole | push/pop pairs, copies back, jumps, redundant loads, `djnz`, `jr` with `--size` ([12.a.10](12a-z80.md#12a10-assembly-peephole)) | the TOS pushed and popped, `ret cc` | the TOS pushed and popped, an operation with an immediate, `@` at a constant address | a push and a pop, an `INC` undone by a `DEC` |
@@ -109,8 +110,8 @@ The benchmarks of [14](14-testing-the-compiler.md) (`python3 pkforth/tests/bench
 |---|---|---|---|---|
 | `fib` | 2,265,743 (75 bytes) | 1,291,566 (116) | 2,167,196 (104) | 4,389,085 (130) |
 | `nqueens` | 1,194,427 (245) | 775,967 (434) | 933,922 (322) | 2,183,553 (450) |
-| `sieve` | 3,368,950 (8,339) | 1,817,516 (8,479) | 2,270,506 (8,374) | 7,599,547 (8,581) |
-| `bubble` | 12,978,391 (968) | 6,877,845 (1,377) | 8,725,650 (1,510) | 31,760,335 (1,357) |
+| `sieve` | 3,368,950 (8,339) | 1,702,856 (8,465) | 2,270,506 (8,374) | 6,903,943 (8,542) |
+| `bubble` | 12,978,391 (968) | 6,559,709 (1,356) | 7,827,542 (1,506) | 30,022,211 (1,294) |
 
 The cycles of different processors do not compare as times: each machine's clock decides that (the Z80 of the PC-G850VS runs at 8 MHz, the eZ80 of the TI-84 Plus CE at 48 MHz). They compare the code: the eZ80 and the 68000 take a third to a half fewer cycles than the Z80 on most of them, and the LH5801, which computes a byte at a time through A, about twice as many.
 
@@ -128,7 +129,7 @@ On a platform with a BREAK key, the engine puts the platform's check on every ba
 
 On every processor:
 - Values are not kept in registers across a call: the model is flushed before it, and a variable read before a call and after it is loaded twice.
-- At labels, at most two values stay in registers.
+- At labels, at most two values stay in registers (three at a loop's start on the 68000).
 - `UM/MOD`, `*/`, and `/` `MOD` `/MOD` by a variable go through the standard form and a routine.
 - `+LOOP`'s index is in memory.
 

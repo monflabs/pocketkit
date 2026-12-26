@@ -162,6 +162,7 @@ void loop_labels(Def *d, LoopLabels *ll)
     char *lay_loop = ll->loop = xcalloc((size_t)d->nlabels + 1, 1);
     char *lay_zero = ll->zero = xcalloc((size_t)d->nlabels + 1, 1);
     char *lay_one = ll->one = xcalloc((size_t)d->nlabels + 1, 1);
+    signed char *deep = ll->deep = xcalloc((size_t)d->nlabels + 1, 1);
     for (i = 0; i < d->code.n; i++) if (d->code.a[i].op == I_LABEL) pos[d->code.a[i].a] = i;
     for (i = 0; i < d->code.n; i++) {
         Ir *x = &d->code.a[i];
@@ -174,6 +175,7 @@ void loop_labels(Def *d, LoopLabels *ll)
         if (reach <= -2) lay_loop[L] = 1;           /* the body uses the item under the TOS */
         if (reach >= 0) lay_zero[L] = 1;            /* ... or no item at all (calls give -99) */
         if (reach == -1) lay_one[L] = 1;            /* ... or only the TOS */
+        if (reach < 0 && -reach > deep[L]) deep[L] = (signed char)(-reach > 99 ? 99 : -reach);
         for (j = pos[L]; j <= i; j++)               /* loop body: a call inside? */
             if (d->code.a[j].op == I_CALL || d->code.a[j].op == I_EXIT) { lay_force1[L] = 1; break; }
     }
@@ -186,6 +188,7 @@ void loop_labels_free(LoopLabels *ll)
     free(ll->loop);
     free(ll->zero);
     free(ll->one);
+    free(ll->deep);
     memset(ll, 0, sizeof *ll);
 }
 

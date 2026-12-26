@@ -95,11 +95,12 @@ static int tail_ok(Gen *g, Def *d, int i)
 static void m68k_ir(Gen *gb, Def *d, int i);
 
 static const int m68k_order[] = { 7, 6, 5, 4, 3, 2 };
+static const int m68k_more[] = { 2 };       /* a loop start's third item; D5-D3 may hold loop indexes */
 
 static const VOps m68k_vops = {
     TOS, 6, m68k_order, 6,
     op_push, op_pop, op_push_const, op_drop_mem, op_mov, op_xchg, op_ld_const, op_cond_to_reg, inv_cc,
-    v_test_zero, "eq", op_jump, op_call, tail_ok, m68k_ir, NULL,
+    v_test_zero, "eq", op_jump, op_call, tail_ok, m68k_ir, NULL, m68k_more, 1,
 };
 
 /* ---------------------------------------------------------------- IR ops */

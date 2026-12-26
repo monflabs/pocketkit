@@ -142,7 +142,7 @@ static void op_start(Gen *g, Def *d, int i)
     if (i) return;
     for (j = 0; j < d->code.n; j++) {
         Ir *x = &d->code.a[j];
-        if ((x->op == I_LOOP || x->op == I_PLOOP) && !g->ll.zero[x->b]) g->ll.force1[x->b] = 1;
+        if ((x->op == I_PLOOP || (x->op == I_LOOP && !((L *)g)->stat)) && !g->ll.zero[x->b]) g->ll.force1[x->b] = 1;
     }
 }
 
@@ -151,7 +151,7 @@ static const int lh_order[] = { R_Y, R_X };
 static const VOps lh_vops = {
     R_Y, R_X, lh_order, 2,
     op_push, op_pop, op_push_const, op_drop_mem, op_mov, op_xchg, op_ld_const, op_cond_to_reg, inv_cc,
-    v_test_zero, "ZS", op_jump, op_call, tail_ok, lh_ir, op_start,
+    v_test_zero, "ZS", op_jump, op_call, tail_ok, lh_ir, op_start, NULL, 0,
 };
 
 /* No item in X: to Y if Y is free, else the items below the top go to memory until it is. */
@@ -200,6 +200,22 @@ static void cell_store(L *m, int off)
     Item *t;
     materialize(m);
     if (!fill(m, 1)) flush(m);
+    if (m->stat) {                              /* a static cell: STA at its address */
+        t = top(0);
+        if (t->kind == IT_REG) {
+            ins(m, "LDA     %sH", rn[t->r]); ins(m, "STA     (%s)", cell_at(m, off));
+            ins(m, "LDA     %sL", rn[t->r]); ins(m, "STA     (%s)", cell_at(m, off + 1));
+        } else {
+            int j;
+            for (j = 0; j < 2; j++) {
+                if (!t->v.sym) ins(m, "LDI     A,%d", (int)(j ? cell_of(t->v.n) & 0xFF : (cell_of(t->v.n) >> 8) & 0xFF));
+                else ins(m, j ? "LDI     A,(%s) & $FF" : "LDI     A,(%s) >> 8", val_expr(m, t->v));
+                ins(m, "STA     (%s)", cell_at(m, off + j));
+            }
+        }
+        vdrop();
+        return;
+    }
     need_x(m);
     t = top(0);
     frame_x(m, off);
@@ -229,6 +245,13 @@ static void cell_load(L *m, int off)
 {
     materialize(m);
     if (nvs >= VS_MAX - 1) vg_spill_bottom(&m->b);
+    if (m->stat) {                              /* a static cell: into a free register */
+        int f = vg_get_free(&m->b, 0, 0);
+        ins(m, "LDA     (%s)", cell_at(m, off)); ins(m, "STA     %sH", rn[f]);
+        ins(m, "LDA     (%s)", cell_at(m, off + 1)); ins(m, "STA     %sL", rn[f]);
+        vpush_reg(f);
+        return;
+    }
     need_x(m);
     frame_x(m, off);
     if (!refs(R_Y)) { y_from_x(m); vpush_reg(R_Y); }
@@ -257,16 +280,16 @@ static void ir_do(L *m, Ir *x)
             m->b.dead = 1;
             return;
         }
-        while (refs(R_X) && nvs > 2 && !(top(0)->kind == IT_REG && top(0)->r == R_X) && !(top(1)->kind == IT_REG && top(1)->r == R_X))
+        while (!m->stat && refs(R_X) && nvs > 2 && !(top(0)->kind == IT_REG && top(0)->r == R_X) && !(top(1)->kind == IT_REG && top(1)->r == R_X))
             vg_spill_bottom(&m->b);
         lim = top(1); idx = top(0);
-        if (!refs(R_X) && lim->kind != IT_COND && idx->kind != IT_COND && (!x->b || (lim->kind == IT_CONST && idx->kind == IT_CONST))) {
+        if ((m->stat || !refs(R_X)) && lim->kind != IT_COND && idx->kind != IT_COND && (!x->b || (lim->kind == IT_CONST && idx->kind == IT_CONST))) {
             Item c[2];
             int j;
             c[0] = *idx; c[1] = *lim;
             li->lim_const = lim->kind == IT_CONST;
             li->lim = lim->v;
-            frame_x(m, idx_off(m, x->a));
+            if (!m->stat) frame_x(m, idx_off(m, x->a));
             for (j = 0; j < 4; j++) {           /* index high, low, limit high, low */
                 Item *it = &c[j / 2];
                 int hi = !(j & 1);
@@ -279,7 +302,8 @@ static void ir_do(L *m, Ir *x)
                     if (simple) ins(m, hi ? "LDI     A,%s >> 8" : "LDI     A,%s & $FF", e);
                     else ins(m, hi ? "LDI     A,(%s) >> 8" : "LDI     A,(%s) & $FF", e);
                 }
-                ins(m, j < 3 ? "SIN     X" : "STA     (X)");
+                if (m->stat) ins(m, "STA     (%s)", cell_at(m, idx_off(m, x->a) + j));
+                else ins(m, j < 3 ? "SIN     X" : "STA     (X)");
             }
             vdrop(); vdrop();
             return;
@@ -304,6 +328,24 @@ static void ir_loop(L *m, Ir *x)
     LLoop *li = &m->loops[x->a];
     int k = newk(m);
     to_label(m, x->b);
+    if (m->stat) {                              /* static cells: at their addresses, X untouched */
+        int o = idx_off(m, x->a);
+        ins(m, "ADI     (%s),1", cell_at(m, o + 1));
+        ins(m, "BCR     %s__k%d", m->b.wl, k);
+        ins(m, "ADI     (%s),1", cell_at(m, o));
+        klabel(m, k);
+        ins(m, "LDA     (%s)", cell_at(m, o + 1));
+        if (li->lim_const && li->lim.sym) ins(m, "CPI     A,(%s) & $FF", val_expr(m, li->lim));
+        else if (li->lim_const) ins(m, "CPI     A,%d", (int)(cell_of(li->lim.n) & 0xFF));
+        else ins(m, "CPA     (%s)", cell_at(m, o + 3));
+        jump(m, "ZR", x->b);
+        ins(m, "LDA     (%s)", cell_at(m, o));
+        if (li->lim_const && li->lim.sym) ins(m, "CPI     A,(%s) >> 8", val_expr(m, li->lim));
+        else if (li->lim_const) ins(m, "CPI     A,%d", (int)((cell_of(li->lim.n) >> 8) & 0xFF));
+        else ins(m, "CPA     (%s)", cell_at(m, o + 2));
+        jump(m, "ZR", x->b);
+        return;
+    }
     frame_x(m, idx_off(m, x->a) + 1);           /* the index's low byte */
     ins(m, "ADI     (X),1");
     ins(m, "BCR     %s__k%d", m->b.wl, k);
@@ -439,6 +481,13 @@ static void gen_word(L *m, Word *w)
     m->b.klab = 0;
     m->b.last_file = NULL;
     m->frame = 2 * (d->nslots + 2 * d->nloops);
+    /* A word that cannot be re-entered (not recursive, directly or through an xt) keeps its >R
+       cells and loop parameters at a static address, which the LH5801 reaches without X */
+    m->stat = m->frame > 0 && !w->recursive;
+    if (m->stat) {
+        buf_printf(&m->b.vars, "%s__f: .fill %d,0\n", m->b.wl, m->frame);
+        m->frame = 0;
+    }
     if (m->frame > 254) diag_error(w->loc, "%s: too many >R cells and DO loops for the LH5801 (a frame of %d bytes, at most 254)", w->name, m->frame);
     m->loops = xcalloc((size_t)d->nloops + 1, sizeof(LLoop));
     vg_body(&m->b, d, &body);
@@ -514,6 +563,10 @@ static int lh5801_generate(Program *p, Analysis *an, Buf *out)
     buf_puts(&m.b.o, "\n; ======== data ========\n");
     gen_data(&m.b);
     gen_strings(&m.b);
+    if (m.b.vars.n) {
+        buf_puts(&m.b.o, "\n; ---- >R cells and loop parameters of the words that are not recursive\n");
+        buf_puts(&m.b.o, m.b.vars.s);
+    }
     gen_runtime(&m.b);
 
     buf_printf(&head, "; Generated by pkforth " PKFORTH_VERSION ". TASM syntax, with Jeff Birt's LH5801 table (TASM5801.TAB).\n");

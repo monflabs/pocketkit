@@ -18,7 +18,8 @@ typedef struct {
 typedef struct {
     Gen b;                      /* the output and the engine's state (src/gen/gen.h) */
     Def *d;
-    int frame;                  /* bytes of the word's frame on S */
+    int frame;                  /* bytes of the word's frame on S (0 with static cells) */
+    int stat;                   /* its cells are static (w_NAME__f): the word is not recursive */
     LLoop *loops;
     int zcc;                    /* the condition in the flags is on Z (else on C): LDA changes Z */
 } L;
@@ -39,6 +40,7 @@ enum { R_Y, R_X };
 #define newk lh_newk
 #define klabel lh_klabel
 #define frame_x lh_frame_x
+#define cell_at lh_cell_at
 #define slot_off lh_slot_off
 #define idx_off lh_idx_off
 #define addr_halves lh_addr_halves
@@ -73,6 +75,7 @@ void call(L *m, const char *rt);
 int newk(L *m);
 void klabel(L *m, int k);
 void frame_x(L *m, int off);                /* X = the address of the frame byte at offset off */
+const char *cell_at(L *m, int off);         /* with static cells: the address of the byte at off */
 int slot_off(int k);
 int idx_off(L *m, int k);
 void addr_halves(L *m, const char *r, const char *e);

@@ -43,6 +43,7 @@ typedef struct {
     char *loop;             /* loop starts (reached again by a backward branch) using the item under the TOS */
     char *zero;             /* loop starts whose body leaves the stack below alone */
     char *one;              /* loop starts whose body uses only the TOS below */
+    signed char *deep;      /* loop starts: how many items below its own the body uses (0..99) */
 } LoopLabels;
 
 /* the layout of the virtual stack at a label (vgen.c): k items in registers */
@@ -190,6 +191,10 @@ struct VOps {
     int (*tail_ok)(Gen *g, Def *d, int i);          /* CALL ; EXIT at i can be a jump (MARK_TAIL) */
     void (*ir)(Gen *g, Def *d, int i);              /* the IR ops the engine leaves to the back end */
     void (*op_start)(Gen *g, Def *d, int i);        /* before each IR op, any; may be NULL */
+    /* registers for the third, fourth... items of a loop start's layout, when the loop's body
+       uses them (NULL, 0: at most 2 items in registers at a label) */
+    const int *more;
+    int nmore;
 };
 
 /* markers in a word's generated body, which the back end expands once it knows its prologue */

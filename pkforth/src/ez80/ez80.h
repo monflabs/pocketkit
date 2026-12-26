@@ -22,6 +22,9 @@ typedef struct {
     int frame;                  /* bytes of the word's frame on SP */
     ELoop *loops;
     int iy_ok;                  /* IY holds SP, the frame's base, here */
+    char *iy_bad;               /* per label: reached by a path where IY does not hold it */
+    int iy_changed;             /* a label was found to be one of them in this pass */
+    int lab_pending;            /* the label being reached by falling through, or -1 */
 } E;
 
 #define ins(e, ...) gen_ins(&(e)->b, __VA_ARGS__)
@@ -50,6 +53,7 @@ enum { R_HL, R_DE, R_BC };
 #define inv_cc ez80_inv_cc
 #define jr_cc ez80_jr_cc
 #define frame_base ez80_frame_base
+#define iy_lost ez80_iy_lost
 #define v_prim ez80_v_prim
 #define v_test_zero ez80_v_test_zero
 #define pair ez80_pair
@@ -88,6 +92,7 @@ void gen_prim(E *e, Prim p, Loc loc);
 /* ez80_gen.c */
 const char *inv_cc(const char *cc);
 int jr_cc(const char *cc);
+void iy_lost(E *e);                         /* IY changed: no longer the frame's base */
 void frame_base(E *e);                      /* IY = SP, unless it already is */
 
 /* ez80_opt.c: the specialised code */

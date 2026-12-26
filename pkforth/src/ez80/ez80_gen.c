@@ -42,6 +42,13 @@ const char *inv_cc(const char *cc)
 
 int jr_cc(const char *cc) { return !strcmp(cc, "z") || !strcmp(cc, "nz") || !strcmp(cc, "c") || !strcmp(cc, "nc"); }
 
+/* IY no longer holds the frame's base (code that changed it) */
+void iy_lost(E *e)
+{
+    e->iy_ok = 0;
+    if (e->iy_bad && e->lab_pending >= 0 && !e->iy_bad[e->lab_pending]) { e->iy_bad[e->lab_pending] = 1; e->iy_changed = 1; }
+}
+
 void frame_base(E *e)
 {
     if (e->iy_ok) return;
@@ -66,7 +73,7 @@ static void op_push_const(Gen *g, Value v, int f)
         gen_ins(g, "ld      iy, %s", gen_val_expr(g, v));
         gen_ins(g, "lea     ix, ix-3");
         gen_ins(g, "ld      (ix+0), iy");
-        ((E *)g)->iy_ok = 0;
+        iy_lost((E *)g);
     }
 }
 
@@ -97,6 +104,8 @@ static void op_cond_to_reg(Gen *g, const char *cc, int r)
 
 static void op_jump(Gen *g, const char *cc, int L)
 {
+    E *e = (E *)g;
+    if (e->iy_bad && !e->iy_ok && !e->iy_bad[L]) { e->iy_bad[L] = 1; e->iy_changed = 1; }
     if (cc) gen_ins(g, "jp      %s, %s__%d", cc, g->wl, L);
     else gen_ins(g, "jp      %s__%d", g->wl, L);
 }
@@ -109,10 +118,22 @@ static int tail_ok(Gen *g, Def *d, int i)
     return !((E *)g)->frame && i + 1 < d->code.n && d->code.a[i].op == I_CALL && d->code.a[i + 1].op == I_EXIT;
 }
 
-/* IY no longer holds the frame's base after a call, or at a label that other paths reach */
+/* IY no longer holds the frame's base after a call. At a label, it holds it when every path
+ * that reaches the label does: gen_word generates the word again until the labels where it
+ * does not (iy_bad) are all known. The moves that make the path falling into a label match
+ * its layout come after this, and may change IY too (iy_lost). */
 static void op_start(Gen *g, Def *d, int i)
 {
-    if (d->code.a[i].op == I_LABEL || d->code.a[i].op == I_CALL) ((E *)g)->iy_ok = 0;
+    E *e = (E *)g;
+    Ir *x = &d->code.a[i];
+    e->lab_pending = -1;
+    if (x->op == I_CALL) e->iy_ok = 0;
+    else if (x->op == I_LABEL) {
+        if (!e->iy_bad) { e->iy_ok = 0; return; }
+        if (!g->dead && !e->iy_ok && !e->iy_bad[x->a]) { e->iy_bad[x->a] = 1; e->iy_changed = 1; }
+        e->iy_ok = !e->iy_bad[x->a];
+        if (!g->dead) e->lab_pending = x->a;
+    }
 }
 
 static void ez80_ir(Gen *gb, Def *d, int i);
@@ -122,7 +143,7 @@ static const int ez80_order[] = { R_HL, R_DE, R_BC };
 static const VOps ez80_vops = {
     R_HL, R_DE, ez80_order, 3,
     op_push, op_pop, op_push_const, op_drop_mem, op_mov, op_xchg, op_ld_const, op_cond_to_reg, inv_cc,
-    v_test_zero, "z", op_jump, op_call, tail_ok, ez80_ir, op_start,
+    v_test_zero, "z", op_jump, op_call, tail_ok, ez80_ir, op_start, NULL, 0,
 };
 
 /* ---------------------------------------------------------------- IR ops */
@@ -179,7 +200,7 @@ static void ir_prim(E *e, Def *d, int i)
         buf_puts(out, snip.s);
         ins(e, "pop     bc");
     } else if (snip.s) buf_puts(out, snip.s);
-    if (calls || (snip.s && strstr(snip.s, "iy"))) e->iy_ok = 0;
+    if (calls || (snip.s && strstr(snip.s, "iy"))) iy_lost(e);
     buf_free(&snip);
     nvs = 0;
     vpush_reg(R_HL);
@@ -459,11 +480,20 @@ static void gen_word(E *e, Word *w)
     e->frame = 3 * (d->nslots + 2 * d->nloops);
     if (e->frame > 126)
         diag_error(w->loc, "%s: too many >R cells and loops for the eZ80 back end (%d bytes, at most 126)", w->name, e->frame);
-    e->iy_ok = e->frame > 0;                    /* the prologue leaves IY = SP */
     e->loops = xcalloc((size_t)d->nloops + 1, sizeof(ELoop));
     for (i = 0; i < d->code.n; i++)
         if (d->code.a[i].op == I_DO) e->loops[d->code.a[i].a].in_bc = bc_loop_ok(d, i);
-    vg_body(&e->b, d, &body);
+    e->iy_bad = e->frame ? xcalloc((size_t)d->nlabels + 1, 1) : NULL;
+    do {                                        /* until the labels without IY are all known */
+        buf_free(&body);
+        e->iy_changed = 0;
+        e->iy_ok = e->frame > 0;                /* the prologue leaves IY = SP */
+        e->b.klab = 0;
+        e->b.reserved = 0;
+        vg_body(&e->b, d, &body);
+    } while (e->iy_changed);
+    free(e->iy_bad);
+    e->iy_bad = NULL;
     free(e->loops);
     e->loops = NULL;
     e->b.out = &full;

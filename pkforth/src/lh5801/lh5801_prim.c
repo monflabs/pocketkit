@@ -11,7 +11,25 @@ int newk(L *m) { return gen_newlab(&m->b); }
 void klabel(L *m, int k) { gen_klabel(&m->b, k); }
 
 /* X = the address of the frame byte at offset off */
-void frame_x(L *m, int off) { ins(m, "LDX     S"); ins(m, "LDI     A,%d", 1 + off); ins(m, "ADR     X"); }
+const char *cell_at(L *m, int off)
+{
+    static char b[2][GEN_MAX_LABEL + 32];
+    static int k;
+    k ^= 1;
+    if (off) snprintf(b[k], sizeof b[k], "%s__f+%d", m->b.wl, off);
+    else snprintf(b[k], sizeof b[k], "%s__f", m->b.wl);
+    return b[k];
+}
+
+void frame_x(L *m, int off)
+{
+    if (m->stat) {
+        const char *a = cell_at(m, off);
+        ins(m, "LDI     XH,(%s) >> 8", a); ins(m, "LDI     XL,(%s) & $FF", a);
+        return;
+    }
+    ins(m, "LDX     S"); ins(m, "LDI     A,%d", 1 + off); ins(m, "ADR     X");
+}
 int slot_off(int k) { return 2 * k; }
 int idx_off(L *m, int k) { return 2 * (m->d->nslots + 2 * k); }
 

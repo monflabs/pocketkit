@@ -150,17 +150,25 @@ void vg_flush(Gen *g)
  * labels of +LOOP, and loop starts whose body calls a word (k = 2 would cost a push and pop of
  * the second register on every iteration). */
 
+/* the register of the item at depth d in a layout */
+static int lay_reg(Gen *g, int d) { return d == 0 ? OPS->tos : d == 1 ? OPS->second : OPS->more[d - 2]; }
+
 static void conform_k(Gen *g, int k)
 {
     Loc l = { NULL, 0, 0 };
+    int d;
     vg_materialize(g);
     while (nvs > k) vg_spill_bottom(g);
     if (!vg_fill(g, k)) diag_fatal(l, "internal: layout fill");
+    for (d = k - 1; d >= 2; d--)
+        if (!vg_to_reg(g, d, lay_reg(g, d))) diag_fatal(l, "internal: layout, item below the second");
     if (k >= 2 && !vg_to_reg(g, 1, OPS->second)) diag_fatal(l, "internal: layout, second item");
     if (k >= 1 && !vg_to_reg(g, 0, OPS->tos)) diag_fatal(l, "internal: layout, TOS");
     if ((k >= 1 && (top(0)->kind != IT_REG || top(0)->r != OPS->tos))
         || (k >= 2 && (top(1)->kind != IT_REG || top(1)->r != OPS->second)))
         diag_fatal(l, "internal: layout mismatch");
+    for (d = 2; d < k; d++)
+        if (top(d)->kind != IT_REG || top(d)->r != lay_reg(g, d)) diag_fatal(l, "internal: layout mismatch");
 }
 
 void vg_to_label(Gen *g, int L)
@@ -169,6 +177,19 @@ void vg_to_label(Gen *g, int L)
         vg_materialize(g);
         g->lay[L].set = 1;
         g->lay[L].k = g->ll.force1[L] || g->ll.one[L] ? 1 : g->ll.zero[L] ? 0 : (g->ll.loop[L] || nvs >= 2) ? 2 : nvs;
+        /* more items in registers, when the processor has registers for them (VOps.more): at a
+           loop start whose body uses them (filled once before the loop), and at another label
+           the items that the first path has in registers (the labels of an IF in such a loop) */
+        if (g->lay[L].k == 2 && OPS->nmore && !(g->reserved & (1 << OPS->more[0]))) {
+            int want = 2 + OPS->nmore, d;
+            if (g->ll.loop[L]) {
+                if (g->ll.deep[L] < want) want = g->ll.deep[L];
+            } else {        /* another label: the items that the first path has in registers */
+                for (d = 2; d < want && d < nvs && vs[nvs - 1 - d].kind == IT_REG; d++) ;
+                want = d;
+            }
+            if (want > 2) g->lay[L].k = want;
+        }
     }
     conform_k(g, g->lay[L].k);
 }
@@ -178,6 +199,10 @@ static void adopt_label(Gen *g, int L)
 {
     if (!g->lay[L].set) { g->lay[L].set = 1; g->lay[L].k = 1; }
     nvs = 0;
+    {
+        int d;
+        for (d = g->lay[L].k - 1; d >= 2; d--) vpush_reg(lay_reg(g, d));
+    }
     if (g->lay[L].k >= 2) vpush_reg(OPS->second);
     if (g->lay[L].k >= 1) vpush_reg(OPS->tos);
 }
