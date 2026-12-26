@@ -891,16 +891,32 @@ static int loop_reg_ok(Def *d, int i)
     return 0;
 }
 
+/* Loops whose body calls no word keep their index in the zero page, three nested ones at most:
+ * the innermost three, which run most often. A loop's register is 1 + the most loops in
+ * registers nested inside it (its height), so that nested loops have different ones, and a loop
+ * with three of them inside keeps its index in its cells. Every instruction that reaches a
+ * zero-page byte is as fast as, or faster than, the same at an absolute address, and these
+ * registers are not the stack's: a loop gains nothing by keeping its index in memory, so the
+ * height alone decides. */
 static void choose_loop_regs(S *m, Def *d)
 {
-    int i, depth = 0, *open = xcalloc((size_t)d->nloops + 1, sizeof(int));
+    int i, j, *end = xcalloc((size_t)d->code.n + 1, sizeof(int)), *h = xcalloc((size_t)d->code.n + 1, sizeof(int));
+    char *ok = xcalloc((size_t)d->code.n + 1, 1);
     for (i = 0; i < d->code.n; i++) {
         Ir *x = &d->code.a[i];
         if (x->op == I_PLOOP) m->loops[x->a].lim_const = -1;
-        if (x->op == I_DO && depth < 3 && loop_reg_ok(d, i)) { m->loops[x->a].reg = ++depth; open[x->a] = 1; }
-        else if ((x->op == I_LOOP || x->op == I_PLOOP) && open[x->a]) { open[x->a] = 0; depth--; }
+        if (x->op == I_DO) { end[i] = loop_end(d, i); ok[i] = loop_reg_ok(d, i); }
     }
-    free(open);
+    for (i = d->code.n - 1; i >= 0; i--) {          /* inner loops start later: theirs are known */
+        if (!ok[i]) continue;
+        h[i] = 0;
+        for (j = i + 1; j < end[i]; j++)
+            if (ok[j] && h[j] + 1 > h[i]) h[i] = h[j] + 1;
+        if (h[i] < 3) m->loops[d->code.a[i].a].reg = h[i] + 1;
+    }
+    free(end);
+    free(h);
+    free(ok);
     /* the faster forms: a loop that never reads its index counts its turns (in its register or
        its static cells); one in a register that reads it only as an address in a table runs on
        that address (strength reduction) */
