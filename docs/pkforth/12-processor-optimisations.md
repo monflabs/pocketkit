@@ -9,7 +9,7 @@ What the back ends do with the IR that [chapter 11](11-optimisations.md) produce
 | [12.c 68000](12c-m68k.md) | `src/m68k/` | 32 bits | six data registers for the stack, three at a loop's start, three loop indexes in registers, shifts for `*` `/` `MOD` |
 | [12.d LH5801](12d-lh5801.md) | `src/lh5801/` | 16 bits | two registers, byte-wise arithmetic through A, static cells for words that are not recursive, flags kept across the moves that need A |
 
-The runtime model that the code follows (where the TOS, the data stack and the return stack are) is each platform's ([chapter 4](04-runtime-model.md) for the Z80, and the processors' pages of [chapter 10](10-platforms.md)).
+The runtime model that the code follows (where the TOS, the data stack and the return stack are) is in [chapter 4](04-runtime-model.md), with a page for each processor.
 
 ## 12.1 The engine and the back ends
 

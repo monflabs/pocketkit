@@ -6,8 +6,8 @@
  * its assembly. A machine (platform.h) runs on one Cpu; --target picks the machine, and so
  * the Cpu and the cell size.
  *
- * Only the Z80 exists today. Floating point is Forth850's 32-bit format, two cells of 16
- * bits each (fmath.h), whatever the cell width.
+ * There are four: the Z80, the eZ80, the 68000 and the LH5801 (cpu.c). A float is IEEE 754,
+ * in cells of 16 bits each whatever the cell width (fmath.h).
  */
 #ifndef CPU_H
 #define CPU_H

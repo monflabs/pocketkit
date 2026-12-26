@@ -5,7 +5,7 @@ The rows marked *tested* were run both ways: in the real Forth850 on the rt850 e
 | Area | Forth850 | pkforth |
 |---|---|---|
 | Interpreter | Interactive, with words compiled at run time | Ahead of time. Top-level code runs on the PC; see [3.2](03-how-a-program-is-compiled.md#32-compile-time-only-words) for the words that are compile-time only |
-| Return stack | Return addresses and `>R` share one stack | `>R` must balance within a word; return addresses stay on the data stack, or go in IX, a static cell or `rt_rp` ([4.3](04-runtime-model.md#43-how-calls-are-compiled)) |
+| Return stack | Return addresses and `>R` share one stack | `>R` must balance within a word; return addresses stay on the data stack, or go in IX, a static cell or `rt_rp` ([4.a.3](04a-z80.md#4a3-how-calls-are-compiled)) |
 | BREAK | Stops any code: a chain of 10,000 calls with no loop in it is stopped part way (*tested*) | Checked only on backward branches, so the same chain runs to its end (*tested*); `--no-break` turns the checks off ([4.7](04-runtime-model.md#47-break)) |
 | `FM/MOD` | Corrects the result whenever the quotient is negative, so an exact division (`-1 S>D 1 FM/MOD` gives -2 1) and a quotient that rounds to 0 (`-1 S>D 2 FM/MOD` gives 0 -1) are wrong (*tested*) | Follows the standard (floored division: -1 0 and -1 1) (*tested*) |
 | `M+` | Adds n as an unsigned number: wrong for negative n (`1. -1 M+ D.` prints 65536) (*tested*) | Sign-extends n, as the standard says (prints 0) (*tested*) |

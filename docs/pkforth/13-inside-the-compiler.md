@@ -131,7 +131,7 @@ Everything the stages share is in `src/ir/ir.h`.
 | `W_CONST`, `W_2CONST` | `CONSTANT`, `2CONSTANT` | `val`, `val2` |
 | `W_CREATE` | `VARIABLE`, `2VARIABLE`, `CREATE`, `BUFFER:` | `val` = its data address, `does` = its `DOES>` word or NULL |
 | `W_VALUE`, `W_2VALUE` | `VALUE`, `2VALUE` | `val` = the address of its cells |
-| `W_DEFER` | `DEFER` | `val` = the address of its 3-byte `jp` stub |
+| `W_DEFER` | `DEFER` | `val` = the address of its stub: the processor's jump, then the action's address |
 | `W_SPECIAL` | a compiler word handled by the front end (`IF`, `:`, `CREATE`…), or an interpreter word that pkforth refuses | `special` |
 
 Other fields: `immediate`, `from_prelude` and `loc`, then what the later stages fill in:
@@ -203,7 +203,7 @@ PRIM(id, "NAME", in, out, flags)
 | `PF_RSTACK` | 2 | it touches the return stack: the front end turns it into slot operations ([13.6](#136-the-front-end)) |
 | `PF_HOSTONLY` | 4 | compile-time data space (`HERE`, `ALLOT`, `,`): not in compiled code |
 | `PF_MACHINE` | 8 | a machine word: only the targets that have its routine have it |
-| `PF_THROWS` | 16 | it can throw: the analyser does not give its callers the class keep ([4.3](04-runtime-model.md#43-how-calls-are-compiled)) |
+| `PF_THROWS` | 16 | it can throw: the analyser does not give its callers the class keep ([4.a.3](04a-z80.md#4a3-how-calls-are-compiled)) |
 
 The same table feeds four parts of the compiler:
 - the names, to the dictionary;
@@ -283,7 +283,7 @@ The back end then generates the word's code without checking anything. [4.8](04-
 - `:` creates a `W_COLON` word and starts a `Def`. `;` checks that every structure is closed and the return stack balanced, and ends it with `I_EXIT`.
 - `VARIABLE`, `2VARIABLE`, `CREATE` and `BUFFER:` make a `W_CREATE` word whose value is the data-space address `dsym + HERE`, and allot 2, 4, 0 or n bytes.
 - `VALUE` and `2VALUE` store their initial value in the data space.
-- `DEFER` lays down a 3-byte stub: `jp` (C3h) followed by the xt of `UNDEF`. `IS`, `ACTION-OF`, `DEFER!` and `DEFER@` address the xt at stub + 1.
+- `DEFER` lays down a stub: the processor's jump (`Cpu.defer_op`: `jp`, C3h, on the Z80) followed by the xt of `UNDEF`. `IS`, `ACTION-OF`, `DEFER!` and `DEFER@` address the xt after the jump's opcode: at stub + 1, or + 2 on the 68000 ([4.5](04-runtime-model.md#45-execution-tokens-defer-catch)).
 - `DOES>` creates a hidden colon word named `<word>~does`, compiles `I_DOES` and `EXIT` into the defining word, and goes on compiling into the new word. When the defining word runs, `I_DOES` attaches the new word to the last `CREATE` word.
 
 **`IMMEDIATE` and `POSTPONE`.** `IMMEDIATE` marks the latest word. What `POSTPONE` compiles depends on the word it is given:
@@ -376,7 +376,7 @@ It is a fixed point over all the words:
 - an effect, once known, may only be confirmed;
 - any inconsistency (two paths that meet at different depths, a variable effect, `EXECUTE`) makes the effect unknown.
 
-The back end uses it to choose the **keep** class ([4.3](04-runtime-model.md#43-how-calls-are-compiled)).
+The back end uses it to choose the **keep** class ([4.a.3](04a-z80.md#4a3-how-calls-are-compiled)).
 
 ## 13.10 The optimiser
 
@@ -449,7 +449,7 @@ There are no sections: the data and the cells are `defb`/`defw` after the code.
 
 **A word** (`gen_word()`):
 
-1. It chooses the word's class ([4.3](04-runtime-model.md#43-how-calls-are-compiled)): **rstack** if it is recursive; **keep** if its stack effect allows it (known, balanced, no peeking, cannot throw); otherwise **static** for now.
+1. It chooses the word's class ([4.a.3](04a-z80.md#4a3-how-calls-are-compiled)): **rstack** if it is recursive; **keep** if its stack effect allows it (known, balanced, no peeking, cannot throw); otherwise **static** for now.
 2. It makes the register choices for loops and `>R` (below), then the engine generates each IR op (`vg_body()`). Exits and tail calls are written as markers, because their code depends on the final class.
    Steps 1 to 4 are `gen_code()`, which can run several times: a loop whose index could go to BC is first generated both ways, and keeps its index in memory only when that turn is estimated to cost at least 2 % fewer T-states (`trial_cost()`, `lines_loop_cost()`, `tstates()`, [12.a.6](12a-z80.md#12a6-loops-and-the-return-stack)). Only the final run's code is kept.
 3. It looks at the code it made (`scan_body()`). A static word that makes no call becomes **ix**, or **leaf** if it does not touch the stack either. `expand_body()` then replaces the markers with that class's prologue, epilogue and tail calls (`prologue()`, `epilogue()`).
@@ -559,7 +559,7 @@ Then `use_djnz()` turns `dec b / jp nz,L` into `djnz L` when L is in reach. With
 - Only the routines a program uses are written ([runtime linking, 9.11](#1311-the-z80-back-end)), so a module may hold many. Each label starts a piece that can be left out, so:
   - an address computed from a label (`rt_b_stub + 3`) must stay inside that label's piece, up to the next label;
   - code that runs into the next label must not end with `ret` or an unconditional `jp` or `jr` (the linker then takes both).
-- Routines take their arguments in registers, and a comment says which registers they keep. Most keep IX, which holds return addresses ([4.1](04-runtime-model.md#41-registers-and-stacks)). A routine that calls the ROM saves IX around the call unless the ROM is known to keep it (`CIRCLE` and `PAINT` change it).
+- Routines take their arguments in registers, and a comment says which registers they keep. Most keep IX, which holds return addresses on the Z80 ([4.a.1](04a-z80.md#4a1-registers-and-stacks)). A routine that calls the ROM saves IX around the call unless the ROM is known to keep it (`CIRCLE` and `PAINT` change it).
 - ROM addresses are `equ`s in the module that uses them. Since all modules share one file, an `equ` name may appear in one module only; another module uses the number (`call 0BB6Bh` for FARCALL). The kit checks each name and value against `Sharp-PC-G850VS/inc/g850.inc`.
 
 **Embedded files.** The modules and the preludes are compiled into pkforth, so it is one program with nothing to install. The build gives `tools/embed.c` every file of `rt/*/`, `rt/*/targets/*/`, `lib/` and `lib/targets/`, by its path from `pkforth/`. It groups them by folder into `src/embedded.c`: an array of `EmbeddedFile { name, text }` per folder, sorted by name, and `embedded_dirs[]`, the folders (`EmbeddedDir { dir, files, n }`), declared in `src/target.h`. `embedded_dir("rt/z80")` gives a folder's files (an empty folder if there is none), `embedded_file(dir, name)` one file. A new processor or machine only adds files: nothing is registered in the `Makefile`, `build.py` or `target.h`.

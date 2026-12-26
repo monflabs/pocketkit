@@ -4,7 +4,7 @@ A generated file has these parts, in order:
 
 1. **Header:** three comment lines (the version of pkforth, the entry word, the target), then `org`. The file includes nothing: the ROM addresses a target needs are defined in its runtime modules.
 2. **Start-up and exit code** (`forth_start`, `rt_exit`), and the cells `rt_bsp`, `rt_sp0`, and `rt_rp` and `rt_bp` when they are used ([4.1](04-runtime-model.md#41-registers-and-stacks)).
-3. **The words**, the entry word last. Each word starts with `; ---- NAME   (file:line)   [class]`; the classes are in [4.3](04-runtime-model.md#43-how-calls-are-compiled). Source comments follow the `--comments` option ([8.1](#81-source-comments)).
+3. **The words**, the entry word last. Each word starts with `; ---- NAME   (file:line)   [class]`; on the Z80, the classes are in [4.a.3](04a-z80.md#4a3-how-calls-are-compiled). Source comments follow the `--comments` option ([8.1](#81-source-comments)).
 4. **`; ======== data`:** the data space built at compile time, with a label for each owning word.
 5. **String literals** (`s_N`) and **static cells**: return addresses, `>R` cells and loop cells.
 6. **`; ======== runtime library`:** the runtime routines that are used, copied with their comments, under a `; ---- module.asm` line for each module they come from. A module's routines that the program does not use are left out.
