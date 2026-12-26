@@ -556,11 +556,60 @@ static void peephole1(Lines *ls)
     }
 }
 
-/* After the expansion: a %pop's INX, then a DEX (a constant pushed, a routine's argument)
- * -> nothing, when N and Z are not read after them, as in peephole1 */
+/* The line of the label NAME in the word, or -1 */
+static int find_label(Lines *ls, const char *name)
+{
+    size_t n = strlen(name);
+    int i;
+    if (!n) return -1;
+    for (i = 0; i < ls->n; i++)
+        if (is_label(ls->a[i]) && !strncmp(ls->a[i], name, n) && ls->a[i][n] == ':') return i;
+    return -1;
+}
+
+/* From line i on, is C set before anything reads it, on every path? Branches and jumps are
+ * followed to their labels in the word (at most `depth` of them); a branch to anything else, a
+ * pseudo-instruction or PHP counts as a read. A JSR is passed over: the generated code never
+ * hands a routine or a word an argument in C, so none reads the C it is called with, but one
+ * may keep it (the C64's rt_emit gives back the flags), and the scan goes on after it. RTS: C
+ * is dead, since no caller of a word reads the flags it leaves (nz_dead_after). */
+static int c_dead_from(Lines *ls, int i, int depth)
+{
+    static const char *const sets[] = { "clc", "sec", "cmp", "cpx", "cpy", "asl", "lsr", "plp", NULL };
+    static const char *const reads[] = { "adc", "sbc", "rol", "ror", "bcc", "bcs", "php", "rti", NULL };
+    char mn[16], op[128];
+    for (; i < ls->n; i++) {
+        if (!ls->a[i][0] || is_label(ls->a[i])) continue;           /* a label is fallen through */
+        if (!line_is_code(ls->a[i]) || *line_op(ls->a[i]) == ';') continue;
+        parts(ls->a[i], mn, sizeof mn, op, sizeof op);
+        if (mn[0] == '%' || in(mn, reads)) return 0;
+        if (in(mn, sets)) return 1;
+        if (!strcmp(mn, "rts")) return 1;
+        if (!strcmp(mn, "jmp") || (mn[0] == 'b' && strcmp(mn, "bit"))) {
+            int t = depth > 0 ? find_label(ls, op) : -1;
+            if (t < 0 || !c_dead_from(ls, t + 1, depth - 1)) return 0;
+            if (!strcmp(mn, "jmp")) return 1;
+        }
+    }
+    return 1;
+}
+
+/* After the expansion:
+ *   a %pop's INX, then a DEX (a constant pushed, a routine's argument), or DEX, INX
+ *       -> nothing, when N and Z are not read after them, as in peephole1;
+ *   PLP, PHP (the flags given back, then kept again, around two moves)
+ *       -> nothing, when the lines up to the next PLP read no flag: no label, branch, JSR,
+ *          ADC SBC ROL ROR, PHP or pseudo-instruction between;
+ *   an instruction that sets N and Z from A, then CMP #0 (a byte of a constant 0 compared)
+ *       -> the instruction alone, when C, which CMP sets, is not read after it;
+ *   CMP #0, then LDA LDX or LDY (the low byte of a signed comparison with 0 in it)
+ *       -> SEC, the C it gives, one byte shorter: the load sets N and Z again. */
 static void xpairs(Lines *ls)
 {
-    int i, j;
+    static const char *const nz_of_a[] = { "lda", "and", "ora", "eor", "adc", "sbc", "pla", "txa", "tya", NULL };
+    static const char *const flag_reads[] = { "adc", "sbc", "rol", "ror", "php", "jsr", "jmp", "rts", "rti", NULL };
+    char mn[16], op[128];
+    int i, j, k;
     for (i = 0; i < ls->n; i++) {
         if (!ls->a[i][0] || !line_is_code(ls->a[i])) continue;
         j = lines_next_code(ls, i);
@@ -569,6 +618,23 @@ static void xpairs(Lines *ls)
             && nz_dead_after(ls, j)) {
             line_kill(ls, i);
             line_kill(ls, j);
+        } else if (is(ls->a[i], "plp") && is(ls->a[j], "php")) {
+            for (k = j + 1; k < ls->n; k++) {
+                if (!ls->a[k][0] || (!line_is_code(ls->a[k]) && !is_label(ls->a[k]))) continue;
+                if (is_label(ls->a[k]) || *line_op(ls->a[k]) == ';') { if (is_label(ls->a[k])) break; continue; }
+                parts(ls->a[k], mn, sizeof mn, op, sizeof op);
+                if (mn[0] == '%' || in(mn, flag_reads) || (mn[0] == 'b' && strcmp(mn, "bit"))) break;
+                if (!strcmp(mn, "plp")) { line_kill(ls, i); line_kill(ls, j); break; }
+            }
+        } else if (parts(ls->a[j], mn, sizeof mn, op, sizeof op), !strcmp(mn, "cmp") && !strcmp(op, "#0")) {
+            parts(ls->a[i], mn, sizeof mn, op, sizeof op);
+            /* the instruction right before, with no label between: lines_next_code skips labels */
+            for (k = i + 1; k < j && (!ls->a[k][0] || !is_label(ls->a[k])); k++) ;
+            if (k == j && in(mn, nz_of_a) && c_dead_from(ls, j + 1, 8)) { line_kill(ls, j); continue; }
+            k = lines_next_code(ls, j);
+            if (k >= 0 && !is_label(ls->a[k]) && (parts(ls->a[k], mn, sizeof mn, op, sizeof op),
+                                                   !strcmp(mn, "lda") || !strcmp(mn, "ldx") || !strcmp(mn, "ldy")))
+                lines_set(ls, j, "        sec");
         }
     }
 }

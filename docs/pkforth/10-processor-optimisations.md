@@ -104,7 +104,7 @@ What each back end does, beyond the engine:
 | Items in registers at a loop's start | 2 | 2 | 3 | 2 (1 with a frame) | 4 |
 | A constant limit | in the code | in the code | in the code | in the code | in the code |
 | Loops counting down (`djnz`), loops over tables on an address, `>R` in BC | yes ([10.a.3](10a-z80.md#10a3-loops)) | | | | |
-| Peephole | push/pop pairs, copies back, jumps, redundant loads, `djnz`, `jr` with `--size` ([10.a.4](10a-z80.md#10a4-labels-and-the-peephole-pass)) | the TOS pushed then popped, popped then pushed, pushed then popped into DE, `ret cc` | the TOS pushed and popped, an operation with an immediate, `@` at a constant address, a `tst` that the instruction before made useless | a push and a pop, an `INC` undone by a `DEC` | push/pop pairs, an `INX` undone by a `DEX`, `PHP`/`PLP` pairs, redundant loads of A, jumps to the next line ([10.e.4](10e-6502.md#10e4-labels-flags-and-the-peephole-pass)) |
+| Peephole | push/pop pairs, copies back, jumps, redundant loads, `djnz`, `jr` with `--size` ([10.a.4](10a-z80.md#10a4-labels-and-the-peephole-pass)) | the TOS pushed then popped, popped then pushed, pushed then popped into DE, `ret cc` | the TOS pushed and popped, an operation with an immediate, `@` at a constant address, a `tst` that the instruction before made useless | a push and a pop, an `INC` undone by a `DEC` | push/pop pairs, an `INX` undone by a `DEX`, `PHP`/`PLP` and `PLP`/`PHP` pairs, a `CMP #0` after a load, redundant loads of A, jumps to the next line ([10.e.4](10e-6502.md#10e4-labels-flags-and-the-peephole-pass)) |
 
 The same word on each processor (`--no-opt`, so that it is not inlined), a loop that keeps both its items in registers ([10.4](#104-registers-at-labels)):
 
@@ -121,7 +121,7 @@ The benchmarks of [12](12-testing-the-compiler.md) (`python3 pkforth/tests/bench
 | Benchmark | Z80 | eZ80 | 68000 | LH5801 | 6502 |
 |---|---|---|---|---|---|
 | `fib` | 2,265,743 (75 bytes) | 1,291,566 (116) | 2,167,196 (104) | 4,389,085 (130) | 2,484,586 (204) |
-| `nqueens` | 1,194,427 (245) | 775,967 (434) | 933,922 (322) | 2,183,553 (450) | 777,724 (520) |
+| `nqueens` | 1,194,427 (245) | 775,967 (434) | 933,922 (322) | 2,183,553 (450) | 777,496 (516) |
 | `sieve` | 3,368,950 (8,339) | 1,702,856 (8,465) | 2,270,506 (8,374) | 6,814,690 (8,532) | 2,439,911 (8,604) |
 | `bubble` | 12,978,391 (968) | 6,559,709 (1,356) | 7,827,542 (1,506) | 30,022,211 (1,294) | 8,299,307 (1,233) |
 
