@@ -55,7 +55,8 @@ def canary_caught():
     open(src, "w").write(CANARY)
     exe = build.compile(os.path.join(OUT, "canary"), [src], extra=FLAGS)
     r = subprocess.run([exe], capture_output=True, text=True, env=dict(os.environ, ASAN_OPTIONS="detect_leaks=0"))
-    return r.returncode != 0 and "heap-buffer-overflow" in r.stderr
+    # AddressSanitizer's report, or UndefinedBehaviorSanitizer's when it sees the size first (gcc 15)
+    return r.returncode != 0 and ("heap-buffer-overflow" in r.stderr or "insufficient space" in r.stderr)
 
 
 def steps(nfuzz):

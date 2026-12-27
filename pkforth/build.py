@@ -76,22 +76,23 @@ def compiler():
     return _cc
 
 
-def compile(out, sources, includes=(), defines=(), std="c99", warnings=True, extra=(), env_extra=None, libs=(), cxx=False):
+def compile(out, sources, includes=(), defines=(), std="c99", warnings=True, extra=(), env_extra=None, libs=(), cxx=False,
+            optimize=True):
     """Compile and link sources into the program out (give it without .exe). extra: more
     compiler flags; env_extra: more environment variables (release.py uses both); libs:
     libraries to link, as -lNAME (not for MSVC, which links its C library whole). cxx: the
     sources are C++ that needs nothing of the C++ library (no exceptions, no RTTI), built by
-    the same compiler."""
+    the same compiler. optimize: False for code that a compiler's optimiser gets wrong."""
     out = exe(out)
     cc, msvc, env = compiler()
     tmp = tempfile.mkdtemp()
     try:
         if msvc:
-            args = cc + ["/nologo", "/O2", "/std:c++17" if cxx else "/std:c11", "/W3" if warnings else "/w", "/utf-8",
+            args = cc + ["/nologo", "/O2" if optimize else "/Od", "/std:c++17" if cxx else "/std:c11", "/W3" if warnings else "/w", "/utf-8",
                          "/D_CRT_SECURE_NO_WARNINGS", "/Fe" + out, "/Fo" + tmp + os.sep]
             args += ["/I" + i for i in includes] + ["/D" + d for d in defines] + list(sources)
         else:
-            args = cc + (["-x", "c++", "-std=c++11", "-fno-exceptions", "-fno-rtti"] if cxx else ["-std=" + std]) + ["-O2"]
+            args = cc + (["-x", "c++", "-std=c++11", "-fno-exceptions", "-fno-rtti"] if cxx else ["-std=" + std]) + ["-O2" if optimize else "-O0"]
             args += ["-Wall", "-Wextra", "-pedantic"] if warnings else ["-w"]
             args += ["-I" + i for i in includes] + ["-D" + d for d in defines] + ["-o", out] + list(sources) + list(libs)
         args[len(cc):len(cc)] = list(extra)
@@ -148,11 +149,13 @@ def ensure_ez80sim():
 def ensure_m68ksim():
     """tools/m68ksim: Musashi's 68000 (tools/ext/musashi/, unchanged), whose opcode tables
     m68kmake writes first, into build/musashi/"""
-    srcs = files("tools/m68ksim.c") + files("tools/m68ksim_conf.h") + files("tools/ext/musashi/*.[ch]") + files("tools/ext/musashi/softfloat/*")
+    srcs = files("tools/m68ksim.c") + files("tools/m68ksim_conf.h") + files("tools/ext/musashi/*.[ch]") + files("tools/ext/musashi/softfloat/*") + files("build.py")
     if stale(M68KSIM, srcs):
         gen = os.path.join(HERE, "build", "musashi")
         os.makedirs(gen, exist_ok=True)
-        make = compile(os.path.join(gen, "m68kmake"), [os.path.join(MUSASHI, "m68kmake.c")], warnings=False)
+        # not optimised: MSVC 19.44's /O2 drops bit 14 of every opcode's mask and match in
+        # m68kmake's populate_table(), and the 68000 then crashes in m68k_init()
+        make = compile(os.path.join(gen, "m68kmake"), [os.path.join(MUSASHI, "m68kmake.c")], warnings=False, optimize=False)
         subprocess.run([make, gen, os.path.join(MUSASHI, "m68k_in.c")], check=True, capture_output=True)
         compile(os.path.join(HERE, "tools", "m68ksim"),
                 files("tools/m68ksim.c") + [os.path.join(MUSASHI, "m68kcpu.c"), os.path.join(gen, "m68kops.c"),

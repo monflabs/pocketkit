@@ -584,11 +584,11 @@ void eval_prim(Compiler *c, Prim p)
     case P_CATCH: {
         Catch k;
         a = ds_pop(c);
-        k.dsp = c->dsp;
+        k.dsp = c->dsp;             /* the depth without the xt, for a THROW */
         k.prev = catch_top;
+        ds_push(c, a);              /* before setjmp: no local is used after a longjmp */
         catch_top = &k;
         if (setjmp(k.jb) == 0) {
-            ds_push(c, a);
             eval_prim(c, P_EXECUTE);
             catch_top = k.prev;
             push_n(c, 0);
