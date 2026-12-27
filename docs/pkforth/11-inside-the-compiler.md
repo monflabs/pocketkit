@@ -37,7 +37,8 @@ A stage that finds an error reports it and keeps going, so that one run shows as
 | `src/cpu.c`, `cpu.h` | the processors: cell width, byte order, alignment, data-space size, the code of a `DEFER`, and the back end; the test CPUs `eval24` and `eval32` ([11.3](#113-foundations)) |
 | `src/cell.h` | the target's integer types: `cell` and `dcell`, as wide as the processor says, the same on every host ([11.3](#113-foundations)) |
 | `src/version.h` | the version string |
-| `src/front/lexer.c`, `lexer.h` | source texts, `INCLUDE`, words and delimited text, locations, number syntax |
+| `src/front/lexer.c`, `lexer.h` | source texts, words and delimited text, locations, number syntax |
+| `src/front/source.c`, `source.h` | where `INCLUDE` finds a file, and reading it: paths, and the URL protocols, in a table (`file://`; `http://` and `https://` through the `curl` command) |
 | `src/front/compile.c`, `compile.h` | the dictionary, the outer interpreter, compiling to IR, control flow, defining words, the compiler words (`SPECIAL_LIST`) |
 | `src/front/eval.c` | the compile-time evaluator |
 | `src/ir/ir.h`, `ir.c` | the program representation: `Program`, `Word`, `Def`, `Ir`, `Value`, `Sym` |

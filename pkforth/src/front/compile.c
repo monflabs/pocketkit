@@ -8,6 +8,7 @@
 #include "compile.h"
 #include "../fmath.h"
 #include "../platform.h"
+#include "source.h"
 #include <string.h>
 #include <stdlib.h>
 #include <ctype.h>
@@ -328,6 +329,67 @@ static int code_effect(Compiler *c, const char *s, int *in, int *out)
 }
 
 /* CODE ... END-CODE: the lines between, as they are */
+static int asm_ieq_ext(const char *a, const char *b)
+{
+    for (; *a && *b; a++, b++)
+        if (tolower((unsigned char)*a) != tolower((unsigned char)*b)) return 0;
+    return !*a && !*b;
+}
+
+/* 1 if the last part of the path or URL ref has an extension; ext: that extension (".asm") */
+static int has_ext(const char *ref, const char *ext)
+{
+    const char *base = ref, *p, *dot;
+    for (p = ref; *p; p++)
+        if (*p == '/' || *p == '\\') base = p + 1;
+    dot = strrchr(base, '.');
+    if (!dot || dot == base) return 0;
+    return !ext || asm_ieq_ext(dot, ext);
+}
+
+/* INCLUDE ref: a path, relative to the including file unless absolute, or a URL (source.c);
+ * then in the -I folders. A name without an extension is tried as it is, then with .fs. */
+static void include(Compiler *c, const char *ref)
+{
+    const char *from = c->lx.src ? c->lx.src->name : NULL;
+    int depth = 0, i, n = src_is_url(ref) || src_is_absolute(ref) ? 0 : c->incdirs.n;
+    Buf tried = { 0 };
+    Src *s;
+    for (s = c->lx.src; s; s = s->prev) depth++;
+    if (depth > 64) diag_fatal(c->loc, "INCLUDE %s: files included 64 deep: does a file include itself?", ref);
+    if (has_ext(ref, ".asm"))
+        diag_fatal(c->loc, "INCLUDE %s: INCLUDE takes Forth source; put assembly between CODE and END-CODE (5.b)", ref);
+    for (i = -1; i < n; i++) {
+        char *base, *cand[2];
+        int k;
+        if (i < 0) base = src_resolve(from, ref);
+        else { Buf b = { 0 }; buf_printf(&b, "%s/%s", c->incdirs.a[i], ref); base = b.s; }
+        cand[0] = base;
+        cand[1] = NULL;
+        if (!has_ext(base, NULL)) { Buf b = { 0 }; buf_printf(&b, "%s.fs", base); cand[1] = b.s; }
+        for (k = 0; k < 2 && cand[k]; k++) {
+            char *name, *text;
+            int missing;
+            const char *why;
+            text = src_load(cand[k], &name, &missing, &why);
+            if (text) {
+                lex_push_text(&c->lx, name, text);
+                free(text);
+                free(name);
+                free(cand[0]);
+                free(cand[1]);
+                buf_free(&tried);
+                return;
+            }
+            if (!missing) diag_fatal(c->loc, "INCLUDE %s: %s", cand[k], why);
+            buf_printf(&tried, "%s%s", tried.n ? ", " : "", cand[k]);
+        }
+        free(cand[0]);
+        free(cand[1]);
+    }
+    diag_fatal(c->loc, "INCLUDE %s: not found (looked for %s)", ref, tried.s);
+}
+
 static void code_block(Compiler *c)
 {
     Program *p = c->p;
@@ -966,15 +1028,7 @@ void special_run(Compiler *c, Special s, int compiling)
         compile_ref(c, v.sym->word);
         break;
     case S_INCLUDE: {
-        char *name = parse_new_name(c, "INCLUDE");
-        int i, ok = lex_push_file(&c->lx, name);
-        for (i = 0; !ok && i < c->incdirs.n; i++) {
-            Buf b = { 0 };
-            buf_printf(&b, "%s/%s", c->incdirs.a[i], name);
-            ok = lex_push_file(&c->lx, b.s);
-            buf_free(&b);
-        }
-        if (!ok) diag_fatal(c->loc, "INCLUDE: cannot open %s", name);
+        include(c, parse_new_name(c, "INCLUDE"));
         break;
     }
     case S_ABORT:

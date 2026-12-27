@@ -36,10 +36,7 @@ Options and the file name can come in any order. With no file, or with an option
 
 **Numbers** (ADDR, N, LEN) are decimal, or hexadecimal written `0x7B00`, `7B00h` or `$7B00`. A hexadecimal number without one of these marks is read as decimal, as far as it goes: `--dump 7B00 8` reads from address 7.
 
-**`INCLUDE name`** looks for the file in this order:
-1. `name` as given, relative to the current folder;
-2. each `-I` folder, in the order given;
-3. the folder of the main source file.
+**`INCLUDE name`** looks for the file next to the file that includes it, then in each `-I` folder, in the order given; a URL or an absolute path is taken as it is. A name without an extension is tried as it is, then with `.fs`. See [`INCLUDE`](05-words.md#include).
 
 **Output from code that runs at compile time** (`.`, `EMIT` or `.(` outside definitions) goes to stderr. With `--run`, the entry word's output goes to stdout, followed by a new line.
 

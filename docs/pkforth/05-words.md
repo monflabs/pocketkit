@@ -265,7 +265,7 @@ This chapter lists every word pkforth knows on every target: first a summary in 
 | [`END-CODE`](05b-embedded-assembler.md#end-code) | `( -- )` | End a `CODE` block; the Forth source goes on after it ([5.b](05b-embedded-assembler.md)). |
 | [`EXECUTE`](#execute) | `( ... xt -- ... )` | Run the word whose xt is given. |
 | [`IMMEDIATE`](#immediate) (T) | `( -- )` | Make the last word immediate. |
-| [`INCLUDE`](#include) (T) | `( "file" -- )` | Compile another source file here. It is looked for in the including file's folder, then in the `-I` folders. |
+| [`INCLUDE`](#include) (T) | `( "file" -- )` | Compile another Forth source here: a path, relative to the including file, or a URL (`file://`, `http://`, `https://`). |
 | [`LITERAL`](#literal) (C) | `( x -- ) ( run time: -- x )` | Compile x, computed at compile time, as a number. |
 | [`POSTPONE`](#postpone) (T) | `( "name" -- )` | In an immediate word: compile the next word into the definition that uses it, even if it is immediate. |
 | <a href="#lbracket"><code>[</code></a> (C) | `( -- )` | Stop compiling: what follows runs at compile time, up to `]`. |
@@ -2708,7 +2708,24 @@ Prints `done`.
 <a id="include"></a>
 #### `INCLUDE` `( "file" -- )` (T)
 
-Compile another source file here. It is looked for in the including file's folder, then in the `-I` folders.
+Compile another Forth source here, as if its text stood in place of `INCLUDE file`. The included file may include others, each found from the file that includes it. `INCLUDE` works outside definitions, and in an `[IF]` part, where it is skipped with the rest when the flag is false.
+
+`file` is one word, a path or a URL:
+
+- **A relative path**, such as `util.fs` or `../lib/strings.fs`, is looked for in the folder of the file that holds the `INCLUDE`, then in each `-I` folder, in the order given on the command line ([chapter 2](02-command-line.md)). In a file read from a URL, it is relative to that URL: `INCLUDE util.fs` in `https://example.com/lib/main.fs` reads `https://example.com/lib/util.fs`.
+- **An absolute path**, `/home/me/lib/util.fs`, or `C:\lib\util.fs` on Windows, is read as it is.
+- **A URL:** `file:///home/me/lib/util.fs` (a file of this machine, with `%20` for a space), `http://…` or `https://…`. pkforth reads `http` and `https` with the `curl` command, which macOS, Linux and Windows 10 and later have; following redirections, but only to `http` and `https`.
+
+A name without an extension, `INCLUDE util`, is tried as it is, then as `util.fs`. `INCLUDE` reads Forth source only: an `.asm` file is an error. Assembly goes between `CODE` and `END-CODE` ([5.b](05b-embedded-assembler.md)), in a `.fs` file that can itself be included.
+
+An error in an included file is given at its own name and line, `https://example.com/lib/util.fs:12:5: error: …`. A file that is not found anywhere is an error that lists every name tried; so is a URL that cannot be read, with the reason (unknown host, no `curl`, …).
+
+```forth
+\ prog.fs
+INCLUDE lib/strings           \ lib/strings.fs, next to prog.fs
+INCLUDE https://example.com/forth/random.fs
+: MAIN  ... ;
+```
 
 ## 5.11 Exceptions and system
 

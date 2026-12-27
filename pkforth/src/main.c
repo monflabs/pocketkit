@@ -268,11 +268,6 @@ int main(int argc, char **argv)
     if (prog.org < 0) prog.org = prog.plat->org;
     if (!prog.plat->brk) prog.brk_mode = 0;
     if (!outname) outname = default_output(in);
-    {   /* INCLUDE also looks next to the main file */
-        const char *slash = strrchr(in, '/');
-        if (!slash) slash = strrchr(in, '\\');
-        if (slash) VEC_PUSH(c->incdirs, xstrndup(in, (size_t)(slash - in)));
-    }
 
     /* the prelude, then the program */
     c->in_prelude = 1;

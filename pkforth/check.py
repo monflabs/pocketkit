@@ -34,7 +34,7 @@ QUICK = [["tests/run_tests.py"], ["tests/run_tests.py", "--target", "ez80"], ["t
          ["tests/run_tests.py", "--float", "f64"], ["tests/run_tests.py", "--float", "f64-stack", "--target", "lh5801"],
          ["tests/run_tests.py", "--float", "f64", "--target", "6502"],
          ["tests/run_tests.py", "--float", "f64", "--cpu", "eval24", "float"],
-         ["tests/linking.py"], ["tests/asm_check.py"], ["tests/long_text.py"], ["tests/doc_examples.py"], ["tests/fmath/fmath_check.py"], ["tests/fconv.py"],
+         ["tests/linking.py"], ["tests/include.py"], ["tests/asm_check.py"], ["tests/long_text.py"], ["tests/doc_examples.py"], ["tests/fmath/fmath_check.py"], ["tests/fconv.py"],
          ["tests/fops.py", "200"], ["tests/fops.py", "200", "1", "--target", "m68k"],
          ["tests/fops.py", "200", "1", "--target", "ez80"], ["tests/fops.py", "100", "1", "--target", "lh5801"],
          ["tests/fops.py", "100", "1", "--target", "6502"], ["tests/f64ops.py", "100", "1", "--target", "6502"],
