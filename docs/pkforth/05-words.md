@@ -269,23 +269,23 @@ This chapter lists every word pkforth knows on every target: first a summary in 
 | <a href="#lbracket"><code>[</code></a> (C) | `( -- )` | Stop compiling: what follows runs at compile time, up to `]`. |
 | <a href="#lbracket-tick-rbracket"><code>[']</code></a> (C) | `( "name" -- ) ( run time: -- xt )` | Compile the xt of the next word. |
 | <a href="#lbracket-compile-rbracket"><code>[COMPILE]</code></a> (T) | `( "name" -- )` | Compile the next word, even if it is immediate (older form of `POSTPONE`). |
-| <a href="#lbracket-defined-rbracket"><code>[DEFINED]</code></a> | `( "name" -- flag )` | True if the word exists on this target, for `[IF]`. |
-| <a href="#lbracket-else-rbracket"><code>[ELSE]</code></a> | `( -- )` | Begin the part of `[IF]` that is compiled when its flag is false. |
-| <a href="#lbracket-if-rbracket"><code>[IF]</code></a> | `( flag -- )` | Compile what follows only if flag is true, up to `[ELSE]` or `[THEN]`. |
-| <a href="#lbracket-then-rbracket"><code>[THEN]</code></a> | `( -- )` | End an `[IF]`. |
-| <a href="#lbracket-undefined-rbracket"><code>[UNDEFINED]</code></a> | `( "name" -- flag )` | True if the word does not exist on this target. |
+| <code>[DEFINED]</code> | `( "name" -- flag )` | True if the word exists on this target, for `[IF]` ([5.a](05a-conditional-compilation.md#lbracket-defined-rbracket)). |
+| <code>[ELSE]</code> | `( -- )` | Begin the part of `[IF]` that is compiled when its flag is false ([5.a](05a-conditional-compilation.md#lbracket-else-rbracket)). |
+| <code>[IF]</code> | `( flag -- )` | Compile what follows only if flag is true, up to `[ELSE]` or `[THEN]` ([5.a](05a-conditional-compilation.md#lbracket-if-rbracket)). |
+| <code>[THEN]</code> | `( -- )` | End an `[IF]` ([5.a](05a-conditional-compilation.md#lbracket-then-rbracket)). |
+| <code>[UNDEFINED]</code> | `( "name" -- flag )` | True if the word does not exist on this target ([5.a](05a-conditional-compilation.md#lbracket-undefined-rbracket)). |
 | [`\`](#backslash) | `( "text" -- )` | A comment up to the end of the line. |
 | <a href="#rbracket"><code>]</code></a> (T) | `( -- )` | Start compiling again. |
-| [`/CELL`](#slash-cell) | `( -- n )` | The size of a cell in bytes: 2, 3 on the eZ80, 4 on the 68000. |
-| [`/FLOAT`](#slash-float) | `( -- n )` | The size of a float in bytes, with `--float`. |
-| [`BIG-ENDIAN`](#big-endian) | `( -- flag )` | True if cells are stored high byte first (the 68000, the LH5801). |
-| [`CPU-Z80`](#cpu-flags) … | `( -- flag )` | True for the processor compiled for: `CPU-Z80`, `CPU-EZ80`, `CPU-68000`, `CPU-LH5801`, `CPU-6502`. |
-| [`FLOAT-BCD`](#float-flags) | `( -- flag )` | True with `--float bcd`. |
-| [`FLOAT-F32`](#float-flags) | `( -- flag )` | True with `--float f32` (the default) or `f32-stack`. |
-| [`FLOAT-F64`](#float-flags) | `( -- flag )` | True with `--float f64` or `f64-stack`. |
-| [`FLOAT-STACK`](#float-flags) | `( -- flag )` | True if floats have a stack of their own: `--float f32-stack`, `f64-stack` or `bcd`. |
-| [`PKFORTH`](#pkforth) | `( -- n )` | pkforth's version, 100 × major + minor; defined only by pkforth. |
-| [`TARGET-G850`](#target-flags) … | `( -- flag )` | True for the platform compiled for: one for each `--target`, such as `TARGET-G850`, `TARGET-C64`. |
+| [`/CELL`](05a-conditional-compilation.md#slash-cell) | `( -- n )` | The size of a cell in bytes: 2, 3 on the eZ80, 4 on the 68000. |
+| [`/FLOAT`](05a-conditional-compilation.md#slash-float) | `( -- n )` | The size of a float in bytes, with `--float`. |
+| [`BIG-ENDIAN`](05a-conditional-compilation.md#big-endian) | `( -- flag )` | True if cells are stored high byte first (the 68000, the LH5801). |
+| [`CPU-Z80`](05a-conditional-compilation.md#cpu-flags) … | `( -- flag )` | True for the processor compiled for: `CPU-Z80`, `CPU-EZ80`, `CPU-68000`, `CPU-LH5801`, `CPU-6502`. |
+| [`FLOAT-BCD`](05a-conditional-compilation.md#float-flags) | `( -- flag )` | True with `--float bcd`. |
+| [`FLOAT-F32`](05a-conditional-compilation.md#float-flags) | `( -- flag )` | True with `--float f32` (the default) or `f32-stack`. |
+| [`FLOAT-F64`](05a-conditional-compilation.md#float-flags) | `( -- flag )` | True with `--float f64` or `f64-stack`. |
+| [`FLOAT-STACK`](05a-conditional-compilation.md#float-flags) | `( -- flag )` | True if floats have a stack of their own: `--float f32-stack`, `f64-stack` or `bcd`. |
+| [`PKFORTH`](05a-conditional-compilation.md#pkforth) | `( -- n )` | pkforth's version, 100 × major + minor; defined only by pkforth. |
+| [`TARGET-G850`](05a-conditional-compilation.md#target-flags) … | `( -- flag )` | True for the platform compiled for: one for each `--target`, such as `TARGET-G850`, `TARGET-C64`. |
 
 **[5.11 Exceptions and system](#511-exceptions-and-system)**
 
@@ -2695,140 +2695,7 @@ Prints `done`.
 
 ### Conditional compilation
 
-`[IF]` compiles a part of the source or skips it, by a flag known at compile time: what the program is compiled for (the constants of [the next section](#what-the-program-is-compiled-for)), or whether a word exists. Outside definitions, the flag is any compile-time expression; inside a definition, compute it between `[` and `]`, or with `[DEFINED]`. The words a skipped part holds are not read: they may be undefined, or another platform's. A skipped part may hold other `[IF]`s, matched with their own `[THEN]`s, and comments, `\` and `( )`, whose words do not count. The names are found in any case (`[if]`). An `[IF]` with no `[THEN]` before the end of the program, and an `[ELSE]` or `[THEN]` with no `[IF]`, are errors.
-
-<a id="lbracket-if-rbracket"></a>
-#### `[IF]` `( flag -- )`
-
-If flag is true (not zero), go on; if false, skip the source up to the `[ELSE]` or the `[THEN]` that matches.
-
-```forth
-CPU-Z80 [IF]
-: WHO ." a Z80" ;
-[ELSE]
-: WHO ." another processor" ;
-[THEN]
-: MAIN  WHO ;
-```
-Prints `a Z80`.
-
-Inside a definition:
-
-```forth
-: MAIN  [ /CELL 2 = ] [IF] ." 16-bit cells" [ELSE] ." wider cells" [THEN] ;
-```
-Prints `16-bit cells`.
-
-<a id="lbracket-else-rbracket"></a>
-#### `[ELSE]` `( -- )`
-
-End the part that `[IF]` compiles when its flag is true, and begin the one it compiles when false: reached after the true part, it skips up to the `[THEN]` that matches.
-
-<a id="lbracket-then-rbracket"></a>
-#### `[THEN]` `( -- )`
-
-End an `[IF]`, or its `[ELSE]` part.
-
-<a id="lbracket-defined-rbracket"></a>
-#### `[DEFINED]` `( "name" -- flag )`
-
-True if the next word exists: a word of the program, of pkforth, or of the platform. A machine word ([8.3](08-platforms.md#83-machine-words)) counts only on a platform that has it, so `[DEFINED]` tells a program whether it can use one. It acts at once, even inside a definition, so `[IF]` can follow it there.
-
-```forth
-[DEFINED] PSET [IF]
-: DOT  10 10 PSET ;
-[ELSE]
-: DOT  ." no graphics" ;
-[THEN]
-: MAIN  DOT ;
-```
-Prints `no graphics` (with `--target z80`; the PC-G850VS draws a dot).
-
-<a id="lbracket-undefined-rbracket"></a>
-#### `[UNDEFINED]` `( "name" -- flag )`
-
-True if the next word does not exist, as `[DEFINED]` sees it: the usual way to define a word only where the platform or pkforth lacks it.
-
-```forth
-[UNDEFINED] SQUARE [IF] : SQUARE  DUP * ; [THEN]
-: MAIN  7 SQUARE . ;
-```
-Prints `49`.
-
-### What the program is compiled for
-
-pkforth defines these constants before the prelude, from the command line: the processor and the platform of `--target`, the cell size, the byte order, the floats of `--float`. Each is an ordinary constant, so a program can also test them at run time, which costs nothing either: the test is folded away. A flag is true (−1) or false (0); all of them exist on every target, so a misspelt name is an error rather than a silent false: test them with `[IF]`, not `[DEFINED]`.
-
-<a id="cpu-flags"></a>
-#### `CPU-Z80` `CPU-EZ80` `CPU-68000` `CPU-LH5801` `CPU-6502` `( -- flag )`
-
-True for the processor that the program is compiled for, false for the others. In the evaluator with `--cpu eval24` or `eval32` ([chapter 2](02-command-line.md)), all are false.
-
-```forth
-: MAIN  CPU-Z80 . CPU-6502 . ;
-```
-Prints `-1 0`.
-
-<a id="target-flags"></a>
-#### `TARGET-G850` … `( -- flag )`
-
-True for the platform of `--target`, false for the others: `TARGET-G850`, `TARGET-Z80`, `TARGET-EZ80`, `TARGET-TI84CE`, `TARGET-M68K`, `TARGET-TI92P`, `TARGET-LH5801`, `TARGET-PC1500`, `TARGET-6502`, `TARGET-C64`, one for each platform of [chapter 8](08-platforms.md), its `--target` name in capitals.
-
-```forth
-: MAIN  TARGET-Z80 . TARGET-G850 . ;
-```
-Prints `-1 0`.
-
-<a id="slash-cell"></a>
-#### `/CELL` `( -- n )`
-
-The size of a cell in bytes: 2 on the Z80, the LH5801 and the 6502, 3 on the eZ80, 4 on the 68000. The same as `1 CELLS`.
-
-```forth
-: MAIN  /CELL . ;
-```
-Prints `2`.
-
-<a id="big-endian"></a>
-#### `BIG-ENDIAN` `( -- flag )`
-
-True if a cell is stored high byte first in memory (the 68000 and the LH5801), false if low byte first (the Z80, the eZ80, the 6502). It tells which address `C@` must read for a cell's low byte.
-
-```forth
-: MAIN  BIG-ENDIAN . ;
-```
-Prints `0`.
-
-<a id="slash-float"></a>
-#### `/FLOAT` `( -- n )`
-
-The size of a float in bytes, with the floats of `--float` ([chapter 6](06-float.md)): two cells with `f32` and `f32-stack`, four with `f64` and `f64-stack`, 8 bytes with `bcd`. The same as `1 FLOATS`.
-
-```forth
-: MAIN  /FLOAT . ;
-```
-Prints `4`.
-
-<a id="float-flags"></a>
-#### `FLOAT-STACK` `FLOAT-F32` `FLOAT-F64` `FLOAT-BCD` `( -- flag )`
-
-What `--float` chose. One of `FLOAT-F32`, `FLOAT-F64` and `FLOAT-BCD` is true, by the format: `FLOAT-F32` for IEEE single precision (`f32`, the default, and `f32-stack`), `FLOAT-F64` for double precision (`f64`, `f64-stack`), `FLOAT-BCD` for BASIC's decimal numbers (`bcd`, on the PC-G850V(S)). `FLOAT-STACK` is true if floats have a stack of their own (`f32-stack`, `f64-stack` and `bcd`), so that a float word leaves the data stack alone.
-
-```forth
-: MAIN  FLOAT-STACK . FLOAT-F32 . FLOAT-F64 . FLOAT-BCD . ;
-```
-Prints `0 -1 0 0`.
-
-<a id="pkforth"></a>
-#### `PKFORTH` `( -- n )`
-
-pkforth's version, 100 × major + minor: 9 for 0.9. Other Forths do not define it, so `[DEFINED] PKFORTH` tells a source shared with them which one compiles it.
-
-```forth
-[DEFINED] PKFORTH [IF] : WHO ." pkforth" ; [ELSE] : WHO ." another Forth" ; [THEN]
-: MAIN  WHO ;
-```
-Prints `pkforth`.
+`[IF]` `[ELSE]` `[THEN]` compile a part of the source or skip it, by a flag known at compile time; `[DEFINED]` and `[UNDEFINED]` tell whether a word exists, and constants such as `CPU-Z80`, `TARGET-G850`, `/CELL` or `FLOAT-F64` say what the program is compiled for. They are in the summary of [5.1](#51-summary), and described in [5.a Conditional compilation](05a-conditional-compilation.md).
 
 ### Source files
 
