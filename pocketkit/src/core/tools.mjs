@@ -1,6 +1,8 @@
 // Finds the native programs: pkforth, z80asm, rt850 and g800.
-// Order: the POCKET_<TOOL> environment variable; the per-OS package @pocketkit/<platform>;
-// when pocketkit runs from the pocketkit repository, the tools built there; the PATH.
+// Order: the POCKET_<TOOL> environment variable; when pocketkit runs from the pocketkit
+// repository, the tools built there; the per-OS package @pocketkit/<platform>; the PATH.
+// In the repository, the tools built from its sources come before the package, which
+// npm install puts in node_modules at the last published version.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -71,9 +73,9 @@ export function findTool(tool) {
     const t = TOOLS[tool];
     const env = process.env[t.env];
     if (env) return exists(env) ? { path: env, source: `$${t.env}` } : null;
+    for (const p of repoCandidates(tool)) if (exists(p)) return { path: p, source: "repository" };
     const pb = packageBin();
     if (pb && exists(path.join(pb, t.file + EXE))) return { path: path.join(pb, t.file + EXE), source: platformPackage() };
-    for (const p of repoCandidates(tool)) if (exists(p)) return { path: p, source: "repository" };
     const p = onPath(t.file);
     return p ? { path: p, source: "PATH" } : null;
 }
