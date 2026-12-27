@@ -18,6 +18,7 @@
     * [4.e 6502](/pkforth/04e-6502)
     * [5. Words](/pkforth/05-words)
     * [5.a Conditional compilation](/pkforth/05a-conditional-compilation)
+    * [5.b Embedded assembler](/pkforth/05b-embedded-assembler)
     * [6. Floating point](/pkforth/06-float)
     * [7. Testing your programs](/pkforth/07-testing-programs)
   * Platforms

@@ -260,7 +260,9 @@ This chapter lists every word pkforth knows on every target: first a summary in 
 | [`(`](#paren) | `( "text<)>" -- )` | A comment up to `)`; used for stack comments. |
 | [`.(`](#dot-paren) (T) | `( "text<)>" -- )` | Print text up to `)` while compiling, to pkforth's standard error (not in the program). |
 | [`2LITERAL`](#2literal) (C) | `( x1 x2 -- ) ( run time: -- x1 x2 )` | Compile a pair or double. |
+| [`CODE`](05b-embedded-assembler.md#code) | `( -- )` | Assembly lines, up to `END-CODE`, inserted as they are: in a definition, with its stack effect, `CODE ( a b -- c )`; outside definitions, global code ([5.b](05b-embedded-assembler.md)). |
 | [`COMPILE,`](#compile-comma) (T) | `( xt -- )` | Compile a call to xt into the definition being compiled (in an `IMMEDIATE` word). |
+| [`END-CODE`](05b-embedded-assembler.md#end-code) | `( -- )` | End a `CODE` block; the Forth source goes on after it ([5.b](05b-embedded-assembler.md)). |
 | [`EXECUTE`](#execute) | `( ... xt -- ... )` | Run the word whose xt is given. |
 | [`IMMEDIATE`](#immediate) (T) | `( -- )` | Make the last word immediate. |
 | [`INCLUDE`](#include) (T) | `( "file" -- )` | Compile another source file here. It is looked for in the including file's folder, then in the `-I` folders. |
@@ -2696,6 +2698,10 @@ Prints `done`.
 ### Conditional compilation
 
 `[IF]` `[ELSE]` `[THEN]` compile a part of the source or skip it, by a flag known at compile time; `[DEFINED]` and `[UNDEFINED]` tell whether a word exists, and constants such as `CPU-Z80`, `TARGET-G850`, `/CELL` or `FLOAT-F64` say what the program is compiled for. They are in the summary of [5.1](#51-summary), and described in [5.a Conditional compilation](05a-conditional-compilation.md).
+
+### Assembly
+
+`CODE` … `END-CODE` inserts the processor's assembly, as it is written: in a definition, run between the words around it, with the data stack in a form fixed for each processor (the top item in HL on the Z80); outside definitions, global routines and data that the blocks reach by their labels. They are in the summary of [5.1](#51-summary), and described in [5.b Embedded assembler](05b-embedded-assembler.md).
 
 ### Source files
 

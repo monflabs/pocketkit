@@ -2,7 +2,7 @@
 
 pkforth assembles what it writes. One C engine (`src/asm/`) serves its five processors: the Z80, the eZ80, the 68000, the LH5801 and the 6502. So pkforth alone turns a Forth program into a binary or a calculator's program file, with no other assembler and no Python.
 
-The output is in each processor's own syntax, the one its maker or its usual assembler defined. Code editors and other toolchains read it, and another assembler gives the same bytes:
+The output is in each processor's own syntax, the one its maker or its usual assembler defined. Code editors and other toolchains read it, and another assembler gives the same bytes. It is also the syntax of a program's own assembly, between `CODE` and `END-CODE` ([5.b](05b-embedded-assembler.md)):
 
 | Processor | Syntax | Other assemblers that take it |
 |---|---|---|
