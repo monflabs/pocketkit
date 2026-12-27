@@ -276,6 +276,27 @@ int main(int argc, char **argv)
 
     /* the prelude, then the program */
     c->in_prelude = 1;
+    {   /* the constants that say what the program is compiled for, for [IF] (05-words.md) */
+        static const struct { const char *name, *cpu; } cpu_flags[] = {
+            { "CPU-Z80", "z80" }, { "CPU-EZ80", "ez80" }, { "CPU-68000", "m68k" },
+            { "CPU-LH5801", "lh5801" }, { "CPU-6502", "6502" }, { NULL, NULL } };
+        Buf b = { 0 };
+        int major = 0, minor = 0;
+        sscanf(PKFORTH_VERSION, "%d.%d", &major, &minor);
+        for (i = 0; cpu_flags[i].name; i++)
+            buf_printf(&b, "%d CONSTANT %s\n", !strcmp(cpu->name, cpu_flags[i].cpu) ? -1 : 0, cpu_flags[i].name);
+        for (i = 0; platforms[i]; i++) {
+            const char *s;
+            buf_printf(&b, "%d CONSTANT TARGET-", platforms[i] == prog.plat ? -1 : 0);
+            for (s = platforms[i]->name; *s; s++) buf_putc(&b, (char)toupper((unsigned char)*s));
+            buf_printf(&b, "\n");
+        }
+        buf_printf(&b, "%d CONSTANT /CELL\n%d CONSTANT BIG-ENDIAN\n%d CONSTANT PKFORTH\n",
+                   cpu->cell_bits / 8, cpu->big_endian ? -1 : 0, 100 * major + minor);
+        lex_push_text(&c->lx, "(constants)", b.s);
+        compile_source(c);
+        buf_free(&b);
+    }
     {
         const EmbeddedDir *lib = embedded_dir("lib");
         const EmbeddedFile *own = platform_lib(prog.plat);
@@ -288,6 +309,17 @@ int main(int argc, char **argv)
             compile_source(c);
         }
         float_mode_start(c);                                /* the float words of --float */
+        {   /* the constants of --float */
+            Buf b = { 0 };
+            buf_printf(&b, "1 FLOATS CONSTANT /FLOAT\n%d CONSTANT FLOAT-STACK\n%d CONSTANT FLOAT-F32\n"
+                       "%d CONSTANT FLOAT-F64\n%d CONSTANT FLOAT-BCD\n",
+                       FMODE_STACK(prog.fmode) || prog.fmode == FM_BCD ? -1 : 0,
+                       prog.fmode == FM_F32 || prog.fmode == FM_F32S ? -1 : 0,
+                       prog.fmode == FM_F64 || prog.fmode == FM_F64S ? -1 : 0, prog.fmode == FM_BCD ? -1 : 0);
+            lex_push_text(&c->lx, "(constants)", b.s);
+            compile_source(c);
+            buf_free(&b);
+        }
     }
     c->in_prelude = 0;
     c->latest = NULL;
@@ -298,6 +330,7 @@ int main(int argc, char **argv)
         free(text);
     }
     compile_source(c);
+    if (c->nifs) diag_error(c->if_loc, "[IF] without [THEN]");
     if (g_errors) return 1;
 
     if (entry) prog.entry = dict_find(c, entry);

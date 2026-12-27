@@ -29,7 +29,8 @@
  SP(TOBODY, ">BODY", 0) SP(UNSUPPORTED, "EVALUATE", 0) \
  SP(BFETCH, "B@", 1) SP(BSTORE, "B!", 1) SP(DIM, "DIM", 1) SP(BERASE, "BERASE", 1) \
  SP(FCONSTANT, "FCONSTANT", 0) SP(FVARIABLE, "FVARIABLE", 0) SP(FLITERAL, "FLITERAL", 1) \
- SP(FCOMMA, "F,", 0)
+ SP(FCOMMA, "F,", 0) SP(BIF, "[IF]", 1) SP(BELSE, "[ELSE]", 1) SP(BTHEN, "[THEN]", 1) \
+ SP(BDEFINED, "[DEFINED]", 1) SP(BUNDEFINED, "[UNDEFINED]", 1)
 
 typedef enum {
 #define SP(id, name, imm) S_##id,
@@ -71,6 +72,8 @@ typedef struct Compiler {
     Word *colon_word;       /* the : word (cur may be its DOES> part) */
     CfEntry cf[128];
     int ncf;
+    int nifs;               /* [IF]s whose [THEN] is still to come */
+    Loc if_loc;             /* where the last of them is */
     int unlooped;           /* UNLOOPs since the last label: I and J skip those loops */
     int dead;               /* the code being compiled cannot be reached (after EXIT ...) */
     int rdepth;

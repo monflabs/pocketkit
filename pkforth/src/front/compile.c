@@ -266,6 +266,35 @@ static Word *parse_name_word(Compiler *c, const char *what)
     return w;
 }
 
+/* [DEFINED] and [UNDEFINED]: the word exists, and this target has it (a machine word that the
+ * target's modules do not provide counts as undefined) */
+static int word_defined(Compiler *c)
+{
+    Word *w;
+    if (!lex_word(&c->lx, &tokbuf, NULL)) diag_fatal(c->loc, "[DEFINED]: name expected");
+    w = dict_find(c, tokbuf.s);
+    if (w && w->kind == W_PRIM && (prim_info[w->prim].flags & PF_MACHINE)
+        && !platform_provides(c->p->plat, prim_needs(w->prim)))
+        return 0;
+    return w != NULL;
+}
+
+/* skip source up to the [THEN] (or, with at_else, the [ELSE]) that matches, nested [IF]s
+ * included; comments are skipped whole, so a [THEN] in one does not count */
+static int skip_cond(Compiler *c, int at_else)    /* 1 if it stopped at the [THEN] */
+{
+    Loc start = c->loc;
+    int depth = 0;
+    for (;;) {
+        if (!lex_word(&c->lx, &tokbuf, NULL)) diag_fatal(start, "[IF] without [THEN]");
+        if (str_ieq(tokbuf.s, "[IF]")) depth++;
+        else if (str_ieq(tokbuf.s, "[ELSE]")) { if (!depth && at_else) return 0; }
+        else if (str_ieq(tokbuf.s, "[THEN]")) { if (!depth) return 1; depth--; }
+        else if (!strcmp(tokbuf.s, "\\")) lex_skip_line(&c->lx);
+        else if (!strcmp(tokbuf.s, "(")) { Buf b = { 0 }; lex_parse(&c->lx, ')', &b); buf_free(&b); }
+    }
+}
+
 static char *parse_new_name(Compiler *c, const char *what)
 {
     if (!lex_word(&c->lx, &tokbuf, NULL)) diag_fatal(c->loc, "%s: name expected", what);
@@ -730,6 +759,27 @@ void special_run(Compiler *c, Special s, int compiling)
         emit(c, I_CALL)->w = c->cur;
         break;
     case S_PAREN: { Buf b = { 0 }; lex_parse(&c->lx, ')', &b); buf_free(&b); break; }
+    case S_BIF:                         /* flag -- ; on false, skip to the [ELSE] or the [THEN] */
+        if (c->dsp <= 0)
+            diag_fatal(c->loc, "[IF]: no flag (inside a definition, compute it between [ and ])");
+        v = ds_pop(c);
+        c->if_loc = c->loc;
+        c->nifs++;
+        if (!v.sym && !cell_of(v.n) && skip_cond(c, 1)) c->nifs--;   /* skipped up to its [THEN] */
+        break;
+    case S_BELSE:                       /* reached at the end of the true part */
+        if (c->nifs <= 0) diag_fatal(c->loc, "[ELSE] without [IF]");
+        skip_cond(c, 0);
+        c->nifs--;
+        break;
+    case S_BTHEN:
+        if (c->nifs <= 0) diag_fatal(c->loc, "[THEN] without [IF]");
+        c->nifs--;
+        break;
+    case S_BDEFINED: case S_BUNDEFINED: /* -- flag, in both states, for [IF] */
+        k = word_defined(c);
+        ds_push(c, val_num(k == (s == S_BDEFINED) ? -1 : 0));
+        break;
     case S_BACKSLASH: lex_skip_line(&c->lx); break;
     case S_DOTPAREN: {
         Buf b = { 0 };

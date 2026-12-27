@@ -95,6 +95,7 @@ A word that only some platforms have is a **machine word**. Each one names, in `
 - On a platform that does not have it, a program that uses the word does not compile, and the error points at the use: `X! is only available with --target g850`. A word of another platform's prelude gives the same message (`LINE is only available with --target g850`).
 - A definition that is never called, or whose xt is never taken, is not compiled, so a primitive in it (`X!`, `BEEP`) is not checked: a source file can hold words for several platforms. A word written in a platform's prelude (`LINE`, `OPEN-FILE`) is reported even there.
 - A machine word runs only in compiled code: outside definitions, at compile time, it is an error.
+- `[DEFINED]` is true for a machine word only on a platform that has it, so one source can use it where it exists and do without elsewhere; `TARGET-G850` and the other constants of [5.10](05-words.md#what-the-program-is-compiled-for) tell which platform it is compiled for.
 
 How one is compiled is in [chapter 11](11-inside-the-compiler.md).
 
