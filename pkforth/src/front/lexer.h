@@ -26,6 +26,12 @@ int  lex_word(Lexer *lx, Buf *out, Loc *loc);
  * Returns 1 if delim was found. */
 int  lex_parse(Lexer *lx, char delim, Buf *out);
 void lex_skip_line(Lexer *lx);
+/* The rest of the current line, as it is, into out (emptied first); the end of the line is
+ * consumed. 0 at the end of the current file (which is not left). */
+int  lex_line(Lexer *lx, Buf *out);
+/* At the start of a line: if its first word is `word` (any case), consume up to the end of it
+ * and return 1; else consume nothing. */
+int  lex_line_starts(Lexer *lx, const char *word);
 Loc  lex_loc(Lexer *lx);
 
 /* Forth850 number syntax: optional '-', $ # % base prefixes, 'c' character literals,

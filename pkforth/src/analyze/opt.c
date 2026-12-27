@@ -82,6 +82,11 @@ static int can_inline(Word *callee, Word *caller, int limit)
     Def *d = callee->def;
     if (callee->kind != W_COLON || !d || callee == caller || callee->recursive) return 0;
     if (has_op(d, I_DOES) || has_op(d, I_COMPILE) || has_op(d, I_COMPLIT) || has_op(d, I_SPECIAL)) return 0;
+    {   /* a CODE block that defines a label must appear once */
+        int i;
+        for (i = 0; i < d->code.n; i++)
+            if (d->code.a[i].op == I_CALL && d->code.a[i].w->kind == W_CODE && d->code.a[i].w->code_labels) return 0;
+    }
     if (def_cost(d) <= limit) return 1;
     if (callee->ncalls == 1 && !callee->xt_taken && def_cost(d) <= 400) return 1;
     return 0;

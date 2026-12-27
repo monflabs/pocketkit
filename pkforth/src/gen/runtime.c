@@ -100,6 +100,40 @@ static void cut_module(const EmbeddedFile *m, int mod, PieceList *pieces, const 
     }
 }
 
+void gen_code_blocks(Gen *g)
+{
+    Program *p = g->p;
+    Buf o = { 0 };
+    const char *s = g->o.s ? g->o.s : "";
+    int i, any = 0;
+    if (!p->codes.n) return;
+    while (*s) {                                /* each inline block in place of its line */
+        const char *e = strchr(s, '\n'), *t = s;
+        size_t n = e ? (size_t)(e - s) + 1 : strlen(s);
+        int id;
+        while (*t == ' ') t++;
+        if (!strncmp(t, MARK_CODE, strlen(MARK_CODE)) && sscanf(t + strlen(MARK_CODE), "%d", &id) == 1
+            && id >= 0 && id < p->codes.n) {
+            Word *w = p->codes.a[id];
+            buf_printf(&o, "; CODE %s:%d\n%s; END-CODE\n", w->loc.file ? w->loc.file : "?", w->loc.line, w->code);
+        }
+        else { size_t k; for (k = 0; k < n; k++) buf_putc(&o, s[k]); }
+        s += n;
+    }
+    for (i = 0; i < p->codes.n; i++) {          /* then the global ones, in source order */
+        Word *w = p->codes.a[i];
+        if (!w->code_global) continue;
+        if (!any) {
+            buf_puts(&o, "\n; ======== CODE outside definitions ========\n");
+            any = 1;
+        }
+        if (g->syn->align_dir) buf_printf(&o, "        %s\n", g->syn->align_dir);
+        buf_printf(&o, "; CODE %s:%d\n%s; END-CODE\n", w->loc.file ? w->loc.file : "?", w->loc.line, w->code);
+    }
+    buf_free(&g->o);
+    g->o = o;
+}
+
 void gen_runtime(Gen *g)
 {
     const char *const *builtin = g->syn->rt_builtin;
@@ -110,6 +144,7 @@ void gen_runtime(Gen *g)
     const char **body;
     char *in;
     int i, j, k;
+    gen_code_blocks(g);
     {
         const EmbeddedDir *shared = cpu_rt(pl->cpu), *own = platform_rt(pl);
         for (j = 0; j < shared->n; j++) VEC_PUSH(mods, &shared->files[j]);

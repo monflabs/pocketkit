@@ -719,6 +719,9 @@ void eval_word(Compiler *c, Word *w)
         run_def(c, w);
         break;
     case W_CONST: ds_push(c, w->val); break;
+    case W_CODE:
+        diag_fatal(c->loc, "a CODE block runs only on the machine: not at compile time, nor with --run");
+        break;
     case W_2CONST: ds_push(c, w->val); ds_push(c, w->val2); break;
     case W_CREATE:
         ds_push(c, w->val);

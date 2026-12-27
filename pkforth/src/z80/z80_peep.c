@@ -15,6 +15,7 @@ static int max_size(const char *op)
     const char *args = op;
     while (*args && *args != ' ') args++;
     while (*args == ' ') args++;
+    if (op[0] == '%') return 255;                /* a CODE block (MARK_CODE): any size, so no jr across it */
     if (!strncmp(op, "push", 4) || !strncmp(op, "pop", 3) || !strncmp(op, "ex ", 3)) return ix ? 2 : 1;
     if (!strncmp(op, "inc", 3) || !strncmp(op, "dec", 3)) return strstr(op, "(ix") || strstr(op, "(iy") ? 3 : ix ? 2 : 1;
     if (!strncmp(op, "jr", 2) || !strncmp(op, "djnz", 4)) return 2;

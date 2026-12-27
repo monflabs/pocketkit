@@ -26,6 +26,10 @@ struct Asm {
     const AsmCpu *cpu;
     const char *name;
     int line;                   /* 1-based, for the messages */
+    /* in a CODE block of pkforth's output, between "; CODE file:line" and "; END-CODE": its
+       errors are given at that line of the Forth source */
+    char *map_name;
+    int map_line, map_at, code_errors;
     int pass, final, changed, errors, stop;
     /* statements */
     int stmt;
@@ -143,7 +147,10 @@ void asm_error(Asm *a, const char *fmt, ...)
 {
     va_list ap;
     if (!a->final) return;
-    fprintf(stderr, "%s:%d: ", a->name, a->line);
+    if (a->map_name) {
+        fprintf(stderr, "%s:%d: error: ", a->map_name, a->map_line + 1 + (a->line - a->map_at));
+        a->code_errors++;
+    } else fprintf(stderr, "%s:%d: ", a->name, a->line);
     va_start(ap, fmt);
     vfprintf(stderr, fmt, ap);
     va_end(ap);
@@ -753,6 +760,16 @@ static void run_pass(Asm *a, char **lines, int nlines, Buf *list)
         int start_chunk = a->cur;
         size_t start_n = cur(a)->d.n;
         a->line = i + 1;
+        if (!strncmp(lines[i], "; CODE ", 7)) {          /* gen_code_blocks() */
+            const char *c = strrchr(lines[i], ':');
+            free(a->map_name);
+            a->map_name = NULL;
+            if (c && c > lines[i] + 7) {
+                a->map_name = xstrndup(lines[i] + 7, (size_t)(c - (lines[i] + 7)));
+                a->map_line = atoi(c + 1);
+                a->map_at = i + 2;
+            }
+        } else if (!strncmp(lines[i], "; END-CODE", 10)) { free(a->map_name); a->map_name = NULL; }
         strip_comment(a, buf);
         a->src = lines[i];
         a->comment = strlen(buf) < strlen(lines[i]) ? lines[i] + strlen(buf) : NULL;
@@ -863,6 +880,8 @@ int asm_run(const AsmCpu *cpu, const char *name, const char *text, int listing, 
         free(lines[i]);
     }
     r->text = out.s ? out.s : xstrdup("");
+    r->code_errors = a.code_errors;
+    free(a.map_name);
     r->listing = listing ? (list.s ? list.s : xstrdup("")) : NULL;
     free(a.rewrite);
     free(lines);

@@ -94,7 +94,9 @@ typedef enum {
     W_VALUE,    /* VALUE (val = address of the cell) */
     W_2VALUE,   /* 2VALUE */
     W_DEFER,    /* DEFER (val = address of the 3-byte "jp target" stub) */
-    W_SPECIAL   /* compiler word handled by the front end (IF, :, CREATE, ...) */
+    W_SPECIAL,  /* compiler word handled by the front end (IF, :, CREATE, ...) */
+    W_CODE      /* a CODE ... END-CODE block (code, code_in, code_out): called (I_CALL) from the
+                   word that holds it, its text is put in place of the call; or global code */
 } WordKind;
 
 typedef struct Word {
@@ -120,6 +122,11 @@ typedef struct Word {
     int scc, lowlink, onstack; /* Tarjan */
     int fx_state, fx_min, fx_net, fx_peek;  /* stackfx.c: lowest depth, depth at exit, uses DEPTH/PICK/SP@ */
     int fx_throw;           /* stackfx.c: can throw (itself or a word it calls) */
+    /* W_CODE: the assembly lines as written, the items the block takes and leaves, whether a
+       line defines a label (the block must then appear once: its word is not inlined), its
+       index in Program.codes, and whether it is global (outside definitions) */
+    char *code;
+    int code_in, code_out, code_labels, code_id, code_global;
 } Word;
 
 /* --float: the format of the floats and where they live */
@@ -138,6 +145,7 @@ enum {
 typedef struct {
     VEC(Word *) words;      /* every word ever defined, in definition order */
     Word *entry;
+    VEC(Word *) codes;      /* the CODE blocks (W_CODE), by code_id: inline and global */
     /* compile-time data space (emitted as the data section) */
     unsigned char *dmem;    /* dcap bytes: twice the CPU's largest data space */
     int dcap;

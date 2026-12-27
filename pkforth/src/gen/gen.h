@@ -110,7 +110,7 @@ int gen_names_label(const char *text, const char *name);   /* text uses the labe
 
 void gen_data(Gen *g);                  /* the data areas the program reaches */
 void gen_strings(Gen *g);               /* the strings it uses */
-void gen_runtime(Gen *g);               /* the runtime routines g->o names, and theirs */
+void gen_runtime(Gen *g);               /* the CODE blocks, then the runtime routines g->o names, and theirs */
 
 /* ---------------------------------------------------------------- analyses of the IR */
 
@@ -200,6 +200,11 @@ struct VOps {
 /* markers in a word's generated body, which the back end expands once it knows its prologue */
 #define MARK_EXIT "\001EXIT"
 #define MARK_TAIL "\001TAIL "
+/* An inline CODE block, a code line of its own ("        %code N", N its code_id): the
+ * peephole passes take it for an instruction they do not know, which may read and change any
+ * register, the flags and memory; gen_code_blocks() puts the block's lines in its place. */
+#define MARK_CODE "%code "
+void gen_code_blocks(Gen *g);           /* the CODE blocks: inline ones in place, then the global ones */
 
 int vg_free_reg(Gen *g, int avoid);         /* a free register (not in the bit mask avoid), or -1 */
 int vg_get_free(Gen *g, int avoid, int keep);   /* the same, spilling bottom items while more than keep */

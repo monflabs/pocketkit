@@ -89,6 +89,36 @@ void lex_skip_line(Lexer *lx)
     while ((c = peekc(s)) >= 0 && c != '\n') advance(s);
 }
 
+int lex_line(Lexer *lx, Buf *out)
+{
+    Src *s = lx->src;
+    int c;
+    if (!out->s) buf_putc(out, 0);
+    out->n = 0;
+    out->s[0] = 0;
+    if (!s || s->pos >= s->len) return 0;
+    while ((c = peekc(s)) >= 0 && c != '\n') {
+        advance(s);
+        if (c != '\r') buf_putc(out, (char)c);
+    }
+    advance(s);
+    return 1;
+}
+
+int lex_line_starts(Lexer *lx, const char *word)
+{
+    Src *s = lx->src;
+    size_t p, n = strlen(word), i;
+    if (!s) return 0;
+    for (p = s->pos; p < s->len && (s->text[p] == ' ' || s->text[p] == '\t'); p++) ;
+    if (p + n > s->len) return 0;
+    for (i = 0; i < n; i++)
+        if (toupper((unsigned char)s->text[p + i]) != toupper((unsigned char)word[i])) return 0;
+    if (p + n < s->len && !isspace((unsigned char)s->text[p + n])) return 0;
+    while (s->pos < p + n) advance(s);
+    return 1;
+}
+
 static int digit_value(int c)
 {
     if (c >= '0' && c <= '9') return c - '0';

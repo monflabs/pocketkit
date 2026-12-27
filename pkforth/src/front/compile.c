@@ -199,6 +199,7 @@ void compile_ref(Compiler *c, Word *w)
     case W_VALUE: compile_addr(c, w); emit_prim(c, P_FETCH); break;
     case W_2VALUE: compile_addr(c, w); emit_prim(c, P_TWOFETCH); break;
     case W_DEFER: emit(c, I_CALL)->w = w; break;
+    case W_CODE: emit(c, I_CALL)->w = w; break;     /* not reached: a block has no name */
     case W_SPECIAL:
         if (w->special == S_UNSUPPORTED) diag_error(c->loc, "%s is an interpreter word: not available in compiled code", w->name);
         else if (w->special == S_ABORT) { compile_lit(c, val_num(-1)); emit_prim(c, P_THROW); }
@@ -293,6 +294,71 @@ static int skip_cond(Compiler *c, int at_else)    /* 1 if it stopped at the [THE
         else if (!strcmp(tokbuf.s, "\\")) lex_skip_line(&c->lx);
         else if (!strcmp(tokbuf.s, "(")) { Buf b = { 0 }; lex_parse(&c->lx, ')', &b); buf_free(&b); }
     }
+}
+
+/* CODE's line: Forth comments only. The first ( ) group that is not a ( F: ) or ( R: ) one is
+ * the stack effect: *in and *out are its items before and after --, and 1 is returned; 0 if
+ * there is none. */
+static int code_effect(Compiler *c, const char *s, int *in, int *out)
+{
+    int found = 0;
+    for (;;) {
+        const char *e = NULL, *p;
+        int n = 0, before = -1, words = 0;
+        while (*s == ' ' || *s == '\t') s++;
+        if (!*s) break;
+        if (*s == '\\' && (s[1] == 0 || isspace((unsigned char)s[1]))) break;
+        if (*s != '(' || !(s[1] == 0 || isspace((unsigned char)s[1])) || !(e = strchr(s, ')')))
+            diag_fatal(c->loc, "CODE: only comments may follow it on its line; the assembly starts on the next line");
+        for (p = s + 1; p < e;) {
+            const char *w;
+            while (p < e && isspace((unsigned char)*p)) p++;
+            if (p >= e) break;
+            for (w = p; p < e && !isspace((unsigned char)*p); p++) ;
+            if (!words++ && (!strncmp(w, "F:", 2) || !strncmp(w, "R:", 2)) && p - w == 2) { n = -1; break; }
+            if (p - w == 2 && w[0] == '-' && w[1] == '-') before = n; else n++;
+        }
+        if (n >= 0 && !found) {
+            if (before < 0) diag_fatal(c->loc, "CODE: the stack effect ( before -- after ) has no --");
+            *in = before; *out = n - before; found = 1;
+        }
+        s = e + 1;
+    }
+    return found;
+}
+
+/* CODE ... END-CODE: the lines between, as they are */
+static void code_block(Compiler *c)
+{
+    Program *p = c->p;
+    Buf line = { 0 }, text = { 0 };
+    Loc at = c->loc;
+    int in = 0, out = 0, has = 0, labels = 0;
+    Word *w;
+    if (c->state == 0 && c->def) diag_fatal(at, "CODE between [ and ]: put it in the definition, or outside definitions");
+    lex_line(&c->lx, &line);                        /* the rest of CODE's line */
+    has = code_effect(c, line.s, &in, &out);
+    if (c->state && !has) diag_fatal(at, "CODE in a definition needs its stack effect on its line: CODE ( before -- after )");
+    if (!c->state && has) diag_fatal(at, "CODE outside definitions is global code, with no stack effect: call it from a CODE block in a definition");
+    for (;;) {
+        if (lex_line_starts(&c->lx, "END-CODE")) break;
+        if (!lex_line(&c->lx, &line)) diag_fatal(at, "CODE without END-CODE");
+        if (line.s[0] && line.s[0] != ' ' && line.s[0] != '\t' && line.s[0] != ';' && line.s[0] != '*') labels = 1;
+        buf_puts(&text, line.s);
+        buf_putc(&text, '\n');
+    }
+    buf_free(&line);
+    w = word_new(c, "", W_CODE);
+    w->name = xstrdup("CODE");
+    w->loc = at;
+    w->code = text.s ? text.s : xstrdup("");
+    w->code_in = in;
+    w->code_out = out;
+    w->code_labels = labels;
+    w->code_global = !c->state;
+    w->code_id = p->codes.n;
+    VEC_PUSH(p->codes, w);
+    if (c->state) emit(c, I_CALL)->w = w;
 }
 
 static char *parse_new_name(Compiler *c, const char *what)
@@ -772,6 +838,8 @@ void special_run(Compiler *c, Special s, int compiling)
         skip_cond(c, 0);
         c->nifs--;
         break;
+    case S_CODE: code_block(c); break;
+    case S_ENDCODE: diag_fatal(c->loc, "END-CODE without CODE"); break;
     case S_BTHEN:
         if (c->nifs <= 0) diag_fatal(c->loc, "[THEN] without [IF]");
         c->nifs--;

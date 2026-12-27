@@ -58,6 +58,7 @@ typedef struct {
     int unmovable;                  /* 32-bit fields with an address the loader cannot move (label*2) */
     char *text;                     /* the source, with the processor's rewrites (see asm_rewrite) */
     char *listing;                  /* when asked for */
+    int code_errors;                /* errors in pkforth's CODE blocks (given at their Forth lines) */
 } AsmResult;
 
 /* Assemble text (name: for the messages). Returns the number of errors, which go to stderr

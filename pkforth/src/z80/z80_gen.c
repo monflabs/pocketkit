@@ -170,6 +170,7 @@ static void scan_body(const char *body, int *uses_sp, int *calls)
             const char *t = line;
             while (*t == ' ') t++;
             if (!strncmp(t, "push", 4) || !strncmp(t, "pop", 3) || has_sp(t) || rt_pops(t)) *uses_sp = 1;
+            if (!strncmp(t, MARK_CODE, strlen(MARK_CODE))) *uses_sp = 1;       /* a CODE block may */
             if (!strncmp(t, "call    w_", 10) || strstr(t, "rt_exec_de") || strstr(t, "rt_catch")) *calls = 1;
             if (!strncmp(t, "call", 4) && strstr(t, "w_")) *calls = 1;
         }

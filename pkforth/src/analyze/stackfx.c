@@ -68,6 +68,7 @@ static int walk(Def *d, int *pmin, int *pnet, int *ppeek, int *pthr)
         }
         case I_CALL: {
             Word *w = x->w;
+            if (w->kind == W_CODE) { USE(w->code_in); dep += w->code_out; break; }   /* its stack effect */
             if (!w->def || w->fx_state == FX_UNKNOWN) { unknown = 1; break; }
             if (w->fx_peek) peek = 1;
             if (w->fx_throw) thr = 1;

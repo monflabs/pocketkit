@@ -291,6 +291,13 @@ static void ir_0branch(Gen *g, Ir *x)
     OPS->jump(g, cc, x->a);
 }
 
+/* CALL ; EXIT at i can be a jump: never for a CODE block, which is no word */
+static int tail(Gen *g, Def *d, int i)
+{
+    if (d->code.a[i].op == I_CALL && d->code.a[i].w->kind == W_CODE) return 0;
+    return OPS->tail_ok(g, d, i);
+}
+
 /* The code of the IR op at i; ops after it that it also took are counted in g->skip_ops. */
 static void vg_ir(Gen *g, Def *d, int i)
 {
@@ -311,7 +318,11 @@ static void vg_ir(Gen *g, Def *d, int i)
         break;
     case I_CALL:
         vg_flush(g);
-        if (OPS->tail_ok(g, d, i)) {
+        if (x->w->kind == W_CODE) {
+            /* the stack as between words; the block's lines go in place of this line once the
+               peephole passes are done (gen_code_blocks), so that none of them is changed */
+            buf_printf(g->out, "        %s%d\n", MARK_CODE, x->w->code_id);
+        } else if (tail(g, d, i)) {
             buf_printf(g->out, MARK_TAIL "%s\n", gen_word_label(g, x->w));
             g->dead = 1;
         } else OPS->call(g, x->w);
@@ -365,7 +376,7 @@ void vg_body(Gen *g, Def *d, Buf *body)
         int k;
         if (x->op != I_LABEL && x->op != I_EXIT && x->op != I_NOP) gen_source_comment(g, x->loc);
         gen_code_note(g, x);
-        if (OPS->tail_ok(g, d, i)) gen_code_note(g, &d->code.a[i + 1]);
+        if (tail(g, d, i)) gen_code_note(g, &d->code.a[i + 1]);
         g->out = &snip;
         vg_ir(g, d, i);
         g->out = body;
@@ -376,7 +387,7 @@ void vg_body(Gen *g, Def *d, Buf *body)
         }
         buf_free(&snip);
         i += g->skip_ops;
-        if (OPS->tail_ok(g, d, i)) i++;
+        if (tail(g, d, i)) i++;
     }
     if (gen_notes_pending()) gen_code_note_flush(body);     /* words that produced no code at all */
     free(g->lay);

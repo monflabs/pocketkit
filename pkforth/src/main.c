@@ -102,8 +102,8 @@ static int assemble_and_write(const Platform *pl, const char *srcname, const cha
         return write_file(outname, text, strlen(text), 1);
     }
     if (asm_run(ac, srcname, text, listing != NULL, &r)) {
-        if (mine) fprintf(stderr, "pkforth: internal error: its assembly for %s does not assemble (above)\n", pl->name);
-        if (mine && as_text) write_file(outname, text, strlen(text), 1);     /* to look at */
+        if (mine && !r.code_errors) fprintf(stderr, "pkforth: internal error: its assembly for %s does not assemble (above)\n", pl->name);
+        if (mine && as_text && !r.code_errors) write_file(outname, text, strlen(text), 1);     /* to look at */
         asm_result_free(&r);
         return 1;
     }
