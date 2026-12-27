@@ -8,6 +8,19 @@ For the PC-G850V(S), pkforth adds the machine's own words ([8.a-1](08a-1-g850-wo
 
 The code is optimised with **techniques taken from the compilers of stack-based virtual machines**, such as the Java virtual machine's JIT compilers and native-code Forth compilers: the data stack is followed at compile time so that its items live in registers, small words are inlined and constants folded through them, loops keep their counters in registers and run on addresses, and values still in a register are not loaded again. Being ahead of time, pkforth sees the whole program at once, which lets it do without the guards a JIT needs ([chapter 9](09-optimisations.md)).
 
+## One program, nothing to install
+
+pkforth for macOS on Apple silicon is about 1 MB: 335 KB of compiled code and 534 KB of embedded text, the 171 files of `rt/` and `lib/` (the rest is other constants, strings, and the executable's headers and padding). The files stay inside, as text in C arrays, for these reasons:
+- **The compiler and its runtime are one version.** The modules are not data the compiler only copies: it cuts them at their `rt_NAME:` labels, follows their `;! provides:` lines, and relies on the registers each routine takes and keeps. A compiler with the files of another version would write programs that assemble and then fail on the machine. Embedded, a `pkforth` always has the files it was tested with.
+- **Nothing to find.** Files outside would need a way to locate them: next to the program, through an environment variable, or under an install prefix, each a source of errors on some system, Windows above all, and when the program is copied elsewhere. One file runs wherever it is copied, and `pocket` ships one file per system.
+- **The size does not matter.** The system loads the pages of a program that a run reads, so the embedded text costs nothing at start-up, and 1 MB is small to download.
+- **C arrays are the portable form.** Every C compiler, MSVC included, takes them, with no linker or assembler trick of a system (such as `.incbin`), and `tools/embed.c` writes them on any system.
+
+What was weighed against this:
+- **One program per processor** would make each about 400 KB smaller, for five programs to build, test, release and choose between, and `--target` would have to run the right one.
+- **Files outside the program** would help only if users changed the runtime without a new compiler; they write Forth, and a change to the runtime comes with a version of pkforth. A contributor who changes a file of `rt/` or `lib/` runs `make`, which embeds it again.
+- **Compressing the text** would make the program smaller, for a decompressor in the build and no difference that a user would see. Taking the comments out is not an option: they are copied into the output with the routines ([3.4](03-how-a-program-is-compiled.md#34-reading-the-output)).
+
 ## Where to start
 
 - **To try it:** the [quick start](01-quick-start.md) compiles, tests and runs a first program with the `pocket` command.

@@ -520,16 +520,7 @@ Each has the same parts, smaller, and no word classes: every word keeps its retu
 
 **Embedded files.** The modules and the preludes are compiled into pkforth, so it is one program with nothing to install. The build gives `tools/embed.c` every file of `rt/*/`, `rt/*/targets/*/`, `lib/`, `lib/float/` and `lib/targets/*/`, by its path from `pkforth/`. It groups them by folder into `src/embedded.c`: an array of `EmbeddedFile { name, text }` per folder, sorted by name, and `embedded_dirs[]`, the folders (`EmbeddedDir { dir, files, n }`), declared in `src/target.h`. `embedded_dir("rt/z80")` gives a folder's files (an empty folder if there is none), `embedded_file(dir, name)` one file. A new processor or machine only adds files: nothing is registered in the `Makefile`, `build.py` or `target.h`.
 
-**Why one program, with its files inside.** pkforth for macOS on Apple silicon is about 1 MB: 335 KB of compiled code and 534 KB of embedded text, the 171 files of `rt/` and `lib/` (the rest is other constants, strings, and the executable's headers and padding). The files stay inside, as text in C arrays, for these reasons:
-- **The compiler and its runtime are one version.** The modules are not data the compiler only copies: it cuts them at their `rt_NAME:` labels, follows their `;! provides:` lines, and relies on the registers each routine takes and keeps. A compiler with the files of another version would write programs that assemble and then fail on the machine. Embedded, a `pkforth` always has the files it was tested with.
-- **Nothing to find.** Files outside would need a way to locate them: next to the program, through an environment variable, or under an install prefix, each a source of errors on some system, Windows above all, and when the program is copied elsewhere. One file runs wherever it is copied, and `pocket` ships one file per system.
-- **The size does not matter.** The system loads the pages of a program that a run reads, so the embedded text costs nothing at start-up, and 1 MB is small to download.
-- **C arrays are the portable form.** Every C compiler, MSVC included, takes them, with no linker or assembler trick of a system (such as `.incbin`), and `tools/embed.c` writes them on any system.
-
-What was weighed against this:
-- **One program per processor** would make each about 400 KB smaller, for five programs to build, test, release and choose between, and `--target` would have to run the right one.
-- **Files outside the program** would help only if users changed the runtime without a new compiler; they write Forth, and a change to the runtime comes with a version of pkforth. A contributor who changes a file of `rt/` or `lib/` runs `make`, which embeds it again.
-- **Compressing the text** would make the program smaller, for a decompressor in the build and no difference that a user would see. Taking the comments out is not an option: they are copied into the output with the routines ([3.4](03-how-a-program-is-compiled.md#34-reading-the-output)).
+Why the files stay inside the program, rather than beside it or in one program per processor: see [the introduction](00-introduction.md#one-program-nothing-to-install).
 
 ## 11.14 Building
 
