@@ -1,12 +1,29 @@
 # pkforth (Pocket Forth): compiler guide
 
-`pkforth` (Pocket Forth) is an optimising ahead-of-time (AOT) compiler, whose goal is to generate code as close as possible to hand-written assembly. It reads a Forth program written for [Forth850](https://github.com/Robert-van-Engelen/Forth850) and writes native code for one of ten platforms on five processors, the Z80, the eZ80, the 68000, Sharp's LH5801 and the 6502 ([chapter 8](08-platforms.md)): one assembly file in the processor's own syntax, which pkforth also assembles itself ([chapter 13](13-the-assembler.md)). The default platform is the Sharp PC-G850V(S). The code holds only the words the program uses, the data it needs, and the runtime routines they call. Nothing is interpreted at run time.
+`pkforth` (Pocket Forth) turns a Forth program into a native program for a small machine: a pocket computer, a calculator, an 8-bit home computer. It is:
 
-For the PC-G850V(S), pkforth adds the machine's own words ([8.a-1](08a-1-g850-words.md)): keyboard, screen, sound, graphics, time, files, serial port and printer, and BASIC's own decimal numbers, variables, arrays and string functions. Where the machine's BASIC has the command, the word **keeps BASIC's name** (`PSET`, `LINE`, `CIRCLE`, `PAINT`, `GPRINT`…), with BASIC's arguments in Forth's order, so that they are easy to find and to use for anyone who knows the machine.
+- **An ahead-of-time (AOT) Forth compiler.** It compiles the whole program on a PC, before it runs, into the code a programmer would write in assembly for the same job: stack items in registers, small words inlined and constants folded through them, a compare and a conditional jump for an `IF`, loop counters in registers, no call where an instruction will do ([chapter 9](09-optimisations.md)). This is what suits a machine with little memory and a slow processor:
+  - the program carries no interpreter, no dictionary and no word names: only the words it uses, the data it needs and the runtime routines they call;
+  - it runs at the processor's own speed, with nothing interpreted at run time;
+  - code outside definitions runs on the PC while compiling, so a table or a constant computed there costs the machine nothing ([3.1](03-how-a-program-is-compiled.md#31-compile-time-and-run-time));
+  - seeing the whole program at once, it does without the guards that a just-in-time compiler needs.
+- **A compiler for five processors.** The Z80, the eZ80, the 68000, Sharp's LH5801 and the 6502, on ten platforms ([chapter 8](08-platforms.md)), each with its processor's cell size: 16 bits, 24 on the eZ80, 32 on the 68000 ([chapter 4](04-runtime-model.md)). The same program compiles for all of them.
+- **An assembler for each of them, built in.** pkforth writes assembly in each processor's own syntax and assembles it itself, so no other tool is needed ([chapter 13](13-the-assembler.md)).
+- **Standard floating point.** IEEE 754 numbers of 32 bits (the default) or 64, on the data stack or on a float stack of their own, each operation rounded as the standard defines, on every processor ([chapter 6](06-float.md)).
+- **Readable.** Each line of Forth appears as a comment above the code it became ([3.4](03-how-a-program-is-compiled.md#34-reading-the-output)).
+- **Testable on a PC.** A program says in its source what it should print, and the test runners check it on a simulator of the machine ([chapter 7](07-testing-programs.md)); `--run` runs it in the compiler's own evaluator ([chapter 2](02-command-line.md)).
 
-**The goal: the code you would write by hand.** An interpreted Forth, such as Forth850 on the machine itself, runs each word through its inner loop and passes every value through a stack in memory. pkforth aims instead for the code a programmer would write in assembly for the same job: values in registers, no call where an instruction will do, a compare and a conditional jump for an `IF`, a counter in a register for a loop, and nothing in memory that the program does not use. For example, on the Z80, the recursive `FIB` of the benchmarks becomes a plain `call` and `ret` with no stack frame, and its `DUP 2 < IF EXIT THEN` a compare of HL and one `ret m` ([8.a-2](08a-2-g850-performance.md)). On the PC-G850VS, its programs run 5 to 7 times faster than the same source on Forth850. The assembly is also written to be read: each line of Forth appears as a comment above the code it became.
+## From Forth to the machine
 
-The code is optimised with **techniques taken from the compilers of stack-based virtual machines**, such as the Java virtual machine's JIT compilers and native-code Forth compilers: the data stack is followed at compile time so that its items live in registers, small words are inlined and constants folded through them, loops keep their counters in registers and run on addresses, and values still in a register are not loaded again. Being ahead of time, pkforth sees the whole program at once, which lets it do without the guards a JIT needs ([chapter 9](09-optimisations.md)).
+```text
+ prog.fs ──► front end ──► optimiser ──► back end ──► prog.asm ──► assembler ──► prog.bin
+ (Forth)     the prelude   inlining,     the target   (readable,   built in      or .prg, .8xp,
+             and the       folding,      processor's  commented)                 .9xz
+             program,      dead code     code
+             to IR
+```
+
+One command does it all: `pkforth --target 6502 prog.fs -o prog.bin` compiles and assembles; `-o prog.asm` stops at the assembly, and `pkforth --target 6502 prog.asm -o prog.bin` assembles one ([chapter 2](02-command-line.md)). The file for the machine depends on the platform: a binary, or the program file its system loads, `.prg`, `.8xp` or `.9xz` ([8.1](08-platforms.md#81-what-differs-between-platforms)). [Chapter 3](03-how-a-program-is-compiled.md) follows a program through these stages.
 
 ## One program, nothing to install
 
@@ -24,9 +41,8 @@ What was weighed against this:
 ## Where to start
 
 - **To try it:** the [quick start](01-quick-start.md) compiles, tests and runs a first program with the `pocket` command.
-- **To write programs:** the [words](05-words.md), your platform's page in [chapter 8](08-platforms.md) (on the PC-G850VS, its [own words](08a-1-g850-words.md)), and how to [test a program](07-testing-programs.md).
-- **For another machine:** [chapter 8](08-platforms.md) lists the platforms and their `--target` names, and has a page for each: how a program is loaded and run there, its memory and its console. The [command line](02-command-line.md) chooses one with `--target`.
-- **Coming from Forth850:** the differences, on the [PC-G850V(S) page](08a-g850.md).
+- **To write programs:** the [words](05-words.md), the [floating-point numbers](06-float.md), your platform's page in [chapter 8](08-platforms.md) with the words only it has, and how to [test a program](07-testing-programs.md).
+- **To choose a machine:** [chapter 8](08-platforms.md) lists the platforms and their `--target` names, and has a page for each: how a program is loaded and run there, its memory and its console. The [command line](02-command-line.md) chooses one with `--target`.
 - **To see what the compiler does with your code:** [reading the output](03-how-a-program-is-compiled.md#34-reading-the-output), then the [optimisations](09-optimisations.md).
 
 The guide has three parts: using pkforth (chapters 1 to 7), the platforms (chapter 8, one page for each), and the inside of the compiler (chapters 9 to 13). [Appendix A](A-pkforth-on-its-own.md) builds pkforth from source and calls it without `pocket`, for contributors and embedders. It is one Markdown file per chapter in `docs/pkforth/`.

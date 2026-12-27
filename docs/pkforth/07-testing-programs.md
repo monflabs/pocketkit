@@ -12,7 +12,7 @@ A program can say in its own source what it should do: what it prints, what it l
 
 In a project, `pocket test` runs every program of `src/`, or the files named, on rt850, an emulator of the PC-G850VS that runs the real ROM, and checks their directives. It prints `ok` or `FAIL` and the reasons for each file. `-v` shows the final screen, and `-a` the LCD as dots. `pocket`'s projects are for the PC-G850V(S) only.
 
-In this repository, the kit's `tools/g850test.py` ([appendix A](A-pkforth-on-its-own.md#a3-for-the-pc-g850vs-with-the-kits-tools)) reads the same directives, and so does pkforth's own `tests/run_tests.py` ([chapter 12](12-testing-the-compiler.md)), which runs a program on the simulator of another platform: `--target z80` (the default), `ez80`, `ti84ce`, `m68k`, `ti92p`, `lh5801` or `pc1500`. The simulators are built from source ([appendix A](A-pkforth-on-its-own.md#a1-building-pkforth)) and described in [8.4](08-platforms.md#84-simulators).
+In this repository, the kit's `tools/g850test.py` ([appendix A](A-pkforth-on-its-own.md#a3-for-the-pc-g850vs-with-the-kits-tools)) reads the same directives, and so does pkforth's own `tests/run_tests.py` ([chapter 12](12-testing-the-compiler.md)), which runs a program on the simulator of another platform: `--target z80` (the default), `ez80`, `ti84ce`, `m68k`, `ti92p`, `lh5801`, `pc1500`, `6502` or `c64`. The simulators are built from source ([appendix A](A-pkforth-on-its-own.md#a1-building-pkforth)) and described in [8.4](08-platforms.md#84-simulators).
 
 ## 7.2 Directives
 
