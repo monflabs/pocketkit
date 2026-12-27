@@ -301,8 +301,8 @@ static void zs_load(S *m, int z)
 }
 
 /* loop k's index in its zero-page register: "zi0" */
-static const char *zi(SLoop *li) { static char b[8]; snprintf(b, sizeof b, "zi%d", li->reg - 1); return b; }
-static const char *zk(SLoop *li) { static char b[8]; snprintf(b, sizeof b, "zk%d", li->reg - 1); return b; }
+static const char *zi(SLoop *li) { static char b[16]; snprintf(b, sizeof b, "zi%d", li->reg - 1); return b; }
+static const char *zk(SLoop *li) { static char b[16]; snprintf(b, sizeof b, "zk%d", li->reg - 1); return b; }
 
 /* the two bytes of loop k's index, as operands: its zero-page register or its static cells */
 static void idx_bytes(S *m, SLoop *li, int k, char *lo, char *hi, size_t n)

@@ -23,6 +23,9 @@
 #include <unistd.h>
 extern char **environ;
 #endif
+#ifndef S_ISREG                     /* MSVC */
+#define S_ISREG(m) (((m) & _S_IFMT) == _S_IFREG)
+#endif
 
 int src_is_url(const char *ref)
 {
@@ -60,7 +63,7 @@ static char *load_path(const char *path, int *missing, const char **why)
     struct stat st;
     char *t;
     if (stat(path, &st) != 0) { *missing = 1; *why = "no such file"; return NULL; }
-    if ((st.st_mode & S_IFMT) != S_IFREG) { *missing = 1; *why = "not a file"; return NULL; }
+    if (!S_ISREG(st.st_mode)) { *missing = 1; *why = "not a file"; return NULL; }
     t = read_file(path, NULL);
     if (!t) *why = "cannot be read";
     return t;

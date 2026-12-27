@@ -102,7 +102,9 @@ static int parse_op(Asm *a, const char *s0, Op *o)
     size_t n;
     int r, k;
     memset(o, 0, sizeof *o);
-    snprintf(s, sizeof s, "%s", s0);
+    n = strlen(s0);
+    if (n >= sizeof s) { asm_error(a, "operand too long (at most %d characters)", (int)sizeof s - 1); return 0; }
+    memcpy(s, s0, n + 1);
     trim(s);
     n = strlen(s);
     if (asm_ieq(s, "sr")) { o->kind = K_SR; return 1; }
