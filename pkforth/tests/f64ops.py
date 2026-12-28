@@ -304,13 +304,13 @@ def main():
         name = "%s-%s" % (getattr(m, "cpu", m.target) + "-stack" * stack, {"F+": "fplus", "F-": "fminus", "F*": "fstar", "F/": "fslash",
                                                        "F>D": "ftod", "D>F": "dtof", "F<": "flt", "F=": "feq",
                                                        ">FLOAT": "tofloat", "(B.DIV)": "bdiv"}.get(op, op.lower()))
-        fs = os.path.join(OUT, name + ".fs")
+        fs = os.path.join(OUT, "%s-%d%s" % (name, seed, ".fs"))
         with open(fs, "w") as fp:
             fp.write(src)
         if getattr(m, "evaluates", False):
             res = m.run_source(fs, ["--float", fl])
         else:
-            asm = os.path.join(OUT, name + ".asm")
+            asm = os.path.join(OUT, "%s-%d%s" % (name, seed, ".asm"))
             r = subprocess.run([machine.PKFORTH, *m.options, "--float", fl, "--no-break", "-o", asm, fs],
                                capture_output=True, text=True)
             if r.returncode:

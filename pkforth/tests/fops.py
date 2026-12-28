@@ -222,10 +222,10 @@ def main():
         name = "%s-%s" % (target + "-stack" * stack, {"F+": "fplus", "F-": "fminus", "F*": "fstar", "F/": "fslash", "F>D": "ftod",
                                    "D>F": "dtof", "F.SCALE": "fscale", "F<": "flt", "F>": "fgt",
                                    "F=": "feq", "F<>": "fne", "F<=": "fle", "F>=": "fge", "F0<": "fzlt", "F0=": "fzeq"}.get(op, op.lower()))
-        fs = os.path.join(OUT, name + ".fs")
+        fs = os.path.join(OUT, "%s-%d%s" % (name, seed, ".fs"))
         with open(fs, "w") as fp:
             fp.write(src)
-        asm = os.path.join(OUT, name + ".asm")
+        asm = os.path.join(OUT, "%s-%d%s" % (name, seed, ".asm"))
         r = subprocess.run([machine.PKFORTH, *m.options, "--no-break", "-o", asm, fs] +
                            (["--float", "f32-stack"] if stack else []),
                            capture_output=True, text=True)

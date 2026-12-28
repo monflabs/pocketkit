@@ -111,7 +111,8 @@ def main():
         del argv[i:i + 2]
     args = [a for a in argv if not a.startswith("--")]
     n = int(args[0]) if args else 300
-    rnd = random.Random(int(args[1]) if len(args) > 1 else 1)
+    seed = int(args[1]) if len(args) > 1 else 1
+    rnd = random.Random(seed)
     machine.build.ensure_pkforth()
     os.makedirs(OUT, exist_ok=True)
     cases = [(rand_bits(rnd) | (0x80000000 if rnd.random() < 0.3 else 0), rnd.randint(1, 12)) for _ in range(n)]
@@ -132,7 +133,7 @@ def main():
     lines.append(";")
     lines.insert(3, ": .C ( r1 r2 -- ) 2OVER 2OVER F= . 2OVER 2OVER F< . 2OVER F0= . 2OVER F0< . "
                     "2OVER 2OVER FMAX . . FMIN . . CR ;")
-    src = os.path.join(OUT, "fconv%s.fs" % ("-" + target if target else ""))
+    src = os.path.join(OUT, "fconv%s-%d.fs" % ("-" + target if target else "", seed))      # (steps can run at once)
     open(src, "w").write("\n".join(lines) + "\n")
     where, cell_bits = "the evaluator", 16
     if target:
