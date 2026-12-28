@@ -139,8 +139,9 @@ When a block starts and when it ends:
 | LH5801 | Y | at U, growing up: U points past the second item, its high byte at U−2, its low byte at U−1 | `LDA YH` / `SIN U` / `LDA YL` / `SIN U` | `DEC U` / `LDE U` / `STA YL` / `LDA (U)` / `STA YH` | A, X | S; U moved only by the items |
 | 6502 | `zr0` (low byte), `zr0+1` | two arrays indexed by X: the second item's bytes at `rt_dlo,x` and `rt_dhi,x`, the third's at `rt_dlo+1,x` and `rt_dhi+1,x` | `dex` / `lda zr0` / `sta rt_dlo,x` / `lda zr0+1` / `sta rt_dhi,x` | `lda rt_dlo,x` / `sta zr0` / `lda rt_dhi,x` / `sta zr0+1` / `inx` | A, Y, `zr1`–`zr5`, `zw` (8 bytes), `zt` (16 bytes) | S; pkforth's other zero-page bytes; X moved only by the items |
 | 8086 | BX | at SI, growing down: the second at `[si]`, the third at `[si+2]` | `dec si` / `dec si` / `mov [si],bx` | `mov bx,[si]` / `inc si` / `inc si` | AX, CX, DX, DI, BP, ES | SP, DS, SS, the direction flag (clear); SI moved only by the items |
+| HD61700 | `$0` (low byte), `$1` | at US, growing down | `PHUW $1` | `PPUW $0` | `$2`–`$19`, IX, IY, IZ | `$20`–`$31`, SS, SX, SY, SZ, UA; US moved only by the items |
 
-The cells are 16 bits on the Z80, the LH5801, the 6502 and the 8086, 24 on the eZ80 and 32 on the 68000; in memory, low byte first, except on the 68000 and the LH5801, high byte first ([4.2](04-runtime-model.md#42-cells-and-addresses)). [Chapter 4](04-runtime-model.md) has each processor's registers in full. The return addresses are on SP on the Z80, under the data, which is why a block keeps IX: in a word that calls others, IX holds that word's own return address ([4.a.3](04a-z80.md#4a3-how-calls-are-compiled)). The others keep them apart (SP, A7, S), so a block only gives back what it pushes there. On the 8086, data that a block puts in the code is read through CS (`mov ax,[cs:bx+my_table]`), since the data may be in another segment ([4.f.2](04f-8086.md#4f2-segments-and-addresses)).
+The cells are 16 bits on the Z80, the LH5801, the 6502, the 8086 and the HD61700, 24 on the eZ80 and 32 on the 68000; in memory, low byte first, except on the 68000 and the LH5801, high byte first ([4.2](04-runtime-model.md#42-cells-and-addresses)). [Chapter 4](04-runtime-model.md) has each processor's registers in full. The return addresses are on SP on the Z80, under the data, which is why a block keeps IX: in a word that calls others, IX holds that word's own return address ([4.a.3](04a-z80.md#4a3-how-calls-are-compiled)). The others keep them apart (SP, A7, S), so a block only gives back what it pushes there. On the 8086, data that a block puts in the code is read through CS (`mov ax,[cs:bx+my_table]`), since the data may be in another segment ([4.f.2](04f-8086.md#4f2-segments-and-addresses)).
 
 The same `ADD4 ( a b c d -- sum )` on each of the others:
 
@@ -182,6 +183,10 @@ The same `ADD4 ( a b c d -- sum )` on each of the others:
 ; 8086, three times
         lodsw
         add     bx,ax
+
+; HD61700, three times
+        PPUW    $2
+        ADW     $0,$2
 ```
 
 And a word that leaves one item more, `( -- 7 )`, pushes the top first:

@@ -12,7 +12,7 @@ You need Python 3 and a C compiler (and a C++ compiler for lh5801sim); pkforth a
 python3 pkforth/build.py        # pkforth/pkforth and the simulators in pkforth/tools/, on any system
 ```
 
-`build.py` finds a C compiler on macOS, Linux and Windows, and builds the compiler and pkforth's simulators, `z80sim`, `ez80sim`, `m68ksim`, `lh5801sim`, `m6502sim`, `i86sim` and `z1sim` ([8.4](08-platforms.md#84-simulators)). `make -C pkforth` builds the compiler alone, and `make -C pkforth tools/z80sim` one simulator; [chapter 11](11-inside-the-compiler.md) has the details. pkforth is one program with no files beside it: its runtime and prelude are compiled in.
+`build.py` finds a C compiler on macOS, Linux and Windows, and builds the compiler and pkforth's simulators, `z80sim`, `ez80sim`, `m68ksim`, `lh5801sim`, `m6502sim`, `i86sim`, `z1sim`, `hd61700sim` and `vxsim` ([8.4](08-platforms.md#84-simulators)). `make -C pkforth` builds the compiler alone, and `make -C pkforth tools/z80sim` one simulator; [chapter 11](11-inside-the-compiler.md) has the details. pkforth is one program with no files beside it: its runtime and prelude are compiled in.
 
 ## A.2 A program on a plain Z80
 

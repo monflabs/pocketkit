@@ -2,7 +2,7 @@
 
 pkforth's optimisations come in two layers, each with its own chapter:
 - **This chapter** is the target-independent layer (`src/analyze/`). It works on the program itself, before any machine code exists: which words and data are kept, inlining, constant folding, rewriting the intermediate code, running pure words at compile time, and computing stack effects. It is the same for every target, and a back end for another processor would get it for free.
-- **[Chapter 10](10-processor-optimisations.md)** is the code generators: the engine they share (which values stay in registers, comparisons left in the flags, tail calls), then a page for each processor ([Z80](10a-z80.md), [eZ80](10b-ez80.md), [68000](10c-m68k.md), [LH5801](10d-lh5801.md), [6502](10e-6502.md), [8086](10f-8086.md)): how calls are compiled, how comparisons and loops become its instructions, and its passes on the assembly text.
+- **[Chapter 10](10-processor-optimisations.md)** is the code generators: the engine they share (which values stay in registers, comparisons left in the flags, tail calls), then a page for each processor ([Z80](10a-z80.md), [eZ80](10b-ez80.md), [68000](10c-m68k.md), [LH5801](10d-lh5801.md), [6502](10e-6502.md), [8086](10f-8086.md), [HD61700](10g-hd61700.md)): how calls are compiled, how comparisons and loops become its instructions, and its passes on the assembly text.
 
 **Where the techniques come from.** Forth is a stack machine, like the Java virtual machine's bytecode or .NET's, and compiling it to registers is the problem the compilers of these virtual machines solve. pkforth uses their techniques:
 

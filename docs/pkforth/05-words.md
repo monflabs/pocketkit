@@ -1,11 +1,11 @@
 # 5. Words
 
-This chapter lists every word pkforth knows on every target: first a summary in tables, then an entry for each word with its stack effect and, in most cases, an example. The words of one machine only, such as the PC-G850VS's keyboard, graphics and file words, are in their own chapter: [8.a-1 PC-G850VS words](08a-1-g850-words.md). DOS ([8.l.4](08l-dos.md#8l4-console)) and the Casio FX-890P, Z-1 and Z-1GR ([8.m.5](08m-fx890p.md#8m5-words-of-its-own)) have some of them too, listed on their pages.
+This chapter lists every word pkforth knows on every target: first a summary in tables, then an entry for each word with its stack effect and, in most cases, an example. The words of one machine only, such as the PC-G850VS's keyboard, graphics and file words, are in their own chapter: [8.a-1 PC-G850VS words](08a-1-g850-words.md). DOS ([8.l.4](08l-dos.md#8l4-console)) and the Casio FX-890P, Z-1 and Z-1GR ([8.m.5](08m-fx890p.md#8m5-words-of-its-own)), FX-870P and VX-4 ([8.o.5](08o-fx870p.md#8o5-words-of-its-own)) have some of them too, listed on their pages.
 
 - **Stack effects:** `( before -- after )`, with the top of the stack on the right. `n` is a signed number, `u` an unsigned one, `x` any cell, `d`/`ud` a double, `c-addr u` a string, `xt` an execution token, `flag` 0 or -1, and `( R: ... )` the return stack.
 - **Where a word works:** unmarked words work everywhere: in compiled code, and outside definitions at compile time. **(C)** marks a word for compiled code, **(T)** a word for compile time only (see [3.2](03-how-a-program-is-compiled.md#32-compile-time-only-words)). The machine words of the PC-G850VS, marked **(G)**, are in [chapter 8.a-1](08a-1-g850-words.md). **(8086)** marks the words that only the 8086 family has.
 - **Examples** are whole programs that compile with `pkforth --target z80` (`--target 8086` for the words marked (8086)) and print what is shown; `tests/doc_examples.py` checks each of them.
-- **Cells:** the descriptions and the outputs shown are those of 16-bit cells (the Z80, the LH5801, the 6502 and the 8086). A cell is as wide as the processor's addresses: 16, 24 or 32 bits. Its width, byte order and alignment, and what changes with them (the range of numbers, `-1 U.`, `CELLS`, the doubles), are in [4.2](04-runtime-model.md#42-cells-and-addresses).
+- **Cells:** the descriptions and the outputs shown are those of 16-bit cells (the Z80, the LH5801, the 6502, the 8086 and the HD61700). A cell is as wide as the processor's addresses: 16, 24 or 32 bits. Its width, byte order and alignment, and what changes with them (the range of numbers, `-1 U.`, `CELLS`, the doubles), are in [4.2](04-runtime-model.md#42-cells-and-addresses).
 
 ## 5.1 Summary
 
@@ -294,7 +294,7 @@ Long addresses, on the 8086 family only ([below](#long-addresses-8086)):
 | [`/CELL`](05a-conditional-compilation.md#slash-cell) | `( -- n )` | The size of a cell in bytes: 2, 3 on the eZ80, 4 on the 68000. |
 | [`/FLOAT`](05a-conditional-compilation.md#slash-float) | `( -- n )` | The size of a float in bytes, with `--float`. |
 | [`BIG-ENDIAN`](05a-conditional-compilation.md#big-endian) | `( -- flag )` | True if cells are stored high byte first (the 68000, the LH5801). |
-| [`CPU-Z80`](05a-conditional-compilation.md#cpu-flags) … | `( -- flag )` | True for the processor compiled for: `CPU-Z80`, `CPU-EZ80`, `CPU-68000`, `CPU-LH5801`, `CPU-6502`, `CPU-8086`, `CPU-80186`. |
+| [`CPU-Z80`](05a-conditional-compilation.md#cpu-flags) … | `( -- flag )` | True for the processor compiled for: `CPU-Z80`, `CPU-EZ80`, `CPU-68000`, `CPU-LH5801`, `CPU-6502`, `CPU-8086`, `CPU-80186`, `CPU-HD61700`. |
 | [`FLOAT-BCD`](05a-conditional-compilation.md#float-flags) | `( -- flag )` | True with `--float bcd`. |
 | [`FLOAT-F32`](05a-conditional-compilation.md#float-flags) | `( -- flag )` | True with `--float f32` (the default) or `f32-stack`. |
 | [`FLOAT-F64`](05a-conditional-compilation.md#float-flags) | `( -- flag )` | True with `--float f64` or `f64-stack`. |
@@ -1338,7 +1338,7 @@ Prints `0`.
 
 ## 5.5 Memory
 
-An address is one cell. The byte order of a cell in memory depends on the processor: low byte first on the Z80, the eZ80, the 6502 and the 8086, high byte first on the 68000 and the LH5801 ([4.2](04-runtime-model.md#42-cells-and-addresses)).
+An address is one cell. The byte order of a cell in memory depends on the processor: low byte first on the Z80, the eZ80, the 6502, the 8086 and the HD61700, high byte first on the 68000 and the LH5801 ([4.2](04-runtime-model.md#42-cells-and-addresses)).
 
 <a id="fetch"></a>
 #### `@` `( addr -- x )`
@@ -2889,7 +2889,7 @@ Prints `1`.
 <a id="inp"></a>
 #### `INP` `( port -- char )` (C)
 
-Read a byte from an I/O port. Only on the Z80, the eZ80 and the 8086: the 68000, the 6502 and pkforth's LH5801 machines have no I/O ports, and a program that uses `INP` or `OUT` does not compile for them.
+Read a byte from an I/O port. Only on the Z80, the eZ80 and the 8086: the 68000, the 6502, and pkforth's LH5801 and HD61700 machines have no I/O ports, and a program that uses `INP` or `OUT` does not compile for them.
 
 ```forth
 : MAIN  5 INP . ;

@@ -39,7 +39,7 @@ A float's bits are IEEE's: the sign, then the exponent, then the fraction, the h
 
 - **`f32`, on the data stack:** two cells, the high 16 bits on top, sign-extended to the cell's width, the low 16 bits under them. 1.0 (3F800000h) is `0 $3F80`, the high cell on top. With 24-bit or 32-bit cells (the eZ80, the 68000), the cells hold only 16 bits each.
 - **`f64`, on the data stack:** four cells of 16 bits each, the highest on top, sign-extended: `x0 x1 x2 x3`, x0 the lowest 16 bits.
-- **In memory** (`F!` `F@` `F,` `FVARIABLE`): the same cells as `2!` stores a double, the highest first, each in the processor's byte order. A float takes two cells: 4 bytes with 16-bit cells, 6 on the eZ80, 8 on the 68000. On the Z80, 1.0 is the bytes `80 3F 00 00`, neither a big-endian nor a little-endian float; on the LH5801 `3F 80 00 00`; on the 6502 and the 8086 `80 3F 00 00`, as on the Z80; on the eZ80 `80 3F 00 00 00 00`; on the 68000 `00 00 3F 80 00 00 00 00`. A float's memory is to be read with `F@`.
+- **In memory** (`F!` `F@` `F,` `FVARIABLE`): the same cells as `2!` stores a double, the highest first, each in the processor's byte order. A float takes two cells: 4 bytes with 16-bit cells, 6 on the eZ80, 8 on the 68000. On the Z80, 1.0 is the bytes `80 3F 00 00`, neither a big-endian nor a little-endian float; on the LH5801 `3F 80 00 00`; on the 6502, the 8086 and the HD61700 `80 3F 00 00`, as on the Z80; on the eZ80 `80 3F 00 00 00 00`; on the 68000 `00 00 3F 80 00 00 00 00`. A float's memory is to be read with `F@`.
 - **On a float stack** (`f32-stack`, `f64-stack`): the same cells, laid out as they would be on the data stack, in a buffer of their own that grows down. A cell `(FSP)` holds the address of the top float.
 - **`bcd`:** BASIC's 8 bytes, 12 BCD digits with the exponent and the sign ([8.a-1.10](08a-1-g850-words.md#8a-110-basics-numbers)), on a stack below the return stack ([8.a](08a-g850.md)).
 
@@ -57,6 +57,7 @@ A float's bits are IEEE's: the sign, then the exponent, then the fraction, the h
 | LH5801 | `rt/lh5801/fadd.asm` `fmul.asm` `fdiv.asm` `fint.asm` `fconv.asm` `fcmp.asm` `fmath.asm`… | the floats in scratch memory, a byte at a time ([8.g](08g-lh5801.md)) |
 | 6502 | `rt/6502/fadd.asm` `fmul.asm` `fdiv.asm` `fint.asm` `fconv.asm` `fcmp.asm` `fmath.asm`… | the floats in the zero page, a byte at a time, X indexing the operand ([4.e](04e-6502.md)) |
 | 8086 | `rt/8086/fadd.asm` `fmul.asm` `fdiv.asm` `fint.asm` `fconv.asm` `fcmp.asm` `fmath.asm`… | the floats in pairs of registers (DX:AX, BX:CX); `MUL` and `DIV` for the significands ([4.f](04f-8086.md)) |
+| HD61700 | `rt/hd61700/fadd.asm` `fmul.asm` `fdiv.asm` `fint.asm` `fconv.asm` `fcmp.asm` `fmath.asm`… | the floats in registers, up to 8 bytes at a time; the multiplication and the division by shift and add, or subtract ([4.g](04g-hd61700.md)) |
 
 The comparisons have one routine of their own (`fcmp.asm`): `(FCMP)` `( r1 r2 -- n )` gives -1, 0 or 1 as r1 is below, equal to or above r2, and 2 when one of them is a NaN. `F=` is `(FCMP) 0=`, `F<` is `(FCMP) -1 =`, `F<=` is `(FCMP) 1+ 2 U<`, and so on.
 
@@ -68,7 +69,7 @@ A program includes only the routines it uses ([3](03-how-a-program-is-compiled.m
 
 Three files redefine every float word for `f64`, in Forth: `lib/float/f64.fs` (the pieces below), `f64-ops.fs` (`F+` `F-` `F*` `F/` and `(CMP)`) and `f64-words.fs` (the others). A float is taken apart into a record: its significand as four limbs (pieces of 16 bits, each in a cell, whatever the cell's width), its exponent, its sign and its kind (zero, finite, infinite or NaN). The words compute on the records, round and pack the result.
 
-The loops over the limbs are primitives, a routine of each processor (`rt/CPU/f64limb.asm`): `(N+)` `(N-)` add and subtract numbers of several limbs, `(N*S)` `(N*+)` `(N*-)` multiply them by one limb, `(N/S)` divides them by one, `(NSHL)` `(NSHR)` shift them, `(NCMP)` compares them, `(CLZ)` counts the zeros above a limb's top bit ([5.15](05-words.md#515-internal-names)). The 68000 multiplies and divides with `MULU` and `DIVU`, the eZ80 with `MLT`, the 8086 with `MUL` and `DIV`; the Z80, the LH5801 and the 6502, which cannot multiply, by shift and add. `(N/S)` divides a byte at a time when the divisor is below 256, as when printing in decimal.
+The loops over the limbs are primitives, a routine of each processor (`rt/CPU/f64limb.asm`): `(N+)` `(N-)` add and subtract numbers of several limbs, `(N*S)` `(N*+)` `(N*-)` multiply them by one limb, `(N/S)` divides them by one, `(NSHL)` `(NSHR)` shift them, `(NCMP)` compares them, `(CLZ)` counts the zeros above a limb's top bit ([5.15](05-words.md#515-internal-names)). The 68000 multiplies and divides with `MULU` and `DIVU`, the eZ80 with `MLT`, the 8086 with `MUL` and `DIV`; the Z80, the LH5801, the 6502 and the HD61700, which cannot multiply, by shift and add. `(N/S)` divides a byte at a time when the divisor is below 256, as when printing in decimal.
 
 The comparisons of `f64` are Forth too: `(CMP)` `( r1 r2 -- n )` gives -1, 0, 1 or 2, like `(FCMP)`.
 
@@ -100,29 +101,29 @@ The compiler computes floats as the machine would, with the same bits:
 
 The time of each word, in each format, on each processor's simulator ([8](08-platforms.md#84-simulators)): T-states on the Z80 (8 MHz on the PC-G850VS: 8,000 T-states take 1 ms), cycles on the others. Each is the time of the word alone, the operands already on the stack, with pkforth's default options.
 
-| Word | Format | Z80 | eZ80 | 68000 | LH5801 | 6502 | 8086 |
-|---|---|---|---|---|---|---|---|
-| `F+` | `f32` | 621 | 229 | 1,122 | 4,719 | 827 | 1,136 |
-| | `f32-stack` | 1,005 | 313 | 1,280 | 4,846 | 1,037 | 1,235 |
-| | `f64` | 13,603 | 6,264 | 1,796 | 28,632 | 14,113 | 7,814 |
-| | `f64-stack` | 14,456 | 6,717 | 2,568 | 30,952 | 15,092 | 8,491 |
-| `F*` | `f32` | 1,962 | 606 | 1,088 | 8,933 | 2,119 | 1,280 |
-| | `f32-stack` | 2,346 | 690 | 1,246 | 9,060 | 2,370 | 1,379 |
-| | `f64` | 36,510 | 12,284 | 2,798 | 104,884 | 22,917 | 11,565 |
-| | `f64-stack` | 37,363 | 12,737 | 3,570 | 107,204 | 23,876 | 12,242 |
-| `F/` | `f32` | 3,048 | 814 | 2,332 | 18,639 | 3,662 | 1,558 |
-| | `f32-stack` | 3,432 | 898 | 2,490 | 18,766 | 3,839 | 1,657 |
-| | `f64` | 53,255 | 22,372 | 5,782 | 151,144 | 35,568 | 16,011 |
-| | `f64-stack` | 54,108 | 22,825 | 6,554 | 153,464 | 36,495 | 16,688 |
-| `F<` | `f32` | 452 | 155 | 292 | 777 | 462 | 332 |
-| | `f32-stack` | 679 | 186 | 270 | 814 | 588 | 256 |
-| | `f64` | 2,590 | 2,470 | 404 | 5,735 | 2,046 | 1,664 |
-| | `f64-stack` | 3,165 | 2,779 | 852 | 7,273 | 2,716 | 1,973 |
-| `FSWAP` | `f32` | 92 | 37 | 88 | 329 | 86 | 137 |
-| | `f32-stack` | 442 | 227 | 404 | 1,353 | 578 | 339 |
+| Word | Format | Z80 | eZ80 | 68000 | LH5801 | 6502 | 8086 | HD61700 |
+|---|---|---|---|---|---|---|---|---|
+| `F+` | `f32` | 621 | 229 | 1,122 | 4,719 | 827 | 1,136 | 1,702 |
+| | `f32-stack` | 1,005 | 313 | 1,280 | 4,846 | 1,037 | 1,235 | 1,883 |
+| | `f64` | 13,603 | 6,264 | 1,796 | 28,632 | 14,113 | 7,814 | 13,907 |
+| | `f64-stack` | 14,456 | 6,717 | 2,568 | 30,952 | 15,092 | 8,491 | 14,805 |
+| `F*` | `f32` | 1,962 | 606 | 1,088 | 8,933 | 2,119 | 1,280 | 3,574 |
+| | `f32-stack` | 2,346 | 690 | 1,246 | 9,060 | 2,370 | 1,379 | 3,755 |
+| | `f64` | 36,510 | 12,284 | 2,798 | 104,884 | 22,917 | 11,565 | 37,468 |
+| | `f64-stack` | 37,363 | 12,737 | 3,570 | 107,204 | 23,876 | 12,242 | 38,366 |
+| `F/` | `f32` | 3,048 | 814 | 2,332 | 18,639 | 3,662 | 1,558 | 5,609 |
+| | `f32-stack` | 3,432 | 898 | 2,490 | 18,766 | 3,839 | 1,657 | 5,781 |
+| | `f64` | 53,255 | 22,372 | 5,782 | 151,144 | 35,568 | 16,011 | 54,669 |
+| | `f64-stack` | 54,108 | 22,825 | 6,554 | 153,464 | 36,495 | 16,688 | 55,567 |
+| `F<` | `f32` | 452 | 155 | 292 | 777 | 462 | 332 | 550 |
+| | `f32-stack` | 679 | 186 | 270 | 814 | 588 | 256 | 522 |
+| | `f64` | 2,590 | 2,470 | 404 | 5,735 | 2,046 | 1,664 | 2,712 |
+| | `f64-stack` | 3,165 | 2,779 | 852 | 7,273 | 2,716 | 1,973 | 3,149 |
+| `FSWAP` | `f32` | 92 | 37 | 88 | 329 | 86 | 137 | 0 |
+| | `f32-stack` | 442 | 227 | 404 | 1,353 | 578 | 339 | 360 |
 
-- **The float stack** costs most where the data stack is fastest: on the Z80, whose data stack is its hardware stack, `F+` takes 60% longer on a float stack; on the eZ80 40%, on the 6502 25%, on the 68000 15%, on the 8086 9%, on the LH5801 3%. Moving floats (`FSWAP` `FDUP` `FOVER`) costs 2.5 to 6 times more there than on the data stack.
-- **Double precision** is 4 to 27 times slower than single precision on the Z80, the eZ80, the LH5801, the 6502 and the 8086: the most on the Z80 and the eZ80, whose single-precision routines are quick; the least on the LH5801, whose single precision is already slow. On the 68000, whose double-precision arithmetic is in assembly, it is 1.4 to 2.6 times slower.
+- **The float stack** costs most where the data stack is fastest: on the Z80, whose data stack is its hardware stack, `F+` takes 60% longer on a float stack; on the eZ80 40%, on the 6502 25%, on the 68000 15%, on the HD61700 11%, on the 8086 9%, on the LH5801 3%. Moving floats (`FSWAP` `FDUP` `FOVER`) costs 2.5 to 6 times more there than on the data stack; on the HD61700, `FSWAP` on the data stack is a change of registers, and often costs nothing.
+- **Double precision** is 4 to 27 times slower than single precision on the Z80, the eZ80, the LH5801, the 6502, the 8086 and the HD61700: the most on the Z80 and the eZ80, whose single-precision routines are quick; the least on the LH5801, whose single precision is already slow. On the 68000, whose double-precision arithmetic is in assembly, it is 1.4 to 2.6 times slower.
 - **Printing.** On the Z80, `F.` takes about 160,000 T-states (20 ms) in double precision, and `>FLOAT` about 225,000 for 17 digits.
 - **BASIC's numbers**, on the PC-G850VS: `F+` takes 4,700 to 9,000 T-states ([8.a-1.10](08a-1-g850-words.md#8a-110-basics-numbers)).
 
@@ -140,7 +141,7 @@ A program includes only the routines it uses. On the Z80:
 - `>FLOAT`, whose exact conversion is in Forth, adds about 3,000 bytes.
 - By default, each float word is inline: 9 to 20 bytes around the call to its routine. With `--size` (Z80 platforms only), it is a 3-byte call ([10.a](10a-z80.md)).
 - `f32-stack` adds the float stack's words, about 400 bytes for a program that uses most of them; `f64-stack` about 300.
-- On each processor, a program that uses `F+` `F-` `F*` `F/` `F<` and `F=`, without printing, takes 1,800 bytes on the Z80, 2,450 on the eZ80, 1,700 on the 68000, 3,000 on the LH5801 and 2,800 on the 6502 with `f32`; 5,000, 9,150, 2,650, 8,750 and 11,150 with `f64`. The 8086's code is the shortest of the 16-bit processors': 13 % smaller than the Z80's on a program of these operations, with both formats.
+- On each processor, a program that uses `F+` `F-` `F*` `F/` `F<` and `F=`, without printing, takes 1,800 bytes on the Z80, 2,450 on the eZ80, 1,700 on the 68000, 3,000 on the LH5801 and 2,800 on the 6502 with `f32`; 5,000, 9,150, 2,650, 8,750 and 11,150 with `f64`. The HD61700's takes 5 % less than the Z80's with `f32`, 2 % less with `f64`. The 8086's code is the shortest of the 16-bit processors': 13 % smaller than the Z80's on a program of these operations, with both formats.
 
 ## 6.8 How the floats are tested
 
