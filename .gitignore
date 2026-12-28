@@ -8,6 +8,9 @@
 /Sharp-PC-G850VS/roms/*.bin
 /Sharp-PC-G850VS/roms/*.png
 
+# Casio ROM images: not distributable either
+/Casio-Z-1GR/roms/*.bin
+
 # The manual (a download link is in Sharp-PC-G850VS/research/README.md)
 /Sharp-PC-G850VS/research/*.pdf
 
