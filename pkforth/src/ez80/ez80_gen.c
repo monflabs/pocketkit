@@ -246,10 +246,10 @@ static void ir_index(E *e, Def *d, int i)
     ELoop *li = &e->loops[d->code.a[i].a];
     int r, k = i + 1, off = 0, p, used;
     char at[16];
-    if (!li->in_bc) { cell_load(e, idx_off(e, d->code.a[i].a)); return; }
+    if (!li->in_bc && !li->idx_iy) { cell_load(e, idx_off(e, d->code.a[i].a)); return; }
     materialize(e);
     if (nvs >= VS_MAX - 1) vg_spill_bottom(&e->b);
-    if (!li->in_iy) { vpush_reg(R_BC); return; }
+    if (!li->in_iy && !li->idx_iy) { vpush_reg(R_BC); return; }
     if (k < d->code.n && d->code.a[k].op == I_PRIM && d->code.a[k].a == P_CELLPLUS) { off = 3; k++; }
     p = k < d->code.n && d->code.a[k].op == I_PRIM ? (int)d->code.a[k].a : -1;
     snprintf(at, sizeof at, "(iy+%d)", off);
@@ -279,9 +279,9 @@ static void ir_index(E *e, Def *d, int i)
         vdrop();
         return;
     }
-    e->b.skip_ops = 0;
     r = get_free(e, 0, 0);
-    ins(e, "push    iy"); ins(e, "pop     %s", rn[r]);
+    ins(e, "lea     %s, iy+%d", rn[r], off);
+    e->b.skip_ops = off ? 1 : 0;
     vpush_reg(r);
 }
 
@@ -391,6 +391,25 @@ static void ir_do(E *e, Ir *x)
         return;
     }
     li->down = 0;
+    if (li->idx_iy && !li->lim_const) { li->idx_iy = 0; li->no_iy = e->again = 1; }
+    if (li->idx_iy) {
+        if (idx->kind == IT_CONST) ins(e, "ld      iy, %s", val_expr(e, idx->v));
+        else { ins(e, "push    %s", rn[idx->r]); ins(e, "pop     iy"); }
+        e->iy_ok = 0;
+        e->iy_loop = li;
+        vdrop();
+        if (test) {
+            s = idx->kind == IT_CONST ? 0 : (vpush_reg(idx->r), pair(e, 0, 1, 0));
+            ins(e, "or      a"); ins(e, "sbc     hl, %s", rn[s]); ins(e, "add     hl, %s", rn[s]);
+            vdrop();
+        }
+        vdrop();
+        if (test) {
+            e->b.flags_live++; to_label(e, x->c); e->b.flags_live--;
+            jump(e, "z", x->c);
+        }
+        return;
+    }
     if (li->in_bc && !bc_for_index(e)) li->in_bc = 0;
     if (li->in_bc) {
         idx = top(0);
@@ -422,7 +441,10 @@ static void ir_loop(E *e, Ir *x)
     int hl_live, k, step = li->step ? li->step : 1;
     to_label(e, x->b);
     hl_live = refs(R_HL) > 0;
-    if (li->in_iy) { ins(e, "lea     iy, iy+%d", step); e->iy_loop = NULL; }
+    if (li->in_iy || li->idx_iy) {
+        if (step == 1) ins(e, "inc     iy"); else ins(e, "lea     iy, iy+%d", step);
+        e->iy_loop = NULL;
+    }
     if (li->in_iy || li->in_bc) e->b.reserved &= ~(1 << R_BC);
     if (li->count && li->in_bc) {
         if (li->count > 256) { ins(e, "dec     c"); jump(e, "nz", x->b); }
@@ -436,9 +458,10 @@ static void ir_loop(E *e, Ir *x)
         jump(e, "nz", x->b);
         return;
     }
-    if (li->in_iy || (li->down && li->in_bc)) {
+    if (li->in_iy || li->idx_iy || (li->down && li->in_bc)) {
+        if (li->idx_iy) ins(e, "ld      bc, %s", val_expr(e, li->lim));
         if (hl_live) ins(e, "push    hl");
-        if (li->in_iy) { ins(e, "push    iy"); ins(e, "pop     hl"); ins(e, "or      a"); ins(e, "sbc     hl, bc"); }
+        if (!li->down) { ins(e, "lea     hl, iy+0"); ins(e, "or      a"); ins(e, "sbc     hl, bc"); }
         else { ins(e, "dec     bc"); ins(e, "or      a"); ins(e, "sbc     hl, hl"); ins(e, "adc     hl, bc"); }
         if (hl_live) ins(e, "pop     hl");
         jump(e, "nz", x->b);
@@ -519,6 +542,7 @@ static int label_is(const char *l, const char *name)
  *   push TOS, pop TOS                  -> nothing
  *   pop TOS, push TOS                  -> ld hl, (ix+0)
  *   push TOS, ld hl, X, pop DE         -> ex de, hl / ld hl, X      (X: a number or label)
+ *   ld hl, X, ex de, hl, ld hl, Y      -> ld de, X / ld hl, Y
  *   jp cc, L / ret / L:                -> ret ncc / L:               (a return on a condition)
  */
 static void peephole(Lines *ls)
@@ -556,6 +580,14 @@ static void peephole(Lines *ls)
                     line_kill(ls, c[1]);
                     changed = 1;
                 }
+            } else if (n >= 3 && !strncmp(line_op(ls->a[c[0]]), "ld      hl, ", 12) && is(ls->a[c[1]], "ex      de, hl")
+                       && !strncmp(line_op(ls->a[c[2]]), "ld      hl, ", 12) && !strstr(line_op(ls->a[c[2]]), "(hl")) {
+                Buf t = { 0 };
+                buf_printf(&t, "        ld      de, %s", line_op(ls->a[c[0]]) + 12);
+                lines_set(ls, c[0], t.s);
+                buf_free(&t);
+                line_kill(ls, c[1]);
+                changed = 1;
             } else if (n >= 5 && is(ls->a[c[0]], "lea     ix, ix-3") && is(ls->a[c[1]], "ld      (ix+0), hl")
                        && !strncmp(line_op(ls->a[c[2]]), "ld      hl, ", 12) && !strchr(line_op(ls->a[c[2]]), '(')
                        && is(ls->a[c[3]], "ld      de, (ix+0)") && is(ls->a[c[4]], "lea     ix, ix+3")) {
@@ -609,6 +641,21 @@ static void expand_body(E *e, const char *body, Buf *out)
     e->b.out = saved;
 }
 
+/* the same loop, but for the loops of its own that its body has (BEGIN ... UNTIL): its index may be
+ * in IY, when the body does not use IY and the limit is a constant */
+static int iy_loop_ok(Def *d, int i)
+{
+    int id = d->code.a[i].a, j;
+    for (j = i + 1; j < d->code.n; j++) {
+        Ir *x = &d->code.a[j];
+        if (x->op == I_LOOP && x->a == id) return 1;
+        if (x->op == I_PLOOP || x->op == I_DO || x->op == I_CALL || x->op == I_RPUSH || x->op == I_RPOP || x->op == I_RFETCH) return 0;
+        if (x->op == I_LOOPI && x->a != id) return 0;
+        if (x->op == I_PRIM && (x->a == P_EXECUTE || x->a == P_CATCH)) return 0;
+    }
+    return 0;
+}
+
 static void gen_word(E *e, Word *w)
 {
     Def *d = w->def;
@@ -636,6 +683,7 @@ static void gen_word(E *e, Word *w)
             li->step = step[d->code.a[i].a];
             li->in_iy = li->in_bc && li->step && !li->no_iy;
             li->down = loop_end(d, i) >= 0 && !loop_uses_i(d, i);
+            li->idx_iy = !li->in_bc && !li->no_iy && !li->down && iy_loop_ok(d, i);
         }
         buf_free(&body);
         e->iy_changed = e->again = e->frame_used = 0;

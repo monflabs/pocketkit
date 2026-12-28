@@ -17,7 +17,8 @@ typedef struct {
     int in_bc;                  /* the index is in BC (an innermost loop whose body calls no word) */
     int step;                   /* the loop runs on an address: what LOOP adds; else 0 */
     int in_iy;                  /* that address is in IY, and BC holds the count or the limit */
-    int no_iy;                  /* it cannot be: the body uses IY */
+    int idx_iy;                 /* the index (or that address) is in IY, BC is free, the limit is a constant */
+    int no_iy;                  /* neither can be: the body uses IY */
     int down;                   /* the body does not read the index: a count goes down to 0 */
     int count;                  /* the count is this constant, 1 to 65536: B, or C and B, hold it; else 0 */
 } ELoop;
