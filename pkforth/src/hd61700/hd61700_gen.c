@@ -204,6 +204,7 @@ static void ir_loop(H *g, Ir *x)
     vg_to_label(&g->b, x->b);
     r = hcell_get(g, ci, T0);
     ins(g, "%s     $%d,$%d", g->loops[x->a].down ? "SBW" : "ADW", r, ONE);
+    if (g->loops[x->a].step == 2) ins(g, "ADW     $%d,$%d", r, ONE);
     if (ci->reg < 0) {
         hcell_set(g, ci, r);
         if (g->loops[x->a].down) ins(g, "ANCW    $%d,$%d", r, r);
@@ -283,6 +284,13 @@ static void h_ir(Gen *gb, Def *d, int i)
 }
 
 /* ---------------------------------------------------------------- words */
+
+/* Any loop may run on an address: its index is a cell like the others. With --size (ctx), one with
+ * a constant limit: the others would need more code before DO. */
+static int address_ok(Def *d, int i, void *ctx)
+{
+    return !*(int *)ctx || (i >= 2 && d->code.a[i - 1].op == I_LIT && d->code.a[i - 2].op == I_LIT);
+}
 
 /* the uses of the word's cells: 8 times as many a loop deeper */
 static void weigh_cells(H *g)
@@ -400,12 +408,15 @@ static void gen_word(H *g, Word *w)
     Def *d = w->def;
     Buf body = { 0 }, full = { 0 };
     Lines ls = { 0 };
-    int i;
+    int i, *step;
     g->b.w = w;
     g->d = d;
     g->b.wl = gen_word_label(&g->b, w);
+    step = ptr_loops(d, g->b.p->opt_size, address_ok, &g->b.p->opt_size);
     g->cells = xcalloc((size_t)(d->nslots + 2 * d->nloops) + 1, sizeof(HCell));
     g->loops = xcalloc((size_t)d->nloops + 1, sizeof(HLoop));
+    for (i = 0; i < d->nloops; i++) g->loops[i].step = step[i];
+    free(step);
     weigh_cells(g);
     gen_body(g, 1, &body);
     if (d->nslots + d->nloops && body.s && (strstr(body.s, "CAL ") || strstr(body.s, MARK_CODE))) {

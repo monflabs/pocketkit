@@ -21,6 +21,7 @@ typedef struct {
 
 typedef struct {
     int down;                   /* the body does not read the index: a count goes down to 0 */
+    int step;                   /* the loop runs on an address: what LOOP adds; else 0 */
 } HLoop;
 
 typedef struct {
