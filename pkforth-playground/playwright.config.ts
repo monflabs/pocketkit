@@ -1,0 +1,11 @@
+import { defineConfig } from '@playwright/test'
+
+// The browser tests run on the built page (npm run build), at its published path.
+const url = 'http://127.0.0.1:4179/pocketkit/playground/'
+
+export default defineConfig({
+  testDir: 'tests/browser',
+  use: { baseURL: url },
+  projects: [{ name: 'chrome', use: { channel: 'chrome' } }],
+  webServer: { command: 'npx vite preview --host 127.0.0.1 --port 4179 --strictPort', url },
+})

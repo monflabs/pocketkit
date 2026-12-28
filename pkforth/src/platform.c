@@ -434,6 +434,32 @@ const Platform *platform_find(const char *name)
     return NULL;
 }
 
+/* ---- the machine selected, and --playground */
+
+static const Platform *selected;
+static int with_playground;
+
+/* the playground's modules for the machine pl: none if it is not a plain one */
+static const EmbeddedDir *playground_of(const Platform *pl)
+{
+    char dir[64];
+    if (strcmp(pl->name, pl->cpu->family)) return embedded_dir("");
+    snprintf(dir, sizeof dir, "rt/%s/playground", pl->cpu->family);
+    return embedded_dir(dir);
+}
+
+int platform_select(const Platform *pl, int playground)
+{
+    selected = pl;
+    with_playground = playground;
+    return !playground || playground_of(pl)->n > 0;
+}
+
+const EmbeddedDir *platform_playground(void)
+{
+    return with_playground ? playground_of(selected) : embedded_dir("");
+}
+
 /* ---- the embedded files */
 
 const EmbeddedDir *embedded_dir(const char *dir)
@@ -491,13 +517,31 @@ int module_provides(const EmbeddedFile *m, const char *name)
     return 0;
 }
 
-int platform_provides(const Platform *pl, const char *name)
+static int dir_provides(const EmbeddedDir *rt, const char *name)
 {
-    const EmbeddedDir *rt = platform_rt(pl);
     int j;
     for (j = 0; j < rt->n; j++)
         if (module_provides(&rt->files[j], name)) return 1;
     return 0;
+}
+
+int platform_provides(const Platform *pl, const char *name)
+{
+    return dir_provides(platform_rt(pl), name) || (pl == selected && dir_provides(platform_playground(), name));
+}
+
+static int text_defines(const char *t, const char *name);
+
+/* add ", or with --playground" to a list of targets, if that option gives the selected machine
+ * the word or the routine name */
+static void playground_hint(const char *name, char *buf, size_t size)
+{
+    const EmbeddedDir *rt;
+    const EmbeddedFile *lib = embedded_file("lib/playground", "prelude.fs");
+    size_t len = strlen(buf);
+    if (!selected || with_playground || !(rt = playground_of(selected))->n) return;
+    if (dir_provides(rt, name) || (lib && text_defines(lib->text, name)))
+        snprintf(buf + len, size - len, ", or with --playground");
 }
 
 const char *platforms_providing(const char *name, char *buf, size_t size)
@@ -514,6 +558,7 @@ const char *platforms_providing(const char *name, char *buf, size_t size)
         len = strlen(buf);
         if (len + 1 >= size) break;
     }
+    playground_hint(name, buf, size);
     return buf;
 }
 
@@ -553,5 +598,6 @@ const char *platforms_defining(const char *name, char *buf, size_t size)
         snprintf(buf + len, size - len, "%s%s", n++ ? " or " : "--target ", platforms[i]->name);
         len = strlen(buf);
     }
+    if (n) playground_hint(name, buf, size);
     return n ? buf : NULL;
 }

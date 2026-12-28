@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>pkforth playground</title>
+    <style>
+      body { font: 14px system-ui; margin: 1rem; display: grid; gap: 0.5rem; grid-template-columns: 1fr 1fr; }
+      header, #status { grid-column: 1 / -1; }
+      textarea, pre { font: 13px ui-monospace, monospace; height: 60vh; margin: 0; padding: 0.5rem; border: 1px solid #999; overflow: auto; box-sizing: border-box; }
+      #console { white-space: pre-wrap; }
+      #asm { grid-column: 1 / -1; height: 25vh; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <button id="run">Execute</button>
+      <button id="stop">Stop</button>
+    </header>
+    <textarea id="source" spellcheck="false" aria-label="Forth program"></textarea>
+    <pre id="console" tabindex="0" aria-label="Console"></pre>
+    <div id="status" role="status"></div>
+    <pre id="asm" aria-label="Assembly"></pre>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -17,7 +17,7 @@
 #ifdef _WIN32
 #include <process.h>
 #include <io.h>
-#else
+#elif !defined(__EMSCRIPTEN__)
 #include <spawn.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -107,6 +107,15 @@ static char *load_file_url(const char *url, char **name, int *missing, const cha
 
 /* ---- http:// and https://, by curl ---- */
 
+#ifdef __EMSCRIPTEN__           /* the playground's pkforth: no other program to run */
+static char *load_http(const char *url, char **name, int *missing, const char **why)
+{
+    (void)url; (void)name; (void)missing;
+    *why = "reading a URL is not possible in the playground";
+    return NULL;
+}
+#else
+
 /* run argv[0], found on the PATH, without a shell: its exit status, -1 if it cannot be run */
 static int run(char *const argv[])
 {
@@ -180,6 +189,7 @@ static char *load_http(const char *url, char **name, int *missing, const char **
     if (t) *name = xstrdup(url);
     return t;
 }
+#endif
 
 /* ---- the protocols ---- */
 

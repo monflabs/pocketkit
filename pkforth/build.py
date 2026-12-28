@@ -123,7 +123,7 @@ def files(pattern):
 
 def ensure_pkforth():
     # every processor's and machine's runtime modules and preludes; embed groups them by folder
-    embeds = files("rt/*/*.asm") + files("rt/*/targets/*/*.asm") + files("lib/*.fs") + files("lib/float/*.fs") + files("lib/targets/*/*.fs")
+    embeds = files("rt/*/*.asm") + files("rt/*/targets/*/*.asm") + files("rt/*/playground/*.asm") + files("lib/*.fs") + files("lib/float/*.fs") + files("lib/targets/*/*.fs") + files("lib/playground/*.fs")
     if stale(EMBED, files("tools/embed.c")):
         compile(os.path.join(HERE, "tools", "embed"), files("tools/embed.c"))
     # a new or removed file changes the list: kept next to embedded.c to notice it
@@ -139,7 +139,7 @@ def ensure_pkforth():
 
 
 def ensure_z80sim():
-    if stale(Z80SIM, files("tools/z80sim.c")):
+    if stale(Z80SIM, files("tools/z80sim.c") + files("tools/simapi.h")):
         compile(os.path.join(HERE, "tools", "z80sim"), files("tools/z80sim.c"))
     return Z80SIM
 

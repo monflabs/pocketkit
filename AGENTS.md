@@ -1,6 +1,6 @@
 # Instructions for AI agents: the pocketkit repository
 
-The documentation and three projects for the Sharp PC-G850V / PC-G850VS pocket computer:
+The documentation and the projects for the Sharp PC-G850V / PC-G850VS pocket computer:
 
 - `docs/`: the documentation, published as it is on GitHub Pages with docsify (https://monflabs.github.io/pocketkit/): the introduction, `cli/` (the `pocket` command), `g850/` (the kit's ROM developer guide) and `pkforth/` (pkforth's guide).
   - Pages serves `docs/` only: link to the repository's other files by their GitHub URL.
@@ -12,6 +12,10 @@ The documentation and three projects for the Sharp PC-G850V / PC-G850VS pocket c
   - Its resources are copied from the kit and `docs/` by `npm run sync`: edit those, never `pocketkit/resources/`.
   - Its project templates (`pocketkit/templates/g850/`) hold their own AGENTS.md and skills, written for the `pocket` commands: when a kit skill changes, update them too.
   - Test it with `npm test` in `pocketkit/`.
+
+- `pkforth-playground/`: pkforth and its simulators in the browser, a static page published next to the docs (its README has the commands, `PLAN.md` the plan and what is done).
+  - The WebAssembly files and the built page are never committed: `npm run wasm` and `npm run build` make them.
+  - `pkforth/tools/simapi.h` is what the page calls in a simulator: run the playground's `npm test` after a change to a simulator, `simapi.h` or `--playground`.
 
 Before writing, testing or deploying code for the machine, read and follow the kit's instructions for AI agents, [`Sharp-PC-G850VS/AGENTS.md`](Sharp-PC-G850VS/AGENTS.md). Its paths are relative to `Sharp-PC-G850VS/`.
 

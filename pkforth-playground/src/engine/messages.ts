@@ -1,0 +1,34 @@
+// The messages between the page and its two workers. Each has the id of its compile or run:
+// the page ignores those of a compile or a run that another has replaced.
+
+export type Target = 'z80'
+
+export interface CompileRequest {
+  id: number
+  target: Target
+  options: string[] // pkforth's options, besides --target and --playground
+  files: Record<string, string> // by path; main.fs is compiled
+}
+
+export interface CompileResult {
+  id: number
+  ok: boolean
+  asm: string
+  bin: Uint8Array<ArrayBuffer>
+  messages: string[] // what pkforth said: file:line:col: error: message
+  ms: number
+}
+
+export type ToRunWorker =
+  | { type: 'run'; id: number; target: Target; bin: Uint8Array<ArrayBuffer> }
+  | { type: 'keys'; id: number; bytes: number[] }
+  | { type: 'stop'; id: number }
+  | { type: 'ack'; id: number } // the page has taken an output
+
+export type HowEnded = 'returned' | 'stopped' | 'error'
+
+export type FromRunWorker =
+  | { type: 'output'; id: number; bytes: Uint8Array<ArrayBuffer> }
+  | { type: 'waiting'; id: number; cycles: number }
+  | { type: 'progress'; id: number; cycles: number }
+  | { type: 'ended'; id: number; how: HowEnded; message: string; cycles: number; ms: number }

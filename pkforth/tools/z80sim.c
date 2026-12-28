@@ -6,6 +6,9 @@
  *     --max N          stop after N T-states (default 4000000000)
  *     --dump ADDR LEN  after the run, print LEN bytes of memory from ADDR (repeatable)
  *     --in TEXT        console input: IN A,(1) returns its bytes, then 0
+ *     --keys TEXT      the same for a program compiled with --playground, which can wait for a
+ *                      key: IN A,(2) returns 1 if a byte is left, else 0; IN A,(3) the same, and
+ *                      ends the run if there is none
  *
  * Memory starts as zeros, with a HALT (76h) at 0000h. The program is called like a
  * subroutine: its return address 0000h is on a small stack below 0100h, so the program's
@@ -13,7 +16,7 @@
  * ports read FFh and ignore writes. There are no interrupts.
  *
  * At the end, on stderr:
- *   z80sim: returned states=N        (or "halt at XXXXh", "timeout at XXXXh")
+ *   z80sim: returned states=N        (or "halt at", "timeout at" or "waiting for input at XXXXh")
  * N counts the program's T-states up to its final return: the RET (or other jump) to the
  * HALT at 0000h is not counted, as in a CALL's view of the time spent in a subroutine.
  *   dump XXXX HEXBYTES               one line per --dump
@@ -28,6 +31,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
+#include "simapi.h"      /* the console, and the functions the playground calls */
 
 /* ================================================================ the CPU */
 
@@ -42,7 +46,6 @@ typedef struct {
     uint8_t i, r, iff1, iff2, im, halted;
     uint16_t halt_at;
     uint64_t t;
-    const unsigned char *in;
     uint8_t m[65536];
 } Z80;
 
@@ -537,15 +540,67 @@ static void step(Z80 *z)
 
 static uint8_t port_in(Z80 *z, uint16_t port)
 {
-    if ((port & 255) == 1) return (z->in && *z->in) ? *z->in++ : 0;
+    (void)z;
+    switch (port & 255) {
+    case 1: return (uint8_t)con_get();
+    case 2: if (con_keyboard) return (uint8_t)con_ready(); break;
+    case 3: if (con_keyboard) return (uint8_t)con_wait(); break;
+    }
     return 0xFF;
 }
 
 static void port_out(Z80 *z, uint16_t port, uint8_t v)
 {
     (void)z;
-    if ((port & 255) == 1) putchar(v);
+    if ((port & 255) == 1) con_put(v);
 }
+
+/* ---------------------------------------------------------------- running a program */
+
+static Z80 zz;
+static uint64_t t_before, t_last;       /* T-states before the last two instructions */
+
+/* call the program at org, as a subroutine that returns to the HALT at 0000h */
+static void start(Z80 *z, uint16_t org)
+{
+    tables();
+    z->m[0] = 0x76;
+    z->sp = 0x0100;
+    push(z, 0x0000);
+    z->pc = org;
+    z->a = 0xFF; z->f = 0xFF;
+}
+
+/* run until the program ends, T-state max is reached or the console wants a stop */
+static int run(Z80 *z, uint64_t max)
+{
+    con_stop = 0;
+    while (!z->halted && z->t < max && !con_stop) { t_before = t_last; t_last = z->t; step(z); }
+    if (z->halted && z->halt_at == 0) { z->t = t_before; return SIM_RETURNED; }     /* without the return and the HALT */
+    return z->halted ? SIM_ERROR : con_stop ? con_stop : SIM_SLICE;
+}
+
+#ifdef SIM_LIBRARY
+
+int sim_load(const unsigned char *program, int size)
+{
+    if (size < 0 || size > 0x10000 - 0x100) return 0;
+    memcpy(zz.m + 0x100, program, (size_t)size);
+    start(&zz, 0x100);
+    return 1;
+}
+
+int sim_run(double cycles) { return run(&zz, zz.t + (uint64_t)cycles); }
+double sim_cycles(void) { return (double)zz.t; }
+
+const char *sim_message(void)
+{
+    static char msg[40];
+    snprintf(msg, sizeof msg, "HALT at %04Xh", zz.halt_at);
+    return msg;
+}
+
+#else
 
 /* ---------------------------------------------------------------- main */
 
@@ -559,25 +614,25 @@ static long parse_num(const char *s)
 
 static void usage(void)
 {
-    fputs("usage: z80sim [--org ADDR] [--max N] [--dump ADDR LEN]... [--in TEXT] prog.bin\n", stderr);
+    fputs("usage: z80sim [--org ADDR] [--max N] [--dump ADDR LEN]... [--in TEXT | --keys TEXT] prog.bin\n", stderr);
     exit(2);
 }
 
 int main(int argc, char **argv)
 {
-    static Z80 zz;
     Z80 *z = &zz;
     const char *bin = NULL;
     long org = 0x100, dumps[32][2];
     unsigned long long max = 4000000000ULL;
-    int i, nd = 0;
+    int i, nd = 0, how;
     FILE *f;
     size_t n;
 
     for (i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--org") && i + 1 < argc) org = parse_num(argv[++i]);
         else if (!strcmp(argv[i], "--max") && i + 1 < argc) max = strtoull(argv[++i], NULL, 10);
-        else if (!strcmp(argv[i], "--in") && i + 1 < argc) z->in = (const unsigned char *)argv[++i];
+        else if (!strcmp(argv[i], "--in") && i + 1 < argc) con_text = (const unsigned char *)argv[++i];
+        else if (!strcmp(argv[i], "--keys") && i + 1 < argc) { con_text = (const unsigned char *)argv[++i]; con_keyboard = 1; }
         else if (!strcmp(argv[i], "--dump") && i + 2 < argc && nd < 32) {
             dumps[nd][0] = parse_num(argv[++i]);
             dumps[nd][1] = parse_num(argv[++i]);
@@ -592,20 +647,12 @@ int main(int argc, char **argv)
     n = fread(z->m + org, 1, (size_t)(0x10000 - org), f);
     fclose(f);
     (void)n;
-    tables();
-    z->m[0] = 0x76;                     /* HALT: where the program returns to */
-    z->sp = 0x0100;
-    push(z, 0x0000);
-    z->pc = (uint16_t)org;
-    z->a = 0xFF; z->f = 0xFF;
-    {
-        uint64_t before = 0, last = 0;         /* T-states before the last two instructions */
-        while (!z->halted && z->t < max) { before = last; last = z->t; step(z); }
-        if (z->halted && z->halt_at == 0) z->t = before;    /* without the return and the HALT */
-    }
+    start(z, (uint16_t)org);
+    how = run(z, max);
     fflush(stdout);
-    if (z->halted && z->halt_at == 0) fprintf(stderr, "z80sim: returned states=%llu\n", (unsigned long long)z->t);
-    else if (z->halted) fprintf(stderr, "z80sim: halt at %04Xh states=%llu\n", z->halt_at, (unsigned long long)z->t);
+    if (how == SIM_RETURNED) fprintf(stderr, "z80sim: returned states=%llu\n", (unsigned long long)z->t);
+    else if (how == SIM_ERROR) fprintf(stderr, "z80sim: halt at %04Xh states=%llu\n", z->halt_at, (unsigned long long)z->t);
+    else if (how == SIM_INPUT) fprintf(stderr, "z80sim: waiting for input at %04Xh states=%llu\n", z->pc, (unsigned long long)z->t);
     else fprintf(stderr, "z80sim: timeout at %04Xh states=%llu\n", z->pc, (unsigned long long)z->t);
     for (i = 0; i < nd; i++) {
         long k;
@@ -613,5 +660,7 @@ int main(int argc, char **argv)
         for (k = 0; k < dumps[i][1]; k++) fprintf(stderr, "%02X", z->m[(dumps[i][0] + k) & 0xFFFF]);
         fputc('\n', stderr);
     }
-    return z->halted && z->halt_at == 0 ? 0 : 1;
+    return how == SIM_RETURNED ? 0 : 1;
 }
+
+#endif

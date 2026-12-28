@@ -1,0 +1,24 @@
+{
+  "name": "pkforth-playground",
+  "private": true,
+  "version": "0.1.0",
+  "description": "pkforth in the browser: write Forth, see its assembly, run it on a simulator",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "wasm": "python3 scripts/wasm.py",
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test:engine": "vitest run tests/engine",
+    "test:browser": "playwright test",
+    "test": "npm run test:engine && npm run build && npm run test:browser"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

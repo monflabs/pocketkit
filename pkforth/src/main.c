@@ -40,6 +40,8 @@ static void usage(void)
           "  --fstack N       numbers on the float stack of --float f32-stack, f64-stack or bcd\n"
           "                   (default 16)\n"
           "  --no-break       no BREAK-key checks\n"
+          "  --playground     KEY, KEY?, ACCEPT and the other input words on the plain machines (z80...),\n"
+          "                   for the playground's page and for their emulators' --keys option\n"
           "  --size           smaller code: jr instead of jp where the target is in reach, floating-point\n"
           "                   words called instead of inline, table loops with a variable count not\n"
           "                   doubled (1 byte less per jump, 2 T-states more when a jr is taken)\n"
@@ -206,7 +208,7 @@ int main(int argc, char **argv)
     Analysis an;
     const char *in = NULL, *outname = NULL, *entry = NULL, *listing = NULL, *calcname = NULL;
     const Cpu *run_cpu = NULL;
-    int i, dump = 0, run = 0, dump_addr = -1, dump_len = 0;
+    int i, dump = 0, run = 0, playground = 0, dump_addr = -1, dump_len = 0;
     Loc nowhere = { NULL, 0, 0 };
 
     memset(&prog, 0, sizeof prog);
@@ -261,6 +263,7 @@ int main(int argc, char **argv)
             else { fprintf(stderr, "pkforth: --model %s: tiny or small\n", m); return 2; }
         }
         else if (!strcmp(a, "--no-break")) prog.brk_mode = 0;
+        else if (!strcmp(a, "--playground")) playground = 1;
         else if (!strcmp(a, "--size")) prog.opt_size = 1;
         else if (!strcmp(a, "--no-opt")) prog.opt = 0;
         else if (!strcmp(a, "--comments") && i + 1 < argc) {
@@ -297,6 +300,10 @@ int main(int argc, char **argv)
     }
     if (run_cpu && !run && run_cpu->level < prog.plat->cpu->level) run_cpu = NULL;  /* the machine has no less */
     cpu_select(run_cpu ? run_cpu : prog.plat->cpu);
+    if (!platform_select(prog.plat, playground)) {
+        fprintf(stderr, "pkforth: --playground is for the plain machines, such as --target z80: not for --target %s\n", prog.plat->name);
+        return 2;
+    }
     if (prog.model >= 0 && !cpu->segments) {
         fprintf(stderr, "pkforth: --model is for the 8086 family: --target %s compiles for %s\n", prog.plat->name, cpu->name);
         return 2;
@@ -360,6 +367,11 @@ int main(int argc, char **argv)
             compile_source(c);
         }
         if (own) {                                          /* the machine's own prelude */
+            lex_push_text(&c->lx, own->name, own->text);
+            compile_source(c);
+        }
+        if (playground) {
+            own = embedded_file("lib/playground", "prelude.fs");
             lex_push_text(&c->lx, own->name, own->text);
             compile_source(c);
         }

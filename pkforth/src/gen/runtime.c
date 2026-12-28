@@ -182,9 +182,10 @@ void gen_runtime(Gen *g)
     int i, j, k;
     gen_code_blocks(g);
     {
-        const EmbeddedDir *shared = cpu_rt(cpu), *own = platform_rt(pl);
+        const EmbeddedDir *shared = cpu_rt(cpu), *own = platform_rt(pl), *extra = platform_playground();
         for (j = 0; j < shared->n; j++) VEC_PUSH(mods, &shared->files[j]);
         for (j = 0; j < own->n; j++) VEC_PUSH(mods, &own->files[j]);
+        for (j = 0; j < extra->n; j++) VEC_PUSH(mods, &extra->files[j]);
     }
     body = xcalloc((size_t)mods.n + 1, sizeof *body);
     text = xcalloc((size_t)mods.n + 1, sizeof *text);

@@ -39,11 +39,16 @@ typedef struct Platform {
  * (or by the name of the target it is like):
  *   its runtime modules     rt/<cpu>/targets/<name>/, .asm    platform_rt()
  *   its own prelude         lib/targets/<name>/prelude.fs, compiled after lib/ (none if missing)
- *                                                               platform_lib() */
+ *                                                               platform_lib()
+ *
+ * --playground gives a plain machine, which has its processor's name (z80, 6502...), a
+ * keyboard: the modules of rt/<cpu>/playground/ and the words of lib/playground/prelude.fs. */
 
 extern const Platform *const platforms[];      /* NULL-terminated; the first one is the default */
 
 const Platform *platform_find(const char *name);   /* NULL if unknown (case-insensitive) */
+int platform_select(const Platform *pl, int playground);    /* the one to compile for; 0 if it has no --playground */
+const EmbeddedDir *platform_playground(void);       /* the modules of --playground: none without it */
 const EmbeddedDir *cpu_rt(const Cpu *c);            /* rt/<cpu>/: the modules its family shares */
 const EmbeddedDir *platform_rt(const Platform *pl); /* rt/<cpu>/targets/<name>/ */
 const EmbeddedFile *platform_lib(const Platform *pl);   /* lib/targets/<name>/prelude.fs, or NULL */
