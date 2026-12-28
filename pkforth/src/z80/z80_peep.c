@@ -110,6 +110,55 @@ void use_jr(Lines *ls)
     }
 }
 
+static int label_char(int c) { return isalnum((unsigned char)c) || c == '_'; }
+
+/* How many lines name the label of n characters at s, other than its own line. */
+static int label_refs(Lines *ls, const char *s, size_t n)
+{
+    int i, refs = 0;
+    for (i = 0; i < ls->n; i++) {
+        const char *p = ls->a[i];
+        if (!strncmp(p, s, n) && p[n] == ':') continue;
+        for (; *p && *p != ';'; p++)
+            if (!strncmp(p, s, n) && !label_char(p[n]) && (p == ls->a[i] || !label_char(p[-1]))) { refs++; break; }
+    }
+    return refs;
+}
+
+/* The end of a loop that is entered at its test:
+ *     jp T / L: BODY / T: TEST / push rr / jp cc, L / X: pop rr
+ * The push goes to the start of the body, and the exit has no push nor pop. L must have no other
+ * jump to it, and X none. */
+void push_in_body(Lines *ls)
+{
+    int i, j, k, p, q;
+    for (i = 0; i < ls->n; i++) {
+        const char *a = ls->a[i], *lab;
+        char *push;
+        size_t n;
+        if (!line_is_code(a) || strncmp(line_op(a), "push    ", 8)) continue;
+        j = lines_next_code(ls, i);
+        if (j < 0 || !line_is_code(ls->a[j]) || strncmp(line_op(ls->a[j]), "jp      ", 8)) continue;
+        if (!(lab = strchr(ls->a[j], ','))) continue;
+        for (lab++; *lab == ' '; lab++) ;
+        n = strlen(lab);
+        for (k = lines_next_code(ls, j); k >= 0 && !line_is_code(ls->a[k]); k = lines_next_code(ls, k)) {
+            const char *e = strchr(ls->a[k], ':');
+            if (!e || label_refs(ls, ls->a[k], (size_t)(e - ls->a[k]))) { k = -1; break; }
+        }
+        if (k < 0 || strncmp(line_op(ls->a[k]), "pop     ", 8) || strcmp(line_op(ls->a[k]) + 8, line_op(a) + 8)) continue;
+        for (p = i - 1; p >= 0 && (strncmp(ls->a[p], lab, n) || ls->a[p][n] != ':'); p--) ;
+        if (p <= 0 || label_refs(ls, lab, n) != 1) continue;
+        for (q = p - 1; q >= 0 && lines_next_code(ls, q) != p; q--) ;
+        while (q >= 0 && (!ls->a[q][0] || ls->a[q][0] == ';')) q--;
+        if (q < 0 || !line_is_code(ls->a[q]) || strncmp(line_op(ls->a[q]), "jp      ", 8) || strchr(ls->a[q], ',')) continue;
+        line_kill(ls, k);
+        push = ls->a[i];
+        memmove(ls->a + p + 2, ls->a + p + 1, (size_t)(i - p - 1) * sizeof *ls->a);
+        ls->a[p + 1] = push;
+    }
+}
+
 void peephole_asm(Lines *ls)
 {
     int changed = 1, i, pass = 0;

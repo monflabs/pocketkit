@@ -76,10 +76,10 @@ test("pocket add with an example's name says it is not the example; a name in sr
     const both = pocket(["build", "mandel"], p);
     assert.notEqual(both.status, 0);
     assert.match(both.out, /in both src\/ and examples\/: give src\/mandel or examples\/mandel/);
-    assert.match(pocket(["build", "examples/mandel"], p).out, /mandel: 2517 bytes/);
+    assert.match(pocket(["build", "examples/mandel"], p).out, /mandel: 2516 bytes/);
     assert.equal(pocket(["build", "src/mandel"], p).status, 0);
     fs.rmSync(path.join(p, "src", "mandel.fs"));
-    assert.match(pocket(["build", "mandel"], p).out, /mandel: 2517 bytes/);     // the example, once it is the only one
+    assert.match(pocket(["build", "mandel"], p).out, /mandel: 2516 bytes/);     // the example, once it is the only one
     assert.doesNotMatch(pocket(["add", "mything"], p).out, /not the example/);
 });
 

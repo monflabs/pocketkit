@@ -122,6 +122,7 @@ void z80_ir(Gen *gb, Def *d, int i);
 
 /* the assembly peephole passes (z80_peep.c), on the lines of one word */
 void peephole_asm(Lines *ls);
+void push_in_body(Lines *ls);
 void redundant_loads(Gen *g, Lines *ls);
 void use_djnz(Lines *ls);
 void use_jr(Lines *ls);

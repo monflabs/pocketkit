@@ -358,6 +358,7 @@ static void gen_code(G *g, Word *w, Lines *ls, Buf *full)
     expand_body(g, body.s ? body.s : "", full);
     lines_split(full->s, ls);
     peephole_asm(ls);
+    push_in_body(ls);
     redundant_loads(&g->b, ls);
     use_djnz(ls);
     if (g->b.p->opt_size) use_jr(ls);
