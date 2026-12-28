@@ -15,6 +15,8 @@ typedef struct {
     int lim_const;              /* the limit is a constant (lim): LOOP compares with it */
     Value lim;
     int reg;                    /* the index is in DI, not in its frame cell */
+    int step;                   /* the loop runs on an address: what LOOP adds; else 0 */
+    int down;                   /* the body does not read the index: a count goes down to 0 */
 } ILoop;
 
 typedef struct {
@@ -68,6 +70,7 @@ static inline int num(Item *it) { return (int)cell_of(it->v.n); }
 #define v_prim i86_v_prim
 #define v_test_zero i86_v_test_zero
 #define v_loop_index i86_v_loop_index
+#define v_minus i86_v_minus
 #define shift_k i86_shift_k
 #define set_flag i86_set_flag
 #define peephole i86_peephole
@@ -94,6 +97,7 @@ const char *inv_cc(const char *cc);
 const char *opnd(I *g, Item *it);           /* an item as a source operand: a register or a constant */
 int v_prim(I *g, Def *d, int i);
 int v_test_zero(Gen *gb);
+int v_minus(I *g);                          /* limit index - , for a loop's count */
 int v_loop_index(I *g, Def *d, int i);      /* I of the loop whose index is DI */
 void shift_k(I *g, const char *op, int r, int k);   /* r shifted by k (1..15): shl, shr or sar */
 

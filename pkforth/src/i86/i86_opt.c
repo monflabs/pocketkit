@@ -241,12 +241,19 @@ static int offset_mem(I *g, Def *d, int i, Value v)
     return 1;
 }
 
-/* I of a loop whose index is DI: a copy of it, or, when it is the index of a table of bytes or
- * cells whose element is used at once, that element. */
+/* I of a loop whose index is DI: the item is DI itself, until something changes it, or, when it
+ * is the index of a table of bytes or cells whose element is used at once, that element. */
 int v_loop_index(I *g, Def *d, int i)
 {
     Value base;
-    int scale, used, kind = ptr_use(d, i, &base, &scale, &used), p, r;
+    int scale, used, kind = ptr_use(d, i, &base, &scale, &used), p;
+    if (nvs >= VS_MAX - 1) return 0;
+    if (g->loops[d->code.a[i].a].step) {                        /* a loop on an address */
+        if (is_mem_prim(p = next_prim(d, i)) && (!mem_args(p) || fill(g, 1)) && !(mem_args(p) && bad_byte(p, 0)))
+            g->b.skip_ops = 1 + mem_op(g, d, i + 1, (Prim)p, "[di]");
+        else vpush_reg(DI);
+        return 1;
+    }
     if (kind && (scale == 1 || scale == 2) && is_mem_prim(p = next_prim(d, i + used))
         && (kind == 1 || (nvs && top(0)->kind == IT_CONST && top(0)->v.sym == base.sym && top(0)->v.n == base.n))) {
         const char *b = "di";
@@ -258,10 +265,7 @@ int v_loop_index(I *g, Def *d, int i)
         }
         if (kind == 2) vpush_const(base);
     }
-    r = get_free(g, 0, 0);
-    if (r < 0 || nvs >= VS_MAX - 1) return 0;
-    ins(g, "mov     %s,di", n16(r));
-    vpush_reg(r);
+    vpush_reg(DI);
     return 1;
 }
 
@@ -313,6 +317,9 @@ static int v_add(I *g, Def *d, int i, int neg)
     vdrop();
     return 1;
 }
+
+/* - for the count of a loop: no IR op follows it (0: not done) */
+int v_minus(I *g) { return v_add(g, g->d, g->d->code.n, 1); }
 
 static int v_logic(I *g, Def *d, int i, Prim p)
 {

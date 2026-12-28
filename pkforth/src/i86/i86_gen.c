@@ -158,7 +158,7 @@ static void ir_do(I *g, Ir *x)
     if (!fill(g, 2)) flush(g);
     if (nvs < 2) {                              /* no register for both: from memory */
         const char *m;
-        li->lim_const = li->reg = 0;
+        li->lim_const = li->reg = li->down = 0;
         m = frame_cell(g, idx_off(g, x->a));
         ins(g, "mov     %s,bx", m);
         ins(g, "%%pop ax");
@@ -183,6 +183,27 @@ static void ir_do(I *g, Ir *x)
     }
     li->lim_const = lim->kind == IT_CONST;
     li->lim = lim->v;
+    if (li->down) {                             /* the count, limit - index, instead of the index */
+        int test = x->b && !(lim->kind == IT_CONST && idx->kind == IT_CONST);
+        if (!v_minus(g)) { flush(g); gen_prim(g, P_MINUS, x->loc); nvs = 0; vpush_reg(TOS); }
+        if (li->reg && !index_to_di(g)) li->reg = 0;
+        if (li->reg) {
+            if (top(0)->kind == IT_CONST) op_ld_const(&g->b, DI, top(0)->v);
+            else if (top(0)->r != DI) op_mov(&g->b, DI, top(0)->r);
+            if (test) ins(g, "test    di,di");
+            g->b.reserved |= BIT(DI);
+        } else {
+            const char *m = frame_cell(g, idx_off(g, x->a));
+            ins(g, "mov     %s%s,%s", top(0)->kind == IT_CONST ? "word " : "", m, opnd(g, top(0)));
+            if (test) ins(g, "cmp     word %s,0", m);
+        }
+        vdrop();
+        if (test) {
+            g->b.flags_live++; to_label(g, x->c); g->b.flags_live--;
+            jump(g, "e", x->c);
+        }
+        return;
+    }
     if (li->reg && !index_to_di(g)) li->reg = 0;
     lim = top(1); idx = top(0);
     if (li->reg) {
@@ -216,8 +237,15 @@ static void ir_loop(I *g, Ir *x)
 {
     ILoop *li = &g->loops[x->a];
     to_label(g, x->b);
+    if (li->down) {
+        if (li->reg) { ins(g, "dec     di"); g->b.reserved &= ~BIT(DI); }
+        else { const char *m = frame_cell(g, idx_off(g, x->a)); ins(g, "dec     word %s", m); }
+        jump(g, "ne", x->b);
+        return;
+    }
     if (li->reg) {
         ins(g, "inc     di");
+        if (li->step == 2) ins(g, "inc     di");
         if (li->lim_const) ins(g, "cmp     di,%s", val_expr(g, li->lim));
         else { const char *m = frame_cell(g, lim_off(g, x->a)); ins(g, "cmp     di,%s", m); }
         jump(g, "ne", x->b);
@@ -226,12 +254,13 @@ static void ir_loop(I *g, Ir *x)
     }
     if (li->lim_const) {
         const char *m = frame_cell(g, idx_off(g, x->a));
-        ins(g, "inc     word %s", m);
+        if (li->step == 2) ins(g, "add     word %s,2", m); else ins(g, "inc     word %s", m);
         ins(g, "cmp     word %s,%s", m, val_expr(g, li->lim));
     } else {
         const char *m = frame_cell(g, idx_off(g, x->a));
         ins(g, "mov     ax,%s", m);
         ins(g, "inc     ax");
+        if (li->step == 2) ins(g, "inc     ax");
         ins(g, "mov     %s,ax", m);
         m = frame_cell(g, lim_off(g, x->a));
         ins(g, "cmp     ax,%s", m);
@@ -341,9 +370,10 @@ static void expand_body(I *g, const char *body, Buf *out)
 
 /* A DO loop whose body calls no word, runs none through EXECUTE or CATCH, and has no such loop in
  * it keeps its index in DI. */
-static int loop_reg_ok(Def *d, int i)
+static int loop_reg_ok(Def *d, int i, void *ctx)
 {
     int id = d->code.a[i].a, j;
+    (void)ctx;
     for (j = i + 1; j < d->code.n; j++) {
         Ir *x = &d->code.a[j];
         if ((x->op == I_LOOP || x->op == I_PLOOP) && x->a == id) return 1;
@@ -358,7 +388,7 @@ static void gen_word(I *g, Word *w)
     Def *d = w->def;
     Buf body = { 0 }, full = { 0 };
     Lines ls = { 0 };
-    int i;
+    int i, *step;
     g->b.w = w;
     g->d = d;
     g->b.wl = gen_word_label(&g->b, w);
@@ -366,10 +396,19 @@ static void gen_word(I *g, Word *w)
     g->b.last_file = NULL;
     g->b.reserved = 0;
     g->bp_ok = 0;
+    /* on addresses: only the loops that need no copy of their body (the 8086 addresses a table by
+       its index almost as well) */
+    step = ptr_loops(d, 1, loop_reg_ok, NULL);
     g->frame = 2 * (d->nslots + 2 * d->nloops);
     g->loops = xcalloc((size_t)d->nloops + 1, sizeof(ILoop));
-    for (i = 0; i < d->code.n; i++)
-        if (d->code.a[i].op == I_DO) g->loops[d->code.a[i].a].reg = loop_reg_ok(d, i);
+    for (i = 0; i < d->code.n; i++) {
+        ILoop *li = &g->loops[d->code.a[i].a];
+        if (d->code.a[i].op != I_DO) continue;
+        li->reg = loop_reg_ok(d, i, NULL);
+        li->step = step[d->code.a[i].a];
+        li->down = loop_end(d, i) >= 0 && !loop_uses_i(d, i);
+    }
+    free(step);
     vg_body(&g->b, d, &body);
     free(g->loops);
     g->loops = NULL;
