@@ -1,11 +1,11 @@
 # 5. Words
 
-This chapter lists every word pkforth knows on every target: first a summary in tables, then an entry for each word with its stack effect and, in most cases, an example. The words of one machine only, such as the PC-G850VS's keyboard, graphics and file words, are in their own chapter: [8.a-1 PC-G850VS words](08a-1-g850-words.md).
+This chapter lists every word pkforth knows on every target: first a summary in tables, then an entry for each word with its stack effect and, in most cases, an example. The words of one machine only, such as the PC-G850VS's keyboard, graphics and file words, are in their own chapter: [8.a-1 PC-G850VS words](08a-1-g850-words.md). DOS ([8.l.4](08l-dos.md#8l4-console)) and the Casio FX-890P, Z-1 and Z-1GR ([8.m.5](08m-fx890p.md#8m5-words-of-its-own)) have some of them too, listed on their pages.
 
 - **Stack effects:** `( before -- after )`, with the top of the stack on the right. `n` is a signed number, `u` an unsigned one, `x` any cell, `d`/`ud` a double, `c-addr u` a string, `xt` an execution token, `flag` 0 or -1, and `( R: ... )` the return stack.
-- **Where a word works:** unmarked words work everywhere: in compiled code, and outside definitions at compile time. **(C)** marks a word for compiled code, **(T)** a word for compile time only (see [3.2](03-how-a-program-is-compiled.md#32-compile-time-only-words)). The machine words of the PC-G850VS, marked **(G)**, are in [chapter 8.a-1](08a-1-g850-words.md).
-- **Examples** are whole programs that compile with `pkforth --target z80` and print what is shown; `tests/doc_examples.py` checks each of them.
-- **Cells:** the descriptions and the outputs shown are those of 16-bit cells (the Z80, the LH5801 and the 6502). A cell is as wide as the processor's addresses: 16, 24 or 32 bits. Its width, byte order and alignment, and what changes with them (the range of numbers, `-1 U.`, `CELLS`, the doubles), are in [4.2](04-runtime-model.md#42-cells-and-addresses).
+- **Where a word works:** unmarked words work everywhere: in compiled code, and outside definitions at compile time. **(C)** marks a word for compiled code, **(T)** a word for compile time only (see [3.2](03-how-a-program-is-compiled.md#32-compile-time-only-words)). The machine words of the PC-G850VS, marked **(G)**, are in [chapter 8.a-1](08a-1-g850-words.md). **(8086)** marks the words that only the 8086 family has.
+- **Examples** are whole programs that compile with `pkforth --target z80` (`--target 8086` for the words marked (8086)) and print what is shown; `tests/doc_examples.py` checks each of them.
+- **Cells:** the descriptions and the outputs shown are those of 16-bit cells (the Z80, the LH5801, the 6502 and the 8086). A cell is as wide as the processor's addresses: 16, 24 or 32 bits. Its width, byte order and alignment, and what changes with them (the range of numbers, `-1 U.`, `CELLS`, the doubles), are in [4.2](04-runtime-model.md#42-cells-and-addresses).
 
 ## 5.1 Summary
 
@@ -140,6 +140,19 @@ This chapter lists every word pkforth knows on every target: first a summary in 
 | [`ON`](#on) | `( addr -- )` | Store true (-1) at addr. |
 | [`PAD`](#pad) (C) | `( -- addr )` | A 256-byte scratch buffer. |
 | [`TIB`](#tib) (C) | `( -- addr )` | The 256-byte terminal input buffer of Forth850, free for the program. |
+
+Long addresses, on the 8086 family only ([below](#long-addresses-8086)):
+
+| Word | Stack | Description |
+|---|---|---|
+| [`!L`](#store-l) (C) (8086) | `( x seg off -- )` | Store a cell at seg:off. |
+| [`@L`](#fetch-l) (C) (8086) | `( seg off -- x )` | Fetch the cell at seg:off. |
+| [`C!L`](#c-store-l) (C) (8086) | `( char seg off -- )` | Store a byte at seg:off. |
+| [`C@L`](#c-fetch-l) (C) (8086) | `( seg off -- char )` | Fetch the byte at seg:off. |
+| [`CS`](#cs) (C) (8086) | `( -- seg )` | The segment of the code. |
+| [`DS`](#ds) (C) (8086) | `( -- seg )` | The segment of the data. |
+| [`MOVEL`](#movel) (C) (8086) | `( seg1 off1 seg2 off2 u -- )` | Copy u bytes between segments. |
+| [`NORML`](#norml) (C) (8086) | `( seg1 off1 -- seg2 off2 )` | The same address with an offset below 16. |
 
 **[5.6 Strings and characters](#56-strings-and-characters)**
 
@@ -281,7 +294,7 @@ This chapter lists every word pkforth knows on every target: first a summary in 
 | [`/CELL`](05a-conditional-compilation.md#slash-cell) | `( -- n )` | The size of a cell in bytes: 2, 3 on the eZ80, 4 on the 68000. |
 | [`/FLOAT`](05a-conditional-compilation.md#slash-float) | `( -- n )` | The size of a float in bytes, with `--float`. |
 | [`BIG-ENDIAN`](05a-conditional-compilation.md#big-endian) | `( -- flag )` | True if cells are stored high byte first (the 68000, the LH5801). |
-| [`CPU-Z80`](05a-conditional-compilation.md#cpu-flags) … | `( -- flag )` | True for the processor compiled for: `CPU-Z80`, `CPU-EZ80`, `CPU-68000`, `CPU-LH5801`, `CPU-6502`. |
+| [`CPU-Z80`](05a-conditional-compilation.md#cpu-flags) … | `( -- flag )` | True for the processor compiled for: `CPU-Z80`, `CPU-EZ80`, `CPU-68000`, `CPU-LH5801`, `CPU-6502`, `CPU-8086`, `CPU-80186`. |
 | [`FLOAT-BCD`](05a-conditional-compilation.md#float-flags) | `( -- flag )` | True with `--float bcd`. |
 | [`FLOAT-F32`](05a-conditional-compilation.md#float-flags) | `( -- flag )` | True with `--float f32` (the default) or `f32-stack`. |
 | [`FLOAT-F64`](05a-conditional-compilation.md#float-flags) | `( -- flag )` | True with `--float f64` or `f64-stack`. |
@@ -297,7 +310,7 @@ This chapter lists every word pkforth knows on every target: first a summary in 
 | [`ABORT"`](#abort-quote) (C) | `( flag "text<">" -- )` | If flag is true, raise -2 with the message: shows it and ends the program, unless it is caught. |
 | [`BYE`](#bye) (C) | `( -- )` | End the program now, back to its caller (BASIC, the calculator's OS, or the emulator). |
 | [`CATCH`](#catch) (C) | `( ... xt -- ... 0 \| ... n )` | Run xt. If it raises an exception, restore the data stack depth and give the code n; else 0. |
-| [`INP`](#inp) (C) | `( port -- char )` | Read a byte from an I/O port (Z80 and eZ80 only). |
+| [`INP`](#inp) (C) | `( port -- char )` | Read a byte from an I/O port (Z80, eZ80 and 8086 only). |
 | [`OUT`](#out) (C) | `( char port -- )` | Write a byte to an I/O port (Z80 and eZ80 only). (With `--target z80` and `ez80`, port 1 is the console.) |
 | [`THROW`](#throw) | `( n -- )` | Raise exception n, if n is not 0. |
 | [`UNDEF`](#undef) (C) | `( -- )` | Raise -256: what a deferred word does before `IS`. |
@@ -1325,7 +1338,7 @@ Prints `0`.
 
 ## 5.5 Memory
 
-An address is one cell. The byte order of a cell in memory depends on the processor: low byte first on the Z80, the eZ80 and the 6502, high byte first on the 68000 and the LH5801 ([4.2](04-runtime-model.md#42-cells-and-addresses)).
+An address is one cell. The byte order of a cell in memory depends on the processor: low byte first on the Z80, the eZ80, the 6502 and the 8086, high byte first on the 68000 and the LH5801 ([4.2](04-runtime-model.md#42-cells-and-addresses)).
 
 <a id="fetch"></a>
 #### `@` `( addr -- x )`
@@ -1492,6 +1505,82 @@ CREATE B  3 ALLOT
 ```
 Prints `|   |`.
 
+### Long addresses (8086)
+
+On the 8086 family, an address is an offset in the program's data segment. These words reach any of the processor's 1 MB with a **long address**, two cells: a segment, and an offset in it on top ([4.f.2](04f-8086.md#4f2-segments-and-addresses)). On another processor, a program that uses one does not compile. They run in compiled code only.
+
+<a id="fetch-l"></a>
+#### `@L` `( seg off -- x )` (C) (8086)
+
+Fetch the cell at seg:off.
+
+```forth
+VARIABLE V
+: MAIN  42 V !  DS V @L . ;
+```
+Prints `42`.
+
+<a id="store-l"></a>
+#### `!L` `( x seg off -- )` (C) (8086)
+
+Store x at seg:off.
+
+```forth
+: MAIN  1234 $3000 16 !L  $3001 0 @L . ;
+```
+Prints `1234`: segment 3000h, offset 16, is segment 3001h, offset 0.
+
+<a id="c-fetch-l"></a>
+#### `C@L` `( seg off -- char )` (C) (8086)
+
+Fetch the byte at seg:off.
+
+<a id="c-store-l"></a>
+#### `C!L` `( char seg off -- )` (C) (8086)
+
+Store the low byte of char at seg:off.
+
+```forth
+: MAIN  'x' $3000 0 C!L  $3000 0 C@L EMIT ;
+```
+Prints `x`.
+
+<a id="movel"></a>
+#### `MOVEL` `( seg1 off1 seg2 off2 u -- )` (C) (8086)
+
+Copy u bytes from seg1:off1 to seg2:off2, from the first to the last, as `CMOVE`.
+
+```forth
+CREATE B 5 ALLOT
+: MAIN  S" HELLO" DROP DS SWAP $3000 0 5 MOVEL  $3000 0 DS B 5 MOVEL  B 5 TYPE ;
+```
+Prints `HELLO`.
+
+<a id="norml"></a>
+#### `NORML` `( seg1 off1 -- seg2 off2 )` (C) (8086)
+
+The same address with an offset from 0 to 15: a program that walks through more than 64 KB keeps its offset small with it.
+
+```forth
+: MAIN  $3000 $1234 NORML SWAP HEX U. U. ;
+```
+Prints `3123 4`.
+
+<a id="ds"></a>
+#### `DS` `( -- seg )` (C) (8086)
+
+The segment of the program's data: `DS V` is the long address of V.
+
+<a id="cs"></a>
+#### `CS` `( -- seg )` (C) (8086)
+
+The segment of the program's code, the same as `DS` unless `--model small`.
+
+```forth
+: MAIN  CS DS = . ;
+```
+Prints `-1`.
+
 ### Fixed buffers
 
 Their addresses are the platform's (see its page in [chapter 8](08-platforms.md)): on the PC-G850VS, 7B00h and 7C00h, as in Forth850. On a machine that loads programs anywhere, they are inside the program.
@@ -1509,7 +1598,7 @@ Prints `zzz`.
 <a id="tib"></a>
 #### `TIB` `( -- addr )` (C)
 
-The 256-byte terminal input buffer of Forth850, where its `ACCEPT` puts a line typed at the prompt. pkforth's [`ACCEPT`](08a-1-g850-words.md#accept) takes its buffer as an argument, so `TIB` is free for the program, but on the PC-G850VS [`CIRCLE`](08a-1-g850-words.md#circle) and [`PAINT`](08a-1-g850-words.md#paint) use its first 112 bytes (7C00h–7C6Fh).
+The 256-byte terminal input buffer of Forth850, where its `ACCEPT` puts a line typed at the prompt. pkforth's [`ACCEPT`](08a-1-g850-words.md#accept) takes its buffer as an argument, so `TIB` is free for the program (it has 128 bytes only on `dos`, `fx890p` and `z1gr`), but on the PC-G850VS [`CIRCLE`](08a-1-g850-words.md#circle) and [`PAINT`](08a-1-g850-words.md#paint) use its first 112 bytes (7C00h–7C6Fh).
 
 ```forth
 : MAIN  TIB HEX U. ;
@@ -2800,7 +2889,7 @@ Prints `1`.
 <a id="inp"></a>
 #### `INP` `( port -- char )` (C)
 
-Read a byte from an I/O port. Only on the Z80 and the eZ80: the 68000, the 6502 and pkforth's LH5801 machines have no I/O ports, and a program that uses `INP` or `OUT` does not compile for them.
+Read a byte from an I/O port. Only on the Z80, the eZ80 and the 8086: the 68000, the 6502 and pkforth's LH5801 machines have no I/O ports, and a program that uses `INP` or `OUT` does not compile for them.
 
 ```forth
 : MAIN  5 INP . ;
@@ -2810,7 +2899,7 @@ Prints `255`.
 <a id="out"></a>
 #### `OUT` `( char port -- )` (C)
 
-Write a byte to an I/O port, on the Z80 and the eZ80 only, as `INP`. (With `--target z80` and `--target ez80`, port 1 is the console.)
+Write a byte to an I/O port, on the Z80, the eZ80 and the 8086 only, as `INP`. (With `--target z80`, `ez80` and `8086`, port 1 is the console.)
 
 
 ```forth

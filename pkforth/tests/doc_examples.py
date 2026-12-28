@@ -13,7 +13,8 @@ An example is a ```forth block followed by a line that says what it prints:
 
 or, for several lines, by "Prints:" and a ```text block. The program is compiled with
 --target z80 and run on z80sim; its output, without trailing spaces and blank lines, must be
-exactly that. Blocks without such a line are not run.
+exactly that. Those under a heading marked (8086) are compiled with --target 8086 and run on
+i86sim. Blocks without such a line are not run.
 
 pkforth's options for an example: a "\\ pkforth OPTIONS" line in it, or, for all the examples
 that follow in the page, a line "<!-- pkforth: OPTIONS -->" (an empty one ends them).
@@ -61,9 +62,9 @@ def page_name(path, line):
 
 
 def blocks(text, g850=False):
-    """(line number, source, expected output or None, g850) of each ```forth block; g850 is
-    true on the PC-G850VS page, and in the entry of a machine word (the last heading before it
-    is marked (G))."""
+    """(line number, source, expected output or None, target) of each ```forth block: the target
+    is g850 on the PC-G850VS pages and in the entry of a machine word (the last heading before it
+    is marked (G)), 8086 under a heading marked (8086), else z80."""
     for m in BLOCK.finditer(text):
         p = PRINTS.match(text, m.end())
         want = None if not p else p.group(1) if p.group(1) is not None else p.group(2)
@@ -72,15 +73,16 @@ def blocks(text, g850=False):
         src = m.group(1)
         if opts and opts[-1].strip():
             src = "\\ pkforth %s\n" % opts[-1].strip() + src
+        head = heads[-1] if heads else ""
         yield (text[:m.start()].count("\n") + 1, src, want,
-               g850 or (bool(heads) and heads[-1].endswith("(G)")))
+               "g850" if g850 or head.endswith("(G)") else "8086" if head.endswith("(8086)") else "z80")
 
 
 def examples(text, g850=False):
-    """(line number, source, expected output) of each example for --target z80."""
-    for line, src, want, g850 in blocks(text, g850):
-        if want is not None and not g850:
-            yield line, src, want
+    """(line number, source, expected output, target) of each example for pkforth's own machines."""
+    for line, src, want, target in blocks(text, g850):
+        if want is not None and target != "g850":
+            yield line, src, want, target
 
 
 def clean(s):
@@ -145,17 +147,17 @@ def check_links(path, text):
 def main(verbose=False):
     machine.build.ensure_pkforth()
     os.makedirs(OUT, exist_ok=True)
-    m = machine.Z80Sim()
+    machines = {"z80": machine.Z80Sim(), "8086": machine.I86Sim()}
     n = bad = 0
     for path in pages():
         text = open(path, encoding="utf-8").read()
         for err in check_links(path, text):
             print("FAIL  " + err)
             bad += 1
-        for line, src, want in examples(text, g850_page(path)):
+        for line, src, want, target in examples(text, g850_page(path)):
             n += 1
             name = page_name(path, line)
-            got, err = run(src, name, m)
+            got, err = run(src, name, machines[target])
             where = "%s:%d" % (os.path.relpath(path, FORTH), line)
             if err or got != clean(want):
                 bad += 1

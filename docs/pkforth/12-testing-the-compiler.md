@@ -2,7 +2,7 @@
 
 This chapter is about testing pkforth itself, for those who work on the compiler. To test a program of your own, see [chapter 7](07-testing-programs.md).
 
-pkforth tests itself on its own emulators of a plain Z80, eZ80, 68000, LH5801 and 6502, and in its compile-time evaluator with 24- and 32-bit cells. Its tests need only a C compiler and Python 3, and nothing from the PC-G850VS kit; with z88dk installed, `tests/asm_check.py` also compares pkforth's Z80 and eZ80 bytes with z88dk's. All the commands below run from the repository's root, the same on macOS, Linux and Windows.
+pkforth tests itself on its own emulators of a plain Z80, eZ80, 68000, LH5801, 6502 and 8086, and in its compile-time evaluator with 24- and 32-bit cells. Its tests need only a C compiler and Python 3, and nothing from the PC-G850VS kit; with z88dk installed, `tests/asm_check.py` also compares pkforth's Z80 and eZ80 bytes with z88dk's. All the commands below run from the repository's root, the same on macOS, Linux and Windows.
 
 ## 12.1 The machines
 
@@ -15,6 +15,8 @@ Each processor has a plain machine, which `build.py` builds when a test script n
 | `tools/m68ksim` | 68000 | `m68k`, and `ti92p`, loaded and relocated as AMS does | Musashi (`tools/ext/musashi/`) | [8.e](08e-m68k.md#8e7-testing), [8.f](08f-ti92p.md#8f7-testing) |
 | `tools/lh5801sim` | LH5801 | `lh5801`, and `pc1500`, called as BASIC's `CALL` does | MAME's LH5801 core (`tools/ext/mame-lh5801/`) | [8.g](08g-lh5801.md#8g7-testing), [8.h](08h-pc1500.md#8h7-testing) |
 | `tools/m6502sim` | 6502 (NMOS) | `6502`, and `c64`, a `.prg` run as BASIC's `RUN` does, with stand-ins for the KERNAL | pkforth's own (`tools/m6502sim.c`), which passes Klaus Dormann's 6502 functional test | [8.i](08i-6502.md#8i7-testing), [8.j](08j-c64.md#8j7-testing) |
+| `tools/i86sim` | 8086, 80186 | `8086` at both levels and in both memory models (`8086`, `8086-small`, `80186`, `80186-small`), and `dos`, with stand-ins for DOS and the BIOS | pkforth's own (`tools/i86core.h`), checked against tests recorded on real chips ([12.8](#128-documentation-portability-and-the-tools)) | [8.k](08k-8086.md#8k7-testing), [8.l](08l-dos.md#8l7-testing) |
+| `tools/z1sim` | 80C188EB | `fx890p`, `z1gr`, under the machine's ROM: skipped without its image | the same | [8.m](08m-fx890p.md#8m8-testing) |
 
 - The programs are loaded at the platform's address and called; the machine stops when they return. `--dump ADDR LEN` prints memory after the run, in hex (`pkforth/tools/z80sim --dump FB00h 16 prog.bin`: `PAD` with `--target z80`). Write hexadecimal addresses with `h` or `0x`: a bare `FB00` is not read as hexadecimal.
 - The scripts reach them through `tests/machine.py`, which assembles and runs a program and returns the output lines, the memory dumps, the time and the size. Another emulator can be plugged in the same way: [`Sharp-PC-G850VS/forth/`](https://github.com/monflabs/pocketkit/blob/main/Sharp-PC-G850VS/forth/README.md) does this for rt850, the PC-G850VS emulator, and runs all of these scripts with `--target g850` ([8.a](08a-g850.md#8a10-testing)). It also checks z80sim against that emulator, instruction by instruction and on whole programs.
@@ -27,10 +29,11 @@ Each processor has a plain machine, which `build.py` builds when a test script n
 ```sh
 python3 pkforth/tests/run_tests.py                  # every test, on z80sim (--target z80)
 python3 pkforth/tests/run_tests.py arith -v         # the tests whose name contains "arith"; -v shows the output
-python3 pkforth/tests/run_tests.py --target m68k    # on another machine: ez80, ti84ce, m68k, ti92p, lh5801, pc1500, 6502, c64
+python3 pkforth/tests/run_tests.py --target m68k    # on another machine: ez80, ti84ce, m68k, ti92p, lh5801, pc1500, 6502, c64,
+                                                    # 8086, 8086-small, 80186, 80186-small, dos, fx890p, z1gr
 ```
 
-It prints `ok` or `FAIL` and the reasons for each file, then `N/M passed on z80sim (--target z80)`. The expectations are the directives of [chapter 7](07-testing-programs.md#72-directives), the same that `pocket test` and the kit's runners read, including those for output that depends on the cell width, the byte order or the processor. The tests use only what every target has: they print with `EMIT`, `TYPE` and `.`, or store results in memory.
+It prints `ok` or `FAIL` and the reasons for each file, then `N/M passed on z80sim (--target z80)`. The expectations are the directives of [chapter 7](07-testing-programs.md#72-directives), the same that `pocket test` and the kit's runners read, including those for output that depends on the cell width, the byte order or the processor. The tests use only what every target has: they print with `EMIT`, `TYPE` and `.`, or store results in memory. The tests of one machine's words are in a folder of its name: `tests/dos/`, run with `--target dos`, and `tests/z1/`, which **`tests/z1.py`** runs on the display of the FX-890P and of the Z-1GR; it then loads and runs a program as a user does, with `CLEAR`, `BLOAD` and `CALL`.
 
 - **Float formats.** `--float f32-stack` runs the test files with the floats on a float stack ([5.12](05-words.md#512-floating-point)), and `--float f64` or `f64-stack` in double precision. A test's own `\ pkforth --float …` line wins over it (`float_size.fs` and `float_err.fs` test the data-stack format, `--float f32`), and a `\ floats f32 f32-stack` line runs a test only with those formats (`float.fs`'s digits are single precision's; `float64.fs` and `float64_err.fs` are for double precision). `float_words.fs` and `float_words2.fs` use the float words only, with numbers whose results are the same in each format: the kit runs them on rt850 with `--float bcd` too.
 - **Other options.** `run_tests.py`, `fuzz.py`, `suite.py` and `bench.py` add the options in the `PKFORTH_OPTS` environment variable to every compilation, for example `PKFORTH_OPTS=--size python3 pkforth/tests/fuzz.py 250 1`.
@@ -102,7 +105,7 @@ How the same files fare in the real Forth850 is in [`Sharp-PC-G850VS/forth/READM
 
 ## 12.7 Benchmarks
 
-**`tests/bench.py [--target T]`** times the programs in `tests/bench/` on one of pkforth's machines, z80sim by default. Each defines `BENCH ( -- n )` and an `\ expect n` line, and the program must print that n. Wider cells may give another n, on a line with the test files' qualifier: `\ expect cells=32 n`. The time of one `BENCH` is the difference between a run that calls it and one that does not, so start-up and output are not counted. Each emulator counts in its own processor's units (Z80 T-states, eZ80 bus cycles, 68000, LH5801 and 6502 clock cycles), so only the times of one target compare. With `--target z80`:
+**`tests/bench.py [--target T]`** times the programs in `tests/bench/` on one of pkforth's machines, z80sim by default. Each defines `BENCH ( -- n )` and an `\ expect n` line, and the program must print that n. Wider cells may give another n, on a line with the test files' qualifier: `\ expect cells=32 n`. The time of one `BENCH` is the difference between a run that calls it and one that does not, so start-up and output are not counted. Each emulator counts in its own processor's units (Z80 T-states, eZ80 bus cycles, 68000, LH5801, 6502 and 8086 clock cycles), so only the times of one target compare. With `--target z80`:
 
 | Benchmark | What it does | T-states | s at 8 MHz | Bytes |
 |---|---|---|---|---|
@@ -115,7 +118,7 @@ How the same files fare in the real Forth850 is in [`Sharp-PC-G850VS/forth/READM
 
 ## 12.8 Documentation, portability and the tools
 
-- **`tests/doc_examples.py`** checks the documentation (`-v` lists each example). Every ```` ```forth ```` block in `docs/pkforth/` that is followed by a line saying what it prints ("Prints `…`.", or "Prints:" and a ```` ```text ```` block) is compiled with `--target z80` and run on z80sim. Its output, without trailing spaces and blank lines, must be exactly that; so the outputs shown are those of 16-bit cells. Blocks without such a line are not compiled. The examples of the PC-G850VS pages ([chapter 8.a-1](08a-1-g850-words.md) and [8.a](08a-g850.md)), and those under a heading marked (G), are left to the kit, which compiles all of them and runs those that say what they print on rt850 ([8.a](08a-g850.md#8a10-testing)). For example, this block in a chapter:
+- **`tests/doc_examples.py`** checks the documentation (`-v` lists each example). Every ```` ```forth ```` block in `docs/pkforth/` that is followed by a line saying what it prints ("Prints `…`.", or "Prints:" and a ```` ```text ```` block) is compiled with `--target z80` and run on z80sim. Its output, without trailing spaces and blank lines, must be exactly that; so the outputs shown are those of 16-bit cells. Those under a heading marked (8086) are compiled with `--target 8086` and run on i86sim. Blocks without such a line are not compiled. The examples of the PC-G850VS pages ([chapter 8.a-1](08a-1-g850-words.md) and [8.a](08a-g850.md)), and those under a heading marked (G), are left to the kit, which compiles all of them and runs those that say what they print on rt850 ([8.a](08a-g850.md#8a10-testing)). For example, this block in a chapter:
 
   ````
   ```forth
@@ -125,35 +128,37 @@ How the same files fare in the real Forth850 is in [`Sharp-PC-G850VS/forth/READM
   ````
 
   It also checks the links: every link to an anchor, in its page or in another one, and every link to a file, must lead somewhere, and every word entry in [chapters 5](05-words.md) and [8.a-1](08a-1-g850-words.md) must be linked from a summary table.
-- **`tests/asm_check.py`** checks pkforth's assembler ([13.5](13-the-assembler.md#135-testing)): every Z80 and eZ80 instruction form, and the test programs for `z80`, `g850`, `ez80` and `ti84ce`, against z88dk's bytes (skipped without z88dk); the 68000's and the LH5801's instructions against known encodings; the 6502's 151 opcodes against Ghidra's description of the 6502; and errors that must stay errors.
+- **`tests/asm_check.py`** checks pkforth's assembler ([13.5](13-the-assembler.md#135-testing)): every Z80 and eZ80 instruction form, and the test programs for `z80`, `g850`, `ez80` and `ti84ce`, against z88dk's bytes (skipped without z88dk); the 68000's and the LH5801's instructions against known encodings; the 6502's 151 opcodes against Ghidra's description of the 6502; every instruction form of the 8086 and the 80186 against clang's assembler (skipped without clang); and errors that must stay errors.
 - **`tests/linking.py`** checks that the runtime library is linked routine by routine: a routine is in the output when the program uses it, or when a routine that is there calls it or runs into it, and not otherwise.
 - **`tests/long_text.py`** checks that pkforth cuts no long text short: a source line of about 600 characters comes out whole in `--comments lines` and `--comments code`, and two names of 281 characters that differ only in the last are two words.
-- **`tests/portable.py [N]`** checks that the compiler's output does not depend on the C compiler it was built with. It builds pkforth twice more, with plain `char` signed and unsigned (`-fsigned-char`/`-funsigned-char`, MSVC `/J`), and compiles the test files, the benchmarks and N fuzz programs (100 by default) with all three builds, for the targets `z80`, `g850`, `ez80`, `m68k`, `ti92p`, `lh5801`, `pc1500`, `6502` and `c64`, with and without the optimiser; the fuzz programs also run in the compile-time evaluator. Everything they write must be identical. `char` is unsigned on ARM Linux and signed on macOS, x86 and Windows, so this finds such a bug on any machine. The sizes of `short`, `int` and `long` cannot differ in the same way: the compiler computes with the target's cells through the fixed-size types of `src/cell.h` ([11.3](11-inside-the-compiler.md#113-foundations)).
+- **`tests/portable.py [N]`** checks that the compiler's output does not depend on the C compiler it was built with. It builds pkforth twice more, with plain `char` signed and unsigned (`-fsigned-char`/`-funsigned-char`, MSVC `/J`), and compiles the test files, the benchmarks and N fuzz programs (100 by default) with all three builds, for the targets `z80`, `g850`, `ez80`, `m68k`, `ti92p`, `lh5801`, `pc1500`, `6502`, `c64`, `8086`, `dos` and `fx890p`, with and without the optimiser; the fuzz programs also run in the compile-time evaluator. Everything they write must be identical. `char` is unsigned on ARM Linux and signed on macOS, x86 and Windows, so this finds such a bug on any machine. The sizes of `short`, `int` and `long` cannot differ in the same way: the compiler computes with the target's cells through the fixed-size types of `src/cell.h` ([11.3](11-inside-the-compiler.md#113-foundations)).
 - **`tests/sanitize.py [N]`** runs the tests on a build of pkforth with AddressSanitizer and UndefinedBehaviorSanitizer (`-fsanitize=address,undefined`), which stop the compiler at the first access out of bounds, use after free, signed overflow or shift too far, with a report. It first checks that the sanitizers stop a small program with an overflow, then runs `check.py --quick`'s steps, the Forth 2012 suite on the Z80, the LH5801 and the 6502 and N fuzz programs (100 by default) for each processor, with that build (the scripts take it from `PKFORTH_EXE`). Any report fails it; reports are kept in `build/sanitize/`. Leaks are not checked: pkforth frees little before it exits, on purpose. It is skipped with MSVC, and with a compiler that cannot build with the sanitizers (gcc on Linux needs libasan and libubsan). `tests/long_names.fs` gives it names of 200 and 281 characters.
 - **`tests/ez80check/ez80check.py [N] [--seed S]`** checks ez80sim, on which every eZ80 test runs, against an eZ80 that pkforth did not write: the core of [CEmu](https://github.com/CE-Programming/CEmu), the TI-84 Plus CE emulator. `ez80xcheck.c` gives both the same random registers and memory, runs one random instruction in ADL mode on each (a block instruction such as `ldir` to its end), and compares the registers, the documented flags (S, Z, H, P/V, N, C) and the memory written; N instructions (200,000 by default), about 60% of them compared. It runs the `.sil` suffix on `add`, `adc` and `sbc hl,rr`, which the eZ80's float runtime uses, and leaves out what ez80sim does not model (interrupts, I/O but port 1, the other suffixes, the ED opcodes pkforth does not use) and the opcodes the eZ80 does not have, which CEmu traps. The cycles are counted, not compared: ez80sim's count one per byte moved, a rough measure. CEmu is under the GPL, so its files are not in this repository: the script downloads them from GitHub at a fixed commit, checks their SHA-256 sums, keeps them in `build/ext/`, and builds `core/cpu.c` alone with `cemu_shim.c`, which stands in for the rest of CEmu (memory with no wait states, no interrupts). Without the network the first time, it is skipped.
+- **`tests/i86check/i86check.py`** checks the 8086 and the 80186 of i86sim and z1sim against real processors, with the [SingleStepTests](https://github.com/SingleStepTests): single instructions with the registers and the memory before and after, recorded on a chip. It runs those of an Intel 80C86 for every documented opcode, and for the instructions that the 80186 adds, those of an NEC V20, which has them too. The files (about 20 MB, MIT licence) are downloaded at a fixed commit and kept in `build/ext/`; without the network the first time, it is skipped.
 - **`tests/same_output.py [REF]`** is for a change that must not change the output, such as a refactoring. It compiles every test file, benchmark and Forth program of the repository (pkforth's tests and the PC-G850VS kit's examples and Forth files) for every target, with the default options, `--no-opt`, `--comments code` and `--comments none`, with the current pkforth and with REF, and prints how many cases differ for each target, then the first 40 of them (where what they write differs: the asm, the messages, the exit status). A change meant for one back end should leave the other targets the same. REF is another pkforth or a git revision, built into `build/same_output/` (by default `HEAD`, the last commit). It is not part of `check.py`, since a change of output is often what a change is for.
 
 ## 12.9 Everything at once
 
-`python3 pkforth/check.py` (or `make -C pkforth check`) builds pkforth and the five emulators with whatever C compiler there is (`pkforth/build.py`; lh5801sim is C++, with no use of the C++ library), runs these steps, then prints `pkforth: all passed` or the steps that failed. `--quick` (or `make -C pkforth test`) runs the first group only. `python3 check.py` at the repository root does this and then runs the PC-G850VS kit's tests too, which run the same scripts on rt850 with `--target g850` ([8.a](08a-g850.md#8a10-testing)).
+`python3 pkforth/check.py` (or `make -C pkforth check`) builds pkforth and its emulators with whatever C compiler there is (`pkforth/build.py`; lh5801sim is C++, with no use of the C++ library), runs these steps, then prints `pkforth: all passed` or the steps that failed. `--quick` (or `make -C pkforth test`) runs the first group only. `python3 check.py` at the repository root does this and then runs the PC-G850VS kit's tests too, which run the same scripts on rt850 with `--target g850` ([8.a](08a-g850.md#8a10-testing)).
 
 | Step | Where it runs | |
 |---|---|---|
-| `run_tests.py` | `z80`, `ez80`, `ti84ce`, `m68k`, `ti92p`, `lh5801`, `pc1500`, `6502`, `c64`, `--cpu eval24`, `--cpu eval32` | quick |
-| `run_tests.py --float f32-stack` | `z80`, `m68k` | quick |
-| | `ez80`, `lh5801`, `6502`, `--cpu eval32` | full |
-| `run_tests.py --float f64` | `z80`, `6502`; the float tests with `--cpu eval24` | quick |
-| | `ez80`, `m68k`, `lh5801`, `c64`, `--cpu eval32` | full |
+| `run_tests.py` | `z80`, `ez80`, `ti84ce`, `m68k`, `ti92p`, `lh5801`, `pc1500`, `6502`, `c64`, `8086`, `8086-small`, `80186`, `80186-small`, `dos`, `fx890p`, `z1gr`, `--cpu eval24`, `--cpu eval32` | quick |
+| `z1.py` | the Casios' own words and the way a program is loaded, on both ROMs | quick |
+| `run_tests.py --float f32-stack` | `z80`, `m68k`, `80186` | quick |
+| | `ez80`, `lh5801`, `6502`, `8086-small`, `--cpu eval32` | full |
+| `run_tests.py --float f64` | `z80`, `6502`, `8086-small`; the float tests with `--cpu eval24` | quick |
+| | `ez80`, `m68k`, `lh5801`, `c64`, `80186`, `--cpu eval32` | full |
 | `run_tests.py --float f64-stack` | `lh5801` | quick |
-| | `z80`, `ez80`, `m68k`, `6502` | full |
+| | `z80`, `ez80`, `m68k`, `6502`, `8086`, `fx890p` | full |
 | `linking.py`, `asm_check.py`, `long_text.py`, `doc_examples.py`, `fmath_check.py`, `fconv.py` (evaluator) | the host | quick |
-| `fops.py` | each processor (`z80`, `m68k`, `ez80`, `lh5801`, `6502`); `--stack` on `z80` and `lh5801` | quick |
-| | each processor again with more operands; `--stack` on `ez80`, `m68k` and `6502` | full |
-| `f64ops.py` | `z80`, `m68k`, `6502`, `--cpu eval24` | quick |
-| | each processor with more operands, `--cpu eval32`, `ti92p` (its screen wraps lines at 40 characters: the test prints shorter ones); `--stack` on `z80`, `m68k` and `6502` | full |
+| `fops.py` | each processor (`z80`, `m68k`, `ez80`, `lh5801`, `6502`, `8086`); `--stack` on `z80` and `lh5801` | quick |
+| | each processor again with more operands; `fx890p`; `--stack` on `ez80`, `m68k`, `6502` and `8086-small` | full |
+| `f64ops.py` | `z80`, `m68k`, `6502`, `80186-small`, `--cpu eval24` | quick |
+| | each processor with more operands, `--cpu eval32`, `ti92p` (its screen wraps lines at 40 characters: the test prints shorter ones); `--stack` on `z80`, `m68k`, `6502` and `80186` | full |
 | `fuzz.py` | 300 programs on each processor, 100 on `c64` | full |
 | `ffuzz.py` | 100 programs on each processor, 30 on `ti84ce` | full |
-| `fconv.py` | each processor; on `6502`, two programs of 150 cases, since 300 pass its 64 KB | full |
-| `suite.py` | `z80` with and without `--no-opt`, `ez80`, `m68k`, `ti92p`, `lh5801`, `pc1500`, `6502`, `c64`, `--cpu eval24`, `--cpu eval32` | full |
-| `bench.py` | `z80`, `6502` | full |
-| `portable.py`, `sanitize.py`, `ez80check.py` | | full |
+| `fconv.py` | each processor, `fx890p`; on `6502`, two programs of 150 cases, since 300 pass its 64 KB | full |
+| `suite.py` | `z80` with and without `--no-opt`, `ez80`, `m68k`, `ti92p`, `lh5801`, `pc1500`, `6502`, `c64`, `8086` at both levels and in both models, `dos`, `fx890p`, `z1gr`, `--cpu eval24`, `--cpu eval32` | full |
+| `bench.py` | `z80`, `6502`, `8086` | full |
+| `portable.py`, `sanitize.py`, `ez80check.py`, `i86check.py` | | full |

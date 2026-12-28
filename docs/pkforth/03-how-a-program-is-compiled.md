@@ -73,13 +73,14 @@ The labels follow these patterns:
 | `w_name__N`, `w_name__kN` | Internal labels |
 | `w_name__ret`, `__r0`, `__i0`, `__l0` | On the Z80: static return address, `>R` cell, loop index, loop limit |
 | `w_name__f` | On the LH5801 and the 6502: the static `>R` cells and loop cells of a word |
+| `d_name` | On the 8086: the cell of a `DEFER` word, the address of its action |
 | `v_name` | Data owned by a `CREATE`, `VARIABLE`, `VALUE` or `BUFFER:` word |
 | `s_N` | A string literal |
 | `rt_…` | Runtime routines |
 
 A long name is cut: a label is at most 64 characters (32 on the LH5801 and the 6502, TASM's limit), with `_2`, `_3`… when two names would give the same label.
 
-The output assembles on its own: pkforth assembles it when `-o` names a `.bin`, `.prg`, `.8xp` or `.9xz` ([chapter 13](13-the-assembler.md)), and the Z80's also assembles with `z88dk-z80asm -b file.asm`. Each processor's output is in its maker's syntax, so that its usual tools and editors take it. For the PC-G850VS, `pocket build` also makes the `.hex` and `.txt` files to load.
+The output assembles on its own: pkforth assembles it when `-o` names a `.bin`, `.prg`, `.8xp`, `.9xz`, `.com` or `.z1` ([chapter 13](13-the-assembler.md)), and the Z80's also assembles with `z88dk-z80asm -b file.asm`. Each processor's output is in its maker's syntax, so that its usual tools and editors take it. For the PC-G850VS, `pocket build` also makes the `.hex` and `.txt` files to load.
 
 ### 3.4.1 Source comments
 

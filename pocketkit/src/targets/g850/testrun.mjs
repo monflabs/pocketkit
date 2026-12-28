@@ -79,6 +79,7 @@ export function testForth(src, { project, extra = [], userEnd = 0x3fff, incDirs,
     const spec = parseForth(fs.readFileSync(src, "utf8"));
     const opts = forthOptions(project, src, extra);
     const fl = opts.lastIndexOf("--float");
+    if (spec.otherFamily) return { fails: [], screen: [], lcd: [], skipped: true };
     if (spec.floats.length && !spec.floats.includes(fl >= 0 ? opts[fl + 1] : "f32"))
         return { fails: [], screen: [], lcd: [], skipped: true };   // written for other float formats
     const asm = path.join(outDir, name(src) + ".asm");

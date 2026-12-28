@@ -81,3 +81,9 @@ test("expect qualifiers: cells=, endian=, cpu= as pkforth's tests use them, for 
     assert.deepEqual(got, ['text 0 "16-bit"', 'text 1 "LE"', "size-max 900", 'text 2 "two"']);
     assert.throws(() => selectExpects(["cells=x text 0 \"a\""]), /bad qualifier cells=x/);
 });
+
+test("\\ family: a test of another processor family is not for the PC-G850", () => {
+    assert.equal(parseForth("\\ family 8086\n: MAIN ;\n").otherFamily, true);
+    assert.equal(parseForth("\\ family z80\n: MAIN ;\n").otherFamily, false);
+    assert.equal(parseForth(": MAIN ;\n").otherFamily, false);
+});

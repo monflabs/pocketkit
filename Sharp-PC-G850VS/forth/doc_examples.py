@@ -23,8 +23,8 @@ def main(verbose=False):
     n = ran = bad = 0
     for path in doc.pages():
         text = open(path, encoding="utf-8").read()
-        for line, src, want, g850 in doc.blocks(text, doc.g850_page(path)):
-            if not g850:
+        for line, src, want, target in doc.blocks(text, doc.g850_page(path)):
+            if target != "g850":
                 continue
             n += 1
             ran += want is not None

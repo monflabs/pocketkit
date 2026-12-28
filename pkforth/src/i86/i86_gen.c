@@ -378,7 +378,7 @@ static void gen_word(I *g, Word *w)
     if (w->loc.file) buf_printf(&full, "   (%s:%d)", gen_base_name(w->loc.file), w->loc.line);
     buf_puts(&full, "\n");
     gen_lab(&g->b, "%s", g->b.wl);
-    if (body.s && strstr(body.s, "[bp") == NULL && !strstr(body.s, "mov     bp,sp")) g->frame = 0;    /* the index in DI, a constant limit */
+    if (body.s && !strstr(body.s, "mov     bp,sp")) g->frame = 0;    /* the index in DI, a constant limit */
     prologue(g);
     expand_body(g, body.s ? body.s : "", &full);
     lines_split(full.s, &ls);

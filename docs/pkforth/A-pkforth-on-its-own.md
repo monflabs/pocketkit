@@ -12,7 +12,7 @@ You need Python 3 and a C compiler (and a C++ compiler for lh5801sim); pkforth a
 python3 pkforth/build.py        # pkforth/pkforth and the simulators in pkforth/tools/, on any system
 ```
 
-`build.py` finds a C compiler on macOS, Linux and Windows, and builds the compiler and pkforth's five simulators, `z80sim`, `ez80sim`, `m68ksim`, `lh5801sim` and `m6502sim` ([8.4](08-platforms.md#84-simulators)). `make -C pkforth` builds the compiler alone, and `make -C pkforth tools/z80sim` one simulator; [chapter 11](11-inside-the-compiler.md) has the details. pkforth is one program with no files beside it: its runtime and prelude are compiled in.
+`build.py` finds a C compiler on macOS, Linux and Windows, and builds the compiler and pkforth's simulators, `z80sim`, `ez80sim`, `m68ksim`, `lh5801sim`, `m6502sim`, `i86sim` and `z1sim` ([8.4](08-platforms.md#84-simulators)). `make -C pkforth` builds the compiler alone, and `make -C pkforth tools/z80sim` one simulator; [chapter 11](11-inside-the-compiler.md) has the details. pkforth is one program with no files beside it: its runtime and prelude are compiled in.
 
 ## A.2 A program on a plain Z80
 
@@ -48,5 +48,5 @@ What a build system needs to know:
 - **Input and output.** pkforth reads one source file, and the files it `INCLUDE`s, and writes one file: the assembly (`-o prog.asm`), the raw binary for `--org` (`-o prog.bin`), a calculator's program file (`.8xp`, `.9xz`), or a Commodore program file (`.prg`). The assembly includes nothing: the runtime routines the program uses are copied into it ([3.4](03-how-a-program-is-compiled.md#34-reading-the-output)), and it is in the processor's own syntax, for other assemblers too ([chapter 13](13-the-assembler.md)).
 - **The command line** is in [chapter 2](02-command-line.md): options, errors as `file:line:col: error: ...` on stderr, and the exit status (0, 1 for a compile error, 2 for a usage error).
 - **Memory.** Where the program's stacks and buffers go depends on the platform: each page of [chapter 8](08-platforms.md) has its memory map. On the Z80 platforms, the stacks follow the code, so the program needs room after it.
-- **Another machine**, on any of the five processors, is a new platform: [chapter 8](08-platforms.md#85-adding-a-platform).
+- **Another machine**, on any of its processors, is a new platform: [chapter 8](08-platforms.md#85-adding-a-platform).
 - **A binary.** `pocket pkforth -- ARGS` runs the prebuilt pkforth that `pocket` installs. pkforth's own release packages, made by `release.py`, hold the program alone with its guide ([RELEASING.md](https://github.com/monflabs/pocketkit/blob/main/pkforth/RELEASING.md)).

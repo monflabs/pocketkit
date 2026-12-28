@@ -21,7 +21,7 @@ export function parseAsm(text) {
 const FORMATS = ["f32", "f32-stack", "f64", "f64-stack", "bcd"];      // pkforth's --float
 
 export function parseForth(text) {
-    const spec = { expect: [], setup: [], pkforth: [], error: false, messages: [], floats: [] };
+    const spec = { expect: [], setup: [], pkforth: [], error: false, messages: [], floats: [], otherFamily: false };
     for (const line of text.split(/\r?\n/)) {
         const m = /^\s*\\\s+(\w+)\b\s*(.*?)\s*$/.exec(line);
         if (!m) continue;
@@ -30,6 +30,8 @@ export function parseForth(text) {
         else if (k === "setup") spec.setup.push(v);
         else if (k === "pkforth") spec.pkforth.push(...v.split(/\s+/).filter(Boolean));
         else if (k === "error") { spec.error = true; if (v) spec.messages.push(v); }
+        // "\ family 8086": a test only for that family of processors
+        else if (k === "family" && v) spec.otherFamily = v !== MACHINE.family;
         // "\ floats f64 f64-stack": a test written for these float formats (pkforth/tests/run_tests.py)
         else if (k === "floats" && v && v.split(/\s+/).every((f) => FORMATS.includes(f))) spec.floats = v.split(/\s+/);
     }
@@ -38,7 +40,7 @@ export function parseForth(text) {
 }
 
 // The PC-G850's processor, for the qualifiers of pkforth's test files
-const MACHINE = { cells: 16, bigEndian: false, cpu: "z80" };
+const MACHINE = { cells: 16, bigEndian: false, cpu: "z80", family: "z80" };
 
 /**
  * The expectations that apply to this machine, without their qualifiers, as pkforth/tests/run_tests.py

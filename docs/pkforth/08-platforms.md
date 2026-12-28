@@ -1,6 +1,6 @@
 # 8. Platforms
 
-pkforth compiles the same Forth for ten machines. This guide calls each one a **platform**, and the option `--target NAME` chooses it. A platform is a machine: a processor, and what is around it (a ROM or an operating system, a screen, a keyboard, the memory a program may use). The processor decides the code: the cell size, the registers, the back end ([chapter 4](04-runtime-model.md)). The platform decides the rest: how the program is loaded and started, where its stacks are, how it prints, and which words only it has. This chapter compares them and explains how a platform is built; each one has a page:
+pkforth compiles the same Forth for fourteen machines. This guide calls each one a **platform**, and the option `--target NAME` chooses it. A platform is a machine: a processor, and what is around it (a ROM or an operating system, a screen, a keyboard, the memory a program may use). The processor decides the code: the cell size, the registers, the back end ([chapter 4](04-runtime-model.md)). The platform decides the rest: how the program is loaded and started, where its stacks are, how it prints, and which words only it has. This chapter compares them and explains how a platform is built; each one has a page:
 
 | Page | `--target` | Processor | What it is |
 |---|---|---|---|
@@ -14,10 +14,13 @@ pkforth compiles the same Forth for ten machines. This guide calls each one a **
 | [8.h Sharp PC-1500](08h-pc1500.md) | `pc1500` | LH5801 | machine code called from BASIC, printing on the display through the ROM; untested on a PC-1500 |
 | [8.i Plain 6502](08i-6502.md) | `6502` | 6502 | a 6502 with 64 KB and a console byte at FFF0h: the 6502 back end's test machine, m6502sim |
 | [8.j Commodore 64](08j-c64.md) | `c64` | 6502 | a `.prg` run from BASIC, printing through the KERNAL, stopped by RUN/STOP; untested on a C64 |
+| [8.k Plain 8086](08k-8086.md) | `8086` | 8086, 80186 | an 8086 or an 80186 with 1 MB and a console on I/O port 1: the 8086 back end's test machine, i86sim |
+| [8.l DOS](08l-dos.md) | `dos` | 8086, 80186 | a `.COM` program for MS-DOS and its relatives; untested under DOS |
+| [8.m Casio FX-890P, Z-1, Z-1GR](08m-fx890p.md) | `fx890p`, `z1gr` | 80186 | machine code loaded with `BLOAD` and run with `CALL`, with the screen, the keyboard, graphics and BRK through the ROM; tested under the machines' ROMs in an emulator, untested on a machine |
 
 `pkforth --target help` lists them. The words of [chapter 5](05-words.md) work on every platform; the words on a platform's page work only there ([8.3](#83-machine-words)).
 
-The five plain machines exist for pkforth's tests: each is the simplest machine its processor can run, emulated by a simulator of pkforth's own ([8.4](#84-simulators)), and the starting point for a real machine on that processor. The five real ones are the PC-G850V and PC-G850VS, whose tests run on rt850, the kit's emulator of the real ROM, and four machines whose tests run on the simulators with stand-ins for the few ROM routines pkforth calls: what pkforth writes around their operating systems is tested, the operating systems themselves are not.
+The six plain machines exist for pkforth's tests: each is the simplest machine its processor can run, emulated by a simulator of pkforth's own ([8.4](#84-simulators)), and the starting point for a real machine on that processor. The others are real. The tests of the PC-G850V and PC-G850VS run on rt850, the kit's emulator of the real ROM, and those of the Casios on z1sim, which runs their ROMs. For the TI-84 Plus CE, the TI-92 Plus, the PC-1500, the Commodore 64 and DOS, they run on the simulators, with stand-ins for the few system routines pkforth calls: what pkforth writes around their operating systems is tested, the operating systems themselves are not.
 
 ## 8.1 What differs between platforms
 
@@ -35,6 +38,9 @@ The five plain machines exist for pkforth's tests: each is the simplest machine 
 | `pc1500` | 16 bits | `.bin` | 40C5h, BASIC's program memory | `CALL &40C5` in BASIC | lh5801sim `--pc1500` |
 | `6502` | 16 bits | `.bin` | 0800h | m6502sim | m6502sim |
 | `c64` | 16 bits | `.prg` | 0801h, BASIC's program memory, with a line `10 SYS 2061` | `LOAD` and `RUN` in BASIC | m6502sim `--c64` |
+| `8086` | 16 bits | `.bin` | offset 0100h | i86sim | i86sim |
+| `dos` | 16 bits | `.com` | offset 0100h of the segment DOS gives | its name at the prompt | i86sim `--dos` |
+| `fx890p`, `z1gr` | 16 bits | `.z1` | 2000h, the assembler area | `CLEAR`, `BLOAD` and `CALL 8192` in BASIC | z1sim, with the machine's ROM |
 
 **What the machine gives a program:**
 
@@ -50,6 +56,9 @@ The five plain machines exist for pkforth's tests: each is the simplest machine 
 | `pc1500` | in the program | the ROM's `CHAR_OUT`, one line of 26 characters | none | not yet | none |
 | `6502` | pages 1 to 3, and down from F000h | the byte at FFF0h | none | none | none |
 | `c64` | page 1, and C000h–CFFFh | the KERNAL's `CHROUT`, in PETSCII | none | RUN/STOP, on every backward branch ([8.j.5](08j-c64.md#8j5-break)) | none |
+| `8086` | down from F000h, and the end of the segment | I/O port 1 | none | none | none |
+| `dos` | the end of the segment | DOS, function 02h | `KEY`, `GETKEY`, `INKEY`, `KEY?`, `ACCEPT` | none (Ctrl-C is DOS's) | cursor and keyboard ([8.l.4](08l-dos.md#8l4-console)) |
+| `fx890p`, `z1gr` | the end of the assembler area | the ROM's `INT 41h`, 32 columns, scrolling | `KEY`, `GETKEY`, `INKEY`, `KEY?`, `ACCEPT` | BRK, on every backward branch and in `KEY` ([8.m.6](08m-fx890p.md#8m6-break)) | cursor, keyboard, graphics, sound, time ([8.m.5](08m-fx890p.md#8m5-words-of-its-own)) |
 
 On every platform, a program ends when its entry word returns, at `BYE`, or at an exception that no `CATCH` takes: that one first prints `ERROR n` and a new line through `EMIT` (nothing for -1, -2 and -56, as in Forth850). Then the exit code of the platform runs, and the program returns to its caller.
 
@@ -70,6 +79,10 @@ The code generator writes the same code for every platform of a processor: a `g8
 | `start` | the start-up lines that set the stacks | `ld sp,(7FFEh)`: the end of the USER area | A6 to the program's data stack, the font set |
 | `exit` | the lines run before returning to the caller | 7D00h–7DFFh filled with 0Dh, as Forth850 does | AMS's font back, its registers taken back |
 | `brk` | the BREAK test of every backward branch, or none | `in a,(1Fh)` / `add a,a` / `call c,rt_break` | none |
+| `ret` | the instruction that returns to the caller, when it is not the processor's usual one (`iret` on the Casios) | none | none |
+| `model`, `one_segment` | on the 8086: the memory model by default, and whether it is the only one ([4.f.2](04f-8086.md#4f2-segments-and-addresses)) | 0 | 0 |
+| `room` | the bytes that the program needs after its own, for the `CLEAR` line that pkforth prints for a `.z1` | 0 | 0 |
+| `like` | another platform whose runtime modules and prelude it uses (`z1gr`: `fx890p`) | none | none |
 
 The back end wraps them in what every platform shares: saving the caller's stack pointer, `rt_sp0`, the call of the entry word and `rt_exit` ([4.1](04-runtime-model.md#41-registers-and-stacks)). The routines these lines call are linked in like any other.
 
@@ -84,15 +97,18 @@ The back end wraps them in what every platform shares: saving the caller's stack
 | `pc1500` | `console.asm` (`rt_emit` through the ROM, the display) and `data.asm` (the stacks, `PAD`, `TIB`) |
 | `6502` | `console.asm` (`rt_emit`) and `data.asm` (the data stack's two arrays) |
 | `c64` | `console.asm` (`rt_emit` through the KERNAL, BASIC's zero page saved and given back), `brk.asm` and `data.asm` |
+| `8086` | `console.asm`: `rt_emit` |
+| `dos` | `console.asm` (`rt_emit`, the cursor), `keys.asm`, `system.asm` (`PAD`, `TIB`) |
+| `fx890p`, `z1gr` | `rt/8086/targets/fx890p/`: `console.asm` (`rt_emit`, the cursor), `keys.asm`, `pixels.asm` (`POINT`), `system.asm` (the start and the end, BRK, `PAD`, `TIB`) |
 
-**3. Forth of its own,** optionally, in `lib/targets/<name>/`: `prelude.fs`, compiled after `lib/prelude.fs` for this platform only, and other files that an option loads. Only `g850` has one: `prelude.fs` holds the machine words written in Forth (`KEY`, `ACCEPT`, `LINE`, the file and string words), and `bcd.fs` the float words of `--float bcd`.
+**3. Forth of its own,** optionally, in `lib/targets/<name>/`: `prelude.fs`, compiled after `lib/prelude.fs` for this platform only, and other files that an option loads. `g850`'s holds the machine words written in Forth (`KEY`, `ACCEPT`, `LINE`, the file and string words), with `bcd.fs` for the float words of `--float bcd`; `dos` has one for `KEY` and `ACCEPT`, and `fx890p` one for `KEY`, `ACCEPT`, the graphics and the time words.
 
 All these files are embedded in pkforth when it is built, and found by the platform's name: a new platform registers nothing else.
 
 ## 8.3 Machine words
 
 A word that only some platforms have is a **machine word**. Each one names, in `MACHINE_LIST` (`src/ir/prims.h`), the runtime routine it needs; a platform has the word when one of its own modules provides that routine. Words built on them in Forth are in the platform's prelude. So:
-- On a platform that does not have it, a program that uses the word does not compile, and the error points at the use: `X! is only available with --target g850`. A word of another platform's prelude gives the same message (`LINE is only available with --target g850`).
+- On a platform that does not have it, a program that uses the word does not compile, and the error points at the use, and names the targets that have it: `BATTERY? is only available with --target g850`. A word of another platform's prelude gives the same message (`PAINT is only available with --target g850`).
 - A definition that is never called, or whose xt is never taken, is not compiled, so a primitive in it (`X!`, `BEEP`) is not checked: a source file can hold words for several platforms. A word written in a platform's prelude (`LINE`, `OPEN-FILE`) is reported even there.
 - A machine word runs only in compiled code: outside definitions, at compile time, it is an error.
 - `[DEFINED]` is true for a machine word only on a platform that has it, so one source can use it where it exists and do without elsewhere; `TARGET-G850` and the other constants of [5.a.2](05a-conditional-compilation.md#5a2-what-the-program-is-compiled-for) tell which platform it is compiled for.
@@ -101,7 +117,7 @@ How one is compiled is in [chapter 11](11-inside-the-compiler.md).
 
 ## 8.4 Simulators
 
-Each processor has a simulator in `pkforth/tools/`, a plain machine that runs a compiled program without the hardware: z80sim, ez80sim, m68ksim, lh5801sim and m6502sim. The tests, the fuzzer, the Forth 2012 suite and the benchmarks run on them ([chapter 12](12-testing-the-compiler.md)). Each one is a single C or C++ file, built with the C compiler that builds pkforth: `build.py` builds a simulator when a test script needs it and it is missing or older than its sources, and the Makefile (`make test`, `make check`) builds all five. No ROM is needed.
+Each processor has a simulator in `pkforth/tools/`, a plain machine that runs a compiled program without the hardware: z80sim, ez80sim, m68ksim, lh5801sim, m6502sim and i86sim. A seventh, z1sim, emulates Casio's FX-890P, Z-1 and Z-1GR whole, needs their ROM, and has a command line of its own ([8.m.8](08m-fx890p.md#8m8-testing)); the rest of this section is about the six others. The tests, the fuzzer, the Forth 2012 suite and the benchmarks run on them ([chapter 12](12-testing-the-compiler.md)). Each one is a single C or C++ file, built with the C compiler that builds pkforth: `build.py` builds a simulator when a test script needs it and it is missing or older than its sources, and the Makefile (`make test`, `make check`) builds them all. No ROM is needed.
 
 They take the same command line:
 
@@ -115,7 +131,7 @@ NAMEsim [--org ADDR] [--max N] [--dump ADDR LEN]... [--in TEXT] [OPTION] prog.bi
 | `--max N` | stop after N time units (default 4,000,000,000) |
 | `--dump ADDR LEN` | after the run, print LEN bytes of memory from ADDR in hex, on stderr as `dump ADDR BYTES`; may be repeated (up to 32) |
 | `--in TEXT` | console input: each read of the console returns the next byte of TEXT, then 0 |
-| `OPTION` | the machine of a platform, run with stand-ins for its ROM: `--ti84ce`, `--ti92p`, `--pc1500` or `--c64` |
+| `OPTION` | the machine of a platform, run with stand-ins for its ROM: `--ti84ce`, `--ti92p`, `--pc1500`, `--c64` or `--dos` |
 
 Numbers are decimal, or hexadecimal written `FB00h` or `0xFB00` (`--max` is decimal only); a bare `FB00` is not read as hexadecimal.
 
@@ -144,15 +160,16 @@ What differs, on each plain machine's page:
 | m68ksim | 16 MB | the byte at FFFF01h | 001000h | clock cycles | [8.e.7](08e-m68k.md#8e7-testing) |
 | lh5801sim | 64 KB of ME0, 64 KB of ME1 | the byte at F001h in ME1 | 0100h | cycles | [8.g.7](08g-lh5801.md#8g7-testing) |
 | m6502sim | 64 KB | the byte at FFF0h | 0800h | cycles | [8.i.7](08i-6502.md#8i7-testing) |
+| i86sim | 1 MB | I/O port 1 | 0100h, in segment 1000h | clock cycles | [8.k.7](08k-8086.md#8k7-testing) |
 
 ## 8.5 Adding a platform
 
-A new Z80, eZ80, 68000, LH5801 or 6502 machine takes:
-1. an entry in `src/platform.c` (the `Platform` structure of `src/platform.h`): its name and description, its processor (`&cpu_z80`, `&cpu_ez80`, `&cpu_m68k`, `&cpu_lh5801` or `&cpu_6502`), an assembly file to include (normally none), the lines right after the `org`: a header the machine's loader wants or the first code to run (normally none; `ti84ce`: EFh 7Bh; `ti92p`: saving AMS's registers), the load address, `PAD` and `TIB` (0 for both: areas of the program, `rt_pad` and `rt_tib`, for a machine that loads programs anywhere), and the lines of assembly for the start (setting the data stack: IX on the eZ80, A6 on the 68000, U on the LH5801, `zfp` on the 6502; SP (S) if the machine's own stack will not do), the exit and the BREAK test (or none), and on the 6502 the first byte of the zero page the program may use; then add it to the `platforms[]` list, which `--target help` prints. The runtime routines these lines name are linked in;
-2. a folder `rt/<cpu>/targets/<name>/` with at least `rt_emit` (the character in A on the Z80 and eZ80, keeping BC, DE, HL and IX; in D0 on the 68000, keeping every register; in A on the LH5801, keeping X, Y and U; in A on the 6502, keeping every register and the zero page; on the 6502, also `rt_dlo` and `rt_dhi`, the data stack's two arrays, each aligned on a page), `rt_break` if it has a BREAK test, and the routines of the machine words it has (`rt_xy` for the cursor words);
+A new Z80, eZ80, 68000, LH5801, 6502 or 8086 machine takes:
+1. an entry in `src/platform.c` (the `Platform` structure of `src/platform.h`): its name and description, its processor (`&cpu_z80`, `&cpu_ez80`, `&cpu_m68k`, `&cpu_lh5801`, `&cpu_6502`, `&cpu_8086` or `&cpu_80186`), an assembly file to include (normally none), the lines right after the `org`: a header the machine's loader wants or the first code to run (normally none; `ti84ce`: EFh 7Bh; `ti92p`: saving AMS's registers), the load address, `PAD` and `TIB` (0 for both: areas of the program, `rt_pad` and `rt_tib`, for a machine that loads programs anywhere), and the lines of assembly for the start (setting the data stack: IX on the eZ80, A6 on the 68000, U on the LH5801, `zfp` on the 6502, SI on the 8086; SP (S) if the machine's own stack will not do), the exit and the BREAK test (or none), and on the 6502 the first byte of the zero page the program may use; then add it to the `platforms[]` list, which `--target help` prints. The runtime routines these lines name are linked in;
+2. a folder `rt/<cpu>/targets/<name>/` with at least `rt_emit` (the character in A on the Z80 and eZ80, keeping BC, DE, HL and IX; in D0 on the 68000, keeping every register; in A on the LH5801, keeping X, Y and U; in A on the 6502, keeping every register and the zero page; in AL on the 8086, keeping every register but AX and ES; on the 6502, also `rt_dlo` and `rt_dhi`, the data stack's two arrays, each aligned on a page), `rt_break` if it has a BREAK test, and the routines of the machine words it has (`rt_xy` for the cursor words);
 3. optionally a prelude of its own, `lib/targets/<name>/prelude.fs`. The build embeds these files by itself, and pkforth finds them by the platform's name;
 4. a page `docs/pkforth/08L-<name>.md` (L the next letter), with the sections of the other platform pages, its line in `docs/_sidebar.md` under chapter 8, and a row in the tables at the top of this chapter and in [8.1](#81-what-differs-between-platforms).
 
 Adding a machine word takes its `PRIM` in `prims.h` with the flag `PF_MACHINE`, an `MCALL(word, "routine")` line in `MACHINE_LIST`, and the routine in the modules of the platforms that have it, following the `MCALL` calling convention ([11.5](11-inside-the-compiler.md#machine-words-internals)).
 
-The front end, the analyser, the optimiser and the code generator need no change. Another processor would add a `Cpu` (`src/cpu.c`: its cell size, byte order and alignment), a back end next to `src/z80/` and its own `rt/<cpu>/`, as the eZ80, the 68000, the LH5801 and the 6502 did ([11.16](11-inside-the-compiler.md#1116-extending-pkforth)); the target-independent optimisations of [chapter 9](09-optimisations.md) would apply to it unchanged, its back end would be built on the optimising engine that every back end shares ([11.12](11-inside-the-compiler.md#1112-the-back-ends)), and [chapter 10](10-processor-optimisations.md) shows what that engine does, and what each back end adds.
+The front end, the analyser, the optimiser and the code generator need no change. Another processor would add a `Cpu` (`src/cpu.c`: its cell size, byte order and alignment), a back end next to `src/z80/` and its own `rt/<cpu>/`, as the eZ80, the 68000, the LH5801, the 6502 and the 8086 did ([11.16](11-inside-the-compiler.md#1116-extending-pkforth)); the target-independent optimisations of [chapter 9](09-optimisations.md) would apply to it unchanged, its back end would be built on the optimising engine that every back end shares ([11.12](11-inside-the-compiler.md#1112-the-back-ends)), and [chapter 10](10-processor-optimisations.md) shows what that engine does, and what each back end adds.
