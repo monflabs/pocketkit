@@ -157,7 +157,7 @@ void done_already(Lines *ls)
     int i, j, n, at[5];
     for (i = 0; i < ls->n; i++) {
         const char *op;
-        char m[96], t[112];
+        char m[96], r[4];
         if (!ls->a[i][0] || !line_is_code(ls->a[i]) || is_comment(ls->a[i])) continue;
         for (at[0] = i, n = 1, j = i; n < 5; n++) {
             for (j++; j < ls->n && (!ls->a[j][0] || is_comment(ls->a[j])); j++) ;
@@ -165,10 +165,9 @@ void done_already(Lines *ls)
             at[n] = j;
         }
         op = line_op(ls->a[i]);
-        if (n >= 2 && sscanf(op, "ld      (%90[^)]), %3s", m, t) == 2 && (!strcmp(t, "hl") || !strcmp(t, "de") || !strcmp(t, "bc"))
+        if (n >= 2 && sscanf(op, "ld      (%90[^)]), %3s", m, r) == 2 && (!strcmp(r, "hl") || !strcmp(r, "de") || !strcmp(r, "bc"))
             && strncmp(m, "hl", 2) && strcmp(m, "de") && strcmp(m, "bc")) {
-            char r[4], l[112];
-            snprintf(r, sizeof r, "%s", t);
+            char l[112];
             snprintf(l, sizeof l, "ld      %s, (%s)", r, m);
             if (is(ls->a[at[1]], l)) line_kill(ls, at[1]);
         } else if (n == 5 && !strcmp(op, "or      a")) {
