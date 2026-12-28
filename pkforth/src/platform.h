@@ -30,8 +30,13 @@ typedef struct Platform {
                                        (an even address); 0 on the other processors */
     int model;                      /* 8086: the default of --model, MODEL_TINY or MODEL_SMALL
                                        (ir.h); 0 on the other processors */
+    const char *ret;                /* 8086: the instruction that returns to the caller; NULL: ret */
+    int one_segment;                /* 8086: its ROM wants DS = CS: no --model small */
+    int room;                       /* the bytes a program needs after its own, for what a .z1 says; or 0 */
+    const char *like;               /* the target whose modules and prelude it uses; NULL: its own */
 } Platform;
 /* Found by name among the embedded files, so a new machine needs no registration:
+ * (or by the name of the target it is like):
  *   its runtime modules     rt/<cpu>/targets/<name>/, .asm    platform_rt()
  *   its own prelude         lib/targets/<name>/prelude.fs, compiled after lib/ (none if missing)
  *                                                               platform_lib() */

@@ -52,16 +52,20 @@ tools/m6502sim: tools/m6502sim.c
 tools/i86sim: tools/i86sim.c tools/i86core.h
 	$(CC) $(CFLAGS) -o $@ $<
 
+# Casio's Z-1 family, with the machine's ROM (--target fx890p and z1gr)
+tools/z1sim: tools/z1sim.c tools/i86core.h
+	$(CC) $(CFLAGS) -o $@ $<
+
 # the tests (they need Python 3; z88dk, if installed, is the reference of tests/asm_check.py); check.py also runs them without make
 PY ?= python3
 
-test: pkforth tools/z80sim tools/ez80sim tools/m68ksim tools/lh5801sim tools/m6502sim tools/i86sim
+test: pkforth tools/z80sim tools/ez80sim tools/m68ksim tools/lh5801sim tools/m6502sim tools/i86sim tools/z1sim
 	$(PY) check.py --quick
 
-check: pkforth tools/z80sim tools/ez80sim tools/m68ksim tools/lh5801sim tools/m6502sim tools/i86sim
+check: pkforth tools/z80sim tools/ez80sim tools/m68ksim tools/lh5801sim tools/m6502sim tools/i86sim tools/z1sim
 	$(PY) check.py
 
 clean:
-	rm -f pkforth tools/embed tools/z80sim tools/ez80sim tools/m68ksim tools/lh5801sim tools/m6502sim tools/i86sim src/embedded.c src/embedded.c.files
+	rm -f pkforth tools/embed tools/z80sim tools/ez80sim tools/m68ksim tools/lh5801sim tools/m6502sim tools/i86sim tools/z1sim src/embedded.c src/embedded.c.files
 
 .PHONY: check test clean

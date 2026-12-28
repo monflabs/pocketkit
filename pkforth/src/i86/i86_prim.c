@@ -231,6 +231,12 @@ void gen_prim(I *g, Prim p, Loc loc)
     case P_CR: ins(g, "mov     al,10"); call(g, "rt_emit"); break;
     case P_SPACE: ins(g, "mov     al,32"); call(g, "rt_emit"); break;
     case P_PAGE: ins(g, "mov     al,12"); call(g, "rt_emit"); break;
+    /* machine words: rt_xy puts the cursor at column AL, row AH; rt_getxy says where it is */
+    case P_ATXY: ins(g, "%%pop ax"); ins(g, "mov     ah,bl"); call(g, "rt_xy"); pop_tos(g); break;
+    case P_XSTORE: call(g, "rt_getxy"); ins(g, "mov     al,bl"); call(g, "rt_xy"); pop_tos(g); break;
+    case P_YSTORE: call(g, "rt_getxy"); ins(g, "mov     ah,bl"); call(g, "rt_xy"); pop_tos(g); break;
+    case P_XFETCH: push_tos(g); call(g, "rt_getxy"); ins(g, "mov     bl,al"); ins(g, "mov     bh,0"); break;
+    case P_YFETCH: push_tos(g); call(g, "rt_getxy"); ins(g, "mov     bl,ah"); ins(g, "mov     bh,0"); break;
 
     /* system */
     case P_EXECUTE: ins(g, "mov     ax,bx"); pop_tos(g); ins(g, "call    ax"); g->bp_ok = 0; break;

@@ -1,7 +1,7 @@
 /* main.c - pkforth (Pocket Forth): compile a Forth850 program to the assembly of the
  * target machine's processor, and assemble it.
  *
- *   pkforth [options] prog.fs [-o prog.asm|prog.bin|prog.prg|prog.8xp|prog.9xz]
+ *   pkforth [options] prog.fs [-o prog.asm|prog.bin|prog.com|prog.prg|prog.z1|prog.8xp|prog.9xz]
  *   pkforth [options] prog.asm -o prog.bin       (only assemble)
  */
 #include "front/compile.h"
@@ -17,11 +17,12 @@
 
 static void usage(void)
 {
-    fputs("usage: pkforth [options] prog.fs [-o out.asm|out.bin|out.prg|out.8xp|out.9xz]\n"
+    fputs("usage: pkforth [options] prog.fs [-o out.asm|out.bin|out.com|out.prg|out.z1|out.8xp|out.9xz]\n"
           "       pkforth [options] prog.asm -o out.bin   (assemble a file, for --target's processor)\n"
           "  -o FILE          the output, by its extension: .asm the assembly (the default), .bin the\n"
-          "                   program's bytes, .prg a Commodore 64 program, .8xp a TI-84 Plus CE\n"
-          "                   program, .9xz a TI-92 Plus program\n"
+          "                   program's bytes, .com a DOS program, .prg a Commodore 64 program, .z1 a file\n"
+          "                   for a Casio FX-890P, Z-1 or Z-1GR, .8xp a TI-84 Plus CE program, .9xz a\n"
+          "                   TI-92 Plus program\n"
           "  -l FILE          also write a listing of the assembly (addresses and bytes)\n"
           "  --name NAME      the program's name on a calculator (default: the output file's)\n"
           "  --entry WORD     word to run (default: MAIN, else the last colon definition)\n"
@@ -124,6 +125,26 @@ static int assemble_and_write(const Platform *pl, const char *srcname, const cha
             rc |= write_file(outname, f, r.size + 2, 0);
             free(f);
         }
+    } else if (asm_ieq(ext, ".com")) {          /* a DOS program: its bytes, for offset 0100h */
+        if (strcmp(pl->name, "dos")) { fprintf(stderr, "pkforth: %s: a .com holds a program for --target dos\n", outname); rc = 1; }
+        else if (r.size > 0xFF00 - 4096) { fprintf(stderr, "pkforth: %s: %lu bytes, too many for a .com with its stacks\n", outname, (unsigned long)r.size); rc = 1; }
+        else rc |= write_file(outname, r.bin, r.size, 0);
+    } else if (asm_ieq(ext, ".z1")) {           /* what BLOAD of Casio's Z-1 family reads, as its BSAVE writes it */
+        if (!pl->room) { fprintf(stderr, "pkforth: %s: a .z1 holds a program for --target fx890p or z1gr\n", outname); rc = 1; }
+        else {
+            size_t n = r.size + 16;
+            unsigned area = (unsigned)((r.org - pl->org + (long)r.size + pl->room + 255) / 256 * 256);
+            unsigned char *f = xcalloc(n, 1);
+            f[0] = 0xFF; f[1] = 0xFE; f[2] = 0x4D;
+            f[3] = (unsigned char)(n & 0xFF); f[4] = (unsigned char)(n >> 8 & 0xFF);    /* the file's size, 32 bits */
+            f[5] = (unsigned char)(n >> 16 & 0xFF);
+            f[8] = f[12] = (unsigned char)(r.org & 0xFF);                               /* where it goes, and where it starts */
+            f[9] = f[13] = (unsigned char)(r.org >> 8 & 0xFF);
+            memcpy(f + 16, r.bin, r.size);
+            rc |= write_file(outname, f, n, 0);
+            free(f);
+            if (!rc) printf("%s: before BLOAD, CLEAR 1024,%u,%u (or a larger area); then CALL %ld\n", outname, area, area + 2048, (long)r.org);
+        }
     } else if (asm_ieq(ext, ".8xp") || asm_ieq(ext, ".9xz")) {
         unsigned char *f = NULL;
         size_t fn = 0;
@@ -143,7 +164,7 @@ static int assemble_and_write(const Platform *pl, const char *srcname, const cha
         free(f);
         free(nm);
     } else {
-        fprintf(stderr, "pkforth: %s: the output is .asm, .bin, .prg, .8xp or .9xz\n", outname);
+        fprintf(stderr, "pkforth: %s: the output is .asm, .bin, .com, .prg, .z1, .8xp or .9xz\n", outname);
         rc = 1;
     }
     asm_result_free(&r);
@@ -265,6 +286,10 @@ int main(int argc, char **argv)
         return 2;
     }
     if (prog.model < 0) prog.model = prog.plat->model;
+    if (prog.model == MODEL_SMALL && prog.plat->one_segment) {
+        fprintf(stderr, "pkforth: --model small: a program for --target %s is in one segment\n", prog.plat->name);
+        return 2;
+    }
     if (asm_ieq(file_ext(in), ".asm") || asm_ieq(file_ext(in), ".s")) {  /* only assemble */
         char *text = read_file(in, NULL);
         int rc;

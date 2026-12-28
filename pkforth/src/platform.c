@@ -38,7 +38,7 @@ static const char *const g850_brk[] = {
 static const Platform g850 = {
     "g850", "Sharp PC-G850V / PC-G850VS: ROM output routines, 24x6 screen, BREAK key", &cpu_z80,
     NULL, NULL, 0x0100, 0x7B00, 0x7C00,
-    g850_start, g850_exit, g850_brk, 0, 0
+    g850_start, g850_exit, g850_brk, 0, 0, NULL, 0, 0, NULL
 };
 
 /* ---- a plain Z80 machine: 64 KB of RAM and a console on I/O port 1, nothing else. It is
@@ -55,7 +55,7 @@ static const char *const z80_exit[] = { NULL };
 static const Platform z80 = {
     "z80", "plain Z80: 64 KB RAM, console on I/O port 1 (pkforth's tools/z80sim)", &cpu_z80,
     NULL, NULL, 0x0100, 0xFB00, 0xFC00,
-    z80_start, z80_exit, NULL, 0, 0
+    z80_start, z80_exit, NULL, 0, 0, NULL, 0, 0, NULL
 };
 
 /* ---- a plain eZ80 machine in ADL mode: 16 MB of RAM and a console on I/O port 1, nothing
@@ -76,7 +76,7 @@ static const char *const ez80_exit[] = { NULL };
 static const Platform ez80 = {
     "ez80", "plain eZ80 (ADL mode, 24-bit cells): 16 MB RAM, console on I/O port 1 (pkforth's tools/ez80sim)",
     &cpu_ez80, NULL, NULL, 0x000100, 0x00FB00, 0x00FC00,
-    ez80_start, ez80_exit, NULL, 0, 0
+    ez80_start, ez80_exit, NULL, 0, 0, NULL, 0, 0, NULL
 };
 
 /* ---- the TI-84 Plus CE: an eZ80 assembly program (Asm(prgmNAME), or a shell), run by TI-OS
@@ -115,7 +115,7 @@ static const char *const ti84ce_exit[] = {
 static const Platform ti84ce = {
     "ti84ce", "TI-84 Plus CE (eZ80, ADL mode, 24-bit cells): TI-OS text output, a .8xp with -o prog.8xp",
     &cpu_ez80, NULL, ti84ce_head, 0xD1A87F, 0xD0EA1F, 0xD0EB1F,
-    ti84ce_start, ti84ce_exit, NULL, 0, 0
+    ti84ce_start, ti84ce_exit, NULL, 0, 0, NULL, 0, 0, NULL
 };
 
 /* ---- a plain 68000 machine: 16 MB of RAM and a console byte at FFFF01h, nothing else. It is
@@ -134,7 +134,7 @@ static const char *const m68k_exit[] = { NULL };
 static const Platform m68k = {
     "m68k", "plain 68000 (32-bit cells): 16 MB RAM, console byte at FFFF01h (pkforth's tools/m68ksim)",
     &cpu_m68k, NULL, NULL, 0x001000, 0x0F0000, 0x0F0100,
-    m68k_start, m68k_exit, NULL, 0, 0
+    m68k_start, m68k_exit, NULL, 0, 0, NULL, 0, 0, NULL
 };
 
 /* ---- the TI-92 Plus under AMS: an ASM program, packed into a .9xz by pkforth (-o prog.9xz).
@@ -164,7 +164,7 @@ static const char *const ti92p_exit[] = {
 static const Platform ti92p = {
     "ti92p", "TI-92 Plus (68000, 32-bit cells), AMS: an ASM program, a .9xz with -o prog.9xz",
     &cpu_m68k, NULL, ti92p_head, 0, 0, 0,
-    ti92p_start, ti92p_exit, NULL, 0, 0
+    ti92p_start, ti92p_exit, NULL, 0, 0, NULL, 0, 0, NULL
 };
 
 /* ---- a plain LH5801 machine: 64 KB of RAM (ME0) and a console byte at F001h in ME1. It is
@@ -186,7 +186,7 @@ static const char *const lh5801_exit[] = { NULL };
 static const Platform lh5801 = {
     "lh5801", "plain LH5801 (16-bit cells): 64 KB RAM, console byte at F001h in ME1 (pkforth's tools/lh5801sim)",
     &cpu_lh5801, NULL, NULL, 0x0100, 0xF000, 0xF100,
-    lh5801_start, lh5801_exit, NULL, 0, 0
+    lh5801_start, lh5801_exit, NULL, 0, 0, NULL, 0, 0, NULL
 };
 
 /* ---- the Sharp PC-1500 / PC-1500A, called from BASIC (CALL &40C5). From Jeff Birt's
@@ -213,7 +213,7 @@ static const char *const pc1500_exit[] = {
 static const Platform pc1500 = {
     "pc1500", "Sharp PC-1500 / PC-1500A (LH5801, 16-bit cells): machine code CALLed from BASIC",
     &cpu_lh5801, NULL, NULL, 0x40C5, 0, 0,
-    pc1500_start, pc1500_exit, NULL, 0, 0
+    pc1500_start, pc1500_exit, NULL, 0, 0, NULL, 0, 0, NULL
 };
 
 /* ---- a plain 6502 machine: 64 KB of RAM and a console byte at FFF0h, nothing else. It is the
@@ -235,7 +235,7 @@ static const char *const m6502_exit[] = { NULL };
 static const Platform m6502 = {
     "6502", "plain 6502 (16-bit cells): 64 KB RAM, console byte at FFF0h (pkforth's tools/m6502sim)",
     &cpu_6502, NULL, NULL, 0x0800, 0xF000, 0xF100,
-    m6502_start, m6502_exit, NULL, 0x02, 0
+    m6502_start, m6502_exit, NULL, 0x02, 0, NULL, 0, 0, NULL
 };
 
 /* ---- the Commodore 64, a program RUN from BASIC. From the Commodore 64 Programmer's Reference
@@ -281,7 +281,7 @@ static const char *const c64_brk[] = {
 static const Platform c64 = {
     "c64", "Commodore 64 (6502, 16-bit cells): KERNAL output, a .prg with -o prog.prg",
     &cpu_6502, NULL, c64_head, 0x0801, 0xC200, 0xC300,
-    c64_start, c64_exit, c64_brk, 0x02, 0
+    c64_start, c64_exit, c64_brk, 0x02, 0, NULL, 0, 0, NULL
 };
 
 /* ---- a plain 8086 machine: 1 MB of RAM and a console on I/O port 1, nothing else. It is the
@@ -300,11 +300,72 @@ static const char *const i8086_exit[] = { NULL };
 static const Platform i8086 = {
     "8086", "plain 8086 (16-bit cells): 1 MB RAM, console on I/O port 1 (pkforth's tools/i86sim)",
     &cpu_8086, NULL, NULL, 0x0100, 0xF000, 0xF100,
-    i8086_start, i8086_exit, NULL, 0, MODEL_TINY
+    i8086_start, i8086_exit, NULL, 0, MODEL_TINY, NULL, 0, 0, NULL
+};
+
+/* ---- a DOS program, a .COM file: DOS loads it at 0100h of a segment that all the segment
+ * registers hold, with SP at the segment's end over a word 0, so that RET ends it (the INT 20h at
+ * offset 0). The console, the keyboard and the cursor go through DOS and the BIOS
+ * (rt/8086/targets/dos/). The return stack is DOS's, 2 KB of it; the data stack is below it. */
+
+static const char *const dos_start[] = {
+    "        mov     si,sp                   ; the return stack: DOS's",
+    "        sub     si,2048                 ; the data stack, below it",
+    NULL
+};
+
+static const char *const dos_exit[] = { NULL };
+
+static const Platform dos = {
+    "dos", "DOS (8086, 16-bit cells): a .COM program with -o prog.com",
+    &cpu_8086, NULL, NULL, 0x0100, 0, 0,
+    dos_start, dos_exit, NULL, 0, MODEL_TINY, NULL, 0, 0, NULL
+};
+
+/* ---- Casio's Z-1 family: the FX-890P and Z-1 (one ROM) and the Z-1GR, an 80C188EB. The program
+ * is machine code in the assembler area, which CLEAR makes at 2000h of segment 0; CALL &H2000
+ * runs it with every segment register 0, the ROM's stack and interrupts off, and it returns with
+ * IRET. Checked by running the ROMs of the FX-890P and the Z-1GR (tools/z1sim.c); untested on a
+ * machine. The runtime is in rt/8086/targets/fx890p/: system.asm says where the stacks, PAD and
+ * the TIB are. The two targets make the same program: the machines differ in RAM (64 KB in the
+ * FX-890P, 32 KB in the others) and in the TARGET- constants. */
+
+static const char *const z1_start[] = {
+    "        call    rt_z1_init              ; SI = the end of the assembler area; the BRK key",
+    "        mov     sp,si                   ; the return stack: the last 1024 bytes of the area",
+    "        sub     si,1024                 ; the data stack, below it",
+    "        sti",
+    NULL
+};
+
+static const char *const z1_exit[] = {
+    "        cli",
+    "        call    rt_z1_done              ; the ROM's BRK routine back",
+    NULL
+};
+
+/* the ROM's interrupt handler sets bit 7 of 178Bh when BRK is pressed */
+static const char *const z1_brk[] = {
+    "        test    byte [178Bh],80h        ; BRK pressed?",
+    "        jz      $+5",
+    "        call    rt_break",
+    NULL
+};
+
+static const Platform fx890p = {
+    "fx890p", "Casio FX-890P / Z-1 (80C188EB, 16-bit cells): the ROM's routines, a file for BLOAD with -o prog.z1",
+    &cpu_80186, NULL, NULL, 0x2000, 0, 0,
+    z1_start, z1_exit, z1_brk, 0, MODEL_TINY, "iret", 1, 1664, NULL
+};
+
+static const Platform z1gr = {
+    "z1gr", "Casio Z-1GR (80C188EB, 16-bit cells): as fx890p, with 32 KB of RAM",
+    &cpu_80186, NULL, NULL, 0x2000, 0, 0,
+    z1_start, z1_exit, z1_brk, 0, MODEL_TINY, "iret", 1, 1664, "fx890p"
 };
 
 const Platform *const platforms[] = { &g850, &z80, &ez80, &ti84ce, &m68k, &ti92p, &lh5801, &pc1500, &m6502, &c64,
-                                      &i8086, NULL };
+                                      &i8086, &dos, &fx890p, &z1gr, NULL };
 
 const Platform *platform_find(const char *name)
 {
@@ -348,14 +409,14 @@ const EmbeddedDir *cpu_rt(const Cpu *c)
 const EmbeddedDir *platform_rt(const Platform *pl)
 {
     char dir[96];
-    snprintf(dir, sizeof dir, "rt/%s/targets/%s", pl->cpu->family, pl->name);
+    snprintf(dir, sizeof dir, "rt/%s/targets/%s", pl->cpu->family, pl->like ? pl->like : pl->name);
     return embedded_dir(dir);
 }
 
 const EmbeddedFile *platform_lib(const Platform *pl)
 {
     char dir[64];
-    snprintf(dir, sizeof dir, "lib/targets/%s", pl->name);
+    snprintf(dir, sizeof dir, "lib/targets/%s", pl->like ? pl->like : pl->name);
     return embedded_file(dir, "prelude.fs");
 }
 

@@ -9,7 +9,7 @@
  *     --max N           stop after N cycles (default 4000000000)
  *     --dump ADDR LEN   after the run, print LEN bytes from offset ADDR of the program's data
  *                       segment (repeatable)
- *     --in TEXT         console input: a read of port 1 returns its bytes, then 0
+ *     --in TEXT         console input: a read of port 1 returns its bytes, then 0; <N> is the byte N
  *     --dos prog.com    a DOS program: see below
  *
  * Memory starts as zeros. The program is loaded at 1000h:ORG and called with a near CALL: its
@@ -22,7 +22,8 @@
  * --dos runs a .COM program as DOS would (CS = DS = ES = SS, at 0100h, SP = FFFEh over a word
  * 0, INT 20h at offset 0), with stand-ins for the DOS functions it calls: INT 20h; INT 21h's 02h
  * (character out), 06h, 07h and 08h (character in), 0Bh (is there one?), 40h (write), 4Ch
- * (exit). pkforth's code is tested, not DOS.
+ * (exit), and the BIOS's INT 10h: 00h (set the mode: writes a form feed), 02h and 03h (the cursor,
+ * on a screen of 80 columns without an end), 0Fh (the mode). pkforth's code is tested, not DOS.
  *
  * At the end, on stderr:
  *   i86sim: returned states=N           (or "unknown opcode XXh at XXXXh", "interrupt XXh at
@@ -35,20 +36,33 @@
 #define SEG 0x1000
 
 static uint8_t mem[0x100000];
-static const unsigned char *in_text;
+static unsigned char in_text[1024];
+static int in_n, in_at;                                     /* its bytes, and those read */
+
+static int in_char(void) { return in_at < in_n ? in_text[in_at++] : 0; }
 static int dos, dos_exit, stopped_int = -1;
 
 static int port_in(I86 *c, int port, int size)
 {
     (void)c; (void)size;
-    if (port == 1 && in_text && *in_text) return *in_text++;
-    return 0;
+    return port == 1 ? in_char() : 0;
 }
 
 static void port_out(I86 *c, int port, int v, int size)
 {
     (void)c; (void)size;
     if (port == 1) putchar(v & 255);
+}
+
+static int cur_x, cur_y;                                    /* the cursor, for INT 10h */
+
+static void dos_char(int ch)
+{
+    if (ch == 13) { cur_x = 0; return; }
+    putchar(ch);
+    if (ch == 10) cur_y++;
+    else if (ch == 8) cur_x -= cur_x > 0;
+    else if (ch >= 32 && ++cur_x == 80) { cur_x = 0; cur_y++; }
 }
 
 /* DOS's functions; any other interrupt stops the machine */
@@ -61,23 +75,32 @@ static int interrupt(I86 *c, int n)
         switch (ah) {
         case 0x06:
             if ((c->r[DX] & 255) == 0xFF) {
-                int ch = in_text && *in_text ? *in_text++ : 0;
-                setr(c, 0, AX, ch);
-                flag(c, F_Z, !ch);
+                flag(c, F_Z, in_at >= in_n);
+                setr(c, 0, AX, in_char());
                 return 1;
             }                                               /* fall through */
         case 0x02:
-            if ((c->r[DX] & 255) != 13) putchar(c->r[DX] & 255);
+            dos_char(c->r[DX] & 255);
             setr(c, 0, AX, c->r[DX]);
             return 1;
-        case 0x07: case 0x08: setr(c, 0, AX, in_text && *in_text ? *in_text++ : 0); return 1;
-        case 0x0B: setr(c, 0, AX, in_text && *in_text ? 0xFF : 0); return 1;
+        case 0x07: case 0x08: setr(c, 0, AX, in_char()); return 1;
+        case 0x0B: setr(c, 0, AX, in_at < in_n ? 0xFF : 0); return 1;
         case 0x40:
-            for (i = 0; i < c->r[CX]; i++) putchar(i86_rb(c, c->s[DS], c->r[DX] + i));
+            for (i = 0; i < c->r[CX]; i++) dos_char(i86_rb(c, c->s[DS], c->r[DX] + i));
             c->r[AX] = c->r[CX];
             flag(c, F_C, 0);
             return 1;
         case 0x4C: dos_exit = 1; return 1;
+        default: break;
+        }
+    }
+    if (dos && n == 0x10) {
+        c->cyc += 100;
+        switch (ah) {
+        case 0x00: putchar(12); cur_x = cur_y = 0; return 1;
+        case 0x02: cur_x = c->r[DX] & 255; cur_y = c->r[DX] >> 8; return 1;
+        case 0x03: c->r[DX] = (uint16_t)((cur_y & 255) << 8 | cur_x); c->r[CX] = 0x0607; return 1;
+        case 0x0F: c->r[AX] = 80 << 8 | 3; c->r[BX] &= 0x00FF; return 1;
         default: break;
         }
     }
@@ -107,7 +130,15 @@ int main(int argc, char **argv)
     for (i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--org") && i + 1 < argc) org = parse_num(argv[++i]);
         else if (!strcmp(argv[i], "--max") && i + 1 < argc) max = strtoull(argv[++i], NULL, 10);
-        else if (!strcmp(argv[i], "--in") && i + 1 < argc) in_text = (const unsigned char *)argv[++i];
+        else if (!strcmp(argv[i], "--in") && i + 1 < argc) {
+            const char *p = argv[++i];
+            for (; *p && in_n < (int)sizeof in_text; p++) {
+                char *e;
+                long v = *p == '<' ? strtol(p + 1, &e, 10) : 0;
+                if (*p == '<' && *e == '>') { in_text[in_n++] = (unsigned char)v; p = e; }
+                else in_text[in_n++] = (unsigned char)*p;
+            }
+        }
         else if (!strcmp(argv[i], "--dos")) dos = 1;
         else if (!strcmp(argv[i], "--bus8")) c.bus8 = 1;
         else if (!strcmp(argv[i], "--cpu") && i + 1 < argc) {

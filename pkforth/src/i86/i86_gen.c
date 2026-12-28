@@ -487,7 +487,7 @@ static int i86_generate(Program *p, Analysis *an, Buf *out)
     buf_puts(&head, "rt_exit:\n");
     for (l = p->plat->exit; *l; l++) buf_printf(&head, "%s\n", *l);
     buf_puts(&head, "        mov     ss,[rt_bss]\n        mov     sp,[rt_bsp]\n");
-    buf_puts(&head, "        pop     es\n        pop     ds\n        ret\n");
+    buf_printf(&head, "        pop     es\n        pop     ds\n        %s\n", p->plat->ret ? p->plat->ret : "ret");
     buf_puts(&head, "        section .data\n");
     buf_puts(&head, "rt_bsp: dw      0\n");
     buf_puts(&head, "rt_bss: dw      0\n");

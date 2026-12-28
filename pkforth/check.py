@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Run pkforth's tests, on its own emulators (z80sim for --target z80, ez80sim for --target
 ez80 and ti84ce, m68ksim for --target m68k and ti92p, lh5801sim for --target lh5801 and
-pc1500, m6502sim for --target 6502 and c64, i86sim for --target 8086), and in its compile-time evaluator with
+pc1500, m6502sim for --target 6502 and c64, i86sim for --target 8086
+and dos, z1sim for --target fx890p and z1gr, where the ROM images are), and in its compile-time evaluator with
 other cell sizes (--cpu eval24, eval32).
 
     python3 pkforth/check.py            # every test: test files, fuzzer, Forth 2012 suite
@@ -22,6 +23,10 @@ import os, subprocess, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import build  # noqa: E402
+sys.path.insert(1, os.path.join(HERE, "tests"))
+import machine  # noqa: E402
+
+NEED_ROM = ("fx890p", "z1gr")       # the targets tested under their machine's ROM, where there is one (tests/machine.py)
 
 # the test files also run on the eZ80, the 68000, the LH5801, the 6502, the 8086 family
 # (both levels, both memory models: tests/machine.py) and in the evaluator with 24- and 32-bit cells
@@ -32,6 +37,8 @@ QUICK = [["tests/run_tests.py"], ["tests/run_tests.py", "--target", "ez80"], ["t
          ["tests/run_tests.py", "--target", "6502"], ["tests/run_tests.py", "--target", "c64"],
          ["tests/run_tests.py", "--target", "8086"], ["tests/run_tests.py", "--target", "8086-small"],
          ["tests/run_tests.py", "--target", "80186"], ["tests/run_tests.py", "--target", "80186-small"],
+         ["tests/run_tests.py", "--target", "dos"], ["tests/z1.py"],
+         ["tests/run_tests.py", "--target", "fx890p"], ["tests/run_tests.py", "--target", "z1gr"],
          ["tests/run_tests.py", "--cpu", "eval24"], ["tests/run_tests.py", "--cpu", "eval32"],
          ["tests/run_tests.py", "--float", "f32-stack"], ["tests/run_tests.py", "--float", "f32-stack", "--target", "m68k"],
          ["tests/run_tests.py", "--float", "f64"], ["tests/run_tests.py", "--float", "f64-stack", "--target", "lh5801"],
@@ -94,6 +101,9 @@ FULL = QUICK + [["tests/fuzz.py", "300", "1"], ["tests/fuzz.py", "300", "1", "--
                 ["tests/fops.py", "300", "2", "--target", "m68k", "--stack"],
                 ["tests/f64ops.py", "100", "2", "--stack"], ["tests/f64ops.py", "100", "2", "--target", "m68k", "--stack"],
                 ["tests/bench.py"], ["tests/bench.py", "--target", "6502"], ["tests/bench.py", "--target", "8086"],
+                ["tests/suite.py", "--target", "dos"], ["tests/suite.py", "--target", "fx890p"], ["tests/suite.py", "--target", "z1gr"],
+                ["tests/run_tests.py", "--float", "f64-stack", "--target", "fx890p"],
+                ["tests/fops.py", "300", "2", "--target", "fx890p"], ["tests/fconv.py", "300", "2", "--target", "fx890p"],
                 ["tests/portable.py"], ["tests/sanitize.py"], ["tests/ez80check/ez80check.py"],
                 ["tests/i86check/i86check.py"]]
 
@@ -102,6 +112,9 @@ def run_steps(base, steps):
     """Run each step (a Python script and its arguments, relative to base); True if all pass."""
     failed = []
     for step in steps:
+        if step[-1] in NEED_ROM and not machine.MACHINES[step[-1]].available():
+            print("\n==== skipped, no ROM image: " + " ".join(step), flush=True)
+            continue
         print("\n==== " + " ".join(step), flush=True)
         t = time.time()
         r = subprocess.run([sys.executable, os.path.join(base, step[0])] + step[1:])
@@ -119,6 +132,7 @@ def main(quick=False):
     build.ensure_lh5801sim()
     build.ensure_m6502sim()
     build.ensure_i86sim()
+    build.ensure_z1sim()
     return run_steps(HERE, QUICK if quick else FULL)
 
 

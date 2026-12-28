@@ -259,7 +259,8 @@ def main(m=None, dirs=None, out=None):
         os.environ["PKFORTH_OPTS"] = (os.environ.get("PKFORTH_OPTS", "") + " --float " + argv[i + 1]).strip()
         del argv[i:i + 2]
     m = m or machine.Z80Sim()
-    dirs = dirs or [HERE]
+    if not dirs:                        # with those of the target alone, if it has a folder: tests/dos
+        dirs = [d for d in (HERE, os.path.join(HERE, m.target)) if os.path.isdir(d)]
     if not out:                         # one folder for each machine and format: runs may overlap
         out = os.path.join(BUILD, "tests", "-".join([getattr(m, "key", m.target)] + os.environ.get("PKFORTH_OPTS", "").replace("--", "").split()))
     args = [a for a in argv if not a.startswith("-")]

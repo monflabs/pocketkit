@@ -339,8 +339,111 @@ class I186SmallSim(I186Sim):
     model = "small"
 
 
+class DosSim(I86Sim):
+    """A DOS program (--target dos), a .com, on i86sim --dos with stand-ins for the DOS and BIOS
+    functions it calls: pkforth's code is tested, not DOS. setup: the text typed on the keyboard,
+    <13> for the character 13."""
+    name = "i86sim --dos"
+    target = "dos"
+    model = None
+    pad = None                  # after the program
+    max_bin = 0xEF00
+    sim_args = ("--dos",)
+
+    def assemble(self, asm):
+        return pkasm(asm, self.target, ".com")
+
+    def run(self, asm, dumps=(), setup=(), max_states=None):
+        self.sim_args = ("--dos", *(("--in", "".join(setup)) if setup else ()))
+        return super().run(asm, dumps, (), max_states)
+
+
+class FX890PSim(Z80Sim):
+    """A program for the Casio FX-890P (--target fx890p) under the machine's own ROM, on z1sim
+    (tools/z1sim.c): CLEAR makes the assembler area, the program is put there, and CALL runs it.
+    r.lines is what it writes through the ROM, or, with screen = True, the 4 rows of the display;
+    r.lcd its dots. setup: z1sim's commands (key, run...) to give while the program runs. The ROM
+    image is not in the repository: roms() says where it is looked for."""
+    name = "z1sim, FX-890P"
+    target = "fx890p"
+    cpu = "80186"
+    family = "8086"
+    pad = None                  # after the program
+    area = 45056                # the assembler area that CLEAR makes
+    max_bin = area - 1664 - 1024
+    ram, rom = "fx890p", "romz1.bin"
+    screen = False
+
+    def __init__(self):
+        if not self.available():
+            raise ValueError("--target %s needs the machine's ROM: %s" % (self.target, self.rom_path()))
+        build.ensure_z1sim()
+
+    @classmethod
+    def rom_path(cls):
+        """$CASIO_ROMS, or the repository's Casio-Z-1GR/roms (not in git)"""
+        return os.path.join(os.environ.get("CASIO_ROMS") or os.path.join(os.path.dirname(FORTH), "Casio-Z-1GR", "roms"), cls.rom)
+
+    @classmethod
+    def available(cls):
+        return os.path.exists(cls.rom_path())
+
+    def z1sim(self, commands):
+        """z1sim's output for commands, given after ALL RESET and CLEAR"""
+        start = ["hold reset", "run 1000", "release", "run 100", "key ret cls",
+                 "type clear 1024,%d,%d" % (self.area, self.area + 2048), "key ret", "run 100", "key cls"]
+        p = subprocess.run([build.Z1SIM, "--model", self.ram, self.rom_path()],
+                           input="\n".join(start + commands) + "\n", capture_output=True, text=True, encoding="latin-1")
+        if p.returncode:
+            raise RuntimeError("z1sim: " + p.stdout[-500:] + p.stderr)
+        return p.stdout.splitlines()
+
+    def run(self, asm, dumps=(), setup=(), max_states=None):
+        binf = self.assemble(asm)
+        res = Run()
+        res.size = os.path.getsize(binf)
+        if res.size > self.max_bin:
+            res.status = "too-large"
+            return res
+        shown = os.path.splitext(asm)[0] + ".txt"
+        out = self.z1sim(["load 2000 " + binf, "type call 8192", "console " + shown, "hold ret", "wait 2000 1000", "release",
+                          *setup, "return %d" % ((max_states or 2000000000) // 3686), "console off", "text", "lcd", "regs",
+                          *("dump %X %X" % d for d in dumps)])
+        for line in out:
+            w = line.split()
+            if w[0] == "reached":
+                start = int(w[1].split("=")[1])
+            elif line == "not reached":
+                raise RuntimeError("z1sim: CALL did not reach the program")
+            elif w[0] == "returned" or line.startswith("not returned"):
+                res.status = "returned" if w[0] == "returned" else "timeout"
+                res.states = int(w[-1].split("=")[1]) - start
+            elif w[0] == "dump":
+                res.dumps[int(w[1], 16)] = bytes.fromhex(w[2]) if len(w) > 2 else b""
+            elif "beeps=" in line:
+                res.beeps = int(line.rsplit("beeps=", 1)[1])
+        rows = [l for l in out if len(l) == 192 and set(l) <= set("#.")]
+        res.lcd = [[sum((rows[y + b][x] == "#") << b for b in range(8)) for x in range(192)] for y in range(0, 32, 8)]
+        if self.screen:
+            res.lines = [l[3:-1] for l in out if l[1:3] == " |"]
+        else:
+            with open(shown, encoding="latin-1") as f:
+                res.lines = f.read().split("\n")
+        return res
+
+
+class Z1GRSim(FX890PSim):
+    """the same for the Z-1GR (--target z1gr), under its ROM and with its 32 KB of RAM"""
+    name = "z1sim, Z-1GR"
+    target = "z1gr"
+    area = 21504
+    max_bin = area - 1664 - 1024
+    ram, rom = "z1gr", "romz1gr.bin"
+
+
 MACHINES = {"z80": Z80Sim, "ez80": EZ80Sim, "ti84ce": TI84CESim, "m68k": M68kSim, "ti92p": TI92PSim, "lh5801": LH5801Sim, "pc1500": PC1500Sim, "6502": M6502Sim, "c64": C64Sim,
-            "8086": I86Sim, "8086-small": I86SmallSim, "80186": I186Sim, "80186-small": I186SmallSim}     # pkforth's own machines, by --target
+            "8086": I86Sim, "8086-small": I86SmallSim, "80186": I186Sim, "80186-small": I186SmallSim, "dos": DosSim,
+            "fx890p": FX890PSim, "z1gr": Z1GRSim}     # pkforth's own machines, by --target
                                 # (the 8086's: its two levels and its two memory models)
 
 
