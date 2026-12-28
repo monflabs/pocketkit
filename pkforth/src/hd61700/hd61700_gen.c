@@ -337,11 +337,58 @@ static void weigh_cells(H *g)
     }
 }
 
+static void in_use(HCell *c, int i) { if (c->from < 0 || i < c->from) c->from = i; if (i > c->to) c->to = i; }
+
+/* The ops between which each cell is in use: from the first that names it to the last, and to the
+ * end of a loop that it comes into or goes out of */
+static void cell_ranges(H *g)
+{
+    Def *d = g->d;
+    int n = d->nslots + 2 * d->nloops, i, k, again;
+    int *pos = xcalloc((size_t)d->nlabels + 1, sizeof(int));
+    for (k = 0; k < n; k++) g->cells[k].from = g->cells[k].to = -1;
+    for (i = 0; i < d->code.n; i++) {
+        Ir *x = &d->code.a[i];
+        switch (x->op) {
+        case I_LABEL: pos[x->a] = i; break;
+        case I_RPUSH: case I_RPOP: case I_RFETCH: in_use(slot_cell(g, x->a), i); break;
+        case I_DO: case I_LOOP: case I_PLOOP: case I_LOOPI: in_use(idx_cell(g, x->a), i); in_use(lim_cell(g, x->a), i); break;
+        default: break;
+        }
+    }
+    do {
+        for (again = 0, i = 0; i < d->code.n; i++) {
+            Ir *x = &d->code.a[i];
+            int p = x->op == I_BRANCH || x->op == I_0BRANCH ? pos[x->a] : x->op == I_LOOP || x->op == I_PLOOP ? pos[x->b] : i;
+            if (p >= i) continue;                           /* a loop: the ops p to i */
+            for (k = 0; k < n; k++) {
+                HCell *c = &g->cells[k];
+                if (c->from < 0 || c->from > i || c->to < p) continue;
+                if (c->from < p && c->to < i) { c->to = i; again = 1; }
+                if (c->from > p && c->to > i) { c->from = p; again = 1; }
+            }
+        }
+    } while (again);
+    free(pos);
+}
+
+/* is register r free where the cell is in use? */
+static int free_for(H *g, HCell *c, int r)
+{
+    int n = g->d->nslots + 2 * g->d->nloops, i;
+    for (i = 0; i < n; i++) {
+        HCell *o = &g->cells[i];
+        if (o->reg == r && o->from <= c->to && c->from <= o->to) return 0;
+    }
+    return 1;
+}
+
 /* A place for each cell: a register for the most used, the first of them in $16 and $18 when the
- * word calls nothing (leaf), then in $20 and up; the rest in the frame. */
+ * word calls nothing (leaf), then in $20 and up; the rest in the frame. Cells that are never in
+ * use at the same time share a register. */
 static void place_cells(H *g, int leaf)
 {
-    int n = g->d->nslots + 2 * g->d->nloops, i, k, next = leaf ? LEAF0 : SAVED0;
+    int n = g->d->nslots + 2 * g->d->nloops, i, k, r;
     g->saved = g->frame = 0;
     for (i = 0; i < n; i++) { g->cells[i].reg = -1; g->cells[i].off = -1; }
     for (;;) {
@@ -350,10 +397,10 @@ static void place_cells(H *g, int leaf)
             if (c->weight && c->reg < 0 && c->off < 0 && (k < 0 || c->weight > g->cells[k].weight)) k = i;
         }
         if (k < 0) return;
-        if (next < SAVED0 + 2 * NSAVED) {
-            g->cells[k].reg = next;
-            if (next >= SAVED0) g->saved++;
-            next += 2;
+        for (r = leaf ? LEAF0 : SAVED0; r < SAVED0 + 2 * NSAVED && !free_for(g, &g->cells[k], r); r += 2) ;
+        if (r < SAVED0 + 2 * NSAVED) {
+            g->cells[k].reg = r;
+            if (r >= SAVED0 && (r - SAVED0) / 2 + 1 > g->saved) g->saved = (r - SAVED0) / 2 + 1;
         } else if (g->cells[k].known) g->cells[k].weight = 0;
         else { g->cells[k].off = g->frame; g->frame += 2; }
     }
@@ -425,7 +472,7 @@ static void gen_body(H *g, int leaf, Buf *body)
 static void gen_word(H *g, Word *w)
 {
     Def *d = w->def;
-    Buf body = { 0 }, full = { 0 };
+    Buf body = { 0 }, full = { 0 }, load = { 0 };
     Lines ls = { 0 };
     int i, *step;
     g->b.w = w;
@@ -437,11 +484,24 @@ static void gen_word(H *g, Word *w)
     for (i = 0; i < d->nloops; i++) g->loops[i].step = step[i];
     free(step);
     weigh_cells(g);
+    cell_ranges(g);
     gen_body(g, 1, &body);
     if (d->nslots + d->nloops && body.s && (strstr(body.s, "CAL ") || strstr(body.s, MARK_CODE))) {
         buf_free(&body);                                    /* it calls: its cells in saved registers */
         memset(&body, 0, sizeof body);
         gen_body(g, 0, &body);
+    }
+    if (body.s && !g->frame) {                              /* what the cells leave of the saved registers */
+        lines_split(body.s, &ls);
+        i = keep_constants(g, &ls, g->saved, &load);
+        if (i) {
+            g->saved += i;
+            buf_free(&body);
+            memset(&body, 0, sizeof body);
+            for (i = 0; i < ls.n; i++) if (ls.a[i][0]) buf_printf(&body, "%s\n", ls.a[i]);
+        }
+        lines_free(&ls);
+        memset(&ls, 0, sizeof ls);
     }
     g->b.out = &full;
     buf_printf(&full, "\n; ---- %s", w->name);
@@ -449,6 +509,7 @@ static void gen_word(H *g, Word *w)
     buf_puts(&full, "\n");
     gen_lab(&g->b, "%s", g->b.wl);
     prologue(g);
+    if (load.s) buf_puts(&full, load.s);
     expand_body(g, body.s ? body.s : "", &full);
     lines_split(full.s, &ls);
     peephole(&ls);
@@ -457,6 +518,7 @@ static void gen_word(H *g, Word *w)
     lines_free(&ls);
     buf_free(&body);
     buf_free(&full);
+    buf_free(&load);
     free(g->cells);
     free(g->loops);
     g->cells = NULL;

@@ -137,6 +137,95 @@ static int jump_over_return(Lines *ls, int i, int j)
     return 0;
 }
 
+/* does the operand s name register r, a word's low byte? "$2", "($2)", "$12,JR l" */
+static int names(const char *s, int r)
+{
+    char *e;
+    for (; (s = strchr(s, '$')) != NULL; s = e) {
+        long v = strtol(s + 1, &e, 10);
+        if (v == r || v == r + 1) return 1;
+    }
+    return 0;
+}
+
+/* "LDW $t,K" at i, t T0 or T1, for one operation that only reads the word $t, after which $t is
+ * not used: that operation's line, or -1. A label of the word's IR or a call ends what $t is for. */
+static int const_use(Lines *ls, int i, int t)
+{
+    static const char *const read_b[] = { "ADW", "SBW", "SBCW", "ANW", "ORW", "XRW", "ANCW", "ORCW", NULL };
+    static const char *const read_a[] = { "SBCW", "STW", NULL };
+    int j, use = -1;
+    Ins x;
+    for (j = i + 1; j < ls->n; j++) {
+        const char *l = ls->a[j];
+        if (!l[0] || l[0] == ';') continue;
+        if (!line_is_code(l)) { if (strstr(l, "__k")) return -1; return use; }
+        if (!parse(l, &x)) continue;
+        if (is(&x, "JR") && strstr(l, "__k")) return -1;
+        if (is(&x, "CAL") || is(&x, "RTN") || is(&x, "JP")) return use;
+        if (!names(x.a, t) && !names(x.b, t)) continue;
+        if (use >= 0) return x.ra == t && ((is(&x, "LDW") && !names(x.b, t)) || (is(&x, "XRW") && x.rb == t)) ? use : -1;
+        if (x.rb == t && x.ra != t && in(x.mn, read_b)) use = j;
+        else if (x.ra == t && !names(x.b, t) && in(x.mn, read_a)) use = j;
+        else return -1;
+    }
+    return use;
+}
+
+/* The constants that the loops of a word use as an operand: the most used are loaded once, at the
+ * word's start, into the saved registers that its cells leave free, from number next (of NSAVED).
+ * Returns how many; the loads go to load. */
+int keep_constants(H *g, Lines *ls, int next, Buf *load)
+{
+    int i, j, n = 0, size = g->b.p->opt_size;
+    long *w = xcalloc((size_t)ls->n + 1, sizeof(long));         /* each line's weight: 8 times as much a loop deeper */
+    Ins x, y;
+    for (i = 0; i < ls->n; i++) w[i] = 1;
+    for (i = 0; i < ls->n; i++) {
+        const char *to;
+        size_t k;
+        if (strstr(ls->a[i], MARK_CODE)) { free(w); return 0; }
+        if (!parse(ls->a[i], &x) || (!is(&x, "JR") && !is(&x, "JP"))) continue;
+        to = x.n > 1 ? x.b : x.a;
+        k = strlen(to);
+        for (j = 0; j < i && (strncmp(ls->a[j], to, k) || ls->a[j][k] != ':'); j++) ;
+        for (; j < i; j++) if (w[j] < 100000) w[j] *= 8;        /* a jump back: a loop */
+    }
+    for (; next < NSAVED; next++) {
+        long best = 0;
+        int at = -1, r = SAVED0 + 2 * next;
+        for (i = 0; i < ls->n; i++) {
+            long sum = 0;
+            if (!parse(ls->a[i], &x) || !is(&x, "LDW") || (x.ra != T0 && x.ra != T1) || strchr(x.b, '$')) continue;
+            for (j = i; j < ls->n; j++)
+                if (parse(ls->a[j], &y) && is(&y, "LDW") && (y.ra == T0 || y.ra == T1) && !strcmp(y.b, x.b) && const_use(ls, j, y.ra) >= 0)
+                    sum += size ? 1 : w[j];
+            if (sum > best) { best = sum; at = i; }
+        }
+        if (at < 0 || best < (size ? 4 : 8)) break;
+        parse(ls->a[at], &x);
+        for (j = at; j < ls->n; j++) {
+            int u, t;
+            if (!parse(ls->a[j], &y) || !is(&y, "LDW") || (y.ra != T0 && y.ra != T1) || strcmp(y.b, x.b)) continue;
+            t = y.ra;
+            if ((u = const_use(ls, j, t)) < 0) continue;
+            parse(ls->a[u], &y);
+            {
+                Buf o = { 0 };
+                if (y.rb == t) buf_printf(&o, "        %-7s %s,$%d", y.mn, y.a, r);
+                else buf_printf(&o, "        %-7s $%d,%s", y.mn, r, y.b);
+                lines_set(ls, u, o.s);
+                buf_free(&o);
+            }
+            line_kill(ls, j);
+        }
+        buf_printf(load, "        LDW     $%d,%s\n", r, x.b);
+        n++;
+    }
+    free(w);
+    return n;
+}
+
 void peephole(Lines *ls)
 {
     int i, j, again;

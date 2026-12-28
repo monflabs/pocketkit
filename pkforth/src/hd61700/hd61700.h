@@ -17,6 +17,8 @@ typedef struct {
     int off;                    /* reg -1: its offset from SS, or -1: it is the constant k */
     int known;                  /* it always holds k, a loop's constant limit: it needs no frame */
     Value k;
+    int from, to;               /* the IR ops between which it is in use: another may have its
+                                   register before and after */
 } HCell;
 
 typedef struct {
@@ -61,6 +63,7 @@ enum { TOS = 0, T0 = 12, T1 = 14, LEAF0 = 16, SAVED0 = 20, ONE = 30 /* $30, $31:
 #define gen_prim hd61700_gen_prim
 #define v_test_zero hd61700_test_zero
 #define peephole hd61700_peephole
+#define keep_constants hd61700_keep_constants
 #define is_cell(r) ((r) >= LEAF0 && (r) < ONE)
 
 /* hd61700_prim.c */
@@ -78,5 +81,6 @@ void gen_prim(H *g, Def *d, int i);             /* the primitive at IR op i */
 
 /* hd61700_peep.c */
 void peephole(Lines *ls);
+int keep_constants(H *g, Lines *ls, int next, Buf *load);   /* constants of loops in the registers from next */
 
 #endif
