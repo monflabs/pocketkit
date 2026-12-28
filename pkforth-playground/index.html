@@ -3,25 +3,12 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Write Forth, see the assembly that pkforth makes of it for seven processors, and run it, in the browser." />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23196b46'/%3E%3Cpath d='M4 4v8M4 8h8M8 4v8' stroke='white' stroke-width='1.6' fill='none'/%3E%3C/svg%3E" />
     <title>pkforth playground</title>
-    <style>
-      body { font: 14px system-ui; margin: 1rem; display: grid; gap: 0.5rem; grid-template-columns: 1fr 1fr; }
-      header, #status { grid-column: 1 / -1; }
-      textarea, pre { font: 13px ui-monospace, monospace; height: 60vh; margin: 0; padding: 0.5rem; border: 1px solid #999; overflow: auto; box-sizing: border-box; }
-      #console { white-space: pre-wrap; }
-      #asm { grid-column: 1 / -1; height: 25vh; }
-    </style>
   </head>
   <body>
-    <header>
-      <select id="target" aria-label="Target"></select>
-      <button id="run">Execute</button>
-      <button id="stop">Stop</button>
-    </header>
-    <textarea id="source" spellcheck="false" aria-label="Forth program"></textarea>
-    <pre id="console" tabindex="0" aria-label="Console"></pre>
-    <div id="status" role="status"></div>
-    <pre id="asm" aria-label="Assembly"></pre>
-    <script type="module" src="/src/main.ts"></script>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

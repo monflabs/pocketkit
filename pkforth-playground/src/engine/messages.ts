@@ -4,6 +4,9 @@
 /** pkforth's plain machines: --target NAME, run by public/wasm/NAMEsim */
 export const TARGETS = ['z80', 'ez80', 'm68k', 'lh5801', '6502', '8086', 'hd61700'] as const
 export type Target = (typeof TARGETS)[number]
+export const TARGET_NAMES: Record<Target, string> = {
+  z80: 'Z80', ez80: 'eZ80', m68k: '68000', lh5801: 'LH5801', '6502': '6502', '8086': '8086', hd61700: 'HD61700',
+}
 
 export interface CompileRequest {
   id: number

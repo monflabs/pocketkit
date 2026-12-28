@@ -2,19 +2,23 @@
 
 pkforth in the browser: write a Forth program, see its assembly, run it on a simulator. It is a static page: the compiler and the simulators are pkforth's own C sources, compiled to WebAssembly.
 
-It is being built in steps ([PLAN.md](PLAN.md)). Today it is a bare page, for the seven plain targets.
+It is being built in steps ([PLAN.md](PLAN.md)). The page is there, with a few snippets; the library of snippets and the publication are to come.
 
 ```sh
 npm ci
 npm run wasm       # public/wasm/: needs Python 3, a C compiler and Emscripten (on the PATH, or in $EMSDK)
 npm run dev        # the page, on http://localhost:5173/pocketkit/playground/
 npm run build      # dist/
-npm test           # the engine in Node against the native tools, then the built page in Chrome
+npm test           # the parts and the engine in Node against the native tools, then the built page in Chrome
 ```
 
 | Folder | Holds |
 |---|---|
 | `src/engine/` | the compiler, the simulators, their two workers, and the rules of a compile and a run |
-| `src/main.ts`, `index.html` | the page |
+| `src/app/` | the page: its layout, and `session.ts`, which holds the open snippet, the settings and what a compile and a run change |
+| `src/components/` | its parts; `ui/` is shadcn/ui's code |
+| `src/lang/` | the colours of Forth and of the seven assembler syntaxes |
+| `snippets/` | the library: a folder `NN - Name` for each snippet, with `main.fs`, and optionally `README.md`, other `.fs` files and `snippet.json` (`targets`, `options`) |
 | `scripts/wasm.py` | the WebAssembly build |
-| `tests/engine/`, `tests/browser/` | the tests |
+| `scripts/manifest.mjs` | the list of the snippets and their copy in `public/`, made by `npm run dev` and `npm run build` |
+| `tests/unit/`, `tests/engine/`, `tests/browser/` | the tests |

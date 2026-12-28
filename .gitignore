@@ -46,9 +46,9 @@ __pycache__/
 # Local working files from writing the guide (not published)
 /Sharp-PC-G850VS/research/work/
 
-# The playground: packages, WebAssembly files and the built page
+# The playground: packages, the WebAssembly files and the copied snippets, the built page
 /pkforth-playground/node_modules/
-/pkforth-playground/public/wasm/
+/pkforth-playground/public/
 /pkforth-playground/dist/
 /pkforth-playground/test-results/
 /pkforth-playground/playwright-report/

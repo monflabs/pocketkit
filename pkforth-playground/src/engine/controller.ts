@@ -130,6 +130,14 @@ export class RunController {
     this.listener.state('running', this.cycles)
   }
 
+  /** ends the run without a word: what it was running has gone */
+  cancel() {
+    if (!this.active) return
+    clearTimeout(this.timer)
+    this.active = false
+    this.send({ type: 'stop', id: this.id })
+  }
+
   stop() {
     if (!this.active) return
     const since = performance.now()

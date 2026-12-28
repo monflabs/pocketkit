@@ -1,8 +1,8 @@
 # Plan: the pkforth playground
 
-Status, 2026-12-28: milestones 1 and 2 are done; the rest is to do. Figures marked *(estimate)* are not measured.
+Status, 2026-12-28: milestones 1 to 3 are done; the rest is to do. Figures marked *(estimate)* are not measured.
 
-Measured on an Apple silicon Mac in Chrome: pkforth is 380 KB compressed, the 68000's simulator 53 KB and the others 11 to 14 KB each; a small program compiles in about 5 ms (20 ms the first time). Running the Queens benchmark, the simulators do from 340 million (68000) to 1,900 million (Z80) cycles a second, about the speed of the native ones.
+Measured on an Apple silicon Mac in Chrome: pkforth is 380 KB compressed, the 68000's simulator 53 KB and the others 11 to 14 KB each; a small program compiles in about 5 ms (20 ms the first time). Running the Queens benchmark, the simulators do from 340 million (68000) to 1,900 million (Z80) cycles a second, about the speed of the native ones. The page itself is 315 KB of JavaScript and 8 KB of CSS, compressed.
 
 ## 1. Summary
 
@@ -131,7 +131,7 @@ src/lang/                forth.ts, asm.ts (one tokenizer, a table per processor)
 tests/                   unit/, engine/ (snippets, native against WebAssembly), browser/
 ```
 
-Not committed: `node_modules/`, `dist/`, `public/wasm/`, `public/snippets.json` and the copy of `snippets/` that is served.
+Not committed: `node_modules/`, `dist/` and `public/` (the WebAssembly files, `snippets.json` and the copy of `snippets/` that is served).
 
 ### A snippet
 
@@ -152,7 +152,7 @@ A folder `NN - Name` with `main.fs`, and optionally `README.md`, other `.fs` fil
       "files": ["main.fs"], "readme": true, "targets": ["z80", "ez80"] } ] } ] }
 ```
 
-The page's address is `?snippet=hello-you&target=6502`. The script refuses two snippets with the same `url`.
+The page's address is `?snippet=hello-you&target=6502`. The script refuses two snippets with the same `url`. The page reads a snippet's files at `snippets/URL/`, so that no address holds the spaces and commas of the folders' names.
 
 ### Existing files that change
 
