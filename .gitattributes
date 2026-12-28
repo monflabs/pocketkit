@@ -1,0 +1,2 @@
+# read by a Casio over the serial port: its line ends (CR LF) must stay
+/pkforth/tools/vxload.bas -text

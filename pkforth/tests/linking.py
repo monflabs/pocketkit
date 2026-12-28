@@ -30,6 +30,8 @@ CASES = [
     ("8086", ": MAIN 3 4 UM* D. ;", [], ["rt_mstar", "rt_fplus", "rt_catch"]),
     ("8086", "FVARIABLE A : MAIN A F@ A F@ F+ F. ;", ["rt_fplus", "rt_fadd", "rt_fpack"], ["rt_fstar", "rt_fslash"]),
     ("8086", ": MAIN DS 0 CS 0 4 MOVEL ;", ["rt_movel"], ["rt_move", "rt_fill", "rt_type"]),
+    ("hd61700", ": MAIN 3 4 UM* D. ;", ["rt_umstar"], ["rt_mstar", "rt_fplus", "rt_catch"]),
+    ("hd61700", "FVARIABLE A : MAIN A F@ A F@ F+ F. ;", ["rt_fplus", "rt_fpack", "rt_funpk2"], ["rt_fstar", "rt_fslash"]),
     ("c64", ": MAIN BEGIN AGAIN ;", ["rt_break", "rt_throw", "rt_c64_init", "rt_c64_done"], ["rt_catch"]),
 ]
 

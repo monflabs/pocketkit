@@ -219,7 +219,7 @@ def main():
     for op in BIN + UN + CMP + CMP1 + MM + ["D>F"] + ([] if stack else ["F.SCALE"]):  # a program for each: the table fits any data space
         src, want = gen(rnd, n, m.cell_bits, [op], stack)
         total += len(want)
-        name = "%s-%s" % (target, {"F+": "fplus", "F-": "fminus", "F*": "fstar", "F/": "fslash", "F>D": "ftod",
+        name = "%s-%s" % (target + "-stack" * stack, {"F+": "fplus", "F-": "fminus", "F*": "fstar", "F/": "fslash", "F>D": "ftod",
                                    "D>F": "dtof", "F.SCALE": "fscale", "F<": "flt", "F>": "fgt",
                                    "F=": "feq", "F<>": "fne", "F<=": "fle", "F>=": "fge", "F0<": "fzlt", "F0=": "fzeq"}.get(op, op.lower()))
         fs = os.path.join(OUT, name + ".fs")

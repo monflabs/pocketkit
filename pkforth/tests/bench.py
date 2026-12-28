@@ -57,7 +57,7 @@ def expected(src, m):
     return want if want is not None else plain
 
 
-def main(m=None, baseline=None, baseline_name="", out=OUT):
+def main(m=None, baseline=None, baseline_name="", out=None):
     args = sys.argv[1:]
     if "--target" in args:
         k = args.index("--target")
@@ -68,6 +68,7 @@ def main(m=None, baseline=None, baseline_name="", out=OUT):
         sorted(f[:-3] for f in os.listdir(BENCH) if f.endswith(".fs"))
     opts = os.environ.get("PKFORTH_OPTS", "").split()
     machine.build.ensure_pkforth()
+    out = out or os.path.join(OUT, m.target)
     print("pkforth --target %s on %s%s" % (m.target, m.name, ", against " + baseline_name if baseline else ""))
     print("%-10s %12s %12s %8s %8s %6s" % ("", baseline_name[:12], "pkforth", "", "", "pkforth"))
     print("%-10s %12s %12s %8s %8s %6s" % ("benchmark", "T-states" if baseline else "", "time", "seconds",

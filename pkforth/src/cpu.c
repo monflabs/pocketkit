@@ -45,6 +45,12 @@ const Cpu cpu_80186 = {
     "80186", "8086", 1, 16, 0, 1, 0x8000, { 0 }, 0, &target_8086, 1, 0
 };
 
+/* Hitachi's HD61700 (Casio's PB-1000, FX-870P, VX-4): 16-bit cells, low byte first as in its
+ * instructions; a DEFER is "JP action" (37h, then the address, low byte first). */
+const Cpu cpu_hd61700 = {
+    "hd61700", "hd61700", 0, 16, 0, 1, 0x8000, { 0x37 }, 1, &target_hd61700, 0, 0
+};
+
 /* test CPUs: the evaluator only (cpu.h) */
 static const Cpu cpu_eval24 = {
     "eval24", "eval24", 0, 24, 0, 1, 0x8000, { 0xC3 }, 1, NULL, 0, 0
@@ -53,7 +59,7 @@ static const Cpu cpu_eval32 = {
     "eval32", "eval32", 0, 32, 1, 2, 0x8000, { 0x4E, 0xF9 }, 2, NULL, 0, 0     /* 68000: jmp abs.l */
 };
 
-const Cpu *const cpus[] = { &cpu_z80, &cpu_ez80, &cpu_m68k, &cpu_lh5801, &cpu_6502, &cpu_8086, &cpu_80186, &cpu_eval24, &cpu_eval32, NULL };
+const Cpu *const cpus[] = { &cpu_z80, &cpu_ez80, &cpu_m68k, &cpu_lh5801, &cpu_6502, &cpu_8086, &cpu_80186, &cpu_hd61700, &cpu_eval24, &cpu_eval32, NULL };
 
 const Cpu *cpu_find(const char *name)
 {

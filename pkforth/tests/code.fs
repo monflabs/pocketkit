@@ -333,6 +333,44 @@ END-CODE
   END-CODE ;
 [THEN]
 
+CPU-HD61700 [IF]
+: BUMP ( n -- n+1 )  CODE ( n -- n+1 )
+        JR      hd_skip
+        NOP
+hd_skip:
+        ADW     $0,$30
+  END-CODE ;
+CODE
+my_double:
+        BIUW    $0
+        RTN
+my_table:
+        DW      100, 200, 300
+END-CODE
+: ADD4 ( a b c d -- n )
+  CODE ( a b c d -- n )
+        PPUM    $2,6
+        ADW     $0,$2
+        ADW     $0,$4
+        ADW     $0,$6
+  END-CODE ;
+: TWICE ( n -- 2n )  CODE ( n -- 2n )
+        CAL     my_double
+  END-CODE ;
+: TABLE@ ( i -- n )
+  CODE ( i -- n )
+        BIUW    $0
+        LDW     $2,my_table
+        ADW     $0,$2
+        LDW     $0,($0)
+  END-CODE ;
+: SEVEN ( -- 7 )
+  CODE ( -- n )
+        PHUW    $1
+        LDW     $0,7
+  END-CODE ;
+[THEN]
+
 : E0 ( -- )  CODE ( -- )
   END-CODE ;
 : E1 ( x -- x )  CODE ( x -- x )

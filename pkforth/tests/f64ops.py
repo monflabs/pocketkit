@@ -301,7 +301,7 @@ def main():
     for op in BIN + UN + CMP + ["D>F", "REPRESENT", ">FLOAT", "literal", "(B.DIV)"]:
         src, want = gen(rnd, n, m.cell_bits, op, stack)
         total += len(want)
-        name = "%s-%s" % (getattr(m, "cpu", m.target), {"F+": "fplus", "F-": "fminus", "F*": "fstar", "F/": "fslash",
+        name = "%s-%s" % (getattr(m, "cpu", m.target) + "-stack" * stack, {"F+": "fplus", "F-": "fminus", "F*": "fstar", "F/": "fslash",
                                                        "F>D": "ftod", "D>F": "dtof", "F<": "flt", "F=": "feq",
                                                        ">FLOAT": "tofloat", "(B.DIV)": "bdiv"}.get(op, op.lower()))
         fs = os.path.join(OUT, name + ".fs")

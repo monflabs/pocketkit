@@ -182,3 +182,82 @@ fail:
     free(f);
     return err_buf;
 }
+
+/* ---- Casio's FX-870P and VX-4: BASIC text. The program's bytes are hexadecimal in DATA lines, 24 in
+ * each. DEFCHR$ of the four characters 252 to 255 puts the 24 bytes of a line at 153Ch, much faster
+ * than POKE, and MODE110 calls the routine below, which moves them to their place and adds them up.
+ * Before that, unless the machine's code area already goes far enough, BASIC gives it the space:
+ * the area ends where the buffers of BASIC start, which the three addresses at 1895h say, and CLEAR
+ * makes the rest agree with them. */
+
+/* at 1A3Ch, in the ROM's buffer for input, which this BASIC program does not use:
+ *         LDW $2,(where to) : PRE IZ,$2 : LDW $4,(sum) : PRE IX,&H153C : LD $7,$31 : LD $0,24
+ *   loop: LDI $6,(IX+$31) : STI $6,(IZ+$31) : ADW $4,$6 : SB $0,$30 : JR NZ,loop
+ *         PRE IX,&H1A3E : GRE IZ,$2 : STW $2,(IX+$31) : PRE IX,&H1A44 : STW $4,(IX+$31)
+ *         PST UA,&H54 : RTN */
+static const unsigned char vx_mover[48] = {
+    0xD1, 0x02, 0x00, 0x00, 0x96, 0x42, 0xD1, 0x04, 0x00, 0x00, 0xD6, 0x00, 0x3C, 0x15, 0x02, 0x07,
+    0x42, 0x00, 0x18, 0x2A, 0x06, 0x23, 0x06, 0x88, 0x64, 0x06, 0x09, 0x20, 0xB4, 0x8A, 0xD6, 0x00,
+    0x3E, 0x1A, 0x9E, 0x42, 0xA0, 0x02, 0xD6, 0x00, 0x44, 0x1A, 0xA0, 0x04, 0x56, 0x60, 0x54, 0xF7
+};
+
+const char *pack_vxbas(const unsigned char *bin, size_t size, unsigned org, int room, const char *name,
+                       unsigned char **out, size_t *outn)
+{
+    Buf b = { 0 };
+    size_t i, k, lines = (size + 23) / 24;
+    unsigned end = org + (unsigned)size + (unsigned)room, sum = 0;
+    if (org < 0x1CD0 ? end > 0x1000 : end > 0x7800) return "the program does not fit in the machine's memory";
+    for (i = 0; i < size; i++) sum += bin[i];
+    sum &= 0xFFFF;
+    buf_printf(&b, "10 ' %.40s, from pkforth: RUN\r\n", name);
+    if (org >= 0x1CD0) {                    /* 640 bytes more: BASIC's variables and strings */
+        buf_printf(&b, "20 IF PEEK(&H1895)+256*PEEK(&H1896)>=%u THEN 60\r\n", end);
+        buf_printf(&b, "30 IF PEEK(&H18A7)+256*PEEK(&H18A8)>=%u THEN 50\r\n", end + 640);
+        buf_printf(&b, "40 CLS:PRINT \"FIRST TYPE CLEAR 256,\";%u-PEEK(&H1897)-256*PEEK(&H1898):PRINT \"THEN RUN\":END\r\n", end + 656);
+        buf_puts(&b, "50 ");
+        for (i = 0; i < 6; i++) buf_printf(&b, "POKE &H%X,%u:", 0x1895 + (unsigned)i, i & 1 ? end >> 8 : end & 255);
+        buf_puts(&b, "CLEAR 256\r\n");
+    }
+    buf_puts(&b, "60 CLS:RESTORE 200:FOR I=&H1A3C TO &H1A6B:READ A:POKE I,A:NEXT\r\n");
+    buf_printf(&b, "70 FOR I=1 TO %u:LOCATE 0,0:PRINT \"LOADING\";I;\"/%u\";\r\n", (unsigned)lines, (unsigned)lines);
+    buf_puts(&b, "80 READ A$,B$,C$,D$:DEFCHR$(252)=A$:DEFCHR$(253)=B$:DEFCHR$(254)=C$:DEFCHR$(255)=D$\r\n");
+    buf_puts(&b, "90 MODE110(&H1A3C):NEXT:CLS\r\n");
+    buf_printf(&b, "100 IF PEEK(&H1A44)+256*PEEK(&H1A45)<>%u THEN PRINT \"ERROR IN THE DATA\":END\r\n", sum);
+    buf_printf(&b, "110 MODE110(%u):END\r\n", org);
+    for (i = 0; i < 48; i++) {
+        unsigned v = i == 2 ? org & 255 : i == 3 ? org >> 8 : vx_mover[i];
+        if (i % 24 == 0) buf_printf(&b, "%s%u DATA ", i ? "\r\n" : "", (unsigned)(200 + i / 24));
+        buf_printf(&b, i % 24 ? ",%u" : "%u", v);
+    }
+    for (i = 0; i < lines; i++) {
+        buf_printf(&b, "\r\n%u DATA ", (unsigned)(300 + i));
+        for (k = 0; k < 24; k++)
+            buf_printf(&b, "%s%02X", k && k % 6 == 0 ? "," : "", 24 * i + k < size ? bin[24 * i + k] : 0);
+    }
+    buf_puts(&b, "\r\n\x1A");
+    *out = (unsigned char *)b.s;
+    *outn = strlen(b.s);
+    return NULL;
+}
+
+/* Jun Amano's format PBF: NAME,first address,last address,start address; then the bytes, 120 in
+ * each line, in hexadecimal, a comma and their sum. Zeros are added up to a multiple of 24 bytes, the
+ * step of tools/vxload.bas. */
+void pack_pbf(const unsigned char *bin, size_t size, unsigned org, const char *name, unsigned char **out, size_t *outn)
+{
+    Buf b = { 0 };
+    size_t i, k, n = (size + 23) / 24 * 24;
+    buf_printf(&b, "%.40s,%u,%u,%u\r\n", name, org, org + (unsigned)n - 1, org);
+    for (i = 0; i < n; i = k) {
+        unsigned sum = 0;
+        for (k = i; k < n && k < i + 120; k++) {
+            unsigned v = k < size ? bin[k] : 0;
+            buf_printf(&b, "%02X", v);
+            sum += v;
+        }
+        buf_printf(&b, ",%u\r\n", sum);
+    }
+    *out = (unsigned char *)b.s;
+    *outn = strlen(b.s);
+}

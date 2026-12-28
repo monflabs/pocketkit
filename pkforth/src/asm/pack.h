@@ -12,4 +12,12 @@ const char *pack_8xp(const unsigned char *code, size_t size, const char *name, u
 const char *pack_9xz(const unsigned char *bin, size_t size, const unsigned long *relocs, int nrelocs,
                      const char *name, const char *folder, unsigned char **out, size_t *outn);
 
+/* Casio's FX-870P and VX-4: a BASIC program (text, for LOAD) that puts bin at org and calls it;
+ * room: the bytes the program needs after its own */
+const char *pack_vxbas(const unsigned char *bin, size_t size, unsigned org, int room, const char *name,
+                       unsigned char **out, size_t *outn);
+
+/* the same machines: a file for a loader on them (tools/vxload.bas), in the format PBF */
+void pack_pbf(const unsigned char *bin, size_t size, unsigned org, const char *name, unsigned char **out, size_t *outn);
+
 #endif

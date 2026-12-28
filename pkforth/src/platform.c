@@ -364,8 +364,64 @@ static const Platform z1gr = {
     z1_start, z1_exit, z1_brk, 0, MODEL_TINY, "iret", 1, 1664, "fx890p"
 };
 
+/* ---- a plain HD61700 machine: 64 KB of RAM and a console byte at FFF0h, nothing else. It is the
+ * machine of pkforth's own emulator, tools/hd61700sim.c, which calls the program at 1000h with
+ * UA, SX, SY, SZ, $30 and $31 as Casio's machines have them (rt/hd61700/). The data stack (US)
+ * grows down from F000h, PAD and the TIB are above it, and the return stack (SS) grows down
+ * from FFF0h. */
+
+static const char *const hd61700_start[] = {
+    "        PRE     SS,&HFFF0               ; the return stack",
+    "        PRE     US,&HF000               ; the data stack",
+    NULL
+};
+
+static const char *const hd61700_exit[] = { NULL };
+
+static const Platform hd61700 = {
+    "hd61700", "plain HD61700 (16-bit cells): 64 KB RAM, console byte at FFF0h (pkforth's tools/hd61700sim)",
+    &cpu_hd61700, NULL, NULL, 0x1000, 0xF000, 0xF100,
+    hd61700_start, hd61700_exit, NULL, 0, 0, NULL, 0, 0, NULL
+};
+
+/* ---- Casio's FX-870P and VX-4, one ROM: an HD61700 at 921 kHz. MODE110(&H1CD0) of BASIC calls the
+ * program at 1CD0h in bank 1, in the area that the .bas of pkforth reserves before BASIC's memory.
+ * Checked by running the machines' ROM (tools/vxsim.c); untested on a machine. The runtime is in
+ * rt/hd61700/targets/fx870p/: system.asm says where the stacks, PAD and the TIB are. The two
+ * targets make the same program: the machines differ in RAM (32 KB in the FX-870P, 8 KB in the
+ * VX-4) and in the TARGET- constants. */
+
+static const char *const vx_start[] = {
+    "        CAL     rt_vx_init              ; $0 = the end of the area; the interrupts",
+    "        PRE     SS,$0                   ; the return stack: down from there",
+    "        PRE     US,&H1CD0               ; the data stack: the ROM's user stack",
+    NULL
+};
+
+static const char *const vx_exit[] = {
+    "        PST     IE,$31                  ; no interrupts, as MODE110 calls it",
+    NULL
+};
+
+static const char *const vx_brk[] = {
+    "        CAL     rt_break                ; BRK pressed?",
+    NULL
+};
+
+static const Platform fx870p = {
+    "fx870p", "Casio FX-870P (HD61700, 16-bit cells): the ROM's routines, a BASIC loader with -o prog.bas",
+    &cpu_hd61700, NULL, NULL, 0x1CD0, 0x18D3, 0x19D5,
+    vx_start, vx_exit, vx_brk, 0, 0, "        PST     UA,&H54                 ; the ROM is in bank 0\n        RTN", 0, 256, NULL
+};
+
+static const Platform vx4 = {
+    "vx4", "Casio VX-4 (HD61700, 16-bit cells): as fx870p, with 8 KB of RAM",
+    &cpu_hd61700, NULL, NULL, 0x1CD0, 0x18D3, 0x19D5,
+    vx_start, vx_exit, vx_brk, 0, 0, "        PST     UA,&H54                 ; the ROM is in bank 0\n        RTN", 0, 256, "fx870p"
+};
+
 const Platform *const platforms[] = { &g850, &z80, &ez80, &ti84ce, &m68k, &ti92p, &lh5801, &pc1500, &m6502, &c64,
-                                      &i8086, &dos, &fx890p, &z1gr, NULL };
+                                      &i8086, &dos, &fx890p, &z1gr, &hd61700, &fx870p, &vx4, NULL };
 
 const Platform *platform_find(const char *name)
 {

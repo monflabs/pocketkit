@@ -1,7 +1,7 @@
 /* main.c - pkforth (Pocket Forth): compile a Forth850 program to the assembly of the
  * target machine's processor, and assemble it.
  *
- *   pkforth [options] prog.fs [-o prog.asm|prog.bin|prog.com|prog.prg|prog.z1|prog.8xp|prog.9xz]
+ *   pkforth [options] prog.fs [-o prog.asm|prog.bin|prog.com|prog.prg|prog.z1|prog.bas|prog.pbf|prog.8xp|prog.9xz]
  *   pkforth [options] prog.asm -o prog.bin       (only assemble)
  */
 #include "front/compile.h"
@@ -17,12 +17,13 @@
 
 static void usage(void)
 {
-    fputs("usage: pkforth [options] prog.fs [-o out.asm|out.bin|out.com|out.prg|out.z1|out.8xp|out.9xz]\n"
+    fputs("usage: pkforth [options] prog.fs [-o out.asm|out.bin|out.com|out.prg|out.z1|out.bas|out.pbf|out.8xp|out.9xz]\n"
           "       pkforth [options] prog.asm -o out.bin   (assemble a file, for --target's processor)\n"
           "  -o FILE          the output, by its extension: .asm the assembly (the default), .bin the\n"
           "                   program's bytes, .com a DOS program, .prg a Commodore 64 program, .z1 a file\n"
-          "                   for a Casio FX-890P, Z-1 or Z-1GR, .8xp a TI-84 Plus CE program, .9xz a\n"
-          "                   TI-92 Plus program\n"
+          "                   for a Casio FX-890P, Z-1 or Z-1GR, .bas a BASIC program that loads it on a\n"
+          "                   Casio FX-870P or VX-4, .pbf a file for a loader there,\n"
+          "                   .8xp a TI-84 Plus CE program, .9xz a TI-92 Plus program\n"
           "  -l FILE          also write a listing of the assembly (addresses and bytes)\n"
           "  --name NAME      the program's name on a calculator (default: the output file's)\n"
           "  --entry WORD     word to run (default: MAIN, else the last colon definition)\n"
@@ -130,7 +131,7 @@ static int assemble_and_write(const Platform *pl, const char *srcname, const cha
         else if (r.size > 0xFF00 - 4096) { fprintf(stderr, "pkforth: %s: %lu bytes, too many for a .com with its stacks\n", outname, (unsigned long)r.size); rc = 1; }
         else rc |= write_file(outname, r.bin, r.size, 0);
     } else if (asm_ieq(ext, ".z1")) {           /* what BLOAD of Casio's Z-1 family reads, as its BSAVE writes it */
-        if (!pl->room) { fprintf(stderr, "pkforth: %s: a .z1 holds a program for --target fx890p or z1gr\n", outname); rc = 1; }
+        if (!pl->room || strcmp(pl->cpu->family, "8086")) { fprintf(stderr, "pkforth: %s: a .z1 holds a program for --target fx890p or z1gr\n", outname); rc = 1; }
         else {
             size_t n = r.size + 16;
             unsigned area = (unsigned)((r.org - pl->org + (long)r.size + pl->room + 255) / 256 * 256);
@@ -145,6 +146,20 @@ static int assemble_and_write(const Platform *pl, const char *srcname, const cha
             free(f);
             if (!rc) printf("%s: before BLOAD, CLEAR 1024,%u,%u (or a larger area); then CALL %ld\n", outname, area, area + 2048, (long)r.org);
         }
+    } else if (asm_ieq(ext, ".bas") || asm_ieq(ext, ".pbf")) {          /* a BASIC program that loads it, on Casio's FX-870P and VX-4 */
+        unsigned char *f = NULL;
+        size_t fn = 0;
+        char *nm = base_name(outname);
+        int pbf = asm_ieq(ext, ".pbf");
+        const char *err = NULL;
+        if (!pl->room || strcmp(pl->cpu->family, "hd61700")) err = "a .bas or .pbf holds a program for --target fx870p or vx4";
+        else if (pbf) pack_pbf(r.bin, r.size, (unsigned)r.org, nm, &f, &fn);
+        else err = pack_vxbas(r.bin, r.size, (unsigned)r.org, pl->room, nm, &f, &fn);
+        if (err) { fprintf(stderr, "pkforth: %s: %s\n", outname, err); rc = 1; }
+        else rc |= write_file(outname, f, fn, 0);
+        if (!rc && !pbf) printf("%s: LOAD \"COM0:6\" on the machine (4800 bits a second), then RUN; MODE110(%ld) starts the program again\n", outname, (long)r.org);
+        free(f);
+        free(nm);
     } else if (asm_ieq(ext, ".8xp") || asm_ieq(ext, ".9xz")) {
         unsigned char *f = NULL;
         size_t fn = 0;
@@ -164,7 +179,7 @@ static int assemble_and_write(const Platform *pl, const char *srcname, const cha
         free(f);
         free(nm);
     } else {
-        fprintf(stderr, "pkforth: %s: the output is .asm, .bin, .com, .prg, .z1, .8xp or .9xz\n", outname);
+        fprintf(stderr, "pkforth: %s: the output is .asm, .bin, .com, .prg, .z1, .bas, .pbf, .8xp or .9xz\n", outname);
         rc = 1;
     }
     asm_result_free(&r);
@@ -316,7 +331,8 @@ int main(int argc, char **argv)
     {   /* the constants that say what the program is compiled for, for [IF] (05-words.md) */
         static const struct { const char *name, *cpu; } cpu_flags[] = {
             { "CPU-Z80", "z80" }, { "CPU-EZ80", "ez80" }, { "CPU-68000", "m68k" },
-            { "CPU-LH5801", "lh5801" }, { "CPU-6502", "6502" }, { "CPU-8086", "8086" }, { NULL, NULL } };
+            { "CPU-LH5801", "lh5801" }, { "CPU-6502", "6502" }, { "CPU-8086", "8086" },
+            { "CPU-HD61700", "hd61700" }, { NULL, NULL } };
         Buf b = { 0 };
         int major = 0, minor = 0;
         sscanf(PKFORTH_VERSION, "%d.%d", &major, &minor);

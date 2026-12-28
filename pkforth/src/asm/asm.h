@@ -11,7 +11,9 @@
  *               .BLOCK, .EQU, .MSFIRST, expressions evaluated from left to right;
  *   6502        MOS Technology's mnemonics, in TASM's syntax too;
  *   8086, 80186 Intel's mnemonics in the syntax of NASM: DB, DW, RESB, EQU, ORG, 0FFh, $ for
- *               here, and SECTION .text and .data (see below).
+ *               here, and SECTION .text and .data (see below);
+ *   HD61700     the instructions and syntax of HD61, Ao's cross assembler: $12 is a register,
+ *               &H12 a number, X.H and X.L a value's bytes, ORG, EQU, DB, DW, DS.
  *
  * SECTION .data [align=N] [vstart=ADDR] switches to the program's data, SECTION .text back to its
  * code. The data goes in the file after all the code, at a multiple of N bytes; its addresses
@@ -25,7 +27,7 @@
 
 #include "../util.h"
 
-typedef enum { DIALECT_ZILOG, DIALECT_MOTOROLA, DIALECT_TASM, DIALECT_INTEL } AsmDialect;
+typedef enum { DIALECT_ZILOG, DIALECT_MOTOROLA, DIALECT_TASM, DIALECT_INTEL, DIALECT_CASIO } AsmDialect;
 
 typedef struct Asm Asm;
 
@@ -53,7 +55,7 @@ typedef struct AsmCpu {
 } AsmCpu;
 
 extern const AsmCpu asm_cpu_z80, asm_cpu_ez80, asm_cpu_m68k, asm_cpu_lh5801, asm_cpu_6502,
-    asm_cpu_8086, asm_cpu_80186;
+    asm_cpu_8086, asm_cpu_80186, asm_cpu_hd61700;
 const AsmCpu *asm_cpu_for(const char *cpu);         /* by src/cpu.c's name; NULL: none yet */
 
 /* the result of asm_run() */

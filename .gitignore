@@ -10,6 +10,7 @@
 
 # Casio ROM images: not distributable either
 /Casio-Z-1GR/roms/*.bin
+/Casio-FX-870P/roms/*.bin
 
 # The manual (a download link is in Sharp-PC-G850VS/research/README.md)
 /Sharp-PC-G850VS/research/*.pdf
@@ -26,6 +27,8 @@
 /pkforth/tools/m6502sim
 /pkforth/tools/i86sim
 /pkforth/tools/z1sim
+/pkforth/tools/hd61700sim
+/pkforth/tools/vxsim
 /pkforth/src/embedded.c
 /pkforth/src/embedded.c.files
 # the same programs on Windows, and MSVC objects; partial ROM downloads

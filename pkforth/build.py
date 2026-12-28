@@ -8,7 +8,7 @@ The Makefile does the same on systems that have make; this script needs only Pyt
 C compiler: $CC if set, else cc, gcc, clang or cl on the PATH. On Windows, if there is
 none, it finds Visual Studio's C compiler itself (vswhere and vcvars64.bat), so a normal
 command prompt works. The test scripts call ensure_pkforth() and ensure_z80sim(), and the
-others for the other emulators (ez80sim, m68ksim, lh5801sim, m6502sim, i86sim, z1sim).
+others for the other emulators (ez80sim, m68ksim, lh5801sim, m6502sim, i86sim, z1sim, hd61700sim, vxsim).
 
 Also used by Sharp-PC-G850VS/ to build rt850: compile(out, sources, ...).
 """
@@ -30,7 +30,9 @@ EZ80SIM = exe(os.path.join(HERE, "tools", "ez80sim"))
 M68KSIM = exe(os.path.join(HERE, "tools", "m68ksim"))
 LH5801SIM = exe(os.path.join(HERE, "tools", "lh5801sim"))
 M6502SIM = exe(os.path.join(HERE, "tools", "m6502sim"))
+HD61700SIM = exe(os.path.join(HERE, "tools", "hd61700sim"))
 I86SIM = exe(os.path.join(HERE, "tools", "i86sim"))
+VXSIM = exe(os.path.join(HERE, "tools", "vxsim"))
 Z1SIM = exe(os.path.join(HERE, "tools", "z1sim"))
 MUSASHI = os.path.join(HERE, "tools", "ext", "musashi")
 EMBEDDED = os.path.join(HERE, "src", "embedded.c")
@@ -197,8 +199,22 @@ def ensure_z1sim():
     return Z1SIM
 
 
+def ensure_hd61700sim():
+    """tools/hd61700sim: pkforth's own HD61700, in C"""
+    if stale(HD61700SIM, files("tools/hd61700sim.c") + files("tools/hd61700core.h")):
+        compile(os.path.join(HERE, "tools", "hd61700sim"), files("tools/hd61700sim.c"))
+    return HD61700SIM
+
+
+def ensure_vxsim():
+    """tools/vxsim: Casio's FX-870P and VX-4 on the same HD61700, in C"""
+    if stale(VXSIM, files("tools/vxsim.c") + files("tools/hd61700core.h")):
+        compile(os.path.join(HERE, "tools", "vxsim"), files("tools/vxsim.c"))
+    return VXSIM
+
+
 def clean():
-    for f in (PKFORTH, EMBED, Z80SIM, EZ80SIM, M68KSIM, LH5801SIM, M6502SIM, I86SIM, Z1SIM, EMBEDDED, EMBEDDED + ".files"):
+    for f in (PKFORTH, EMBED, Z80SIM, EZ80SIM, M68KSIM, LH5801SIM, M6502SIM, I86SIM, Z1SIM, HD61700SIM, VXSIM, EMBEDDED, EMBEDDED + ".files"):
         if os.path.exists(f):
             os.remove(f)
 
@@ -215,3 +231,5 @@ if __name__ == "__main__":
         ensure_m6502sim()
         ensure_i86sim()
         ensure_z1sim()
+        ensure_hd61700sim()
+        ensure_vxsim()

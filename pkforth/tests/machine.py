@@ -339,6 +339,23 @@ class I186SmallSim(I186Sim):
     model = "small"
 
 
+class HD61700Sim(Z80Sim):
+    """pkforth's plain HD61700 machine: 64 KB of RAM, a console byte at FFF0h (tools/hd61700sim.c,
+    which also checks that the program gives back the registers BASIC needs). 16-bit cells, low
+    byte first; time in the HD61700's clock cycles."""
+    name = "hd61700sim"
+    target = "hd61700"
+    cpu = "hd61700"
+    pad = 0xF000
+    max_bin = 0xD000            # 1000h up to the data stack, which grows down from F000h
+
+    def __init__(self):
+        build.ensure_hd61700sim()
+
+    def sim(self):
+        return build.HD61700SIM
+
+
 class DosSim(I86Sim):
     """A DOS program (--target dos), a .com, on i86sim --dos with stand-ins for the DOS and BIOS
     functions it calls: pkforth's code is tested, not DOS. setup: the text typed on the keyboard,
@@ -441,9 +458,97 @@ class Z1GRSim(FX890PSim):
     ram, rom = "z1gr", "romz1gr.bin"
 
 
+class FX870PSim(HD61700Sim):
+    """A program for the Casio FX-870P (--target fx870p) under the machine's own ROM, on vxsim
+    (tools/vxsim.c): the area is made at 1CD0h as the loaders of pkforth do, the program is put
+    there, and MODE110 runs it. r.lines is what it writes through the ROM, or, with screen = True,
+    the 4 rows of the display; r.lcd its dots. setup: vxsim's commands (key, run...) to give while
+    the program runs. The ROM images are not in the repository: rom_path() says where they are
+    looked for."""
+    name = "vxsim, FX-870P"
+    target = "fx870p"
+    pad = 0x18D3
+    top = 0x7980                # the end of the area
+    max_bin = top - 0x1CD0 - 256
+    screen = False
+
+    def __init__(self):
+        if not self.available():
+            raise ValueError("--target %s needs the machine's ROM: %s" % (self.target, self.rom_path()))
+        build.ensure_vxsim()
+
+    @staticmethod
+    def rom_path():
+        """fx870p in $CASIO_ROMS, or the repository's Casio-FX-870P/roms (not in git): the folder of
+        rom0.bin, rom1.bin and charset.bin. The two machines have the same ROM."""
+        env = os.environ.get("CASIO_ROMS")
+        return os.path.join(env, "fx870p") if env else os.path.join(os.path.dirname(FORTH), "Casio-FX-870P", "roms")
+
+    @classmethod
+    def available(cls):
+        return os.path.exists(os.path.join(cls.rom_path(), "rom1.bin"))
+
+    def vxsim(self, commands):
+        """vxsim's output for commands, given after ALL RESET, in BASIC mode"""
+        start = ["hold reset", "run 500", "release", "run 1000", "key exe cls mode 1", "run 200"]
+        p = subprocess.run([build.VXSIM, "--model", self.target, self.rom_path()],
+                           input="\n".join(start + commands) + "\n", capture_output=True, text=True, encoding="latin-1")
+        if p.returncode:
+            raise RuntimeError("vxsim: " + p.stdout[-500:] + p.stderr)
+        return p.stdout.splitlines()
+
+    def run(self, asm, dumps=(), setup=(), max_states=None):
+        binf = self.assemble(asm)
+        res = Run()
+        res.size = os.path.getsize(binf)
+        if res.size > self.max_bin:
+            res.status = "too-large"
+            return res
+        shown = os.path.splitext(asm)[0] + ".txt"
+        out = self.vxsim(["type clear 256,%d" % (self.top - 0x1CD0 + 512), "key exe", "run 200",
+                          "poke 11895 " + "%02X %02X " % (self.top & 255, self.top >> 8) * 3,
+                          "type clear 256", "key exe", "run 200", "key cls", "run 100",
+                          "load 11CD0 " + binf, "type mode110(7376)", "watch 02AF1 " + shown, "hold exe", "wait 11CD0 1000",
+                          "release", *setup, "return %d" % ((max_states or 2000000000) // 922), "watch 02AF1 off", "text", "lcd",
+                          "regs", *("dump %X %X" % (0x10000 + a, n) for a, n in dumps)])
+        for line in out:
+            w = line.split()
+            if not w:
+                continue
+            if w[0] == "reached":
+                start = int(w[1].split("=")[1])
+            elif line == "not reached":
+                raise RuntimeError("vxsim: MODE110 did not reach the program")
+            elif w[0] == "returned" or line.startswith("not returned"):
+                res.status = "returned" if w[0] == "returned" else "timeout"
+                res.states = int(w[-1].split("=")[1]) - start
+            elif w[0] == "dump":
+                res.dumps[int(w[1], 16) - 0x10000] = bytes.fromhex(w[2]) if len(w) > 2 else b""
+            elif "beeps=" in line:
+                res.beeps = int(line.rsplit("beeps=", 1)[1])
+        rows = [l + "." for l in out if len(l) == 191 and set(l) <= set("#.")]
+        res.lcd = [[sum((rows[y + b][x] == "#") << b for b in range(8)) for x in range(192)] for y in range(0, 32, 8)]
+        if self.screen:
+            res.lines = [l[3:-1] for l in out if l[1:3] == " |"]
+        else:
+            with open(shown, encoding="latin-1", newline="") as f:
+                res.lines = f.read().replace("\r", "\n").split("\n")
+        return res
+
+
+class VX4Sim(FX870PSim):
+    """the same for the VX-4 (--target vx4), with its 8 KB of RAM"""
+    name = "vxsim, VX-4"
+    target = "vx4"
+    top = 0x2C80
+    max_bin = top - 0x1CD0 - 256
+
+
 MACHINES = {"z80": Z80Sim, "ez80": EZ80Sim, "ti84ce": TI84CESim, "m68k": M68kSim, "ti92p": TI92PSim, "lh5801": LH5801Sim, "pc1500": PC1500Sim, "6502": M6502Sim, "c64": C64Sim,
             "8086": I86Sim, "8086-small": I86SmallSim, "80186": I186Sim, "80186-small": I186SmallSim, "dos": DosSim,
-            "fx890p": FX890PSim, "z1gr": Z1GRSim}     # pkforth's own machines, by --target
+            "hd61700": HD61700Sim,
+            "fx890p": FX890PSim, "z1gr": Z1GRSim,
+            "fx870p": FX870PSim, "vx4": VX4Sim}     # pkforth's own machines, by --target
                                 # (the 8086's: its two levels and its two memory models)
 
 
@@ -460,7 +565,7 @@ class Evaluator(Machine):
     code: no memory dumps, sizes, screen or ports."""
     target = "z80"              # the platform whose prelude is compiled
     evaluates = True
-    CPUS = {"z80": (16, False), "ez80": (24, False), "m68k": (32, True), "lh5801": (16, True), "6502": (16, False), "8086": (16, False), "80186": (16, False), "eval24": (24, False), "eval32": (32, True)}   # src/cpu.c
+    CPUS = {"z80": (16, False), "ez80": (24, False), "m68k": (32, True), "lh5801": (16, True), "6502": (16, False), "8086": (16, False), "80186": (16, False), "hd61700": (16, False), "eval24": (24, False), "eval32": (32, True)}   # src/cpu.c
 
     def __init__(self, cpu="eval32"):
         if cpu not in self.CPUS:

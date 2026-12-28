@@ -77,8 +77,14 @@ static void trim(char *s)
     if (i) memmove(s, s + i, n - i + 1);
 }
 
-/* the dialects that share Zilog's way: colons after labels, 0FFh, $ for here, precedence */
-static int zilog_like(const Asm *a) { return a->cpu->dialect == DIALECT_ZILOG || a->cpu->dialect == DIALECT_INTEL; }
+/* the dialects that share Zilog's way: colons after labels, 0FFh, $ for here (not Casio's, where
+   it is a register), precedence */
+static int zilog_like(const Asm *a)
+{
+    AsmDialect d = a->cpu->dialect;
+    return d == DIALECT_ZILOG || d == DIALECT_INTEL || d == DIALECT_CASIO;
+}
+static int casio(const Asm *a) { return a->cpu->dialect == DIALECT_CASIO; }
 
 /* the length of a quoted item starting at p (p[0] is the quote), 0 if it is no quote:
  * "..." always; '...' in Motorola's syntax (with '' inside); elsewhere only 'c' */
@@ -99,6 +105,10 @@ static int quoted_len(const Asm *a, const char *p)
             }
         }
         return 0;
+    }
+    if (casio(a)) {                                         /* '..' as ".." */
+        for (i = 1; p[i] && p[i] != '\''; i++) { }
+        return p[i] ? i + 1 : 0;
     }
     if (p[1] && p[2] == '\'') return 3;
     if (p[1] == '\\' && p[2] && p[3] == '\'') return 4;
@@ -129,7 +139,7 @@ int asm_split(Asm *a, const char *s, char out[][ASM_MAX_TEXT + 1], int max)
         size_t take = 1;
         if (q) {
             if (ch == q) q = 0;
-        } else if (ch == '"') q = ch;
+        } else if (ch == '"' || (ch == '\'' && casio(a))) q = ch;
         else if (ch == '\'' && s[1] && s[2] == '\'') take = 3;          /* 'c' */
         else if (ch == '(' || ch == '[') depth++;
         else if (ch == ')' || ch == ']') depth--;
@@ -179,6 +189,7 @@ const AsmCpu *asm_cpu_for(const char *cpu)
     if (!strcmp(cpu, "6502")) return &asm_cpu_6502;
     if (!strcmp(cpu, "8086")) return &asm_cpu_8086;
     if (!strcmp(cpu, "80186")) return &asm_cpu_80186;
+    if (!strcmp(cpu, "hd61700")) return &asm_cpu_hd61700;
     return NULL;
 }
 
@@ -249,6 +260,22 @@ static AVal mk(long long v, int rel) { AVal r; r.v = v; r.rel = rel; r.known = 1
 
 static AVal ep_expr(EP *e);
 
+/* Casio: X.H and X.L (or .U and .D), the high and the low byte of the value just read; .N, its
+ * complement */
+static AVal ep_part(EP *e, AVal v)
+{
+    int c;
+    if (!casio(e->a) || e->p[0] != '.' || !e->p[1] || id_char((unsigned char)e->p[2])) return v;
+    c = toupper((unsigned char)e->p[1]);
+    if (c == 'H' || c == 'U') v.v = v.v >> 8 & 255;
+    else if (c == 'L' || c == 'D') v.v &= 255;
+    else if (c == 'N') v.v = ~v.v & 0xFFFF;
+    else return v;
+    e->p += 2;
+    if (v.rel) v.rel = ASM_REL_BAD;
+    return v;
+}
+
 static int digit_val(int c)
 {
     if (c >= '0' && c <= '9') return c - '0';
@@ -284,7 +311,7 @@ static AVal ep_atom(EP *e)
         e->p = skip_sp(e->p);
         if (*e->p != ')') { e->bad = 1; return r; }
         e->p++;
-        return r;
+        return ep_part(e, r);
     }
     if (*p == '-' || *p == '+' || *p == '~' || (*p == '!' && p[1] != '=')) {
         AVal r;
@@ -295,6 +322,22 @@ static AVal ep_atom(EP *e)
         else if (op == '~') { r.v = ~r.v; if (r.rel) r.rel = ASM_REL_BAD; }
         else if (op == '!') { r.v = !r.v; if (r.rel) r.rel = ASM_REL_BAD; }
         return r;
+    }
+    if (casio(a)) {
+        if (*p == '&' && p[1] && strchr("HhBb", p[1])) {              /* &Hhex, &Bbinary */
+            size_t n = 2;
+            while (isxdigit((unsigned char)p[n])) n++;
+            if (!parse_digits(p + 2, n - 2, toupper((unsigned char)p[1]) == 'H' ? 16 : 2, &v)) { e->bad = 1; v = 0; }
+            e->p = p + n;
+            return ep_part(e, mk(v, 0));
+        }
+        if (*p == '"' || *p == '\'') {                                /* 'a', 'ab': b is the high byte */
+            int n = quoted_len(a, p);
+            if (n < 3 || n > 4) { e->bad = 1; return mk(0, 0); }
+            e->p = p + n;
+            return ep_part(e, mk((unsigned char)p[1] | (n == 4 ? (unsigned char)p[2] << 8 : 0), 0));
+        }
+        if (*p == '$') { e->bad = 1; return mk(0, 0); }
     }
     if (*p == '$' && isxdigit((unsigned char)p[1])) {                 /* $hex */
         size_t n = 1;
@@ -364,7 +407,7 @@ static AVal ep_atom(EP *e)
         char name[ASM_MAX_TEXT + 1];
         size_t n = 0;
         Sym *s;
-        while (id_char((unsigned char)p[n])) n++;
+        while (id_char((unsigned char)p[n]) && !(p[n] == '.' && casio(a))) n++;
         if (n > ASM_MAX_TEXT) {
             asm_error(a, "a name is too long (more than %d characters)", ASM_MAX_TEXT);
             e->p = p + n;
@@ -374,12 +417,12 @@ static AVal ep_atom(EP *e)
         name[n] = 0;
         e->p = p + n;
         s = sym_get(a, name, 0);
-        if (s && s->pass) return mk(s->v, s->rel);
+        if (s && s->pass) return ep_part(e, mk(s->v, s->rel));
         {
             AVal r = mk(0, 0);
             r.known = 0;
             if (a->final) asm_error(a, "undefined symbol: %s", name);
-            return r;
+            return ep_part(e, r);
         }
     }
     e->bad = 1;
@@ -398,6 +441,7 @@ static int ep_binop(EP *e, int *len)
                p[0] == '!' ? 'N' : p[0] == '<' ? 'l' : 'g';
     }
     if (strchr("+-*/%&|^<>=", p[0]) && p[0]) return p[0] == '=' ? 'E' : p[0];
+    if (p[0] == '#' && casio(e->a)) return '&';
     return 0;
 }
 
@@ -596,14 +640,14 @@ void asm_rewrite(Asm *a, const char *text)
 static int string_item(Asm *a, const char *s)
 {
     size_t n = strlen(s), i;
-    if (n < 2 || (s[0] != '"' && !(s[0] == '\'' && a->cpu->dialect == DIALECT_MOTOROLA && n > 3)) || s[n - 1] != s[0]) return 0;
+    if (n < 2 || (s[0] != '"' && !(s[0] == '\'' && (casio(a) || (a->cpu->dialect == DIALECT_MOTOROLA && n > 3)))) || s[n - 1] != s[0]) return 0;
     if ((int)n != quoted_len(a, s)) return 0;
     for (i = 1; i < n - 1; i++) {
         unsigned char c = (unsigned char)s[i];
         if (c == '\\' && s[0] == '"' && a->cpu->dialect == DIALECT_TASM && i + 1 < n - 1) {
             char e = s[++i];
             c = (unsigned char)(e == 'n' ? 10 : e == 'r' ? 13 : e == 't' ? 9 : e == 'b' ? 8 : e == 'f' ? 12 : e);
-        } else if (c == '\'' && s[0] == '\'') i++;
+        } else if (c == '\'' && s[0] == '\'' && !casio(a)) i++;
         asm_byte(a, c);
     }
     return 1;
@@ -671,6 +715,12 @@ static int directive(Asm *a, const char *mn, const char *ops)
             return 1;
         }
         return 0;
+    }
+    if (d == DIALECT_CASIO) {
+        if (!strcmp(mn, "DB")) { data(a, ops, 1, 1); return 1; }
+        if (!strcmp(mn, "DW")) { data(a, ops, 2, 0); return 1; }
+        if (!strcmp(mn, "DS")) { reserve(a, ops, 1); return 1; }
+        return 0;                                           /* START, LEVEL: hd61700asm.c */
     }
     if (d == DIALECT_INTEL) {
         if (!strcmp(mn, "DB")) { data(a, ops, 1, 1); return 1; }

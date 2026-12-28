@@ -7,7 +7,8 @@
  * level of its instruction set (the 8086 and the 80186). A machine (platform.h) runs on one Cpu; --target picks the machine, and so
  * the Cpu and the cell size.
  *
- * There are six families: the Z80, the eZ80, the 68000, the LH5801, the 6502 and the 8086 (cpu.c). A float is IEEE 754,
+ * There are seven families: the Z80, the eZ80, the 68000, the LH5801, the 6502, the 8086 and the
+ * HD61700 (cpu.c). A float is IEEE 754,
  * in cells of 16 bits each whatever the cell width (fmath.h).
  */
 #ifndef CPU_H
@@ -42,6 +43,7 @@ extern const Cpu cpu_lh5801;
 extern const Cpu cpu_6502;
 extern const Cpu cpu_8086;
 extern const Cpu cpu_80186;
+extern const Cpu cpu_hd61700;
 
 /* every CPU (NULL-terminated), and one by name (NULL if unknown, case-insensitive). Besides
  * the real ones are test CPUs with no back end, for --run --cpu NAME: they run a program in

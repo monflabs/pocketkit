@@ -64,7 +64,7 @@ def steps(nfuzz):
     import check
     s = list(check.QUICK) + [["tests/suite.py"], ["tests/suite.py", "--target", "lh5801"], ["tests/suite.py", "--target", "6502"],
                                 ["tests/suite.py", "--target", "80186-small"]]
-    s += [["tests/fuzz.py", str(nfuzz), "1", "--target", t] for t in ("z80", "ez80", "m68k", "lh5801", "6502", "8086")]
+    s += [["tests/fuzz.py", str(nfuzz), "1", "--target", t] for t in ("z80", "ez80", "m68k", "lh5801", "6502", "8086", "hd61700")]
     return s
 
 

@@ -13,6 +13,8 @@
 - The 8086 family: every instruction form gives the bytes of clang's assembler, the reference
   (skipped when clang is not installed); then the assembler's choices, sections and long
   jumps.
+- The HD61700: every instruction form (hd61700_forms.txt), as the assembler HD61 encodes it, and
+  the assembler's choices (long jumps, names known later).
 - Each processor: errors that must stay errors.
 """
 import os, re, shutil, struct, subprocess, sys, tempfile
@@ -332,6 +334,21 @@ def check_i86():
                "accepts " + "; ".join(l for l in L if l not in refused)[:300])
 
 
+def check_hd61700():
+    """tests/hd61700_forms.txt: bytes and instruction, where NEXT is the address after it"""
+    with open(os.path.join(HERE, "hd61700_forms.txt")) as f:
+        forms = [l.rstrip("\n").split("  ", 1) for l in f if l.strip() and l[0] != "#"]
+    text, want, at = ["        ORG     0\n"], b"", 0
+    for n, (hexes, ins) in enumerate(forms):
+        text.append("        ORG     %d\n        %s\nn%d:\n" % (at, ins.replace("NEXT", "n%d" % n), n))
+        want += bytes.fromhex(hexes)
+        at = len(want)
+    mine, msg = pk("hd61700", "".join(text), "hd61700_forms")
+    if mine is not None and mine != want:
+        msg = "first difference at %Xh" % first_difference(mine, want)
+    report(mine == want, "HD61700: %d instruction forms, as HD61 assembles them" % len(forms), msg)
+
+
 GOLDEN = [
     ("m68k", """        org     0
         move.l  d0,-(a6)
@@ -437,6 +454,18 @@ away:   jmp     away
         ret
 later   equ     5
 """, "7503E9D300 E9D000 81C30500 8A870500" + " 00" * 200 + " EBFE E90000 C3"),
+    # a jump past 127 bytes: JP, and the jump at the end of an operation a JP after it; back;
+    # a name known only later
+    ("hd61700", """        ORG     0
+        JR      Z,far
+        JR      far
+        LD      $2,5,JR far
+back:   JR      NZ,back
+        LD      $3,later
+        DS      200
+far:    RTN
+later   EQU     7
+""", "30D900 37D900 420205 37D900 B481 420307" + " 00" * 200 + " F7"),
 ]
 
 # (target, source, a part of the message)
@@ -472,6 +501,12 @@ ERRORS = [
     ("8086", "        org 0\n        shl ax,3\n", "80186"),
     ("8086", "        org 0\n        in al,300h\n", "port"),
     ("8086", "        org 0\n        jmp nowhere\n", "undefined"),
+    ("hd61700", "        ORG 0\n        JP nowhere\n", "undefined"),
+    ("hd61700", "        ORG 0\n        LD $32,1\n", "register"),
+    ("hd61700", "        ORG 0\n        LD $2,256\n", "out of range"),
+    ("hd61700", "        ORG 0\n        LDM $0,($2),9\n", "8"),
+    ("hd61700", "        ORG 0\n        MOV $2,$3\n", "unknown instruction"),
+    ("hd61700", "        ORG 0\n        STW $6,(IX+2)\n", "does not take"),
     # never cut short: an operand, a name or a label past 255 characters, more than 64 items
     ("z80", "        org 0\n        defb 1+" + "1+" * 130 + "1\n", "operand is too long"),
     ("z80", "        org 0\n        defb " + ",".join(["1"] * 65) + "\n", "too many items"),
@@ -504,6 +539,7 @@ def check_golden():
 
 check_z80()
 check_i86()
+check_hd61700()
 check_golden()
 print("asm_check: %s" % ("all passed" if not failed else "%d FAILED" % failed))
 sys.exit(1 if failed else 0)
