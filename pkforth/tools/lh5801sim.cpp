@@ -9,6 +9,9 @@
  *     --max N          stop after N cycles (default 4000000000)
  *     --dump ADDR LEN  after the run, print LEN bytes of ME0 from ADDR (repeatable)
  *     --in TEXT        console input: a read of F001h (ME1) returns its bytes, then 0
+ *     --keys TEXT     the same for a program compiled with --playground, which can wait for a
+ *                      key: F002h is 1 if a byte is left, else 0; F003h the same, and ends the
+ *                      run if there is none. <N> is the byte N
  *     --pc1500         a PC-1500 program (--target pc1500): see below
  *
  * Memory starts as zeros. The program is called like a subroutine (SJP): its return
@@ -36,6 +39,7 @@
  *
  * At the end, on stderr:
  *   lh5801sim: returned states=N       (or "illegal opcode at XXXXh", "timeout at XXXXh",
+ *                                        "waiting for input at XXXXh",
  *                                        "ROM XXXXh: ...")
  *   dump XXXX HEXBYTES                 one line per --dump
  * The exit status is 0 when the program returned, 1 otherwise, 2 for a usage error.
@@ -45,6 +49,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <cstdarg>
+#include "simapi.h"      /* the console, and the functions the playground calls */
 
 /* ---- what 5801tbl.hxx needs of MAME */
 
@@ -57,7 +62,6 @@ union PAIR {                                    /* MAME's PAIR, on a host that s
 };
 
 static uint8_t me0[0x10000], me1[0x10000];
-static const unsigned char *in_text;
 #define CONSOLE 0xF001
 
 class address_space {
@@ -66,13 +70,15 @@ public:
     uint8_t read_byte(int a)
     {
         a &= 0xFFFF;
-        if (one && a == CONSOLE) return in_text && *in_text ? *in_text++ : 0;
+        if (one && a == CONSOLE) return (uint8_t)con_get();
+        if (one && con_keyboard && a == CONSOLE + 1) return (uint8_t)con_ready();
+        if (one && con_keyboard && a == CONSOLE + 2) return (uint8_t)con_wait();
         return one ? me1[a] : me0[a];
     }
     void write_byte(int a, uint8_t v)
     {
         a &= 0xFFFF;
-        if (one && a == CONSOLE) { putchar(v); return; }
+        if (one && a == CONSOLE) { con_put(v); return; }
         (one ? me1 : me0)[a] = v;
     }
 };
@@ -186,14 +192,6 @@ static int pc1500, lcd_shown;
 static char lcd[27];
 static const char *rom_error;
 
-static long parse_num(const char *s)
-{
-    size_t n = strlen(s);
-    if (n > 2 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) return strtol(s + 2, NULL, 16);
-    if (n > 1 && (s[n - 1] == 'h' || s[n - 1] == 'H')) return strtol(s, NULL, 16);
-    return strtol(s, NULL, 10);
-}
-
 static void lcd_out(void)
 {
     int n = 26;
@@ -234,12 +232,74 @@ static int rom_call(unsigned pc)
     return 1;
 }
 
+static int done;                        /* 0: not yet, 1: returned, 2: illegal opcode, 3: a ROM call refused */
+static unsigned long long t;            /* cycles */
+
+/* call the program at org, with S on a stack for its return address */
+static void start(unsigned org, unsigned s)
+{
+    cpu.m_cache.s.one = cpu.m_program.s.one = 0;
+    cpu.m_io.s.one = 1;
+    cpu.m_s.w.l = (uint16_t)s;
+    cpu.lh5801_push_word(EXIT_PC);
+    cpu.m_p.w.l = (uint16_t)org;
+}
+
+/* run until the program ends, cycle max is reached or the console wants a stop */
+static int run(unsigned long long max)
+{
+    con_stop = 0;
+    while (!done && t < max && !con_stop) {
+        unsigned pc = cpu.m_p.w.l;
+        cpu.m_icount = 0;
+        if (pc == EXIT_PC) { done = 1; break; }
+        if (pc1500 && pc >= 0xE000) {
+            if (!rom_call(pc)) { done = 3; break; }
+        } else {
+            cpu.lh5801_instruction();
+            if (cpu.illegal) { done = 2; cpu.m_p.w.l = (uint16_t)pc; }
+        }
+        t += (unsigned long long)(-cpu.m_icount);
+    }
+    return done == 1 ? SIM_RETURNED : done ? SIM_ERROR : con_stop ? con_stop : SIM_SLICE;
+}
+
+#ifdef SIM_LIBRARY
+
+int sim_load(const unsigned char *program, int size)
+{
+    if (size < 0 || size > 0xC000 - 0x100) return 0;        /* below the data stack */
+    memcpy(me0 + 0x100, program, (size_t)size);
+    start(0x100, 0xFF);
+    return 1;
+}
+
+int sim_run(double cycles) { return run(t + (unsigned long long)cycles); }
+double sim_cycles(void) { return (double)t; }
+
+const char *sim_message(void)
+{
+    static char msg[40];
+    snprintf(msg, sizeof msg, "illegal opcode at %04Xh", cpu.m_p.w.l);
+    return msg;
+}
+
+#else
+
+static long parse_num(const char *s)
+{
+    size_t n = strlen(s);
+    if (n > 2 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) return strtol(s + 2, NULL, 16);
+    if (n > 1 && (s[n - 1] == 'h' || s[n - 1] == 'H')) return strtol(s, NULL, 16);
+    return strtol(s, NULL, 10);
+}
+
 int main(int argc, char **argv)
 {
     const char *bin = NULL;
     long org = -1, dumps[32][2];
-    unsigned long long max = 4000000000ULL, t = 0;
-    int i, nd = 0, done = 0;
+    unsigned long long max = 4000000000ULL;
+    int i, nd = 0, how;
     unsigned s0;
     FILE *f;
     {
@@ -250,7 +310,7 @@ int main(int argc, char **argv)
     for (i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--org") && i + 1 < argc) org = parse_num(argv[++i]);
         else if (!strcmp(argv[i], "--max") && i + 1 < argc) max = strtoull(argv[++i], NULL, 10);
-        else if (!strcmp(argv[i], "--in") && i + 1 < argc) in_text = (const unsigned char *)argv[++i];
+        else if (con_option(argv[i], argv[i + 1], 0)) i++;
         else if (!strcmp(argv[i], "--pc1500")) pc1500 = 1;
         else if (!strcmp(argv[i], "--dump") && i + 2 < argc && nd < 32) {
             dumps[nd][0] = parse_num(argv[++i]);
@@ -262,7 +322,7 @@ int main(int argc, char **argv)
     }
     if (org < 0) org = pc1500 ? 0x40C5 : 0x0100;
     if (!bin || org < 0x10 || org > 0xFFFF) {
-        fputs("usage: lh5801sim [--org ADDR] [--max N] [--dump ADDR LEN]... [--in TEXT] [--pc1500] prog.bin\n", stderr);
+        fputs("usage: lh5801sim [--org ADDR] [--max N] [--dump ADDR LEN]... [--in TEXT | --keys TEXT] [--pc1500] prog.bin\n", stderr);
         return 2;
     }
     f = fopen(bin, "rb");
@@ -279,24 +339,9 @@ int main(int argc, char **argv)
     }
     memset(lcd, ' ', 26);
 
-    cpu.m_cache.s.one = cpu.m_program.s.one = 0;
-    cpu.m_io.s.one = 1;
-    cpu.m_s.w.l = (uint16_t)(pc1500 ? 0x784D + 2 : org - 1);
-    cpu.lh5801_push_word(EXIT_PC);
+    start((unsigned)org, (unsigned)(pc1500 ? 0x784D + 2 : org - 1));
     s0 = cpu.m_s.w.l;
-    cpu.m_p.w.l = (uint16_t)org;
-    while (!done && t < max) {
-        unsigned pc = cpu.m_p.w.l;
-        cpu.m_icount = 0;
-        if (pc == EXIT_PC) { done = 1; break; }
-        if (pc1500 && pc >= 0xE000) {
-            if (!rom_call(pc)) { done = 3; break; }
-        } else {
-            cpu.lh5801_instruction();
-            if (cpu.illegal) { done = 2; cpu.m_p.w.l = (uint16_t)pc; }
-        }
-        t += (unsigned long long)(-cpu.m_icount);
-    }
+    how = run(max);
     if (pc1500 && done == 1) {
         if (!lcd_shown) lcd_out();
         if (cpu.m_s.w.l != (uint16_t)(s0 + 2)) done = 4;
@@ -306,7 +351,7 @@ int main(int argc, char **argv)
     else if (done == 2) fprintf(stderr, "lh5801sim: illegal opcode at %04Xh states=%llu\n", cpu.m_p.w.l, t);
     else if (done == 3) fprintf(stderr, "lh5801sim: ROM %04Xh: %s states=%llu\n", cpu.m_p.w.l, rom_error, t);
     else if (done == 4) fprintf(stderr, "lh5801sim: unbalanced (returned with S moved) states=%llu\n", t);
-    else fprintf(stderr, "lh5801sim: timeout at %04Xh states=%llu\n", cpu.m_p.w.l, t);
+    else fprintf(stderr, "lh5801sim: %s at %04Xh states=%llu\n", how == SIM_INPUT ? "waiting for input" : "timeout", cpu.m_p.w.l, t);
     for (i = 0; i < nd; i++) {
         long k;
         fprintf(stderr, "dump %04lX ", (unsigned long)dumps[i][0]);
@@ -315,3 +360,5 @@ int main(int argc, char **argv)
     }
     return done == 1 ? 0 : 1;
 }
+
+#endif

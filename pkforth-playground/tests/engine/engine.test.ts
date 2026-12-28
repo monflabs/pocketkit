@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { Compiler } from '../../src/engine/compiler'
 import { ConsoleText } from '../../src/engine/console'
+import { TARGETS, type Target } from '../../src/engine/messages'
 import { Stop } from '../../src/engine/simulator'
 import { native, program, runSliced } from './native'
 
@@ -27,19 +28,19 @@ beforeAll(async () => {
   compiler = new Compiler(factory, module)
 })
 
-const compile = (source: string, options: string[] = [], files = {}) =>
-  compiler.compile({ id: 1, target: 'z80', options, files: { 'main.fs': source, ...files } })
+const compile = (source: string, options: string[] = [], files = {}, target: Target = 'z80') =>
+  compiler.compile({ id: 1, target, options, files: { 'main.fs': source, ...files } })
 
-describe('the same as the native tools', () => {
+describe.each(TARGETS)('the same as the native tools: %s', (target) => {
   for (const [name, { source, keys = '', options = [] }] of Object.entries(PROGRAMS))
     it(name, async () => {
-      const want = native('z80', source, options, keys)
-      const got = await compile(source, options)
+      const want = native(target, source, options, keys)
+      const got = await compile(source, options, {}, target)
       expect(got.messages).toEqual([])
       expect(got.asm).toBe(want.asm)
       expect(got.bin).toEqual(want.bin)
       for (const slice of [100, 10007, 1e9]) {
-        const run = await runSliced('z80', got.bin, keys, slice)
+        const run = await runSliced(target, got.bin, keys, slice)
         expect([run.why, run.output, run.cycles]).toEqual([Stop.Returned, want.output, want.cycles])
       }
     })
@@ -71,18 +72,18 @@ describe('compiling', () => {
 })
 
 describe('running', () => {
-  it('waits for a key, and goes on when it comes', async () => {
-    const { bin } = await compile(': MAIN KEY EMIT KEY EMIT ;')
-    const run = await runSliced('z80', bin, 'A', 1e6)
+  it.each(TARGETS)('waits for a key, and goes on when it comes: %s', async (target) => {
+    const { bin } = await compile(': MAIN KEY EMIT KEY EMIT ;', [], {}, target)
+    const run = await runSliced(target, bin, 'A', 1e6)
     expect([run.why, run.output]).toEqual([Stop.Input, 'A'])
     run.sim.key(66)
     expect(run.sim.run(1e6)).toBe(Stop.Returned)
     expect(Buffer.from(run.sim.output()).toString()).toBe('B')
   })
-  it('stops when its output buffer is full, and loses nothing', async () => {
-    const { bin } = await compile(': MAIN 40000 0 DO I 7 .R LOOP ;')
-    const run = await runSliced('z80', bin, '', 1e9)
-    expect(run.output.length).toBe(280000)
+  it.each(TARGETS)('stops when its output buffer is full, and loses nothing: %s', async (target) => {
+    const { bin } = await compile(': MAIN 20000 0 DO I 7 .R LOOP ;', [], {}, target)
+    const run = await runSliced(target, bin, '', 1e9)
+    expect(run.output.length).toBe(140000)
   })
   it('reports a HALT', async () => {
     const run = await runSliced('z80', new Uint8Array([0, 0x76]), '', 1000)

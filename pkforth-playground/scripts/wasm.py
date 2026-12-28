@@ -10,7 +10,7 @@ the C compiler. Each program NAME becomes NAME.mjs, an ES module whose default e
 instance, and NAME.wasm:
 
     pkforth     the compiler: its main() with arguments, on files in memory
-    z80sim...   a simulator: the functions of pkforth/tools/simapi.h
+    TARGETsim   the simulator of a target: the functions of pkforth/tools/simapi.h
 """
 import os, shutil, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
@@ -32,10 +32,25 @@ SIMULATOR = ["-DSIM_LIBRARY", "--no-entry", "-sFILESYSTEM=0", "-sALLOW_MEMORY_GR
                  "sim_load", "sim_run", "sim_cycles", "sim_message", "sim_key", "sim_output_size", "sim_output", "malloc")),
              "-sEXPORTED_RUNTIME_METHODS=HEAPU8,UTF8ToString", "-sINCOMING_MODULE_JS_API=instantiateWasm"]
 
+
+def simulator(name, *depends):
+    return ["tools/%s.c" % name], ["-std=c99", *SIMULATOR], ["tools/simapi.h", *depends]
+
+
 # name: (sources, options, the files it depends on besides its sources)
 PROGRAMS = {
     "pkforth": (["src/*.c", "src/*/*.c"], ["-std=c99", "-Isrc", *COMPILER], ["src/*.h", "src/*/*.h"]),
-    "z80sim": (["tools/z80sim.c"], ["-std=c99", *SIMULATOR], ["tools/simapi.h"]),
+    "z80sim": simulator("z80sim"),
+    "ez80sim": simulator("ez80sim"),
+    "m68ksim": (["tools/m68ksim.c", "tools/ext/musashi/m68kcpu.c", "build/musashi/m68kops.c", "tools/ext/musashi/softfloat/softfloat.c"],
+                ["-std=c99", "-w", '-DMUSASHI_CNF="m68ksim_conf.h"', "-Itools", "-Itools/ext/musashi", "-Ibuild/musashi", *SIMULATOR],
+                ["tools/simapi.h", "tools/m68ksim_conf.h", "tools/ext/musashi/*.h"]),
+    "lh5801sim": (["tools/lh5801sim.cpp"],
+                  ["-std=c++11", "-fno-exceptions", "-fno-rtti", "-w", "-Itools/ext/mame-lh5801", *SIMULATOR],
+                  ["tools/simapi.h", "tools/ext/mame-lh5801/*.hxx"]),
+    "6502sim": simulator("m6502sim"),
+    "8086sim": simulator("i86sim", "tools/i86core.h"),
+    "hd61700sim": simulator("hd61700sim", "tools/hd61700core.h"),
 }
 
 
@@ -73,5 +88,6 @@ def make(name, always):
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     build.ensure_pkforth()                  # makes src/embedded.c
+    build.ensure_m68ksim()                  # makes build/musashi/m68kops.c
     with ThreadPoolExecutor() as pool:
         list(pool.map(lambda n: make(n, "--all" in sys.argv), PROGRAMS))

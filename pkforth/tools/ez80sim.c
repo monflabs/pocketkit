@@ -7,6 +7,9 @@
  *     --max N          stop after N cycles (default 4000000000)
  *     --dump ADDR LEN  after the run, print LEN bytes of memory from ADDR (repeatable)
  *     --in TEXT        console input: IN A,(1) returns its bytes, then 0
+ *     --keys TEXT     the same for a program compiled with --playground, which can wait for a
+ *                      key: IN A,(2) is 1 if a byte is left, else 0; IN A,(3) the same, and ends the
+ *                      run if there is none. <N> is the byte N
  *     --ti84ce         a program for the TI-84 Plus CE (--target ti84ce): loaded at D1A87Fh,
  *                      started after its two header bytes, with the TI-OS routines that
  *                      pkforth's console module calls standing in (below)
@@ -37,7 +40,7 @@
  * code around TI-OS, not TI-OS itself.
  *
  * At the end, on stderr:
- *   ez80sim: returned states=N        (or "halt at XXXXXXh", "timeout at XXXXXXh")
+ *   ez80sim: returned states=N        (or "halt at", "timeout at" or "waiting for input at XXXXXXh")
  *   dump XXXXXX HEXBYTES               one line per --dump
  * The exit status is 0 when the program returned, 1 otherwise, 2 for a usage error.
  */
@@ -45,6 +48,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
+#include "simapi.h"      /* the console, and the functions the playground calls */
 
 #define MEMSIZE 0x1000000u
 #define M24 0xFFFFFFu
@@ -58,7 +62,6 @@ typedef struct {
     uint8_t i, r, iff1, iff2, halted;
     uint32_t halt_at;
     uint64_t t;
-    const unsigned char *in;
     uint8_t *m;
 } CPU;
 
@@ -92,14 +95,19 @@ static int8_t disp(CPU *z) { return (int8_t)fetch(z); }
 
 static uint8_t port_in(CPU *z, uint32_t port)
 {
-    if ((port & 255) == 1) return (z->in && *z->in) ? *z->in++ : 0;
+    (void)z;
+    switch (port & 255) {
+    case 1: return (uint8_t)con_get();
+    case 2: if (con_keyboard) return (uint8_t)con_ready(); break;
+    case 3: if (con_keyboard) return (uint8_t)con_wait(); break;
+    }
     return 0xFF;
 }
 
 static void port_out(CPU *z, uint32_t port, uint8_t v)
 {
     (void)z;
-    if ((port & 255) == 1) putchar(v);
+    if ((port & 255) == 1) con_put(v);
 }
 
 /* ---------------------------------------------------------------- registers */
@@ -601,22 +609,14 @@ static void step(CPU *z)
 #undef HLADDR
 }
 
-/* ---------------------------------------------------------------- main */
-
-static long parse_num(const char *s)
-{
-    size_t n = strlen(s);
-    if (n > 2 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) return strtol(s + 2, NULL, 16);
-    if (n > 1 && (s[n - 1] == 'h' || s[n - 1] == 'H')) return strtol(s, NULL, 16);
-    return strtol(s, NULL, 10);
-}
+/* ---------------------------------------------------------------- running a program */
 
 /* --ti84ce: the stand-in of the TI-OS routine at pc, 1 if there is one */
 static int ti84ce_call(CPU *z)
 {
     switch (z->pc) {
-    case 0x0207B8: if (z->iy == 0xD00080 && !z->iff1) putchar(z->a); break;     /* ti.PutC */
-    case 0x0207F0: if (z->iy == 0xD00080 && !z->iff1) putchar('\n'); break;    /* ti.NewLine */
+    case 0x0207B8: if (z->iy == 0xD00080 && !z->iff1) con_put(z->a); break;     /* ti.PutC */
+    case 0x0207F0: if (z->iy == 0xD00080 && !z->iff1) con_put('\n'); break;    /* ti.NewLine */
     case 0x020810: case 0x020828: break;                                         /* ti.ClrScrnFull, ti.HomeUp */
     default: return 0;
     }
@@ -630,20 +630,92 @@ static int ti84ce_call(CPU *z)
     return 1;
 }
 
+static CPU zz;
+static int ti84ce;
+static uint64_t t_before, t_last;       /* cycles before the last two instructions */
+
+/* the machine's memory; 0 if there is none */
+static int memory(CPU *z)
+{
+    z->m = calloc(MEMSIZE, 1);
+    return z->m != NULL;
+}
+
+/* call the program at org, as a subroutine that returns to the HALT at 000000h */
+static void start(CPU *z, uint32_t org)
+{
+    tables();
+    z->m[0] = 0x76;
+    z->sp = org;
+    push(z, 0x000000);
+    z->pc = org;
+    if (ti84ce) {
+        z->pc += 2;
+        z->iy = 0xD00080;                   /* as TI-OS runs a program */
+        z->iff1 = z->iff2 = 1;
+    }
+    z->a = 0xFF; z->f = 0xFF;
+    z->t = 0;
+}
+
+/* run until the program ends, cycle max is reached or the console wants a stop */
+static int run(CPU *z, uint64_t max)
+{
+    con_stop = 0;
+    while (!z->halted && z->t < max && !con_stop) {
+        t_before = t_last;
+        t_last = z->t;
+        if (!(ti84ce && ti84ce_call(z))) step(z);
+    }
+    if (z->halted && z->halt_at == 0) { z->t = t_before; return SIM_RETURNED; }     /* without the return and the HALT */
+    return z->halted ? SIM_ERROR : con_stop ? con_stop : SIM_SLICE;
+}
+
+#ifdef SIM_LIBRARY
+
+int sim_load(const unsigned char *program, int size)
+{
+    if (size < 0 || size > 0xD00000 || !memory(&zz)) return 0;      /* below the stacks */
+    memcpy(zz.m + 0x100, program, (size_t)size);
+    start(&zz, 0x100);
+    return 1;
+}
+
+int sim_run(double cycles) { return run(&zz, zz.t + (uint64_t)cycles); }
+double sim_cycles(void) { return (double)zz.t; }
+
+const char *sim_message(void)
+{
+    static char msg[40];
+    snprintf(msg, sizeof msg, "HALT at %06lXh", (unsigned long)zz.halt_at);
+    return msg;
+}
+
+#else
+
+/* ---------------------------------------------------------------- main */
+
+static long parse_num(const char *s)
+{
+    size_t n = strlen(s);
+    if (n > 2 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) return strtol(s + 2, NULL, 16);
+    if (n > 1 && (s[n - 1] == 'h' || s[n - 1] == 'H')) return strtol(s, NULL, 16);
+    return strtol(s, NULL, 10);
+}
+
 static void usage(void)
 {
-    fputs("usage: ez80sim [--org ADDR] [--ti84ce] [--max N] [--dump ADDR LEN]... [--in TEXT] prog.bin\n", stderr);
+    fputs("usage: ez80sim [--org ADDR] [--ti84ce] [--max N] [--dump ADDR LEN]... [--in TEXT | --keys TEXT] prog.bin\n", stderr);
     exit(2);
 }
 
 int main(int argc, char **argv)
 {
-    static CPU zz;
     CPU *z = &zz;
     const char *bin = NULL;
     long org = 0x100, dumps[32][2];
     unsigned long long max = 4000000000ULL;
-    int i, nd = 0, ti84ce = 0;
+    int i, nd = 0, how;
     FILE *f;
     size_t n;
 
@@ -651,7 +723,7 @@ int main(int argc, char **argv)
         if (!strcmp(argv[i], "--org") && i + 1 < argc) org = parse_num(argv[++i]);
         else if (!strcmp(argv[i], "--ti84ce")) { ti84ce = 1; org = 0xD1A87F; }
         else if (!strcmp(argv[i], "--max") && i + 1 < argc) max = strtoull(argv[++i], NULL, 10);
-        else if (!strcmp(argv[i], "--in") && i + 1 < argc) z->in = (const unsigned char *)argv[++i];
+        else if (con_option(argv[i], argv[i + 1], 0)) i++;
         else if (!strcmp(argv[i], "--dump") && i + 2 < argc && nd < 32) {
             dumps[nd][0] = parse_num(argv[++i]);
             dumps[nd][1] = parse_num(argv[++i]);
@@ -661,41 +733,22 @@ int main(int argc, char **argv)
         else bin = argv[i];
     }
     if (!bin || org < 0x100 || org > (long)M24) usage();
-    z->m = calloc(MEMSIZE, 1);
-    if (!z->m) { fputs("ez80sim: out of memory\n", stderr); return 2; }
+    if (!memory(z)) { fputs("ez80sim: out of memory\n", stderr); return 2; }
     f = fopen(bin, "rb");
     if (!f) { perror(bin); return 2; }
     n = fread(z->m + org, 1, (size_t)(MEMSIZE - (unsigned long)org), f);
     fclose(f);
     (void)n;
-    tables();
-    z->m[0] = 0x76;                     /* HALT: where the program returns to */
-    z->sp = (uint32_t)org;
-    push(z, 0x000000);
-    z->pc = (uint32_t)org;
-    if (ti84ce) {
-        if (z->m[org] != 0xEF || z->m[org + 1] != 0x7B) {
-            fputs("ez80sim: not a TI-84 Plus CE program (EFh 7Bh)\n", stderr);
-            return 2;
-        }
-        z->pc += 2;
-        z->iy = 0xD00080;                   /* as TI-OS runs a program */
-        z->iff1 = z->iff2 = 1;
+    if (ti84ce && (z->m[org] != 0xEF || z->m[org + 1] != 0x7B)) {
+        fputs("ez80sim: not a TI-84 Plus CE program (EFh 7Bh)\n", stderr);
+        return 2;
     }
-    z->a = 0xFF; z->f = 0xFF;
-    z->t = 0;
-    {
-        uint64_t before = 0, last = 0;         /* cycles before the last two instructions */
-        while (!z->halted && z->t < max) {
-            before = last;
-            last = z->t;
-            if (!(ti84ce && ti84ce_call(z))) step(z);
-        }
-        if (z->halted && z->halt_at == 0) z->t = before;    /* without the return and the HALT */
-    }
+    start(z, (uint32_t)org);
+    how = run(z, max);
     fflush(stdout);
-    if (z->halted && z->halt_at == 0) fprintf(stderr, "ez80sim: returned states=%llu\n", (unsigned long long)z->t);
-    else if (z->halted) fprintf(stderr, "ez80sim: halt at %06lXh states=%llu\n", (unsigned long)z->halt_at, (unsigned long long)z->t);
+    if (how == SIM_RETURNED) fprintf(stderr, "ez80sim: returned states=%llu\n", (unsigned long long)z->t);
+    else if (how == SIM_ERROR) fprintf(stderr, "ez80sim: halt at %06lXh states=%llu\n", (unsigned long)z->halt_at, (unsigned long long)z->t);
+    else if (how == SIM_INPUT) fprintf(stderr, "ez80sim: waiting for input at %06lXh states=%llu\n", (unsigned long)z->pc, (unsigned long long)z->t);
     else fprintf(stderr, "ez80sim: timeout at %06lXh states=%llu\n", (unsigned long)z->pc, (unsigned long long)z->t);
     for (i = 0; i < nd; i++) {
         long k;
@@ -703,5 +756,7 @@ int main(int argc, char **argv)
         for (k = 0; k < dumps[i][1]; k++) fprintf(stderr, "%02X", z->m[(dumps[i][0] + k) & M24]);
         fputc('\n', stderr);
     }
-    return z->halted && z->halt_at == 0 ? 0 : 1;
+    return how == SIM_RETURNED ? 0 : 1;
 }
+
+#endif

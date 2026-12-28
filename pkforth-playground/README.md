@@ -2,7 +2,7 @@
 
 pkforth in the browser: write a Forth program, see its assembly, run it on a simulator. It is a static page: the compiler and the simulators are pkforth's own C sources, compiled to WebAssembly.
 
-It is being built in steps ([PLAN.md](PLAN.md)). Today it is a bare page for the Z80.
+It is being built in steps ([PLAN.md](PLAN.md)). Today it is a bare page, for the seven plain targets.
 
 ```sh
 npm ci

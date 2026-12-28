@@ -29,6 +29,18 @@ test('a program that asks for a name and a key', async ({ page }) => {
   expect(errors).toEqual([])
 })
 
+for (const target of ['z80', 'ez80', 'm68k', 'lh5801', '6502', '8086', 'hd61700'])
+  test(`a key and Stop on ${target}`, async ({ page }) => {
+    await page.getByLabel('Target').selectOption(target)
+    await execute(page, ': MAIN KEY . BEGIN AGAIN ;')
+    await expect(status(page)).toContainText('Waiting')
+    await page.keyboard.press('A')
+    await expect(out(page)).toHaveText('65 ')
+    await expect(status(page)).toContainText(/Running, \d{7,}/)
+    await stop(page)
+    await expect(status(page)).toContainText('stopped')
+  })
+
 test('Stop ends an endless loop, and the next program runs', async ({ page }) => {
   await execute(page, ': MAIN BEGIN AGAIN ;')
   await expect(status(page)).toContainText(/Running, \d{7,}/)

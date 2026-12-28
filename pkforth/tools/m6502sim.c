@@ -10,6 +10,9 @@
  *     --max N          stop after N cycles (default 4000000000)
  *     --dump ADDR LEN  after the run, print LEN bytes from ADDR (repeatable)
  *     --in TEXT        console input: a read of FFF0h returns its bytes, then 0
+ *     --keys TEXT     the same for a program compiled with --playground, which can wait for a
+ *                      key: FFF1h is 1 if a byte is left, else 0; FFF2h the same, and ends the
+ *                      run if there is none. <N> is the byte N
  *     --start ADDR     start there instead of at ORG, with nothing on the stack: for
  *                      processor tests that end in a jump to themselves (see below)
  *     --c64 prog.prg   a Commodore 64 program (--target c64): see below
@@ -40,7 +43,7 @@
  *
  * At the end, on stderr:
  *   m6502sim: returned states=N         (or "illegal opcode XXh at XXXXh", "trap at XXXXh",
- *                                        "brk at XXXXh", "timeout at XXXXh", "ROM XXXXh: ...")
+ *                                        "brk at XXXXh", "timeout at XXXXh", "waiting for input at XXXXh", "ROM XXXXh: ...")
  *   dump XXXX HEXBYTES                  one line per --dump
  * The exit status is 0 when the program returned (or trapped, with --start), 1 otherwise, 2
  * for a usage error. */
@@ -48,6 +51,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "simapi.h"      /* the console, and the functions the playground calls */
 
 #define CONSOLE 0xFFF0
 #define EXIT_PC 0x0000
@@ -56,7 +60,6 @@ static uint8_t mem[0x10000];
 static uint8_t A, X, Y, S, P;
 static uint16_t PC;
 static unsigned long long cycles;
-static const unsigned char *in_text;
 static int c64, c64_lower, stop_at, stop_calls, brk_runs;
 
 enum { FC = 0x01, FZ = 0x02, FI = 0x04, FD = 0x08, FB = 0x10, FU = 0x20, FV = 0x40, FN = 0x80 };
@@ -65,7 +68,10 @@ enum { FC = 0x01, FZ = 0x02, FI = 0x04, FD = 0x08, FB = 0x10, FU = 0x20, FV = 0x
 
 static uint8_t rd(uint16_t a)
 {
-    if (!c64 && a == CONSOLE) return in_text && *in_text ? *in_text++ : 0;
+    if (!c64 && a >= CONSOLE && a <= CONSOLE + 2) {
+        if (a == CONSOLE) return (uint8_t)con_get();
+        if (con_keyboard) return (uint8_t)(a == CONSOLE + 1 ? con_ready() : con_wait());
+    }
     if (c64 && a == 0x91) {                     /* STKEY: 7Fh when STOP is pressed */
         stop_calls++;
         return stop_at && stop_calls == stop_at ? 0x7F : 0xFF;
@@ -75,7 +81,7 @@ static uint8_t rd(uint16_t a)
 
 static void wr(uint16_t a, uint8_t v)
 {
-    if (!c64 && a == CONSOLE) { putchar(v); return; }
+    if (!c64 && a == CONSOLE) { con_put(v); return; }
     mem[a] = v;
 }
 
@@ -340,13 +346,13 @@ static int kernal(uint16_t pc)
         uint8_t c = A;
         if (c == 0x0E) c64_lower = 1;
         else if (c == 0x8E) c64_lower = 0;
-        else if (c == 0x0D) putchar('\n');
-        else if (c == 0x93) putchar('\f');
-        else if (c >= 0x41 && c <= 0x5A) putchar(c64_lower ? c + 0x20 : c);   /* a..z (or A..Z) */
-        else if (c >= 0xC1 && c <= 0xDA) putchar(c - 0x80);                   /* A..Z */
-        else if (c >= 0x20 && c < 0x41) putchar(c);
-        else if (c == 0x5B || c == 0x5D) putchar(c);                          /* [ ] */
-        else putchar('?');
+        else if (c == 0x0D) con_put('\n');
+        else if (c == 0x93) con_put('\f');
+        else if (c >= 0x41 && c <= 0x5A) con_put(c64_lower ? c + 0x20 : c);   /* a..z (or A..Z) */
+        else if (c >= 0xC1 && c <= 0xDA) con_put(c - 0x80);                   /* A..Z */
+        else if (c >= 0x20 && c < 0x41) con_put(c);
+        else if (c == 0x5B || c == 0x5D) con_put(c);                          /* [ ] */
+        else con_put('?');
         P &= (uint8_t)~FC;
         break;
     }
@@ -355,7 +361,7 @@ static int kernal(uint16_t pc)
         setf(FZ, stop_at && stop_calls == stop_at);
         break;
     case 0xFFE4: {                                              /* GETIN */
-        uint8_t c = in_text && *in_text ? *in_text++ : 0;
+        uint8_t c = (uint8_t)con_get();
         if (c == '\n') c = 0x0D;
         else if (c >= 'a' && c <= 'z') c = (uint8_t)(c - 0x20);
         else if (c >= 'A' && c <= 'Z') c = (uint8_t)(c + 0x80);
@@ -374,6 +380,67 @@ static int kernal(uint16_t pc)
     return 1;
 }
 
+/* ---- running a program */
+
+enum { RETURNED = 1, ILLEGAL, ROM, UNBALANCED, BRK, TRAP, ZERO_PAGE };
+static int done;                                /* how it ended; 0: not yet */
+static long start = -1;                         /* --start, or the address of a --c64 program */
+
+/* call the program at addr: its return address is EXIT_PC */
+static void call(uint16_t addr)
+{
+    push((uint8_t)((EXIT_PC - 1) >> 8 & 0xFF));
+    push((uint8_t)((EXIT_PC - 1) & 0xFF));
+    PC = addr;
+}
+
+/* run until the program ends, cycle max is reached or the console wants a stop */
+static int run(unsigned long long max)
+{
+    con_stop = 0;
+    while (!done && cycles < max && !con_stop) {
+        int n;
+        if (PC == EXIT_PC && (c64 || start < 0)) { done = RETURNED; break; }
+        if (c64 && PC >= 0xA000) {
+            if (!kernal(PC)) { done = ROM; break; }
+            continue;
+        }
+        trapped = 0;
+        n = step();
+        if (!n) { done = mem[PC] == 0x00 ? BRK : ILLEGAL; break; }
+        cycles += (unsigned long long)n;
+#ifndef SIM_LIBRARY                             /* in the page, an endless loop runs until Stop */
+        if (trapped) { done = TRAP; break; }
+#endif
+    }
+    return done == RETURNED ? SIM_RETURNED : done ? SIM_ERROR : con_stop ? con_stop : SIM_SLICE;
+}
+
+#ifdef SIM_LIBRARY
+
+int sim_load(const unsigned char *program, int size)
+{
+    if (size < 0 || size > 0xF000 - 0x0800) return 0;       /* below PAD */
+    memcpy(mem + 0x0800, program, (size_t)size);
+    S = 0xFF;
+    P = FU | FI;
+    call(0x0800);
+    return 1;
+}
+
+int sim_run(double n) { return run(cycles + (unsigned long long)n); }
+double sim_cycles(void) { return (double)cycles; }
+
+const char *sim_message(void)
+{
+    static char msg[48];
+    if (done == BRK) snprintf(msg, sizeof msg, "BRK at %04Xh", PC);
+    else snprintf(msg, sizeof msg, "illegal opcode %02Xh at %04Xh", mem[PC], PC);
+    return msg;
+}
+
+#else
+
 static long parse_num(const char *s)
 {
     size_t n = strlen(s);
@@ -386,16 +453,16 @@ static long parse_num(const char *s)
 int main(int argc, char **argv)
 {
     const char *bin = NULL;
-    long org = -1, start = -1, dumps[32][2];
+    long org = -1, dumps[32][2];
     unsigned long long max = 4000000000ULL;
-    int i, nd = 0, done = 0;
+    int i, nd = 0, how;
     uint8_t s0 = 0, zp[0x90];
     FILE *f;
     for (i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--org") && i + 1 < argc) org = parse_num(argv[++i]);
         else if (!strcmp(argv[i], "--start") && i + 1 < argc) start = parse_num(argv[++i]);
         else if (!strcmp(argv[i], "--max") && i + 1 < argc) max = strtoull(argv[++i], NULL, 10);
-        else if (!strcmp(argv[i], "--in") && i + 1 < argc) in_text = (const unsigned char *)argv[++i];
+        else if (con_option(argv[i], argv[i + 1], 0)) i++;
         else if (!strcmp(argv[i], "--stop") && i + 1 < argc) stop_at = (int)parse_num(argv[++i]);
         else if (!strcmp(argv[i], "--c64")) c64 = 1;
         else if (!strcmp(argv[i], "--dump") && i + 2 < argc && nd < 32) {
@@ -408,7 +475,7 @@ int main(int argc, char **argv)
     }
     if (org < 0) org = 0x0800;
     if (!bin || org < 0 || org > 0xFFFF || (c64 && start >= 0)) {
-        fputs("usage: m6502sim [--org ADDR] [--max N] [--dump ADDR LEN]... [--in TEXT] [--start ADDR] prog.bin\n"
+        fputs("usage: m6502sim [--org ADDR] [--max N] [--dump ADDR LEN]... [--in TEXT | --keys TEXT] [--start ADDR] prog.bin\n"
               "       m6502sim --c64 [--max N] [--dump ADDR LEN]... [--in TEXT] [--stop N] prog.prg\n", stderr);
         return 2;
     }
@@ -444,40 +511,25 @@ int main(int argc, char **argv)
     brk_runs = start >= 0 && !c64;
     if (start >= 0 && !c64) PC = (uint16_t)start;
     else {                                      /* called: its return address is EXIT_PC */
-        push((uint8_t)((EXIT_PC - 1) >> 8 & 0xFF));
-        push((uint8_t)((EXIT_PC - 1) & 0xFF));
+        call((uint16_t)(start >= 0 ? start : org));
         s0 = S;
-        PC = (uint16_t)(start >= 0 ? start : org);
     }
-    while (!done && cycles < max) {
-        int n;
-        if (PC == EXIT_PC && start < 0) { done = 1; break; }
-        if (c64 && PC == EXIT_PC) { done = 1; break; }
-        if (c64 && PC >= 0xA000) {
-            if (!kernal(PC)) { done = 3; break; }
-            continue;
-        }
-        trapped = 0;
-        n = step();
-        if (!n) { done = mem[PC] == 0x00 ? 5 : 2; break; }
-        cycles += (unsigned long long)n;
-        if (trapped) { done = 6; break; }
-    }
-    if (done == 1 && c64) {
-        if (S != (uint8_t)(s0 + 2)) done = 4;
-        for (i = 2; i < 0x90 && done == 1; i++)
-            if (mem[i] != zp[i]) { done = 7; s0 = (uint8_t)i; }
+    how = run(max);
+    if (done == RETURNED && c64) {
+        if (S != (uint8_t)(s0 + 2)) done = UNBALANCED;
+        for (i = 2; i < 0x90 && done == RETURNED; i++)
+            if (mem[i] != zp[i]) { done = ZERO_PAGE; s0 = (uint8_t)i; }
     }
     fflush(stdout);
     switch (done) {
-    case 1: fprintf(stderr, "m6502sim: returned states=%llu\n", cycles); break;
-    case 2: fprintf(stderr, "m6502sim: illegal opcode %02Xh at %04Xh states=%llu\n", mem[PC], PC, cycles); break;
-    case 3: fprintf(stderr, "m6502sim: ROM %04Xh: %s states=%llu\n", PC, rom_error, cycles); break;
-    case 4: fprintf(stderr, "m6502sim: unbalanced (returned with S moved) states=%llu\n", cycles); break;
-    case 5: fprintf(stderr, "m6502sim: brk at %04Xh states=%llu\n", PC, cycles); break;
-    case 6: fprintf(stderr, "m6502sim: trap at %04Xh states=%llu\n", PC, cycles); break;
-    case 7: fprintf(stderr, "m6502sim: unbalanced (BASIC's zero page %02Xh not restored) states=%llu\n", s0, cycles); break;
-    default: fprintf(stderr, "m6502sim: timeout at %04Xh states=%llu\n", PC, cycles); break;
+    case RETURNED: fprintf(stderr, "m6502sim: returned states=%llu\n", cycles); break;
+    case ILLEGAL: fprintf(stderr, "m6502sim: illegal opcode %02Xh at %04Xh states=%llu\n", mem[PC], PC, cycles); break;
+    case ROM: fprintf(stderr, "m6502sim: ROM %04Xh: %s states=%llu\n", PC, rom_error, cycles); break;
+    case UNBALANCED: fprintf(stderr, "m6502sim: unbalanced (returned with S moved) states=%llu\n", cycles); break;
+    case BRK: fprintf(stderr, "m6502sim: brk at %04Xh states=%llu\n", PC, cycles); break;
+    case TRAP: fprintf(stderr, "m6502sim: trap at %04Xh states=%llu\n", PC, cycles); break;
+    case ZERO_PAGE: fprintf(stderr, "m6502sim: unbalanced (BASIC's zero page %02Xh not restored) states=%llu\n", s0, cycles); break;
+    default: fprintf(stderr, how == SIM_INPUT ? "m6502sim: waiting for input at %04Xh states=%llu\n" : "m6502sim: timeout at %04Xh states=%llu\n", PC, cycles); break;
     }
     for (i = 0; i < nd; i++) {
         long k;
@@ -485,5 +537,7 @@ int main(int argc, char **argv)
         for (k = 0; k < dumps[i][1]; k++) fprintf(stderr, "%02X", mem[(dumps[i][0] + k) & 0xFFFF]);
         fputc('\n', stderr);
     }
-    return done == 1 || (done == 6 && start >= 0 && !c64) ? 0 : 1;
+    return done == RETURNED || (done == TRAP && start >= 0 && !c64) ? 0 : 1;
 }
+
+#endif

@@ -351,10 +351,8 @@ static void branch(Asm *a, int k, const char *target)
     long long d = t.v - (long long)(asm_pc(a) + 2);
     if (asm_flag(a)) {                                          /* long */
         char text[600];
-        if (!BR[k][1]) {
-            emit_op(a, find("JMP", M_IMM16, ""));
-            snprintf(text, sizeof text, "JMP     %s", target);
-        } else {
+        if (!BR[k][1]) snprintf(text, sizeof text, "JMP     %s", target);
+        else {
             emit_op(a, find(BR[k][1], M_RELP, ""));
             asm_byte(a, 3);
             snprintf(text, sizeof text, "%-7s $+5\nJMP     %s", BR[k][1], target);

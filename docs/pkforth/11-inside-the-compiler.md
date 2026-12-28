@@ -98,6 +98,7 @@ A stage that finds an error reports it and keeps going, so that one run shows as
 | `rt/<cpu>/targets/<name>/*.asm` | a machine's own modules: its console (`rt_emit`) for each one; for `g850`, also the cursor, BREAK, and the machine words of [chapter 8.a-1](08a-1-g850-words.md); for `ti92p` and `pc1500`, also the stacks and buffers inside the program (`data.asm`); for `6502` and `c64`, the data stack's two arrays (`data.asm`); for `c64`, also BREAK and BASIC's zero page saved and given back; for `dos`, `fx890p` and `fx870p`, also the cursor and the keyboard, and for the last two BRK and `POINT` |
 | `lib/prelude.fs` | the words written in Forth ([3.3](03-how-a-program-is-compiled.md#33-the-prelude)) |
 | `lib/float/*.fs` | the float words of the other formats ([11.6](#116-the-front-end)): `f64.fs`, `f64-ops.fs` and `f64-words.fs` (`--float f64`; the 68000 loads no `f64-ops.fs`), `float-stack.fs`, `float-stack-f32.fs` and `float-stack-f64.fs` (the float stack of `f32-stack` and `f64-stack`) |
+| `rt/<cpu>/playground/keys.asm`, `lib/playground/prelude.fs` | the input words of a plain machine, with `--playground` only ([8.4](08-platforms.md#a-keyboard-for-the-plain-machines)) |
 | `lib/targets/<name>/prelude.fs` | a machine's own words written in Forth (`g850`: `KEY`, `EDIT`, `ACCEPT`, the graphics, file and serial words built on its machine words; `dos`, `fx890p` and `fx870p`: `KEY` and `ACCEPT`, and on the last two the graphics and the time); `lib/targets/g850/bcd.fs`, the float words of `--float bcd`, BASIC's numbers, compiled only with that option |
 | `tools/embed.c` | build tool: text files to C arrays |
 | `tools/z80sim.c` | the plain Z80 machine the tests run on, with its Z80 core ([8.b](08b-z80.md#8b7-testing)) |
@@ -533,6 +534,7 @@ Each has the same parts, smaller, and no word classes: every word keeps its retu
 |---|---|
 | `cpu_rt(cpu)` | `rt/<cpu>/*.asm`: the processor's shared modules |
 | `platform_rt(pl)` | `rt/<cpu>/targets/<name>/*.asm`: the machine's own modules |
+| `platform_playground()` | `rt/<cpu>/playground/*.asm`: the modules of `--playground`, none without it |
 | `platform_lib(pl)` | `lib/targets/<name>/prelude.fs`: the machine's own prelude, or NULL |
 
 `module_provides()`, `platform_provides()` and `platforms_providing()` read the modules' `;! provides:` lines; the analyser, the evaluator and the back end use them. `platforms_defining()` reads the preludes.

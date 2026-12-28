@@ -8,6 +8,9 @@
  *     --max N          stop after N cycles (default 4000000000)
  *     --dump ADDR LEN  after the run, print LEN bytes of memory from ADDR (repeatable)
  *     --in TEXT        console input: a read of FFFF01h returns its bytes, then 0
+ *     --keys TEXT     the same for a program compiled with --playground, which can wait for a
+ *                      key: FFFF03h is 1 if a byte is left, else 0; FFFF05h the same, and ends the
+ *                      run if there is none. <N> is the byte N
  *     --ti92p          prog.9xz is a TI-92 Plus program file (see below)
  *
  * Memory starts as zeros. The program runs in supervisor mode and is called like a
@@ -36,7 +39,7 @@
  *   - D3-D7/A2-A6 must be as they were when the program returns.
  *
  * At the end, on stderr:
- *   m68ksim: returned states=N        (or "exception V at XXXXXXh", "timeout at XXXXXXh")
+ *   m68ksim: returned states=N        (or "exception V at", "timeout at" or "waiting for input at XXXXXXh")
  *   dump XXXXXX HEXBYTES               one line per --dump
  * where V is the exception's vector number and XXXXXX the address of the instruction that
  * was running. The exit status is 0 when the program returned, 1 otherwise, 2 for a usage
@@ -46,6 +49,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "simapi.h"      /* the console, and the functions the playground calls */
 
 #define MEMSIZE 0x1000000UL
 #define M24 0xFFFFFFUL
@@ -62,9 +66,8 @@
 #define TI_ROWS 15
 
 static unsigned char *mem;
-static const unsigned char *in_text;
 static int done;                        /* 1: returned, 2: exception */
-static unsigned long exc_vector, last_pc, this_pc;
+static unsigned long exc_vector, this_pc;
 static int ti92p, ti_font = 2, ti_used;  /* ti_used: the screen's rows drawn on, from the top */
 static char ti_scr[TI_ROWS][TI_COLS];
 static const char *ti_error;            /* done == 3: a ROM call the stand-ins refuse */
@@ -72,14 +75,24 @@ static const char *ti_error;            /* done == 3: a ROM call the stand-ins r
 static unsigned rd8(unsigned long a)
 {
     a &= M24;
-    if (a == CONSOLE) return in_text && *in_text ? *in_text++ : 0;
+    if (a == CONSOLE) return (unsigned)con_get();
+    if (con_keyboard && a == CONSOLE + 2) return (unsigned)con_ready();
+    if (con_keyboard && a == CONSOLE + 4) {
+        unsigned ready = (unsigned)con_wait();
+        if (con_stop) m68k_end_timeslice();
+        return ready;
+    }
     return mem[a];
 }
 
 static void wr8(unsigned long a, unsigned v)
 {
     a &= M24;
-    if (a == CONSOLE) { putchar((int)(v & 0xFF)); return; }
+    if (a == CONSOLE) {
+        con_put((int)(v & 0xFF));
+        if (con_stop) m68k_end_timeslice();
+        return;
+    }
     mem[a] = (unsigned char)v;
 }
 
@@ -160,19 +173,10 @@ void m68ksim_hook(unsigned int pc)
         done = 2;
         exc_vector = (pc - EXC_BASE) / 4;
     } else {
-        last_pc = this_pc;
         this_pc = pc;
         return;
     }
     m68k_end_timeslice();
-}
-
-static long parse_num(const char *s)
-{
-    size_t n = strlen(s);
-    if (n > 2 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) return strtol(s + 2, NULL, 16);
-    if (n > 1 && (s[n - 1] == 'h' || s[n - 1] == 'H')) return strtol(s, NULL, 16);
-    return strtol(s, NULL, 10);
 }
 
 static void put32(unsigned long a, unsigned long v)
@@ -227,9 +231,70 @@ static const char *ti_load(const char *path)
     return NULL;
 }
 
+/* call the program at org: the vectors, the return address, the processor's reset */
+static void start(unsigned long org)
+{
+    unsigned long v;
+    put32(0, org - 4);                  /* the reset vector: SSP, with the return address below the program */
+    put32(4, org);                      /* and PC */
+    for (v = 2; v < 256; v++) put32(4 * v, EXC_BASE + 4 * v);
+    put32(org - 4, EXIT_PC);
+    if (ti92p) {                                                /* the program's stack, below the variable */
+        put32(0, TI_VAR - 0x100);
+        put32(TI_VAR - 0x100, EXIT_PC);
+        put32(0xC8, TI_JT);
+    }
+    m68k_init();
+    m68k_set_cpu_type(M68K_CPU_TYPE_68000);
+    m68k_pulse_reset();
+}
+
+static unsigned long long t;            /* cycles */
+
+/* run until the program ends, cycle max is reached or the console wants a stop */
+static int run(unsigned long long max)
+{
+    con_stop = 0;
+    while (!done && t < max && !con_stop) {
+        unsigned long long left = max - t;
+        t += (unsigned long long)m68k_execute(left > 1000000 ? 1000000 : (int)left);
+    }
+    return done == 1 ? SIM_RETURNED : done ? SIM_ERROR : con_stop ? con_stop : SIM_SLICE;
+}
+
+#ifdef SIM_LIBRARY
+
+int sim_load(const unsigned char *program, int size)
+{
+    if (size < 0 || size > 0xEF000 || !(mem = calloc(MEMSIZE, 1))) return 0;     /* below PAD */
+    memcpy(mem + 0x1000, program, (size_t)size);
+    start(0x1000);
+    return 1;
+}
+
+int sim_run(double cycles) { return run(t + (unsigned long long)cycles); }
+double sim_cycles(void) { return (double)t; }
+
+const char *sim_message(void)
+{
+    static char msg[48];
+    snprintf(msg, sizeof msg, "exception %lu at %06lXh", exc_vector, this_pc);
+    return msg;
+}
+
+#else
+
+static long parse_num(const char *s)
+{
+    size_t n = strlen(s);
+    if (n > 2 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) return strtol(s + 2, NULL, 16);
+    if (n > 1 && (s[n - 1] == 'h' || s[n - 1] == 'H')) return strtol(s, NULL, 16);
+    return strtol(s, NULL, 10);
+}
+
 static void usage(void)
 {
-    fputs("usage: m68ksim [--org ADDR] [--max N] [--dump ADDR LEN]... [--in TEXT] [--ti92p] prog.bin|prog.9xz\n", stderr);
+    fputs("usage: m68ksim [--org ADDR] [--max N] [--dump ADDR LEN]... [--in TEXT | --keys TEXT] [--ti92p] prog.bin|prog.9xz\n", stderr);
     exit(2);
 }
 
@@ -237,15 +302,14 @@ int main(int argc, char **argv)
 {
     const char *bin = NULL;
     long org = 0x1000, dumps[32][2];
-    unsigned long long max = 4000000000ULL, t = 0;
-    int i, nd = 0;
-    unsigned long v;
+    unsigned long long max = 4000000000ULL;
+    int i, nd = 0, how;
     FILE *f;
 
     for (i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--org") && i + 1 < argc) org = parse_num(argv[++i]);
         else if (!strcmp(argv[i], "--max") && i + 1 < argc) max = strtoull(argv[++i], NULL, 10);
-        else if (!strcmp(argv[i], "--in") && i + 1 < argc) in_text = (const unsigned char *)argv[++i];
+        else if (con_option(argv[i], argv[i + 1], 0)) i++;
         else if (!strcmp(argv[i], "--ti92p")) ti92p = 1;
         else if (!strcmp(argv[i], "--dump") && i + 2 < argc && nd < 32) {
             dumps[nd][0] = parse_num(argv[++i]);
@@ -269,27 +333,12 @@ int main(int argc, char **argv)
         fclose(f);
     }
 
-    put32(0, (unsigned long)org - 4);   /* the reset vector: SSP, with the return address below the program */
-    put32(4, (unsigned long)org);       /* and PC */
-    for (v = 2; v < 256; v++) put32(4 * v, EXC_BASE + 4 * v);
-    put32((unsigned long)org - 4, EXIT_PC);
-    if (ti92p) {                                                /* the program's stack, below the variable */
-        put32(0, TI_VAR - 0x100);
-        put32(TI_VAR - 0x100, EXIT_PC);
-        put32(0xC8, TI_JT);
-    }
-
-    m68k_init();
-    m68k_set_cpu_type(M68K_CPU_TYPE_68000);
-    m68k_pulse_reset();
+    start((unsigned long)org);
     if (ti92p) {                                                /* what AMS's caller keeps */
         for (i = 3; i <= 7; i++) m68k_set_reg((m68k_register_t)(M68K_REG_D0 + i), 0x11111111u * (unsigned)i);
         for (i = 2; i <= 6; i++) m68k_set_reg((m68k_register_t)(M68K_REG_A0 + i), 0x00100000u * (unsigned)i);
     }
-    while (!done && t < max) {
-        unsigned long long left = max - t;
-        t += (unsigned long long)m68k_execute(left > 1000000 ? 1000000 : (int)left);
-    }
+    how = run(max);
     if (ti92p && done == 1) {
         ti_flush();
         for (i = 3; i <= 7; i++)
@@ -303,13 +352,14 @@ int main(int argc, char **argv)
     else if (done == 3) fprintf(stderr, "m68ksim: ROM call %03lXh: %s states=%llu\n", exc_vector, ti_error, t);
     else if (done == 1) fprintf(stderr, "m68ksim: returned states=%llu\n", t);
     else if (done == 2) fprintf(stderr, "m68ksim: exception %lu at %06lXh states=%llu\n", exc_vector, this_pc, t);
-    else fprintf(stderr, "m68ksim: timeout at %06lXh states=%llu\n", (unsigned long)(m68k_get_reg(NULL, M68K_REG_PC) & M24), t);
+    else fprintf(stderr, "m68ksim: %s at %06lXh states=%llu\n", how == SIM_INPUT ? "waiting for input" : "timeout", (unsigned long)(m68k_get_reg(NULL, M68K_REG_PC) & M24), t);
     for (i = 0; i < nd; i++) {
         long k;
         fprintf(stderr, "dump %06lX ", (unsigned long)dumps[i][0]);
         for (k = 0; k < dumps[i][1]; k++) fprintf(stderr, "%02X", mem[(dumps[i][0] + k) & M24]);
         fputc('\n', stderr);
     }
-    (void)last_pc;
     return done == 1 ? 0 : 1;
 }
+
+#endif

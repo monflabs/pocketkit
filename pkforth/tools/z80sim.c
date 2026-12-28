@@ -8,7 +8,7 @@
  *     --in TEXT        console input: IN A,(1) returns its bytes, then 0
  *     --keys TEXT      the same for a program compiled with --playground, which can wait for a
  *                      key: IN A,(2) returns 1 if a byte is left, else 0; IN A,(3) the same, and
- *                      ends the run if there is none
+ *                      ends the run if there is none. <N> is the byte N
  *
  * Memory starts as zeros, with a HALT (76h) at 0000h. The program is called like a
  * subroutine: its return address 0000h is on a small stack below 0100h, so the program's
@@ -631,8 +631,7 @@ int main(int argc, char **argv)
     for (i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--org") && i + 1 < argc) org = parse_num(argv[++i]);
         else if (!strcmp(argv[i], "--max") && i + 1 < argc) max = strtoull(argv[++i], NULL, 10);
-        else if (!strcmp(argv[i], "--in") && i + 1 < argc) con_text = (const unsigned char *)argv[++i];
-        else if (!strcmp(argv[i], "--keys") && i + 1 < argc) { con_text = (const unsigned char *)argv[++i]; con_keyboard = 1; }
+        else if (con_option(argv[i], argv[i + 1], 0)) i++;
         else if (!strcmp(argv[i], "--dump") && i + 2 < argc && nd < 32) {
             dumps[nd][0] = parse_num(argv[++i]);
             dumps[nd][1] = parse_num(argv[++i]);

@@ -1,7 +1,9 @@
 // The messages between the page and its two workers. Each has the id of its compile or run:
 // the page ignores those of a compile or a run that another has replaced.
 
-export type Target = 'z80'
+/** pkforth's plain machines: --target NAME, run by public/wasm/NAMEsim */
+export const TARGETS = ['z80', 'ez80', 'm68k', 'lh5801', '6502', '8086', 'hd61700'] as const
+export type Target = (typeof TARGETS)[number]
 
 export interface CompileRequest {
   id: number

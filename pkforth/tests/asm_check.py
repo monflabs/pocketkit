@@ -16,8 +16,10 @@
 - The HD61700: every instruction form (hd61700_forms.txt), as the assembler HD61 encodes it, and
   the assembler's choices (long jumps, names known later).
 - Each processor: errors that must stay errors.
+- Every target: a .bin written directly is the .bin of the .asm (the test files).
 """
-import os, re, shutil, struct, subprocess, sys, tempfile
+import glob, os, re, shutil, struct, subprocess, sys, tempfile
+from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -25,6 +27,8 @@ import machine  # noqa: E402
 
 TMP = tempfile.mkdtemp(prefix="pkasm")
 failed = 0
+DIRECT = ["z80", "g850", "ez80", "ti84ce", "m68k", "ti92p", "lh5801", "pc1500", "6502", "c64", "8086", "dos", "fx890p", "z1gr",
+          "hd61700", "fx870p", "vx4"]
 
 
 def report(ok, what, detail=""):
@@ -410,6 +414,12 @@ lab:    .word   lab
         .block  300
 far:    RTN
 """, "8903 BA0131" + " 00" * 300 + " 9A"),
+    # BCH, always taken: a JMP
+    ("lh5801", """        .org    0
+        BCH     far
+        .block  300
+far:    RTN
+""", "BA012F" + " 00" * 300 + " 9A"),
     ("6502", *m6502_forms()),
     # LDA has no zero page,Y: absolute,Y; a name defined after its use: absolute; branches
     # back; a branch past 127 bytes: the opposite branch over a JMP; the data directives
@@ -537,9 +547,30 @@ def check_golden():
                msg or "assembled")
 
 
+def check_direct():
+    """a .bin written from the Forth source is the .bin of the .asm written from it"""
+    def one(job):
+        target, src = job
+        base = os.path.join(TMP, target + "-" + os.path.basename(src)[:-3])
+        run = lambda i, o: subprocess.run([machine.PKFORTH, "--target", target, i, "-o", o], capture_output=True).returncode
+        if run(src, base + ".asm"):
+            return None                 # a compile-error test, or not for this target
+        if run(src, base + "1.bin") or run(base + ".asm", base + "2.bin"):
+            return src
+        with open(base + "1.bin", "rb") as a, open(base + "2.bin", "rb") as b:
+            return "" if a.read() == b.read() else src
+    sources = sorted(glob.glob(os.path.join(HERE, "*.fs")))
+    for target in DIRECT:
+        with ThreadPoolExecutor(4) as pool:
+            r = [x for x in pool.map(one, [(target, s) for s in sources]) if x is not None]
+        report(not any(r), "%s: %d programs, the same .bin directly and from their .asm" % (target, len(r)),
+               ", ".join(os.path.basename(x) for x in r if x))
+
+
 check_z80()
 check_i86()
 check_hd61700()
 check_golden()
+check_direct()
 print("asm_check: %s" % ("all passed" if not failed else "%d FAILED" % failed))
 sys.exit(1 if failed else 0)

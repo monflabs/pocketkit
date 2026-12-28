@@ -1,8 +1,8 @@
 # Plan: the pkforth playground
 
-Status, 2026-12-28: milestone 1 is done; the rest is to do. Figures marked *(estimate)* are not measured.
+Status, 2026-12-28: milestones 1 and 2 are done; the rest is to do. Figures marked *(estimate)* are not measured.
 
-Measured in milestone 1, on an Apple silicon Mac in Chrome: pkforth is 378 KB compressed and `z80sim` 11 KB; a small program compiles in about 5 ms (20 ms the first time); an endless loop runs about 3 billion Z80 cycles a second, against 3.7 billion for the native `z80sim`.
+Measured on an Apple silicon Mac in Chrome: pkforth is 380 KB compressed, the 68000's simulator 53 KB and the others 11 to 14 KB each; a small program compiles in about 5 ms (20 ms the first time). Running the Queens benchmark, the simulators do from 340 million (68000) to 1,900 million (Z80) cycles a second, about the speed of the native ones.
 
 ## 1. Summary
 

@@ -145,7 +145,7 @@ def ensure_z80sim():
 
 
 def ensure_ez80sim():
-    if stale(EZ80SIM, files("tools/ez80sim.c")):
+    if stale(EZ80SIM, files("tools/ez80sim.c") + files("tools/simapi.h")):
         compile(os.path.join(HERE, "tools", "ez80sim"), files("tools/ez80sim.c"))
     return EZ80SIM
 
@@ -153,7 +153,7 @@ def ensure_ez80sim():
 def ensure_m68ksim():
     """tools/m68ksim: Musashi's 68000 (tools/ext/musashi/, unchanged), whose opcode tables
     m68kmake writes first, into build/musashi/"""
-    srcs = files("tools/m68ksim.c") + files("tools/m68ksim_conf.h") + files("tools/ext/musashi/*.[ch]") + files("tools/ext/musashi/softfloat/*") + files("build.py")
+    srcs = files("tools/m68ksim.c") + files("tools/simapi.h") + files("tools/m68ksim_conf.h") + files("tools/ext/musashi/*.[ch]") + files("tools/ext/musashi/softfloat/*") + files("build.py")
     if stale(M68KSIM, srcs):
         gen = os.path.join(HERE, "build", "musashi")
         os.makedirs(gen, exist_ok=True)
@@ -171,7 +171,7 @@ def ensure_m68ksim():
 
 def ensure_lh5801sim():
     """tools/lh5801sim: MAME's LH5801 core (tools/ext/mame-lh5801/5801tbl.hxx, unchanged), C++"""
-    srcs = files("tools/lh5801sim.cpp") + files("tools/ext/mame-lh5801/*.hxx")
+    srcs = files("tools/lh5801sim.cpp") + files("tools/simapi.h") + files("tools/ext/mame-lh5801/*.hxx")
     if stale(LH5801SIM, srcs):
         compile(os.path.join(HERE, "tools", "lh5801sim"), files("tools/lh5801sim.cpp"),
                 includes=[os.path.join(HERE, "tools", "ext", "mame-lh5801")], warnings=False, cxx=True)
@@ -180,14 +180,14 @@ def ensure_lh5801sim():
 
 def ensure_m6502sim():
     """tools/m6502sim: pkforth's own NMOS 6502, in C"""
-    if stale(M6502SIM, files("tools/m6502sim.c")):
+    if stale(M6502SIM, files("tools/m6502sim.c") + files("tools/simapi.h")):
         compile(os.path.join(HERE, "tools", "m6502sim"), files("tools/m6502sim.c"))
     return M6502SIM
 
 
 def ensure_i86sim():
     """tools/i86sim: pkforth's own 8086 and 80186, in C"""
-    if stale(I86SIM, files("tools/i86sim.c") + files("tools/i86core.h")):
+    if stale(I86SIM, files("tools/i86sim.c") + files("tools/i86core.h") + files("tools/simapi.h")):
         compile(os.path.join(HERE, "tools", "i86sim"), files("tools/i86sim.c"))
     return I86SIM
 
@@ -201,7 +201,7 @@ def ensure_z1sim():
 
 def ensure_hd61700sim():
     """tools/hd61700sim: pkforth's own HD61700, in C"""
-    if stale(HD61700SIM, files("tools/hd61700sim.c") + files("tools/hd61700core.h")):
+    if stale(HD61700SIM, files("tools/hd61700sim.c") + files("tools/hd61700core.h") + files("tools/simapi.h")):
         compile(os.path.join(HERE, "tools", "hd61700sim"), files("tools/hd61700sim.c"))
     return HD61700SIM
 

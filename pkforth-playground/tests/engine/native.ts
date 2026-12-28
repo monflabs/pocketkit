@@ -11,6 +11,7 @@ import { Simulator, Stop, type SimModule } from '../../src/engine/simulator'
 const ROOT = join(import.meta.dirname, '..', '..')
 const WASM = join(ROOT, 'public', 'wasm')
 const PKFORTH = join(ROOT, '..', 'pkforth')
+const SIMS: Partial<Record<Target, string>> = { '6502': 'm6502sim', '8086': 'i86sim' } // the others: TARGETsim
 
 export async function program<T>(name: string): Promise<{ factory: Factory<T>; module: WebAssembly.Module }> {
   const js = await import(/* @vite-ignore */ pathToFileURL(join(WASM, `${name}.mjs`)).href)
@@ -25,7 +26,7 @@ export function native(target: Target, source: string, options: string[], keys: 
     const pk = (...args: string[]) => execFileSync(join(PKFORTH, 'pkforth'), ['--target', target, ...args], { cwd: dir })
     pk('--playground', ...options, 'main.fs', '-o', 'main.asm')
     pk('main.asm', '-o', 'main.bin')
-    const run = spawnSync(join(PKFORTH, 'tools', `${target}sim`), ['--keys', keys, 'main.bin'], { cwd: dir, encoding: 'latin1' })
+    const run = spawnSync(join(PKFORTH, 'tools', SIMS[target] ?? `${target}sim`), ['--keys', keys, 'main.bin'], { cwd: dir, encoding: 'latin1' })
     return {
       asm: readFileSync(join(dir, 'main.asm'), 'utf8'),
       bin: new Uint8Array(readFileSync(join(dir, 'main.bin'))),

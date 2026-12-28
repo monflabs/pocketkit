@@ -191,6 +191,11 @@ void gen_prim(L *m, Prim p, Loc loc)
         diag_error(loc, "%s: pkforth's LH5801 machines have no I/O ports", prim_info[p].name);
         break;
     default:
+        if (prim_mcall(p) && prim_info[p].in == 0) {    /* a machine word: its result is the new TOS */
+            if (prim_info[p].out) push_tos(m);
+            call(m, prim_needs(p));
+            break;
+        }
         diag_error(loc, "%s is not implemented in the LH5801 back end yet", prim_info[p].name);
         break;
     }

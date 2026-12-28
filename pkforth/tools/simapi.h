@@ -4,7 +4,7 @@
  * Each simulator includes this file and writes sim_load, sim_run, sim_cycles and sim_message.
  * Compiled with SIM_LIBRARY, it has no main(): the page calls these functions, the output goes
  * to a buffer and the input comes from sim_key. Without, it is the command, whose output goes
- * to stdout and whose input is the text of --in or --keys. One program per process, or per
+ * to stdout and whose input is the text of --in or --keys (<N> in the latter is the byte N). One program per process, or per
  * WebAssembly instance: nothing is set back to its first state.
  *
  * The console has three registers, whose addresses each simulator chooses:
@@ -56,10 +56,10 @@ static unsigned con_head, con_tail;     /* keys taken and typed, counted from th
 static int con_n;
 static const int con_keyboard = 1;
 
-static int con_ready(void) { return con_head != con_tail; }
-static int con_get(void) { return con_ready() ? con_keys[con_head++ % CON_KEYS] : 0; }
+static inline int con_ready(void) { return con_head != con_tail; }
+static inline int con_get(void) { return con_ready() ? con_keys[con_head++ % CON_KEYS] : 0; }
 
-static void con_put(int c)
+static inline void con_put(int c)
 {
     if (con_n < CON_OUT) con_out[con_n++] = (unsigned char)c;
     if (con_n > CON_OUT - 256) con_stop = SIM_OUTPUT;       /* room left for one instruction */
@@ -77,17 +77,44 @@ const unsigned char *sim_output(void) { con_n = 0; return con_out; }
 
 #else
 
-static const unsigned char *con_text;   /* what is left of --in or --keys, or NULL */
-static int con_keyboard;                /* --keys */
+#include <stdlib.h>
 
-static int con_ready(void) { return con_text && *con_text; }
-static int con_get(void) { return con_ready() ? *con_text++ : 0; }
-static void con_put(int c) { putchar(c); }
+static unsigned char *con_text;     /* the bytes of --in or --keys */
+static size_t con_n, con_at;        /* how many, and how many are read */
+static int con_keyboard;            /* --keys */
+
+static inline int con_ready(void) { return con_at < con_n; }
+static inline int con_get(void) { return con_ready() ? con_text[con_at++] : 0; }
+static inline void con_put(int c) { putchar(c); }
+
+/* the text of an option; with numbers, <N> in it is the byte N */
+static inline void con_input(const char *text, int numbers)
+{
+    con_n = con_at = 0;
+    con_text = (unsigned char *)malloc(strlen(text) + 1);
+    if (!con_text) return;
+    for (; *text; text++) {
+        char *end = NULL;
+        long v = numbers && *text == '<' ? strtol(text + 1, &end, 10) : 0;
+        if (end && *end == '>') { con_text[con_n++] = (unsigned char)v; text = end; }
+        else con_text[con_n++] = (unsigned char)*text;
+    }
+}
+
+/* the options --in TEXT and --keys TEXT: 1 if opt is one of them */
+static inline int con_option(const char *opt, const char *text, int numbers)
+{
+    int keys = !strcmp(opt, "--keys");
+    if (!text || (!keys && strcmp(opt, "--in"))) return 0;
+    con_input(text, numbers || keys);
+    con_keyboard = keys;
+    return 1;
+}
 
 #endif
 
 /* a read of the wait register */
-static int con_wait(void)
+static inline int con_wait(void)
 {
     if (!con_ready()) con_stop = SIM_INPUT;
     return con_ready();

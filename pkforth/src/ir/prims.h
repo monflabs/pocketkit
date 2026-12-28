@@ -169,7 +169,11 @@ extern const PrimInfo prim_info[P__COUNT];
  *   MCALL(id, "routine")  the back end calls the routine with the machine-word convention:
  *                         arguments in HL (1); DE, HL (2); BC, DE, HL (3), the top of the
  *                         stack last; results in HL (1) or DE, HL (2). The routine keeps IX
- *                         and may change every other register.
+ *                         and may change every other register. The eZ80 as the Z80; the 8086
+ *                         and the HD61700 as their modules say (rt/8086/targets/dos/keys.asm,
+ *                         rt/hd61700/targets/fx870p/keys.asm). The 68000, the LH5801 and the
+ *                         6502 have words without arguments only, whose result is the new TOS
+ *                         (D7, Y, zr0): see their rt/<cpu>/playground/keys.asm.
  *
  * To add one: its PRIM above with flag 8 (PF_MACHINE, + 16 if it can throw), a line here,
  * and the routine in the modules of the targets that have it. */

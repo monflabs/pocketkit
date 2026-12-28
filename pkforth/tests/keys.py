@@ -13,7 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import machine  # noqa: E402
 
-TARGETS = ["z80"]           # to add: the other plain machines, with their rt/<cpu>/playground/
+TARGETS = ["z80", "ez80", "m68k", "lh5801", "6502", "8086", "8086-small", "80186", "hd61700"]
 
 ACCEPT = "CREATE B 9 ALLOT : MAIN B %d ACCEPT . B 5 TYPE KEY . ;"
 CASES = [                   # program, keys, output, how it ends
@@ -29,6 +29,11 @@ CASES = [                   # program, keys, output, how it ends
     (ACCEPT % 5, "\bhello, you\rZ", "hello5 hello90 ", "returned"),     # nothing to erase; full
     (ACCEPT % 9, "he\x01l\tlo\rZ", "hello5 hello90 ", "returned"),      # control characters are ignored
     (ACCEPT % 9, "hel", "hel", "waiting"),
+    # the stack, a loop's counters and locals of the return stack around the words
+    (": MAIN 11 22 33 4 0 DO I KEY + . LOOP . . . ;", "AAAA", "65 66 67 68 33 22 11 ", "returned"),
+    (": MAIN 11 22 3 0 DO KEY? INKEY KEY? . . . KEY-CLEAR LOOP . . ;", "AB", "-1 65 -1 0 0 0 0 0 0 22 11 ", "returned"),
+    (": W 7 >R KEY R> KEY SWAP . . . ; : MAIN 5 W . ;", "AB", "7 66 65 5 ", "returned"),
+    (": N DUP IF KEY EMIT 1- RECURSE ELSE DROP THEN ; : MAIN 9 3 N . ;", "xyz", "xyz9 ", "returned"),
 ]
 
 
@@ -51,19 +56,18 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         out = os.path.join(tmp, "t.bin")
         for target in TARGETS:
-            sim = machine.MACHINES[target]().sim()
+            m = machine.MACHINES[target]()
             for options in ([], ["--size"], ["--no-opt"]):
                 for source, keys, output, how in CASES:
                     what = "%s: %s with %r" % (" ".join([target, *options]), source, keys)
-                    r = compile(target, source, out, "--playground", *options)
+                    r = compile(m.target, source, out, "--playground", *m.options[2:], *options)
                     if r.returncode:
                         check(what, r.stderr, "")
                         continue
-                    arg = keys if os.name == "nt" else os.fsdecode(keys.encode("latin-1"))     # the bytes as they are
-                    r = subprocess.run([sim, "--max", "100000000", "--keys", arg, out],
-                                       capture_output=True)
+                    arg = "".join(c if " " < c < "\x7f" and c != "<" else "<%d>" % ord(c) for c in keys)
+                    r = subprocess.run([m.sim(), *m.sim_args, "--max", "100000000", "--keys", arg, out], capture_output=True)
                     check(what, (r.stdout.decode("latin-1"), r.stderr.decode("latin-1").split()[1]), (output, how))
-            r = compile(target, ": MAIN KEY . ;", out)
+            r = compile(m.target, ": MAIN KEY . ;", out)
             check(target + ": KEY without --playground", r.returncode != 0 and ", or with --playground" in r.stderr, True)
         for target in ("g850", "c64", "dos"):
             r = compile(target, ": MAIN 1 . ;", out, "--playground")

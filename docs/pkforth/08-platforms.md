@@ -22,7 +22,7 @@ pkforth compiles the same Forth for seventeen machines. This guide calls each on
 
 `pkforth --target help` lists them. The words of [chapter 5](05-words.md) work on every platform; the words on a platform's page work only there ([8.3](#83-machine-words)).
 
-The seven plain machines exist for pkforth's tests: each is the simplest machine its processor can run, emulated by a simulator of pkforth's own ([8.4](#84-simulators)), and the starting point for a real machine on that processor. The others are real. The tests of the PC-G850V and PC-G850VS run on rt850, the kit's emulator of the real ROM, and those of the Casios on z1sim and vxsim, which run their ROMs. For the TI-84 Plus CE, the TI-92 Plus, the PC-1500, the Commodore 64 and DOS, they run on the simulators, with stand-ins for the few system routines pkforth calls: what pkforth writes around their operating systems is tested, the operating systems themselves are not.
+The seven plain machines exist for pkforth's tests and its playground: each is the simplest machine its processor can run, emulated by a simulator of pkforth's own ([8.4](#84-simulators)), and the starting point for a real machine on that processor. The others are real. The tests of the PC-G850V and PC-G850VS run on rt850, the kit's emulator of the real ROM, and those of the Casios on z1sim and vxsim, which run their ROMs. For the TI-84 Plus CE, the TI-92 Plus, the PC-1500, the Commodore 64 and DOS, they run on the simulators, with stand-ins for the few system routines pkforth calls: what pkforth writes around their operating systems is tested, the operating systems themselves are not.
 
 ## 8.1 What differs between platforms
 
@@ -130,7 +130,7 @@ Each processor has a simulator in `pkforth/tools/`, a plain machine that runs a 
 They take the same command line:
 
 ```
-NAMEsim [--org ADDR] [--max N] [--dump ADDR LEN]... [--in TEXT] [OPTION] prog.bin
+NAMEsim [--org ADDR] [--max N] [--dump ADDR LEN]... [--in TEXT | --keys TEXT] [OPTION] prog.bin
 ```
 
 | Option | Meaning |
@@ -139,6 +139,7 @@ NAMEsim [--org ADDR] [--max N] [--dump ADDR LEN]... [--in TEXT] [OPTION] prog.bi
 | `--max N` | stop after N time units (default 4,000,000,000) |
 | `--dump ADDR LEN` | after the run, print LEN bytes of memory from ADDR in hex, on stderr as `dump ADDR BYTES`; may be repeated (up to 32) |
 | `--in TEXT` | console input: each read of the console returns the next byte of TEXT, then 0 |
+| `--keys TEXT` | the same, for a program compiled with `--playground`, which can wait for a key ([below](#a-keyboard-for-the-plain-machines)); `<N>` in TEXT is the byte N: `--keys "Bob<13>"` |
 | `OPTION` | the machine of a platform, run with stand-ins for its ROM: `--ti84ce`, `--ti92p`, `--pc1500`, `--c64` or `--dos` |
 
 Numbers are decimal, or hexadecimal written `FB00h` or `0xFB00` (`--max` is decimal only); a bare `FB00` is not read as hexadecimal.
@@ -159,7 +160,40 @@ pkforth/tools/z80sim --dump FB00h 2 prog.bin     # HI, then on stderr:
                                                  # dump FB00 D204
 ```
 
-What differs, on each plain machine's page:
+### A keyboard for the plain machines
+
+The plain machines have no input words: `KEY` does not compile. With pkforth's option `--playground` they have a keyboard, which is the page of pkforth's playground, or the simulator's `--keys TEXT`:
+
+| Word | Effect |
+|---|---|
+| `KEY`, `GETKEY` `( -- char )` | wait for a key, without echo: Return is 13, Backspace 8 |
+| `KEY?` `( -- flag )` | is there a key to read? |
+| `INKEY` `( -- char )` | the key typed, 0 if none |
+| `KEY-CLEAR` `( -- )` | forget the keys typed before |
+| `ACCEPT` `( c-addr +n1 -- +n2 )` | read a line of at most +n1 characters, up to Return; Backspace erases |
+
+The rest of the program is compiled as without the option. On the other platforms, which have words of their own for their keyboard or none, `--playground` is an error.
+
+The words are in `rt/<cpu>/playground/keys.asm` and `lib/playground/prelude.fs`. They read three registers:
+
+| Register | `z80`, `ez80`, `8086` | `m68k` | `lh5801` (ME1) | `6502`, `hd61700` | A read gives |
+|---|---|---|---|---|---|
+| data | port 1 | FFFF01h | F001h | FFF0h | the next byte, 0 if there is none; a write prints |
+| status | port 2 | FFFF03h | F002h | FFF1h | 1 if there is a byte, else 0 |
+| wait | port 3 | FFFF05h | F003h | FFF2h | the same, and tells the machine that the program waits if there is none |
+
+`KEY` reads the wait register until it gives 1, then the data. In the page, the simulator sleeps meanwhile. In the command, nothing more can come: the run ends with `NAMEsim: waiting for input at ADDR states=N` and the exit status 1. Status and wait exist only with `--keys` and in the page; without, these addresses are as they always were. A program for the page is compiled the same way for the command:
+
+```sh
+pkforth/pkforth --target 6502 --playground hello.fs -o hello.bin
+pkforth/tools/m6502sim --keys "Bob<13>" hello.bin
+```
+
+What the page calls in a simulator, to run a program in slices, is described in `tools/simapi.h`.
+
+### What differs
+
+On each plain machine's page:
 
 | Simulator | Memory | Console | `--org` (default) | N counts | Page |
 |---|---|---|---|---|---|

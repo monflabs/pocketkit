@@ -1,12 +1,16 @@
-// The bare page of the first milestone: a program, its assembly and its console, on the Z80.
+// The bare page of the first milestone: a program, its assembly and its console, for one of the seven targets.
 // The React page replaces it; what it calls in engine/ stays.
 import { ConsoleText } from './engine/console'
 import { CompileController, RunController } from './engine/controller'
+import { TARGETS, type Target } from './engine/messages'
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 const source = $<HTMLTextAreaElement>('source')
 const out = $('console')
 const text = new ConsoleText()
+const target = $<HTMLSelectElement>('target')
+for (const t of TARGETS) target.add(new Option(t))
+let compiled: Target = 'z80'
 
 source.value = `CREATE NAME 20 ALLOT
 
@@ -41,7 +45,7 @@ const compiler = new CompileController((r) => {
   $('asm').textContent = r.asm
   text.clear()
   if (r.ok) {
-    runner.run('z80', r.bin)
+    runner.run(compiled, r.bin)
     out.focus()
   } else {
     text.write(new TextEncoder().encode(r.messages.join('\n')))
@@ -53,7 +57,8 @@ const compiler = new CompileController((r) => {
 
 $('run').onclick = () => {
   $('status').textContent = 'Compiling'
-  compiler.compile({ target: 'z80', options: [], files: { 'main.fs': source.value } })
+  compiled = target.value as Target
+  compiler.compile({ target: compiled, options: [], files: { 'main.fs': source.value } })
 }
 
 $('stop').onclick = () => {

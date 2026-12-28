@@ -109,7 +109,7 @@ int main(int argc, char **argv)
         sim.a = x.a; sim.f = x.f; sim.i = x.i;
         sim.bc = x.bc; sim.de = x.de; sim.hl = x.hl; sim.ix = x.ix; sim.iy = x.iy; sim.sp = x.sp; sim.pc = x.pc;
         sim.af2 = x.af2; sim.bc2 = x.bc2; sim.de2 = x.de2; sim.hl2 = x.hl2;
-        sim.t = 0; sim.halted = 0; sim.iff1 = sim.iff2 = 0; sim.in = NULL;
+        sim.t = 0; sim.halted = 0; sim.iff1 = sim.iff2 = 0; con_n = con_at = 0;
         sim_nwrites = 0;
         trap = cemu_step(&x, &ccycles);
         if (trap) {                             /* an opcode the eZ80 does not have */
