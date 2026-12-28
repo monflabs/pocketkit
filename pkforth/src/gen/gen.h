@@ -47,11 +47,22 @@ typedef struct {
     char *zero;             /* loop starts whose body leaves the stack below alone */
     char *one;              /* loop starts whose body uses only the TOS below */
     signed char *deep;      /* loop starts: how many items below its own the body uses (0..99) */
+    char *single;           /* labels that one forward jump reaches, and no code before them falls into */
     char *late;             /* loop starts that no code reaches but the loop's test, at its end */
 } LoopLabels;
 
-/* the layout of the virtual stack at a label (vgen.c): k items in registers */
-typedef struct { int set, k; } Layout;
+/* The top cells of the data stack that are not in memory: a register (a back end's own
+ * number), a constant, or a flag that only exists in the processor's flags (cc = the
+ * condition for "true"), which can only be the top item. */
+enum { IT_REG, IT_CONST, IT_COND };
+typedef struct { int kind, r; Value v; const char *cc; } Item;
+
+#define VS_MAX 12
+
+/* the layout of the virtual stack at a label (vgen.c): k items in registers, r[0] the TOS's. At a
+ * label with one jump to it and nothing else (ll.single), the n items as they are at the jump. */
+#define LAY_MAX 8
+typedef struct { int set, k, r[LAY_MAX], exact, n; Item items[VS_MAX]; } Layout;
 
 typedef struct VOps VOps;
 
@@ -153,13 +164,6 @@ int *ptr_loops(Def *d, int size, int (*reg_ok)(Def *d, int i, void *ctx), void *
 
 /* ---------------------------------------------------------------- the virtual stack */
 
-/* The top cells of the data stack that are not in memory: a register (a back end's own
- * number), a constant, or a flag that only exists in the processor's flags (cc = the
- * condition for "true"), which can only be the top item. */
-enum { IT_REG, IT_CONST, IT_COND };
-typedef struct { int kind, r; Value v; const char *cc; } Item;
-
-#define VS_MAX 12
 extern Item vs[VS_MAX];
 extern int nvs;
 
@@ -214,6 +218,11 @@ struct VOps {
     /* 1: the item under one that needs a register is not sent to memory for it (the generic
        code of the operation is then the better choice) */
     int keep_below;
+    /* 1: a label that is no loop start takes the layout's items in the registers where the first
+       path has them, not in their usual ones, and one with a single jump to it takes the items as
+       they are at the jump. 2: only the latter, and with --size only when the TOS is in its register,
+       which 0 always asks */
+    int free_layouts;
 };
 
 /* markers in a word's generated body, which the back end expands once it knows its prologue */

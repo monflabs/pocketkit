@@ -163,6 +163,7 @@ void loop_labels(Def *d, LoopLabels *ll)
     char *lay_zero = ll->zero = xcalloc((size_t)d->nlabels + 1, 1);
     char *lay_one = ll->one = xcalloc((size_t)d->nlabels + 1, 1);
     signed char *deep = ll->deep = xcalloc((size_t)d->nlabels + 1, 1);
+    char *single = ll->single = xcalloc((size_t)d->nlabels + 1, 1);
     char *late = ll->late = xcalloc((size_t)d->nlabels + 1, 1);
     int k;
     for (i = 0; i < d->code.n; i++) if (d->code.a[i].op == I_LABEL) pos[d->code.a[i].a] = i;
@@ -201,6 +202,22 @@ void loop_labels(Def *d, LoopLabels *ll)
         if (reach >= 0) lay_zero[T] = 1;
         else if (reach == -1) lay_one[T] = 1;
         else { lay_loop[T] = 1; deep[T] = (signed char)-reach; }
+    }
+    for (i = 0; i < d->code.n; i++) {               /* one jump, forward, over whole loops only */
+        int L = d->code.a[i].a, p, uses = 0, from = 0, depth = 0;
+        if (d->code.a[i].op != I_LABEL) continue;
+        for (p = i - 1; p >= 0 && d->code.a[p].op == I_NOP; p--) ;
+        if (p < 0 || (d->code.a[p].op != I_BRANCH && d->code.a[p].op != I_EXIT)) continue;
+        for (j = 0; j < d->code.n; j++) {
+            Ir *x = &d->code.a[j];
+            if ((x->op == I_BRANCH || x->op == I_0BRANCH) && x->a == L) { uses++; from = j; }
+            else if ((x->op == I_LOOP || x->op == I_PLOOP) && (x->b == L || x->c == L)) uses = 99;
+            else if ((x->op == I_DO || x->op == I_LEAVE) && x->c == L) uses = 99;
+        }
+        if (uses != 1 || from > i) continue;
+        for (j = from; j < i && depth >= 0; j++)
+            depth += d->code.a[j].op == I_DO ? 1 : d->code.a[j].op == I_LOOP || d->code.a[j].op == I_PLOOP ? -1 : 0;
+        single[L] = depth == 0;
     }
     free(pos);
 }
@@ -321,6 +338,7 @@ void loop_labels_free(LoopLabels *ll)
     free(ll->one);
     free(ll->deep);
     free(ll->late);
+    free(ll->single);
     memset(ll, 0, sizeof *ll);
 }
 

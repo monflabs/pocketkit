@@ -132,45 +132,67 @@ static void copy_item(S *m, int d, Item *it)
 
 /* ---------------------------------------------------------------- arithmetic and logic */
 
+/* is the item the only user of a register of the stack? */
+static int is_sole(Item *it) { return it->kind == IT_REG && it->r < NREGS && refs(it->r) == 1; }
+
+/* The register for the result of an operation on the top n items, whose bytes it reads before it
+ * writes the same byte of the result: that of an item nothing else uses (the TOS's first), else a
+ * free one (-1: none). The operation then takes no copy of an item first. */
+static int result_reg(S *m, int n)
+{
+    int k, r = -1, tos = 0;
+    for (k = n - 1; k >= 0; k--)
+        if (is_sole(top(k))) { if (r < 0) r = top(k)->r; if (top(k)->r == TOS) tos = 1; }
+    if (tos || (r >= 0 && n == 2 && !refs(TOS) && nvs == n)) return TOS;    /* where a call or a return wants it */
+    if (r >= 0) return r;
+    return get_free(m, 0, n);
+}
+
+/* the result of an operation on the top n items, in r */
+static void result(int n, int r) { while (n--) vdrop(); vpush_reg(r); }
+
+/* d = the item + n */
+static void add_to(S *m, int d, Item *it, int32_t n)
+{
+    int hi, lo = cbyte(n, 0) != 0;
+    if (it->kind == IT_REG && it->r == d) { add_n(m, d, n); return; }
+    if (lo) ins(m, "clc");
+    for (hi = 0; hi < 2; hi++) {
+        lda_item(m, it, hi);
+        if (hi && !lo) ins(m, "clc");
+        if (hi || lo) ins(m, "adc     #%d", cbyte(n, hi));
+        ins(m, "sta     %s", R(d, hi));
+    }
+}
+
 static int v_add(S *m, int neg)
 {
-    Item *b;
     int r, hi;
     if (!fill(m, 2)) return 0;
     if (top(0)->kind == IT_COND || top(1)->kind == IT_COND) return 0;
     if (!neg && top(1)->kind == IT_CONST && top(0)->kind != IT_CONST) swap_top2();
-    b = top(0);
-    if (is_num(b)) {
-        int32_t n = (int32_t)cell_of(neg ? -(long)num(b) : num(b));
-        if (top(1)->kind == IT_CONST) { top(1)->v.n = cell_of(top(1)->v.n + n); vdrop(); return 1; }     /* an address + n */
-        r = own_any(m, 1);
-        if (r < 0) return 0;
+    if (is_num(top(0))) {
+        int32_t n = (int32_t)cell_of(neg ? -(long)num(top(0)) : num(top(0)));
         vdrop();
-        add_n(m, r, n);
+        if (top(0)->kind == IT_CONST) { top(0)->v.n = cell_of(top(0)->v.n + n); return 1; }     /* an address + n */
+        if (!n) return 1;
+        r = result_reg(m, 1);
+        if (r < 0) { r = own_any(m, 0); if (r < 0) { vpush_const(val_num(cell_of(neg ? -(long)n : n))); return 0; } }
+        add_to(m, r, top(0), n);
+        result(1, r);
         return 1;
     }
-    if (neg && top(1)->kind == IT_CONST) {      /* a constant minus a register: in the register */
-        Item a;
-        r = own_any(m, 0);
-        if (r < 0) return 0;
-        a = *top(1);
-        ins(m, "sec");
-        for (hi = 0; hi < 2; hi++) { lda_item(m, &a, hi); ins(m, "sbc     %s", R(r, hi)); ins(m, "sta     %s", R(r, hi)); }
-        vdrop(); vdrop();
-        vpush_reg(r);
-        return 1;
-    }
-    r = own_any(m, 1);
+    if (top(0)->kind == IT_CONST && top(1)->kind == IT_CONST) return 0;
+    r = result_reg(m, 2);
     if (r < 0) return 0;
-    b = top(0);
     ins(m, neg ? "sec" : "clc");
-    for (hi = 0; hi < 2; hi++) { ins(m, "lda     %s", R(r, hi)); aop(m, neg ? "sbc" : "adc", b, hi); ins(m, "sta     %s", R(r, hi)); }
-    vdrop();
+    for (hi = 0; hi < 2; hi++) { lda_item(m, top(1), hi); aop(m, neg ? "sbc" : "adc", top(0), hi); ins(m, "sta     %s", R(r, hi)); }
+    result(2, r);
     return 1;
 }
 
-/* AND OR XOR, byte by byte: a byte that a constant leaves as it is costs nothing, one that it
- * sets costs a store */
+/* AND OR XOR, byte by byte: a byte that a constant leaves as it is costs nothing in place, one
+ * that it sets costs a store */
 static int v_logic(S *m, Prim p)
 {
     const char *op = p == P_AND ? "and" : p == P_OR ? "ora" : "eor";
@@ -179,22 +201,47 @@ static int v_logic(S *m, Prim p)
     if (top(0)->kind == IT_COND || top(1)->kind == IT_COND) return 0;
     if (top(1)->kind == IT_CONST && top(0)->kind != IT_CONST) swap_top2();
     if (top(1)->kind == IT_CONST) return 0;
-    r = own_any(m, 1);
+    r = result_reg(m, 2);
     if (r < 0) return 0;
     if (is_num(top(0))) {
         int32_t n = num(top(0));
-        vdrop();
+        int in_place = top(1)->r == r;
         for (hi = 0; hi < 2; hi++) {
-            int k = cbyte(n, hi);
-            if ((p == P_AND && k == 0xFF) || (p != P_AND && k == 0)) continue;
-            if (p == P_AND && k == 0) { ins(m, "lda     #0"); ins(m, "sta     %s", R(r, hi)); continue; }
-            if (p == P_OR && k == 0xFF) { ins(m, "lda     #$FF"); ins(m, "sta     %s", R(r, hi)); continue; }
-            ins(m, "lda     %s", R(r, hi)); ins(m, "%s     #%d", op, k); ins(m, "sta     %s", R(r, hi));
+            int k = cbyte(n, hi), same = (p == P_AND && k == 0xFF) || (p != P_AND && k == 0);
+            if (same && in_place) continue;
+            if (p == P_AND && k == 0) ins(m, "lda     #0");
+            else if (p == P_OR && k == 0xFF) ins(m, "lda     #$FF");
+            else { lda_item(m, top(1), hi); if (!same) ins(m, "%s     #%d", op, k); }
+            ins(m, "sta     %s", R(r, hi));
         }
-        return 1;
+    } else
+        for (hi = 0; hi < 2; hi++) { lda_item(m, top(1), hi); aop(m, op, top(0), hi); ins(m, "sta     %s", R(r, hi)); }
+    result(2, r);
+    return 1;
+}
+
+/* x addr @ and the operation after it, + - AND OR or XOR: the cell is its operand in memory */
+int v_fetch_op(S *m, Def *d, int i)
+{
+    int p = i + 1 < d->code.n && d->code.a[i + 1].op == I_PRIM ? (int)d->code.a[i + 1].a : -1, r, hi;
+    const char *op = p == P_PLUS ? "adc" : p == P_MINUS ? "sbc" : p == P_AND ? "and" : p == P_OR ? "ora" : p == P_XOR ? "eor" : NULL;
+    if (!op) return 0;
+    materialize(m);
+    if (!fill(m, 2) || top(1)->kind == IT_COND) return 0;
+    if (top(0)->kind == IT_REG && !is_sole(top(1))) {       /* not over the address: it is read twice */
+        r = get_free(m, 0, 2);
+    } else if (is_sole(top(1))) r = top(1)->r;
+    else r = get_free(m, 0, 2);
+    if (r < 0) return 0;
+    if (p == P_PLUS || p == P_MINUS) ins(m, p == P_PLUS ? "clc" : "sec");
+    if (top(0)->kind == IT_REG) ins(m, "ldy     #0");
+    for (hi = 0; hi < 2; hi++) {
+        if (hi && top(0)->kind == IT_REG) ins(m, "iny");
+        lda_item(m, top(1), hi);
+        if (top(0)->kind == IT_REG) ins(m, "%s     (%s),y", op, rn[top(0)->r]); else ins(m, "%s     %s", op, at(m, top(0)->v, hi));
+        ins(m, "sta     %s", R(r, hi));
     }
-    for (hi = 0; hi < 2; hi++) { ins(m, "lda     %s", R(r, hi)); aop(m, op, top(0), hi); ins(m, "sta     %s", R(r, hi)); }
-    vdrop();
+    result(2, r);
     return 1;
 }
 
@@ -441,14 +488,32 @@ static int v_unary(S *m, Prim p)
     case P_INC: case P_DEC: case P_INC2: case P_DEC2: case P_CELLPLUS: case P_CHARPLUS: {
         int n = p == P_INC || p == P_CHARPLUS ? 1 : p == P_DEC ? -1 : p == P_DEC2 ? -2 : 2;
         if (top(0)->kind == IT_CONST) { top(0)->v.n = cell_of(top(0)->v.n + n); return 1; }
-        r = own_any(m, 0);
+        r = result_reg(m, 1);
         if (r < 0) return 0;
-        add_n(m, r, n);
+        add_to(m, r, top(0), n);
+        result(1, r);
         return 1;
     }
     case P_CHARS: case P_ALIGNED: return 1;
     case P_TWOSTAR: case P_CELLS: case P_NEGATE: case P_INVERT: case P_TWOSLASH: case P_ABS:
         if (top(0)->kind != IT_REG) return 0;
+        if (!is_sole(top(0)) && p != P_ABS && (r = get_free(m, 0, 1)) >= 0) {      /* into another register */
+            Item *x = top(0);
+            int hi;
+            if (p == P_TWOSLASH) {
+                lda_item(m, x, 1); ins(m, "cmp     #$80"); ins(m, "ror     a"); ins(m, "sta     %s", R(r, 1));
+                lda_item(m, x, 0); ins(m, "ror     a"); ins(m, "sta     %s", R(r, 0));
+            } else for (hi = 0; hi < 2; hi++) {
+                if (p == P_NEGATE) { if (!hi) ins(m, "sec"); ins(m, "lda     #0"); aop(m, "sbc", x, hi); }
+                else {
+                    lda_item(m, x, hi);
+                    ins(m, p == P_INVERT ? "eor     #$FF" : hi ? "rol     a" : "asl     a");
+                }
+                ins(m, "sta     %s", R(r, hi));
+            }
+            result(1, r);
+            return 1;
+        }
         r = own_any(m, 0);
         if (r < 0) return 0;
         switch (p) {
@@ -496,15 +561,16 @@ static int v_fetch(S *m, int byte)
         return 1;
     }
     if (byte) {
-        r = own_any(m, 0);
+        r = result_reg(m, 1);
         if (r < 0) return 0;
-        ins(m, "ldy     #0"); ins(m, "lda     (%s),y", rn[r]); ins(m, "sta     %s", R(r, 0)); ins(m, "sty     %s", R(r, 1));
+        ins(m, "ldy     #0"); ins(m, "lda     (%s),y", rn[top(0)->r]); ins(m, "sta     %s", R(r, 0)); ins(m, "sty     %s", R(r, 1));
+        result(1, r);
         return 1;
     }
     /* a cell: into a free register when there is one, so the address can stay where it is
        (DUP @); else the low byte waits in zw */
     r = t->r;
-    d = refs(r) > 1 ? vs_free_reg(m->b.vops->order, m->b.vops->norder, 1 << r) : -1;
+    d = !is_sole(t) ? vs_free_reg(m->b.vops->order, m->b.vops->norder, 1 << r) : -1;
     if (d >= 0) {
         vdrop();
         ins(m, "ldy     #0"); ins(m, "lda     (%s),y", rn[r]); ins(m, "sta     %s", R(d, 0));

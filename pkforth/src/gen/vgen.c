@@ -77,15 +77,15 @@ static void rename_reg(int a, int b)
     for (i = 0; i < nvs; i++) if (vs[i].kind == IT_REG && vs[i].r == a) vs[i].r = b;
 }
 
-/* While conform_k() makes a layout of k items, it places them from the deepest up: an item
+/* While conform() makes a layout of k items, it places them from the deepest up: an item
  * deeper than d that it has already put in its register r must stay there. */
 static int placing_k;
-static int lay_reg(Gen *g, int d);
-static int placed_in(Gen *g, int d, int r)
+static const int *placing_r;                    /* the registers of the layout */
+static int placed_in(int d, int r)
 {
     int e;
     for (e = d + 1; e < placing_k && e < nvs; e++)
-        if (top(e)->kind == IT_REG && top(e)->r == r && lay_reg(g, e) == r) return 1;
+        if (top(e)->kind == IT_REG && top(e)->r == r && placing_r[e] == r) return 1;
     return 0;
 }
 
@@ -101,7 +101,7 @@ int vg_to_reg(Gen *g, int d, int r)
     if (refs(r)) {
         int s = it->kind == IT_REG ? it->r : -1, f, i;
         /* an exchange moves every item of both registers: not when a deeper item shares s */
-        if (s >= 0 && !is_reserved(g, s) && !placed_in(g, d, s) && OPS->xchg && OPS->xchg(g, r, s)) {
+        if (s >= 0 && !is_reserved(g, s) && !placed_in(d, s) && OPS->xchg && OPS->xchg(g, r, s)) {
             for (i = 0; i < nvs; i++)
                 if (vs[i].kind == IT_REG) {
                     if (vs[i].r == r) vs[i].r = s;
@@ -175,24 +175,40 @@ void vg_flush(Gen *g)
 /* the register of the item at depth d in a layout */
 static int lay_reg(Gen *g, int d) { return d == 0 ? OPS->tos : d == 1 ? OPS->second : OPS->more[d - 2]; }
 
-static void conform_k(Gen *g, int k)
+static void conform(Gen *g, const Layout *y)
 {
     Loc l = { NULL, 0, 0 };
     int d;
     vg_materialize(g);
-    while (nvs > k) vg_spill_bottom(g);
-    if (!vg_fill(g, k)) diag_fatal(l, "internal: layout fill");
-    placing_k = k;
-    for (d = k - 1; d >= 2; d--)
-        if (!vg_to_reg(g, d, lay_reg(g, d))) diag_fatal(l, "internal: layout, item below the second");
-    if (k >= 2 && !vg_to_reg(g, 1, OPS->second)) diag_fatal(l, "internal: layout, second item");
-    if (k >= 1 && !vg_to_reg(g, 0, OPS->tos)) diag_fatal(l, "internal: layout, TOS");
+    while (nvs > y->k) vg_spill_bottom(g);
+    if (!vg_fill(g, y->k)) diag_fatal(l, "internal: layout fill");
+    placing_k = y->k;
+    placing_r = y->r;
+    for (d = y->k - 1; d >= 0; d--)
+        if (!vg_to_reg(g, d, y->r[d])) diag_fatal(l, "internal: layout, item %d", d);
     placing_k = 0;
-    if ((k >= 1 && (top(0)->kind != IT_REG || top(0)->r != OPS->tos))
-        || (k >= 2 && (top(1)->kind != IT_REG || top(1)->r != OPS->second)))
-        diag_fatal(l, "internal: layout mismatch");
-    for (d = 2; d < k; d++)
-        if (top(d)->kind != IT_REG || top(d)->r != lay_reg(g, d)) diag_fatal(l, "internal: layout mismatch");
+    for (d = 0; d < y->k; d++)
+        if (top(d)->kind != IT_REG || top(d)->r != y->r[d]) diag_fatal(l, "internal: layout mismatch");
+}
+
+/* the registers of a layout of k items: at a label that is no loop start, those where the first
+ * path has them, when they are registers that layouts use and hold one item each */
+static void layout_regs(Gen *g, Layout *y, int as_they_are)
+{
+    int n = 2 + (OPS->nmore && !(g->reserved & (1 << OPS->more[0])) ? OPS->nmore : 0), d, e, used = 0;
+    for (d = 0; d < y->k; d++) y->r[d] = -1;
+    for (d = 0; as_they_are && d < y->k && d < nvs; d++) {
+        if (top(d)->kind != IT_REG || is_reserved(g, top(d)->r) || used >> top(d)->r & 1) continue;
+        for (e = 0; e < n && lay_reg(g, e) != top(d)->r; e++) ;
+        if (e < n) { y->r[d] = top(d)->r; used |= 1 << top(d)->r; }
+    }
+    for (d = 0; d < y->k; d++) {
+        if (y->r[d] >= 0) continue;
+        e = d;
+        if (used >> lay_reg(g, e) & 1) for (e = 0; used >> lay_reg(g, e) & 1; e++) ;
+        y->r[d] = lay_reg(g, e);
+        used |= 1 << y->r[d];
+    }
 }
 
 /* the layout of label L, from what the loops do (loop_labels) and, at another label, from the items
@@ -215,28 +231,37 @@ static void choose_layout(Gen *g, int L)
     if (g->ll.late[L] && g->late_k && g->late_k[L] && k > g->late_k[L] - 1) k = g->late_k[L] - 1;
     g->lay[L].set = 1;
     g->lay[L].k = k;
+    layout_regs(g, &g->lay[L], OPS->free_layouts == 1 && !g->dead && !g->ll.loop[L] && !g->ll.one[L] && !g->ll.zero[L] && !g->ll.force1[L]);
 }
 
 void vg_to_label(Gen *g, int L)
 {
-    if (!g->lay[L].set) { vg_materialize(g); choose_layout(g, L); }
-    conform_k(g, g->lay[L].k);
+    Layout *y = &g->lay[L];
+    if (!y->set) {
+        vg_materialize(g);
+        if (g->ll.single[L] && (OPS->free_layouts == 1 || (OPS->free_layouts && !g->p->opt_size) || !nvs || top(0)->kind != IT_REG || top(0)->r == OPS->tos)) {
+            y->set = y->exact = 1;
+            y->n = nvs;
+            memcpy(y->items, vs, sizeof vs);
+            return;
+        }
+        choose_layout(g, L);
+    }
+    if (!y->exact) conform(g, y);
 }
 
 /* Falling into label L after an unconditional jump: take its layout as it is. */
 static void adopt_label(Gen *g, int L)
 {
-    if (!g->lay[L].set) {
+    Layout *y = &g->lay[L];
+    int d;
+    if (y->exact) { nvs = y->n; memcpy(vs, y->items, sizeof vs); return; }
+    if (!y->set) {
         if (g->ll.late[L]) choose_layout(g, L);
-        else { g->lay[L].set = 1; g->lay[L].k = 1; }
+        else { y->set = y->k = 1; y->r[0] = OPS->tos; }
     }
     nvs = 0;
-    {
-        int d;
-        for (d = g->lay[L].k - 1; d >= 2; d--) vpush_reg(lay_reg(g, d));
-    }
-    if (g->lay[L].k >= 2) vpush_reg(OPS->second);
-    if (g->lay[L].k >= 1) vpush_reg(OPS->tos);
+    for (d = y->k - 1; d >= 0; d--) vpush_reg(y->r[d]);
 }
 
 /* ---------------------------------------------------------------- operations on items */
@@ -336,12 +361,33 @@ static int tail(Gen *g, Def *d, int i)
     return OPS->tail_ok(g, d, i);
 }
 
+/* An operation right before a call or a return: the items under its operands go to memory now, as
+ * they must anyway. The operation then finds its operands alone in their registers and works in
+ * them, where it would copy one and exchange it with the TOS afterwards. */
+static void spill_early(Gen *g, Def *d, int i)
+{
+    int p = d->code.a[i].a, n, j;
+    switch (p) {
+    case P_INC: case P_DEC: case P_INC2: case P_DEC2: case P_CELLPLUS: case P_CHARPLUS: case P_TWOSTAR: case P_CELLS:
+    case P_TWOSLASH: case P_NEGATE: case P_INVERT: case P_ABS: case P_FETCH: case P_CFETCH: n = 1; break;
+    case P_PLUS: case P_MINUS: case P_AND: case P_OR: case P_XOR: case P_LSHIFT: case P_RSHIFT: n = 2; break;
+    default: return;
+    }
+    if (OPS->keep_below && (p == P_FETCH || p == P_CFETCH)) return;
+    for (j = i + 1; j < d->code.n && d->code.a[j].op == I_NOP; j++) ;
+    if (j == d->code.n || (d->code.a[j].op != I_CALL && d->code.a[j].op != I_EXIT)) return;
+    if (nvs && top(0)->kind == IT_COND) return;
+    if (!vg_fill(g, n)) return;
+    while (nvs > n) vg_spill_bottom(g);
+}
+
 /* The code of the IR op at i; ops after it that it also took are counted in g->skip_ops. */
 static void vg_ir(Gen *g, Def *d, int i)
 {
     Ir *x = &d->code.a[i];
     g->skip_ops = 0;
     if (OPS->op_start) OPS->op_start(g, d, i);
+    if (x->op == I_PRIM) spill_early(g, d, i);
     switch (x->op) {
     case I_LIT:
         vg_materialize(g);

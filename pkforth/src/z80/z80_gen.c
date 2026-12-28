@@ -396,8 +396,8 @@ static void gen_word(G *g, Word *w)
         g->force_mem[id] = 1;
         in_mem = trial_cost(g, w, top);
         /* the estimate counts both sides of an IF and ignores how often each runs: memory only
-           when it is clearly cheaper (2 %), otherwise BC, which saves the cells */
-        if (in_mem * 100 > in_bc * 98) g->force_mem[id] = 0;
+           when it is clearly cheaper (8 %), otherwise BC, which saves the cells */
+        if (in_mem * 100 > in_bc * 92) g->force_mem[id] = 0;
     }
     gen_code(g, w, &ls, &full);
     free(g->force_mem);

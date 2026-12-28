@@ -31,7 +31,7 @@
 #include "../version.h"
 #include "m6502.h"
 
-const char *rn[] = { "zr0", "zr1", "zr2", "zr3", "zr4", "zr5" };
+const char *rn[] = { "zr0", "zr1", "zr2", "zr3", "zr4", "zr5", "zi0", "zi1", "zi2", "zs0", "zs1" };
 
 /* conditions: the suffix of a branch (BEQ, BCC...) */
 const char *inv_cc(const char *cc)
@@ -158,7 +158,7 @@ static const int s_more[] = { 2, 3 };       /* a loop start's third and fourth i
 static const VOps s_vops = {
     TOS, 1, s_order, NREGS,
     op_push, op_pop, op_push_const, op_drop_mem, op_mov, op_xchg, op_ld_const, op_cond_to_reg, inv_cc,
-    v_test_zero, "eq", op_jump, op_call, tail_ok, s_ir, NULL, s_more, 2, 0,
+    v_test_zero, "eq", op_jump, op_call, tail_ok, s_ir, NULL, s_more, 2, 0, 1,
 };
 
 /* ---------------------------------------------------------------- IR ops */
@@ -216,6 +216,7 @@ static void ir_prim(S *m, Def *d, int i)
         cond(m, "ne");
         return;
     }
+    if (x->a == P_FETCH && (used = v_fetch_op(m, d, i)) > 0) { m->b.skip_ops = used; return; }
     if (x->a == P_CFETCH && (used = v_cfetch_test(m, d, i)) >= 0) { m->b.skip_ops = used; return; }
     if (v_prim(m, (Prim)x->a)) return;
     flush(m);
@@ -283,6 +284,12 @@ static void zs_store(S *m, int z)
     int hi;
     materialize(m);
     if (!fill(m, 1)) flush(m);
+    if (top(0)->kind == IT_REG && top(0)->r == ZS + z) { vdrop(); return; }
+    if (refs(ZS + z)) {                         /* items that are still its former value: copied */
+        int f = get_free(m, 0, 1), i;
+        if (refs(ZS + z)) op_mov(&m->b, f, ZS + z);
+        for (i = 0; i < nvs; i++) if (vs[i].kind == IT_REG && vs[i].r == ZS + z) vs[i].r = f;
+    }
     t = top(0);
     for (hi = 0; hi < 2; hi++) {
         lda_item(m, t, hi);
@@ -291,13 +298,12 @@ static void zs_store(S *m, int z)
     vdrop();
 }
 
-/* R@ or R> from zs<z>: a copy into a free register */
+/* R@ or R> from zs<z>: the item is zs<z> itself */
 static void zs_load(S *m, int z)
 {
-    int r = new_reg(m);
-    ins(m, "lda     zs%d", z); ins(m, "sta     %s", rn[r]);
-    ins(m, "lda     zs%d+1", z); ins(m, "sta     %s+1", rn[r]);
-    vpush_reg(r);
+    materialize(m);
+    if (nvs >= VS_MAX - 1) vg_spill_bottom(&m->b);
+    vpush_reg(ZS + z);
 }
 
 /* loop k's index in its zero-page register: "zi0" */
@@ -513,16 +519,14 @@ static void ir_ploop(S *m, Ir *x)
     vpush_reg(TOS);
 }
 
-/* I: the loop's index onto the stack */
+/* I: the loop's index onto the stack; in its register, the item is that register */
 static void ir_index(S *m, Ir *x)
 {
     SLoop *li = &m->loops[x->a];
-    int r;
     if (!li->reg) { cell_load(m, idx_off(m, x->a)); return; }
-    r = new_reg(m);
-    ins(m, "lda     %s", zi(li)); ins(m, "sta     %s", rn[r]);
-    ins(m, "lda     %s+1", zi(li)); ins(m, "sta     %s+1", rn[r]);
-    vpush_reg(r);
+    materialize(m);
+    if (nvs >= VS_MAX - 1) vg_spill_bottom(&m->b);
+    vpush_reg(ZI + li->reg - 1);
 }
 
 /* I + : the index added to the item under it where the index is, without loading it (1 if done) */
@@ -531,18 +535,16 @@ static int v_iplus(S *m, Ir *x)
     SLoop *li = &m->loops[x->a];
     int r, o = idx_off(m, x->a);
     materialize(m);
-    if (!fill(m, 1) || top(0)->kind != IT_REG) return 0;
+    if (li->reg || !fill(m, 1) || top(0)->kind != IT_REG) return 0;
     r = own_any(m, 0);
     if (r < 0) return 0;
     ins(m, "clc");
     ins(m, "lda     %s", rn[r]);
-    if (li->reg) ins(m, "adc     %s", zi(li));
-    else if (m->stat) ins(m, "adc     %s", cell_at(m, o));
+    if (m->stat) ins(m, "adc     %s", cell_at(m, o));
     else { ins(m, "ldy     #%d", o); ins(m, "adc     (zfp),y"); }
     ins(m, "sta     %s", rn[r]);
     ins(m, "lda     %s+1", rn[r]);
-    if (li->reg) ins(m, "adc     %s+1", zi(li));
-    else if (m->stat) ins(m, "adc     %s", cell_at(m, o + 1));
+    if (m->stat) ins(m, "adc     %s", cell_at(m, o + 1));
     else { ins(m, "iny"); ins(m, "adc     (zfp),y"); }
     ins(m, "sta     %s+1", rn[r]);
     return 1;
@@ -955,7 +957,8 @@ static void gen_word(S *m, Word *w)
     m->b.late_k = xcalloc((size_t)d->nlabels + 1, 1);
     do {
         buf_free(&body);
-        m->b.klab = m->b.reserved = 0;
+        m->b.klab = 0;
+        m->b.reserved = KEPT;
         m->loops = xcalloc((size_t)d->nloops + 1, sizeof(SLoop));
         choose_loop_regs(m, d);
         vg_body(&m->b, d, &body);

@@ -49,9 +49,14 @@ typedef struct {
  * platform's zero_page. */
 #define TOS 0
 #define NREGS 6
+/* An item may also be the index of a loop or a >R value where it is, zi0-zi2 or zs0-zs1, numbered
+ * after the stack's: always reserved, so that the engine copies it before anything changes it. */
+#define ZI 6
+#define ZS 9
+#define KEPT (31 << ZI)
 
 #define rn m6502_rn
-extern const char *rn[];                    /* "zr0" .. "zr5" */
+extern const char *rn[];                    /* "zr0" .. "zr5", "zi0" .. "zi2", "zs0", "zs1" */
 
 /* every back end is linked into pkforth: the 6502's own names, prefixed */
 #define push_tos m6502_push_tos
@@ -67,6 +72,7 @@ extern const char *rn[];                    /* "zr0" .. "zr5" */
 #define inv_cc m6502_inv_cc
 #define v_prim m6502_v_prim
 #define v_test_zero m6502_v_test_zero
+#define v_fetch_op m6502_v_fetch_op
 #define cond m6502_cond
 #define v_cfetch_test m6502_v_cfetch_test
 #define byte_of m6502_byte_of
@@ -106,6 +112,7 @@ const char *byte_of(S *m, Item *it, int hi);    /* a byte of an item, as an oper
 void lda_item(S *m, Item *it, int hi);          /* A = a byte of the item */
 void aop(S *m, const char *op, Item *it, int hi);   /* A = A op a byte of the item (adc, sbc, cmp...) */
 int v_prim(S *m, Prim p);
+int v_fetch_op(S *m, Def *d, int i);        /* @ and + - AND OR XOR after it: 1 if done */
 int v_test_zero(Gen *gb);
 void cond(S *m, const char *cc);            /* the condition cc onto the stack */
 int v_cfetch_test(S *m, Def *d, int i);     /* C@ and a byte test: the ops it consumed, or -1 */

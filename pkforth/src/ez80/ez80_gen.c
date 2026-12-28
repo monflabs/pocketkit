@@ -147,7 +147,7 @@ static const int ez80_order[] = { R_HL, R_DE, R_BC };
 static const VOps ez80_vops = {
     R_HL, R_DE, ez80_order, 3,
     op_push, op_pop, op_push_const, op_drop_mem, op_mov, op_xchg, op_ld_const, op_cond_to_reg, inv_cc,
-    v_test_zero, "z", op_jump, op_call, tail_ok, ez80_ir, op_start, NULL, 0, 0,
+    v_test_zero, "z", op_jump, op_call, tail_ok, ez80_ir, op_start, NULL, 0, 0, 1,
 };
 
 /* ---------------------------------------------------------------- IR ops */
