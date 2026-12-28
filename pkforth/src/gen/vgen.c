@@ -89,6 +89,10 @@ static int placed_in(Gen *g, int d, int r)
     return 0;
 }
 
+/* how many items must stay in registers while the item at depth d gets one: it and those above it,
+ * two at least (the other operand) */
+static int keep(Gen *g, int d) { return OPS->keep_below ? d + 2 : d + 1 > 2 ? d + 1 : 2; }
+
 int vg_to_reg(Gen *g, int d, int r)
 {
     Item *it = top(d);
@@ -105,7 +109,7 @@ int vg_to_reg(Gen *g, int d, int r)
                 }
             return 1;
         }
-        f = vg_get_free(g, (1 << r) | (s >= 0 ? 1 << s : 0), d + 2 > 2 ? d + 2 : 2);
+        f = vg_get_free(g, (1 << r) | (s >= 0 ? 1 << s : 0), keep(g, d));
         it = top(d);
         if (refs(r)) {                          /* still occupied after spilling */
             if (f < 0) return 0;
@@ -128,7 +132,7 @@ int vg_own(Gen *g, int d, int r)
     int f, i;
     if (!vg_to_reg(g, d, r)) return 0;
     if (refs(r) == 1) return 1;
-    f = vg_get_free(g, 1 << r, d + 2 > 2 ? d + 2 : 2);
+    f = vg_get_free(g, 1 << r, keep(g, d));
     if (f < 0) return 0;
     OPS->mov(g, f, r);
     for (i = 0; i < nvs; i++)

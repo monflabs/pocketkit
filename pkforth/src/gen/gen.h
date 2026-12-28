@@ -202,6 +202,9 @@ struct VOps {
        uses them (NULL, 0: at most 2 items in registers at a label) */
     const int *more;
     int nmore;
+    /* 1: the item under one that needs a register is not sent to memory for it (the generic
+       code of the operation is then the better choice) */
+    int keep_below;
 };
 
 /* markers in a word's generated body, which the back end expands once it knows its prologue */

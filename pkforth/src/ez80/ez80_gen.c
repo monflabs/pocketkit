@@ -47,12 +47,15 @@ int jr_cc(const char *cc) { return !strcmp(cc, "z") || !strcmp(cc, "nz") || !str
 void iy_lost(E *e)
 {
     e->iy_ok = 0;
+    if (e->iy_loop && !e->iy_loop->no_iy) e->iy_loop->no_iy = e->again = 1;
     if (e->iy_bad && e->lab_pending >= 0 && !e->iy_bad[e->lab_pending]) { e->iy_bad[e->lab_pending] = 1; e->iy_changed = 1; }
 }
 
 void frame_base(E *e)
 {
+    e->frame_used = 1;
     if (e->iy_ok) return;
+    if (e->iy_loop && !e->iy_loop->no_iy) e->iy_loop->no_iy = e->again = 1;
     ins(e, "ld      iy, 0");
     ins(e, "add     iy, sp");
     e->iy_ok = 1;
@@ -144,7 +147,7 @@ static const int ez80_order[] = { R_HL, R_DE, R_BC };
 static const VOps ez80_vops = {
     R_HL, R_DE, ez80_order, 3,
     op_push, op_pop, op_push_const, op_drop_mem, op_mov, op_xchg, op_ld_const, op_cond_to_reg, inv_cc,
-    v_test_zero, "z", op_jump, op_call, tail_ok, ez80_ir, op_start, NULL, 0,
+    v_test_zero, "z", op_jump, op_call, tail_ok, ez80_ir, op_start, NULL, 0, 0,
 };
 
 /* ---------------------------------------------------------------- IR ops */
@@ -189,7 +192,7 @@ static void ir_prim(E *e, Def *d, int i)
     Buf snip = { 0 };
     Buf *out = e->b.out;
     int calls, used;
-    if (x->a == P_CFETCH && (used = v_cfetch_test(e, d, i)) >= 0) { e->b.skip_ops = used; return; }
+    if (x->a == P_CFETCH && (used = v_cfetch_test(e, d, i, NULL)) >= 0) { e->b.skip_ops = used; return; }
     if (v_prim(e, (Prim)x->a)) return;
     flush(e);
     e->b.out = &snip;
@@ -224,15 +227,61 @@ static void cell_store(E *e, int off)
     vdrop();
 }
 
-/* a frame cell (or BC, the index) onto the stack, into a free register */
-static void cell_load(E *e, int off, int from_bc)
+/* a frame cell onto the stack, into a free register */
+static void cell_load(E *e, int off)
 {
     int r;
     materialize(e);
     r = get_free(e, 0, 0);
     if (r < 0 || nvs >= VS_MAX - 1) { flush(e); push_tos(e); r = R_HL; nvs = 0; }
-    if (from_bc) { ins(e, "push    bc"); ins(e, "pop     %s", rn[r]); }
-    else { frame_base(e); ins(e, "ld      %s, (iy+%d)", rn[r], off); }
+    frame_base(e);
+    ins(e, "ld      %s, (iy+%d)", rn[r], off);
+    vpush_reg(r);
+}
+
+/* I. In BC, the item is BC itself, until something changes it. In IY, with the @ C@ ! C! after it
+ * (and CELL+ between them): the ops it took are in e->b.skip_ops. */
+static void ir_index(E *e, Def *d, int i)
+{
+    ELoop *li = &e->loops[d->code.a[i].a];
+    int r, k = i + 1, off = 0, p, used;
+    char at[16];
+    if (!li->in_bc) { cell_load(e, idx_off(e, d->code.a[i].a)); return; }
+    materialize(e);
+    if (nvs >= VS_MAX - 1) vg_spill_bottom(&e->b);
+    if (!li->in_iy) { vpush_reg(R_BC); return; }
+    if (k < d->code.n && d->code.a[k].op == I_PRIM && d->code.a[k].a == P_CELLPLUS) { off = 3; k++; }
+    p = k < d->code.n && d->code.a[k].op == I_PRIM ? (int)d->code.a[k].a : -1;
+    snprintf(at, sizeof at, "(iy+%d)", off);
+    e->b.skip_ops = k - i;
+    if (p == P_CFETCH && (used = v_cfetch_test(e, d, k, at)) >= 0) { e->b.skip_ops += used; return; }
+    if (p == P_FETCH || p == P_CFETCH) {
+        r = get_free(e, 0, 0);
+        if (p == P_FETCH) ins(e, "ld      %s, %s", rn[r], at);
+        else { ins(e, "ld      a, %s", at); clear_reg(e, r); ins(e, "ld      %s, a", rl[r]); }
+        vpush_reg(r);
+        return;
+    }
+    if ((p == P_STORE || p == P_CSTORE) && fill(e, 1) && !(p == P_CSTORE && top(0)->kind == IT_CONST && top(0)->v.sym)) {
+        Item *x = top(0);
+        if (p == P_CSTORE && x->kind == IT_CONST) ins(e, "ld      %s, %d", at, (int)(num(x) & 255));
+        else if (p == P_CSTORE) ins(e, "ld      %s, %s", at, rl[x->r]);
+        else {
+            if (x->kind == IT_CONST) {
+                r = get_free(e, 0, 1);
+                x = top(0);
+                ins(e, "ld      %s, %s", rn[r], val_expr(e, x->v));
+                x->kind = IT_REG;
+                x->r = r;
+            }
+            ins(e, "ld      %s, %s", at, rn[x->r]);
+        }
+        vdrop();
+        return;
+    }
+    e->b.skip_ops = 0;
+    r = get_free(e, 0, 0);
+    ins(e, "push    iy"); ins(e, "pop     %s", rn[r]);
     vpush_reg(r);
 }
 
@@ -249,6 +298,62 @@ static int bc_for_index(E *e)
     return 1;
 }
 
+/* the item on top into BC, and off the stack */
+static void item_to_bc(E *e)
+{
+    Item *t = top(0);
+    if (t->kind == IT_CONST) ins(e, "ld      bc, %s", val_expr(e, t->v));
+    else if (t->r != R_BC) { ins(e, "push    %s", rn[t->r]); ins(e, "pop     bc"); }
+    vdrop();
+    e->b.reserved |= 1 << R_BC;
+}
+
+/* A loop that counts (its count in e->loops, or 0: BC holds it) or that runs on an address in IY
+ * (BC: the count, or the limit). limit and index are items; test: ?DO compares them */
+static void do_count(E *e, Ir *x, ELoop *li, int test)
+{
+    if (li->in_iy) {
+        Item *idx = top(0);
+        if (idx->kind == IT_CONST) ins(e, "ld      iy, %s", val_expr(e, idx->v));
+        else { ins(e, "push    %s", rn[idx->r]); ins(e, "pop     iy"); }
+        e->iy_ok = 0;
+        e->iy_loop = li;
+        if (test) {                             /* Z = (index == limit) */
+            int s = pair(e, 0, 1, 0);
+            ins(e, "or      a"); ins(e, "sbc     hl, %s", rn[s]); ins(e, "add     hl, %s", rn[s]);
+        }
+        vdrop();
+        bc_for_index(e);
+    } else if (!li->count) {                    /* the count: limit - index */
+        if (is_num(top(0)) && !num(top(0))) {
+            vdrop();
+            if (test && top(0)->kind == IT_REG) { Item c = *top(0); v_test_zero(&e->b); vs[nvs++] = c; }
+        } else {
+            int s = pair(e, 1, 0, 1);
+            ins(e, "or      a"); ins(e, "sbc     hl, %s", rn[s]);
+            vdrop();
+        }
+        bc_for_index(e);
+    } else {
+        vdrop();
+        bc_for_index(e);
+    }
+    if (li->count) {
+        int n = li->count;
+        vdrop();
+        vpush_reg(R_BC);                        /* (so that the items in it move out) */
+        bc_for_index(e);
+        vdrop();
+        if (n <= 256) ins(e, "ld      b, %d", n & 255);
+        else ins(e, "ld      bc, %d", ((((n - 1) >> 8) + 1) & 255) << 8 | (n & 255));
+        e->b.reserved |= 1 << R_BC;
+    } else item_to_bc(e);
+    if (test) {
+        e->b.flags_live++; to_label(e, x->c); e->b.flags_live--;
+        jump(e, "z", x->c);
+    }
+}
+
 /* DO / ?DO ( limit index -- ): the index into BC or its cell; a constant limit stays in the
  * code, where LOOP compares with it. ?DO compares first: the moves and the stores after it
  * leave Z alone (add iy, sp changes C only). */
@@ -256,12 +361,13 @@ static void ir_do(E *e, Ir *x)
 {
     ELoop *li = &e->loops[x->a];
     Item *lim, *idx;
-    int test, s;
+    int test, s, both;
     materialize(e);
     if (!fill(e, 2)) { flush(e); fill(e, 2); }
     lim = top(1); idx = top(0);
-    if (x->b && lim->kind == IT_CONST && idx->kind == IT_CONST && lim->v.sym == idx->v.sym && lim->v.n == idx->v.n) {
-        li->in_bc = 0;
+    both = lim->kind == IT_CONST && idx->kind == IT_CONST && lim->v.sym == idx->v.sym;
+    if (x->b && both && cell_of(lim->v.n) == cell_of(idx->v.n)) {
+        li->in_bc = li->in_iy = 0;
         vdrop(); vdrop();                       /* ?DO that never runs */
         to_label(e, x->c);
         jump(e, NULL, x->c);
@@ -271,6 +377,20 @@ static void ir_do(E *e, Ir *x)
     test = x->b && !(lim->kind == IT_CONST && idx->kind == IT_CONST);
     li->lim_const = lim->kind == IT_CONST;
     li->lim = lim->v;
+    li->count = 0;
+    if (both && (li->down || li->in_iy)) {
+        uint32_t n = (uint32_t)ucell_of((int64_t)lim->v.n - idx->v.n) / (uint32_t)(li->step ? li->step : 1);
+        if (n >= 1 && n <= 65536) li->count = (int)n;
+    }
+    if (li->in_iy || (li->down && li->in_bc)) { do_count(e, x, li, test); return; }
+    if (li->down && li->count && li->count <= 256) {        /* a byte in the frame counts */
+        vdrop(); vdrop();
+        ins(e, "ld      a, %d", li->count & 255);
+        frame_base(e);
+        ins(e, "ld      (iy+%d), a", idx_off(e, x->a));
+        return;
+    }
+    li->down = 0;
     if (li->in_bc && !bc_for_index(e)) li->in_bc = 0;
     if (li->in_bc) {
         idx = top(0);
@@ -293,22 +413,45 @@ static void ir_do(E *e, Ir *x)
     }
 }
 
-/* LOOP: the index + 1 (in BC, or through BC from its cell), compared with the limit in HL.
- * A label's layout keeps items in HL and DE only, so BC is free here. */
+/* LOOP: a count down to 0; or the index + 1, or + the step (in BC, in IY, or through BC from its
+ * cell), compared with the limit in HL. A label's layout keeps items in HL and DE only, so BC is
+ * free here. */
 static void ir_loop(E *e, Ir *x)
 {
     ELoop *li = &e->loops[x->a];
-    int hl_live;
+    int hl_live, k, step = li->step ? li->step : 1;
     to_label(e, x->b);
-    if (li->in_bc) ins(e, "inc     bc");
+    hl_live = refs(R_HL) > 0;
+    if (li->in_iy) { ins(e, "lea     iy, iy+%d", step); e->iy_loop = NULL; }
+    if (li->in_iy || li->in_bc) e->b.reserved &= ~(1 << R_BC);
+    if (li->count && li->in_bc) {
+        if (li->count > 256) { ins(e, "dec     c"); jump(e, "nz", x->b); }
+        ins(e, "dec     b");
+        jump(e, "nz", x->b);
+        return;
+    }
+    if (li->count && li->down) {
+        frame_base(e);
+        ins(e, "dec     (iy+%d)", idx_off(e, x->a));
+        jump(e, "nz", x->b);
+        return;
+    }
+    if (li->in_iy || (li->down && li->in_bc)) {
+        if (hl_live) ins(e, "push    hl");
+        if (li->in_iy) { ins(e, "push    iy"); ins(e, "pop     hl"); ins(e, "or      a"); ins(e, "sbc     hl, bc"); }
+        else { ins(e, "dec     bc"); ins(e, "or      a"); ins(e, "sbc     hl, hl"); ins(e, "adc     hl, bc"); }
+        if (hl_live) ins(e, "pop     hl");
+        jump(e, "nz", x->b);
+        return;
+    }
+    if (li->in_bc) for (k = 0; k < step; k++) ins(e, "inc     bc");
     else {
         frame_base(e);
         ins(e, "ld      bc, (iy+%d)", idx_off(e, x->a));
-        ins(e, "inc     bc");
+        for (k = 0; k < step; k++) ins(e, "inc     bc");
         ins(e, "ld      (iy+%d), bc", idx_off(e, x->a));
     }
     if (!li->lim_const) frame_base(e);
-    hl_live = refs(R_HL) > 0;
     if (hl_live) ins(e, "push    hl");
     if (li->lim_const) ins(e, "ld      hl, %s", val_expr(e, li->lim));
     else ins(e, "ld      hl, (iy+%d)", lim_off(e, x->a));
@@ -316,7 +459,6 @@ static void ir_loop(E *e, Ir *x)
     ins(e, "sbc     hl, bc");
     if (hl_live) ins(e, "pop     hl");
     jump(e, "nz", x->b);
-    if (li->in_bc) e->b.reserved &= ~(1 << R_BC);
 }
 
 /* +LOOP: the loop ends when the index crosses the boundary between limit-1 and limit: with
@@ -353,9 +495,9 @@ static void ez80_ir(Gen *gb, Def *d, int i)
     case I_DO: ir_do(e, x); break;
     case I_LOOP: ir_loop(e, x); break;
     case I_PLOOP: ir_ploop(e, x); break;
-    case I_LOOPI: cell_load(e, idx_off(e, x->a), e->loops[x->a].in_bc); break;
+    case I_LOOPI: ir_index(e, d, i); break;
     case I_RPUSH: cell_store(e, slot_off(x->a)); break;
-    case I_RPOP: case I_RFETCH: cell_load(e, slot_off(x->a), 0); break;
+    case I_RPOP: case I_RFETCH: cell_load(e, slot_off(x->a)); break;
     default:
         diag_error(x->loc, "internal: IR op %s in compiled code", ir_opname(x->op));
         break;
@@ -433,9 +575,10 @@ static void peephole(Lines *ls)
 /* The index of an innermost DO loop whose body calls no word, and runs none through EXECUTE or
  * CATCH, goes to BC; not when the body has a loop of its own (BEGIN ... UNTIL, a backward
  * branch): that loop would have only HL and DE for the stack. */
-static int bc_loop_ok(Def *d, int i)
+static int bc_loop_ok(Def *d, int i, void *ctx)
 {
     int id = d->code.a[i].a, j, k;
+    (void)ctx;
     for (j = i + 1; j < d->code.n; j++) {
         Ir *x = &d->code.a[j];
         if (x->op == I_LOOP && x->a == id) return 1;
@@ -471,28 +614,44 @@ static void gen_word(E *e, Word *w)
     Def *d = w->def;
     Buf body = { 0 }, full = { 0 };
     Lines ls = { 0 };
-    int i;
+    int i, *step;
     e->b.w = w;
     e->d = d;
     e->b.wl = gen_word_label(&e->b, w);
     e->b.klab = 0;
     e->b.last_file = NULL;
     e->b.reserved = 0;
+    step = ptr_loops(d, e->b.p->opt_size, bc_loop_ok, NULL);
     e->frame = 3 * (d->nslots + 2 * d->nloops);
     if (e->frame > 126)
         diag_error(w->loc, "%s: too many >R cells and loops for the eZ80 back end (%d bytes, at most 126)", w->name, e->frame);
     e->loops = xcalloc((size_t)d->nloops + 1, sizeof(ELoop));
-    for (i = 0; i < d->code.n; i++)
-        if (d->code.a[i].op == I_DO) e->loops[d->code.a[i].a].in_bc = bc_loop_ok(d, i);
     e->iy_bad = e->frame ? xcalloc((size_t)d->nlabels + 1, 1) : NULL;
-    do {                                        /* until the labels without IY are all known */
+    do {                                        /* until the labels without IY are all known, and
+                                                   the loops that cannot have it */
+        for (i = 0; i < d->code.n; i++) {
+            ELoop *li = &e->loops[d->code.a[i].op == I_DO ? d->code.a[i].a : d->nloops];
+            if (d->code.a[i].op != I_DO) continue;
+            li->in_bc = bc_loop_ok(d, i, NULL);
+            li->step = step[d->code.a[i].a];
+            li->in_iy = li->in_bc && li->step && !li->no_iy;
+            li->down = loop_end(d, i) >= 0 && !loop_uses_i(d, i);
+        }
         buf_free(&body);
-        e->iy_changed = 0;
+        e->iy_changed = e->again = e->frame_used = 0;
+        e->iy_loop = NULL;
         e->iy_ok = e->frame > 0;                /* the prologue leaves IY = SP */
         e->b.klab = 0;
         e->b.reserved = 0;
         vg_body(&e->b, d, &body);
-    } while (e->iy_changed);
+        if (!e->iy_changed && !e->again && e->frame && !e->frame_used) {
+            e->frame = 0;                       /* the loops need none: again, without it */
+            free(e->iy_bad);
+            e->iy_bad = NULL;
+            e->again = 1;
+        }
+    } while (e->iy_changed || e->again);
+    free(step);
     free(e->iy_bad);
     e->iy_bad = NULL;
     free(e->loops);
@@ -506,6 +665,8 @@ static void gen_word(E *e, Word *w)
     expand_body(e, body.s ? body.s : "", &full);
     lines_split(full.s, &ls);
     peephole(&ls);
+    stack_moves(&ls);
+    short_jumps(&ls);
     for (i = 0; i < ls.n; i++)
         if (ls.a[i][0]) { buf_puts(&e->b.o, ls.a[i]); buf_putc(&e->b.o, '\n'); }
     lines_free(&ls);

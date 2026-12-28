@@ -9,7 +9,7 @@
 static void swap_top2(void) { Item t = vs[nvs - 1]; vs[nvs - 1] = vs[nvs - 2]; vs[nvs - 2] = t; }
 
 /* r = 0 (or a / sbc hl, hl for HL: 2 bytes instead of 4) */
-static void clear_reg(E *e, int r)
+void clear_reg(E *e, int r)
 {
     if (r == R_HL) { ins(e, "or      a"); ins(e, "sbc     hl, hl"); }
     else ins(e, "ld      %s, 0", rn[r]);
@@ -577,7 +577,7 @@ static int v_emit(E *e)
 /* C@ followed by a byte test: the byte in A, compared there, the result in the flags. Handles
  * C@ n = / <> / < / > / U< / U> (0 <= n <= 255), C@ 0= / 0<> and C@ IF. Returns the IR ops
  * after i that it consumed, or -1 when it does not apply. */
-int v_cfetch_test(E *e, Def *d, int i)
+int v_cfetch_test(E *e, Def *d, int i, const char *at)
 {
     Ir *n1 = i + 1 < d->code.n ? &d->code.a[i + 1] : NULL, *n2 = i + 2 < d->code.n ? &d->code.a[i + 2] : NULL;
     const char *cc = NULL;
@@ -603,11 +603,14 @@ int v_cfetch_test(E *e, Def *d, int i)
     }
     if (!cc) return -1;
     materialize(e);
-    if (!fill(e, 1)) return -1;
-    t = top(0);
-    if (t->kind == IT_CONST) ins(e, "ld      a, (%s)", val_expr(e, t->v));
-    else ins(e, "ld      a, (%s)", rn[t->r]);
-    vdrop();
+    if (at) ins(e, "ld      a, %s", at);
+    else {
+        if (!fill(e, 1)) return -1;
+        t = top(0);
+        if (t->kind == IT_CONST) ins(e, "ld      a, (%s)", val_expr(e, t->v));
+        else ins(e, "ld      a, (%s)", rn[t->r]);
+        vdrop();
+    }
     if (cp) ins(e, "cp      %d", k); else ins(e, "or      a");
     vpush_cond(cc);
     return used;

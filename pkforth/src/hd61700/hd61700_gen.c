@@ -75,7 +75,7 @@ static const int h_more[] = { 4, 6 };
 static const VOps h_vops = {
     TOS, 2, h_order, 6,
     op_push, op_pop, op_push_const, op_drop_mem, op_mov, NULL, op_ld_const, set_flag, inv_cc,
-    v_test_zero, "Z", op_jump, op_call, tail_ok, h_ir, op_start, h_more, 2,
+    v_test_zero, "Z", op_jump, op_call, tail_ok, h_ir, op_start, h_more, 2, 0,
 };
 
 /* ---------------------------------------------------------------- the word's cells */

@@ -1,6 +1,7 @@
 /* ez80.h - what the eZ80 back end's files share: ez80_gen.c (the runtime model, the engine's
  * operations, the IR ops, words and the program), ez80_prim.c (the generic code of each
- * primitive) and ez80_opt.c (the specialised code, on the virtual stack). */
+ * primitive), ez80_opt.c (the specialised code, on the virtual stack) and ez80_peep.c (passes
+ * over the finished lines). */
 #ifndef EZ80_H
 #define EZ80_H
 
@@ -14,6 +15,11 @@ typedef struct {
     int lim_const;              /* the limit is a constant (lim): LOOP compares with it */
     Value lim;
     int in_bc;                  /* the index is in BC (an innermost loop whose body calls no word) */
+    int step;                   /* the loop runs on an address: what LOOP adds; else 0 */
+    int in_iy;                  /* that address is in IY, and BC holds the count or the limit */
+    int no_iy;                  /* it cannot be: the body uses IY */
+    int down;                   /* the body does not read the index: a count goes down to 0 */
+    int count;                  /* the count is this constant, 1 to 65536: B, or C and B, hold it; else 0 */
 } ELoop;
 
 typedef struct {
@@ -25,6 +31,9 @@ typedef struct {
     char *iy_bad;               /* per label: reached by a path where IY does not hold it */
     int iy_changed;             /* a label was found to be one of them in this pass */
     int lab_pending;            /* the label being reached by falling through, or -1 */
+    ELoop *iy_loop;             /* the open loop with its address in IY, or NULL */
+    int again;                  /* that loop cannot have it: the word is made again */
+    int frame_used;             /* the code reads or writes the frame */
 } E;
 
 #define ins(e, ...) gen_ins(&(e)->b, __VA_ARGS__)
@@ -59,6 +68,9 @@ enum { R_HL, R_DE, R_BC };
 #define v_test_zero ez80_v_test_zero
 #define pair ez80_pair
 #define v_cfetch_test ez80_v_cfetch_test
+#define clear_reg ez80_clear_reg
+#define stack_moves ez80_stack_moves
+#define short_jumps ez80_short_jumps
 
 extern const char *rn[];                    /* "hl", "de", "bc" */
 extern const char *rl[];                    /* their low bytes */
@@ -103,6 +115,13 @@ int v_test_zero(Gen *gb);
 /* the item at depth dh in HL (owned: alone there), the one at depth ds in another register,
    which is returned; -1 if there is no room */
 int pair(E *e, int dh, int ds, int owned);
-int v_cfetch_test(E *e, Def *d, int i);    /* C@ and a byte test: the ops it consumed, or -1 */
+/* C@ (at IR op i) and a byte test: the ops it consumed, or -1. at: the byte's address, as an
+   operand, or NULL: the item on top is the address */
+int v_cfetch_test(E *e, Def *d, int i, const char *at);
+void clear_reg(E *e, int r);
+
+/* ez80_peep.c: over a word's lines */
+void stack_moves(Lines *ls);
+void short_jumps(Lines *ls);
 
 #endif

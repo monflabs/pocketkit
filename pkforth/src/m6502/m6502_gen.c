@@ -158,7 +158,7 @@ static const int s_more[] = { 2, 3 };       /* a loop start's third and fourth i
 static const VOps s_vops = {
     TOS, 1, s_order, NREGS,
     op_push, op_pop, op_push_const, op_drop_mem, op_mov, op_xchg, op_ld_const, op_cond_to_reg, inv_cc,
-    v_test_zero, "eq", op_jump, op_call, tail_ok, s_ir, NULL, s_more, 2,
+    v_test_zero, "eq", op_jump, op_call, tail_ok, s_ir, NULL, s_more, 2, 0,
 };
 
 /* ---------------------------------------------------------------- IR ops */

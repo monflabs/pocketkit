@@ -91,7 +91,7 @@ static const int z80_order[] = { R_HL, R_DE, R_BC };
 const VOps z80_vops = {
     R_HL, R_DE, z80_order, 3,
     op_push, op_pop, op_push_const, op_drop_mem, op_mov, op_xchg, op_ld_const, op_cond_to_reg, inv_cc,
-    v_test_zero_gen, "z", op_jump, op_call, tail_ok, z80_ir, NULL, NULL, 0,
+    v_test_zero_gen, "z", op_jump, op_call, tail_ok, z80_ir, NULL, NULL, 0, 1,
 };
 
 /* ---------------------------------------------------------------- the Z80's own moves */
