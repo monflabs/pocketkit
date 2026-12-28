@@ -209,7 +209,8 @@ int loop_end(Def *d, int i)
  * otherwise the loop is doubled, with a test of the count before it (16 bits, 32767 for ?DO):
  *     2DUP - 1- 32768 U< 0BRANCH S   DO ... LOOP BRANCH X   S: DO' ... LOOP'   X:
  * The first copy runs on the address, the second (loop numbers in noptr[]) on the index.
- * With --size the loop is not doubled: it runs on the index. Only the loops that reg_ok()
+ * With --size the loop is not doubled: it runs on the index. With 32-bit cells it is not doubled
+ * either: the count is taken to be below 2^30. Only the loops that reg_ok()
  * accepts are looked at: those the back end may run on an address. */
 char *guard_ptr_loops(Def *d, int size, int (*reg_ok)(Def *d, int i, void *ctx), void *ctx)
 {
@@ -234,6 +235,10 @@ char *guard_ptr_loops(Def *d, int size, int (*reg_ok)(Def *d, int i, void *ctx),
             int64_t cnt = ucell_of((int64_t)c[i - 2].v.n - c[i - 1].v.n);
             if (!((cnt >= 1 && cnt <= turns) || (cnt == 0 && c[i].b))) VEC_PUSH(safe, c[i].a);
             VEC_PUSH(out, c[i]);
+            continue;
+        }
+        if (cell_bits == 32) {                      /* 2^30 turns: more than the memory has cells, */
+            VEC_PUSH(out, c[i]);                    /* and more than an hour on a 68000 */
             continue;
         }
         if (size) {                                 /* --size: one loop, on the index */
@@ -283,4 +288,70 @@ char *guard_ptr_loops(Def *d, int size, int (*reg_ok)(Def *d, int i, void *ctx),
     for (k = 0; k < safe.n; k++) noptr[safe.a[k]] = 1;
     free(safe.a);
     return noptr;
+}
+
+static void put_op(IrOp op, int a, Value v, Loc loc, Ir **o)
+{
+    memset(*o, 0, sizeof **o);
+    (*o)->op = op; (*o)->a = a; (*o)->v = v; (*o)->loc = loc;
+    (*o)++;
+}
+
+/* n is base + n*scale: the ops that make the item on top so */
+static void to_address(Value base, int scale, Loc loc, Ir **o)
+{
+    if (scale > 1) put_op(I_PRIM, scale == cell_bytes() ? P_CELLS : P_TWOSTAR, val_num(0), loc, o);
+    put_op(I_LIT, 0, base, loc, o);
+    put_op(I_PRIM, P_PLUS, val_num(0), loc, o);
+}
+
+/* Strength reduction, in the IR: a DO loop that reg_ok() accepts and that reads its index only as
+ * an address base + I*scale becomes a loop on that address: the limit and the index are turned
+ * into addresses before DO, each I and the arithmetic after it into a bare I, and LOOP adds the
+ * scale. Returns the step of each loop (0: LOOP adds 1, the loop runs on its index as written).
+ * guard_ptr_loops() has made sure that the addresses do not wrap around. */
+int *ptr_loops(Def *d, int size, int (*reg_ok)(Def *d, int i, void *ctx), void *ctx)
+{
+    char *noptr = guard_ptr_loops(d, size, reg_ok, ctx);
+    int *step = xcalloc((size_t)d->nloops + 1, sizeof(int));
+    int i;
+    for (i = 0; i < d->code.n; i++) {
+        Ir *c = d->code.a, *out, *o;
+        Value base = { 0 };
+        int id = c[i].a, scale = 0, j, k, n = d->code.n, lit1, lit2;
+        if (c[i].op != I_DO || noptr[id] || step[id] || loop_end(d, i) < 0 || !loop_uses_i(d, i) || !reg_ok(d, i, ctx)
+            || !ptr_loop(d, i, &base, &scale)) continue;
+        out = xcalloc((size_t)n + 9, sizeof(Ir));
+        lit1 = i >= 1 && c[i - 1].op == I_LIT && !c[i - 1].v.sym;
+        lit2 = lit1 && i >= 2 && c[i - 2].op == I_LIT && !c[i - 2].v.sym;
+        o = out;
+        for (k = 0; k < i - lit1 - lit2; k++) *o++ = c[k];
+#define ADDR(x) (base.sym ? val_addr(base.sym, (int)cell_of((int64_t)base.n + (int64_t)(x) * scale)) : val_num((int)cell_of((int64_t)base.n + (int64_t)(x) * scale)))
+        if (!lit1) put_op(I_PRIM, P_SWAP, val_num(0), c[i].loc, &o);
+        if (lit2) { *o = c[i - 2]; o->v = ADDR(c[i - 2].v.n); o->w = NULL; o++; }
+        else to_address(base, scale, c[i].loc, &o);
+        if (lit1) { *o = c[i - 1]; o->v = ADDR(c[i - 1].v.n); o->w = NULL; o++; }
+        else {
+            put_op(I_PRIM, P_SWAP, val_num(0), c[i].loc, &o);
+            to_address(base, scale, c[i].loc, &o);
+        }
+#undef ADDR
+        step[id] = scale;
+        for (k = i; k < n; k++) {
+            int s, used, how;
+            if (c[k].op != I_LOOPI || c[k].a != id) { *o++ = c[k]; continue; }
+            how = ptr_use(d, k, NULL, &s, &used);
+            if (how == 2) o--;                  /* the base, before I */
+            *o++ = c[k];
+            k += used;
+        }
+        j = (int)(o - out);
+        i = i - lit1 - lit2;                    /* on to the ops after the DO */
+        while (out[i].op != I_DO || out[i].a != id) i++;
+        free(d->code.a);
+        d->code.a = out; d->code.n = j; d->code.cap = n + 9;
+        free(d->labpos); d->labpos = NULL;
+    }
+    free(noptr);
+    return step;
 }

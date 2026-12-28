@@ -138,6 +138,9 @@ void loop_labels_free(LoopLabels *ll);
    marked to run on the index. Returns noptr[]: per loop, 1 = run on the index. ctx is passed
    to reg_ok (the back end's state). */
 char *guard_ptr_loops(Def *d, int size, int (*reg_ok)(Def *d, int i, void *ctx), void *ctx);
+/* the same, then the loops themselves turned, in the IR, into loops on the address: the step that
+   LOOP adds, per loop, or 0 for a loop on its index */
+int *ptr_loops(Def *d, int size, int (*reg_ok)(Def *d, int i, void *ctx), void *ctx);
 
 /* ---------------------------------------------------------------- the virtual stack */
 

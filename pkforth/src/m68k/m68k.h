@@ -14,6 +14,11 @@ typedef struct {
     int lim_const;              /* the limit is a constant (lim): LOOP compares with it */
     Value lim;
     int reg;                    /* the data register of the index (D5, D4, D3), 0: its frame cell */
+    int step;                   /* the loop runs on an address: what LOOP adds; else 0 */
+    int down;                   /* the body does not read the index: a count goes down to 0 */
+    int dbf;                    /* the count, less 1, is a constant of 16 bits in reg: DBF */
+    int areg;                   /* the address register for the address, or else for the limit */
+    int calls;                  /* a routine is called in the loop: the limit has no register */
 } MLoop;
 
 typedef struct {
@@ -21,6 +26,8 @@ typedef struct {
     Def *d;
     int frame;                  /* bytes of the word's frame on SP */
     MLoop *loops;
+    int areserved;              /* the address registers that loops hold (a bit mask) */
+    int again;                  /* a loop was found to call a routine: the word is made again */
 } M;
 
 #define ins(m, ...) gen_ins(&(m)->b, __VA_ARGS__)
@@ -59,6 +66,8 @@ static inline int32_t num(Item *it) { return (int32_t)cell_of(it->v.n); }
 #define inv_cc m68k_inv_cc
 #define opnd m68k_opnd
 #define v_prim m68k_v_prim
+#define v_indexed m68k_v_indexed
+#define v_cfetch_test m68k_v_cfetch_test
 #define v_test_zero m68k_v_test_zero
 
 /* m68k_prim.c: the generic code, on the canonical stack */
@@ -79,5 +88,8 @@ const char *inv_cc(const char *cc);
 const char *opnd(M *m, Item *it);           /* an item as a source operand: dN or #value */
 int v_prim(M *m, Prim p);
 int v_test_zero(Gen *gb);
+int v_indexed(M *m, Def *d, int i);         /* + or CELL+ and the @ or ! after it: 1 if done */
+/* C@ and a byte test, the byte at ea: the ops after i that it consumed, or -1 */
+int v_cfetch_test(M *m, Def *d, int i, const char *ea);
 
 #endif

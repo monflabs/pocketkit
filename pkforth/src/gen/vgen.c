@@ -66,6 +66,10 @@ void vg_materialize(Gen *g)
     vpush_reg(r);
 }
 
+/* A reserved register (a loop's index) may hold an item, a copy of the index that costs nothing;
+ * it is read there and never changed: neither exchanged nor owned. */
+static int is_reserved(Gen *g, int r) { return g->reserved >> r & 1; }
+
 /* every item in register a now in b */
 static void rename_reg(int a, int b)
 {
@@ -93,7 +97,7 @@ int vg_to_reg(Gen *g, int d, int r)
     if (refs(r)) {
         int s = it->kind == IT_REG ? it->r : -1, f, i;
         /* an exchange moves every item of both registers: not when a deeper item shares s */
-        if (s >= 0 && !placed_in(g, d, s) && OPS->xchg && OPS->xchg(g, r, s)) {
+        if (s >= 0 && !is_reserved(g, s) && !placed_in(g, d, s) && OPS->xchg && OPS->xchg(g, r, s)) {
             for (i = 0; i < nvs; i++)
                 if (vs[i].kind == IT_REG) {
                     if (vs[i].r == r) vs[i].r = s;
@@ -112,7 +116,7 @@ int vg_to_reg(Gen *g, int d, int r)
     }
     if (it->kind == IT_REG) {
         int s = it->r;
-        if (!(refs(s) == 1 && OPS->xchg && OPS->xchg(g, r, s))) OPS->mov(g, r, s);
+        if (!(refs(s) == 1 && !is_reserved(g, s) && OPS->xchg && OPS->xchg(g, r, s))) OPS->mov(g, r, s);
     } else OPS->ld_const(g, r, it->v);
     it->kind = IT_REG;
     it->r = r;
@@ -136,7 +140,8 @@ int vg_own_any(Gen *g, int d)
 {
     Item *it = top(d);
     int r;
-    if (it->kind == IT_REG) return vg_own(g, d, it->r) ? top(d)->r : -1;    /* top(d): spilling shifts vs */
+    if (it->kind == IT_REG && !is_reserved(g, it->r))
+        return vg_own(g, d, it->r) ? top(d)->r : -1;    /* top(d): spilling shifts vs */
     if (it->kind == IT_COND) return -1;
     r = vg_get_free(g, 0, d + 1);
     if (r < 0) return -1;

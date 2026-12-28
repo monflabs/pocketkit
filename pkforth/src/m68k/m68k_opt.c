@@ -356,6 +356,88 @@ static int v_plus_store(M *m)
     return 1;
 }
 
+/* C@ at IR op i, of the byte at ea, followed by a byte test: = <> < > U< U> with 0 to 255, 0=, 0<>,
+ * or IF. The byte is compared where it is, the result in the flags. */
+int v_cfetch_test(M *m, Def *d, int i, const char *ea)
+{
+    Ir *n1 = i + 1 < d->code.n ? &d->code.a[i + 1] : NULL, *n2 = i + 2 < d->code.n ? &d->code.a[i + 2] : NULL;
+    const char *cc = NULL;
+    int k = 0, used = 0;
+    if (!n1) return -1;
+    if (n1->op == I_LIT && !n1->v.sym && n2 && n2->op == I_PRIM) {
+        k = (int)cell_of(n1->v.n);
+        if (k < 0 || k > 255) return -1;
+        used = 2;
+        cc = n2->a == P_LT ? "cs" : n2->a == P_GT ? "hi" : cmp_cc((Prim)n2->a, 0);      /* 0 to 255 */
+    } else if (n1->op == I_PRIM && (n1->a == P_ZEQ || n1->a == P_ZNE)) { used = 1; cc = n1->a == P_ZEQ ? "eq" : "ne"; }
+    else if (n1->op == I_0BRANCH) cc = "ne";
+    if (!cc) return -1;
+    if (k) ins(m, "cmp.b   #%d,%s", k, ea);
+    else ins(m, "tst.b   %s", ea);               /* (C is clear: U< 0 is false, U> 0 is not 0) */
+    vpush_cond(cc);
+    return used;
+}
+
+/* An address base + register that the next op reads or writes: "table index + @", CELL+ ! and so
+ * on, by the processor's addressing, the register unchanged. A table's address goes into A0, the
+ * register is the index: 0(a0,dN.l); an offset of 16 bits: n(a0), with the register in A0. */
+int v_indexed(M *m, Def *d, int i)
+{
+    Prim p = (Prim)d->code.a[i].a, q;
+    Item *x = NULL, base, idx;
+    char ea[24];
+    int r, used;
+    if ((p != P_PLUS && p != P_CELLPLUS) || i + 1 >= d->code.n || d->code.a[i + 1].op != I_PRIM) return 0;
+    q = (Prim)d->code.a[i + 1].a;
+    if (q != P_FETCH && q != P_CFETCH && q != P_STORE && q != P_CSTORE && q != P_PSTORE) return 0;
+    materialize(m);
+    if (p == P_CELLPLUS) {
+        if (!fill(m, 1) || top(0)->kind != IT_REG) return 0;
+        idx = *top(0);
+        base.kind = IT_CONST; base.v = val_num(4);
+    } else {
+        if (!fill(m, 2)) return 0;
+        if (top(1)->kind == IT_CONST) { base = *top(1); idx = *top(0); } else { base = *top(0); idx = *top(1); }
+        if (base.kind != IT_CONST || idx.kind != IT_REG) return 0;
+    }
+    if (q != P_FETCH && q != P_CFETCH) {        /* the value under the address: it stays where it is */
+        if (!fill(m, p == P_PLUS ? 3 : 2)) return 0;
+        x = top(p == P_PLUS ? 2 : 1);
+        if (q == P_CSTORE && x->kind == IT_CONST && x->v.sym) return 0;
+        idx = *top(0);
+        if (p == P_PLUS && idx.kind == IT_CONST) idx = *top(1);
+    }
+    vdrop();
+    if (p == P_PLUS) vdrop();
+    if (is_num(&base) && num(&base) >= -32768 && num(&base) <= 32767) {
+        ins(m, "move.l  d%d,a0", idx.r);
+        snprintf(ea, sizeof ea, "%d(a0)", (int)num(&base));
+    } else {
+        ins(m, "move.l  %s,a0", opnd(m, &base));
+        snprintf(ea, sizeof ea, "0(a0,d%d.l)", idx.r);
+    }
+    m->b.skip_ops = 1;
+    if (q == P_CFETCH && (used = v_cfetch_test(m, d, i + 1, ea)) >= 0) { m->b.skip_ops += used; return 1; }
+    if (x) {
+        x = top(0);
+        if (q == P_CSTORE && x->kind == IT_CONST) {
+            if (num(x) & 255) ins(m, "move.b  #%d,%s", (int)(num(x) & 255), ea); else ins(m, "clr.b   %s", ea);
+        } else if (q == P_CSTORE) ins(m, "move.b  d%d,%s", x->r, ea);
+        else if (q == P_STORE && is_num(x) && num(x) == 0) ins(m, "clr.l   %s", ea);
+        else if (q == P_STORE) ins(m, "move.l  %s,%s", opnd(m, x), ea);
+        else if (is_num(x) && num(x) >= 1 && num(x) <= 8) ins(m, "addq.l  #%d,%s", (int)num(x), ea);
+        else if (is_num(x) && num(x) >= -8 && num(x) <= -1) ins(m, "subq.l  #%d,%s", (int)-num(x), ea);
+        else ins(m, "add.l   %s,%s", opnd(m, x), ea);
+        vdrop();
+        return 1;
+    }
+    r = get_free(m, q == P_CFETCH ? 1 << idx.r : 0, 0);      /* (a byte's register is cleared first) */
+    if (q == P_CFETCH) { ins(m, "moveq   #0,d%d", r); ins(m, "move.b  %s,d%d", ea, r); }
+    else ins(m, "move.l  %s,d%d", ea, r);
+    vpush_reg(r);
+    return 1;
+}
+
 /* rt_emit takes the character in D0 and keeps every register: the stack stays where it is */
 static int v_emit(M *m)
 {

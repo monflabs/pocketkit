@@ -115,7 +115,7 @@ static void epilogue(M *m)
 
 static void jump(M *m, const char *cc, int L) { op_jump(&m->b, cc, L); }
 
-/* the registers reserved for loop indexes, as a movem list ("d3-d5"...) */
+/* the registers that loops hold, as a movem list ("d5/a4"...) */
 static const char *reserved_list(M *m)
 {
     static Buf t;
@@ -125,7 +125,20 @@ static const char *reserved_list(M *m)
     t.n = 0;
     for (r = 3; r <= 5; r++)
         if (m->b.reserved & 1 << r) buf_printf(&t, "%sd%d", t.n ? "/" : "", r);
+    for (r = 2; r <= 4; r++)
+        if (m->areserved & 1 << r) buf_printf(&t, "%sa%d", t.n ? "/" : "", r);
     return t.s;
+}
+
+/* A routine is called in the open loops: a limit in a register would be saved around it, and is
+ * better in the code or in the frame. gen_word makes the word again without it. */
+static void loops_call(M *m)
+{
+    int k;
+    for (k = 0; k < m->d->nloops; k++) {
+        MLoop *li = &m->loops[k];
+        if (li->areg && !li->step && !li->calls && m->areserved & 1 << li->areg) li->calls = m->again = 1;
+    }
 }
 
 /* The generic code of a primitive, on the canonical stack. A runtime routine it calls may change
@@ -145,6 +158,24 @@ static void ir_prim(M *m, Def *d, int i)
         vpush_cond("ne");
         return;
     }
+    if (v_indexed(m, d, i)) return;
+    if (x->a == P_CFETCH && fill(m, 1) && top(0)->kind != IT_COND) {    /* C@ and a byte test */
+        Item it = *top(0);
+        char ea[GEN_MAX_LABEL + 32];
+        int used;
+        if (it.kind == IT_CONST) snprintf(ea, sizeof ea, "%s", val_expr(m, it.v)); else snprintf(ea, sizeof ea, "(a0)");
+        vdrop();
+        if (it.kind == IT_REG) {
+            Buf *out0 = m->b.out;
+            m->b.out = &snip;
+            used = v_cfetch_test(m, d, i, ea);
+            m->b.out = out0;
+            if (used >= 0) { ins(m, "move.l  d%d,a0", it.r); buf_puts(out0, snip.s); }
+        } else used = v_cfetch_test(m, d, i, ea);
+        buf_free(&snip);
+        if (used >= 0) { m->b.skip_ops = used; return; }
+        vs[nvs++] = it;
+    }
     if (v_prim(m, (Prim)x->a)) return;
     flush(m);
     m->b.out = &snip;
@@ -152,6 +183,7 @@ static void ir_prim(M *m, Def *d, int i)
     m->b.out = out;
     if (m->b.reserved && snip.s && strstr(snip.s, "jsr") && !strstr(snip.s, "jsr     rt_emit")) {
         const char *l = reserved_list(m);
+        loops_call(m);
         ins(m, "movem.l %s,-(sp)", l);
         buf_puts(out, snip.s);
         ins(m, "movem.l (sp)+,%s", reserved_list(m));
@@ -176,16 +208,41 @@ static int index_to_reg(M *m, int f)
 
 static int small_item(Item *it) { return it->kind == IT_CONST && small(it->v); }
 
-/* DO / ?DO ( limit index -- ): the index into its register (m->loops[].reg) or its cell; a
- * constant limit stays in the code, where LOOP compares with it */
+/* aR = the item */
+static void to_areg(M *m, int r, Item *it)
+{
+    if (is_num(it) && num(it) >= -32768 && num(it) <= 32767) ins(m, "move.w  #%d,a%d", (int)num(it), r);
+    else ins(m, "move.l  %s,a%d", opnd(m, it), r);
+}
+
+/* dR = the item, on top, which goes; the other items in dR move out of it */
+static void to_loop_reg(M *m, int r)
+{
+    Loc l = { NULL, 0, 0 };
+    Item *it;
+    if (!index_to_reg(m, r)) diag_fatal(l, "internal: 68000 loop register");
+    it = top(0);
+    if (it->kind == IT_CONST) op_ld_const(&m->b, r, it->v);
+    else if (it->r != r) ins(m, "move.l  d%d,d%d", it->r, r);
+    vdrop();
+    m->b.reserved |= 1 << r;
+}
+
+/* DO / ?DO ( limit index -- ). In a loop that calls no word, the index is in a data register
+ * (m->loops[].reg), and the limit in an address register unless the loop calls a routine; a loop
+ * over a table has its address in the address register. A loop that does not read its index has
+ * its count there instead. When the count is a constant, both of these end with DBF. Otherwise
+ * the index and the limit are in their cells, or a constant limit in the code. */
 static void ir_do(M *m, Ir *x)
 {
     MLoop *li = &m->loops[x->a];
     Item *lim, *idx;
+    int both, step = li->step ? li->step : 1;
+    uint32_t n = 0;
     materialize(m);
     if (!fill(m, 2)) flush(m);
     if (nvs < 2) {                              /* no register for both: from memory */
-        li->lim_const = li->reg = 0;
+        li->lim_const = li->reg = li->areg = li->down = 0;
         ins(m, "move.l  d7,%d(sp)", idx_off(m, x->a));
         ins(m, "move.l  (a6)+,%d(sp)", lim_off(m, x->a));
         pop_tos(m);
@@ -198,7 +255,9 @@ static void ir_do(M *m, Ir *x)
         return;
     }
     lim = top(1); idx = top(0);
-    if (x->b && lim->kind == IT_CONST && idx->kind == IT_CONST && lim->v.sym == idx->v.sym && lim->v.n == idx->v.n) {
+    both = lim->kind == IT_CONST && idx->kind == IT_CONST && lim->v.sym == idx->v.sym;
+    if (both) n = (uint32_t)cell_of((int64_t)lim->v.n - idx->v.n) / (uint32_t)step;
+    if (x->b && both && !n) {
         li->reg = 0;
         vdrop(); vdrop();                       /* ?DO that never runs */
         to_label(m, x->c);
@@ -208,7 +267,52 @@ static void ir_do(M *m, Ir *x)
     }
     li->lim_const = lim->kind == IT_CONST;
     li->lim = lim->v;
+    li->dbf = li->reg && (li->step || li->down) && both && n >= 1 && n <= 65536;
+    if (li->down) {                             /* the count: limit - index */
+        if (li->dbf) { top(1)->v = val_num((int)n - 1); vdrop(); }
+        else if (both) { top(1)->v = val_num((int)n); vdrop(); }
+        else {
+            v_prim(m, P_MINUS);
+            if (top(0)->kind == IT_CONST) own_any(m, 0);
+        }
+        if (li->dbf && n > 128) {
+            vdrop();
+            vpush_reg(li->reg);                 /* (so that the items in it move out) */
+            index_to_reg(m, li->reg);
+            ins(m, "move.w  #%d,d%d", (int)n - 1, li->reg);
+            vdrop();
+            m->b.reserved |= 1 << li->reg;
+        } else if (li->reg) to_loop_reg(m, li->reg);
+        else { ins(m, "move.l  %s,%d(sp)", opnd(m, top(0)), idx_off(m, x->a)); vdrop(); }
+        if (x->b && !both) {
+            if (li->reg) ins(m, "tst.l   d%d", li->reg);
+            m->b.flags_live++; to_label(m, x->c); m->b.flags_live--;
+            jump(m, "eq", x->c);
+        }
+        return;
+    }
+    if (li->step && li->reg) {                  /* the address; then the count or the limit */
+        to_areg(m, li->areg, idx);
+        m->areserved |= 1 << li->areg;
+        vdrop();
+        if (li->dbf) {
+            vdrop();
+            vpush_reg(li->reg);
+            index_to_reg(m, li->reg);
+            if (n <= 128) ins(m, "moveq   #%d,d%d", (int)n - 1, li->reg);
+            else ins(m, "move.w  #%d,d%d", (int)n - 1, li->reg);
+            vdrop();
+            m->b.reserved |= 1 << li->reg;
+        } else to_loop_reg(m, li->reg);
+        if (x->b && !both) {
+            ins(m, "cmp.l   d%d,a%d", li->reg, li->areg);
+            m->b.flags_live++; to_label(m, x->c); m->b.flags_live--;
+            jump(m, "eq", x->c);
+        }
+        return;
+    }
     if (li->reg && !index_to_reg(m, li->reg)) li->reg = 0;
+    if (!li->reg || li->calls || (m->b.p->opt_size && lim->kind == IT_CONST && lim->v.sym)) li->areg = 0;
     lim = top(1); idx = top(0);
     if (li->reg) {
         if (!(idx->kind == IT_REG && idx->r == li->reg)) {
@@ -220,8 +324,9 @@ static void ir_do(M *m, Ir *x)
         m->b.reserved |= 1 << li->reg;
     } else if (is_num(idx) && num(idx) == 0) ins(m, "clr.l   %d(sp)", idx_off(m, x->a));
     else ins(m, "move.l  %s,%d(sp)", opnd(m, idx), idx_off(m, x->a));
-    if (!li->lim_const) ins(m, "move.l  d%d,%d(sp)", lim->r, lim_off(m, x->a));
-    if (x->b && !(lim->kind == IT_CONST && idx->kind == IT_CONST)) {
+    if (li->areg) { to_areg(m, li->areg, lim); m->areserved |= 1 << li->areg; }
+    else if (!li->lim_const) ins(m, "move.l  d%d,%d(sp)", lim->r, lim_off(m, x->a));
+    if (x->b && !both) {
         if (idx->kind == IT_REG) ins(m, "cmp.l   %s,d%d", opnd(m, lim), idx->r);
         else ins(m, "cmp.l   %s,d%d", opnd(m, idx), lim->r);
         vdrop(); vdrop();
@@ -234,25 +339,39 @@ static void ir_do(M *m, Ir *x)
 
 static void cmp_limit(M *m, MLoop *li, int id, const char *reg)
 {
-    if (li->lim_const) ins(m, "cmp.l   #%s,%s", val_expr(m, li->lim), reg);
+    if (li->areg && li->reg && !li->step) ins(m, "cmp.l   a%d,%s", li->areg, reg);
+    else if (li->lim_const) ins(m, "cmp.l   #%s,%s", val_expr(m, li->lim), reg);
     else ins(m, "cmp.l   %d(sp),%s", lim_off(m, id), reg);
 }
 
 static void ir_loop(M *m, Ir *x)
 {
     MLoop *li = &m->loops[x->a];
+    int step = li->step ? li->step : 1;
     to_label(m, x->b);                          /* the code below uses D0 only */
     if (li->reg) {
         char r[4];
         snprintf(r, sizeof r, "d%d", li->reg);
-        ins(m, "addq.l  #1,%s", r);
-        cmp_limit(m, li, x->a, r);
-        jump(m, "ne", x->b);
+        if (li->step) ins(m, "addq.l  #%d,a%d", step, li->areg);
+        else if (!li->down) ins(m, "addq.l  #1,%s", r);
+        if (li->dbf) ins(m, "dbf     %s,%s__%d", r, m->b.wl, x->b);
+        else {
+            if (li->step) ins(m, "cmp.l   %s,a%d", r, li->areg);
+            else if (li->down) ins(m, "subq.l  #1,%s", r);
+            else cmp_limit(m, li, x->a, r);
+            jump(m, "ne", x->b);
+        }
         m->b.reserved &= ~(1 << li->reg);
+        m->areserved &= ~(1 << li->areg);
+        return;
+    }
+    if (li->down) {
+        ins(m, "subq.l  #1,%d(sp)", idx_off(m, x->a));
+        jump(m, "ne", x->b);
         return;
     }
     ins(m, "move.l  %d(sp),d0", idx_off(m, x->a));
-    ins(m, "addq.l  #1,d0");
+    ins(m, "addq.l  #%d,d0", step);
     ins(m, "move.l  d0,%d(sp)", idx_off(m, x->a));
     cmp_limit(m, li, x->a, "d0");
     jump(m, "ne", x->b);
@@ -285,14 +404,52 @@ static void cell_load(M *m, int off)
     vpush_reg(r);
 }
 
-/* I of a loop whose index is in register f: a copy of it */
+/* I of a loop whose index is in register f: the item is there, until something changes it */
 static void reg_copy(M *m, int f)
 {
+    materialize(m);
+    if (nvs >= VS_MAX - 1) vg_spill_bottom(&m->b);
+    vpush_reg(f);
+}
+
+/* I of a loop on an address, in aR: with the @ ! or +! after it, and the operation after @ (the
+ * number of ops it took is in m->b.skip_ops) */
+static void ptr_index(M *m, Def *d, int i, int a)
+{
+    int p = i + 1 < d->code.n && d->code.a[i + 1].op == I_PRIM ? (int)d->code.a[i + 1].a : -1;
+    int q = i + 2 < d->code.n && d->code.a[i + 2].op == I_PRIM ? (int)d->code.a[i + 2].a : -1;
+    const char *op = q == P_PLUS ? "add.l" : q == P_MINUS ? "sub.l" : q == P_AND ? "and.l" : q == P_OR ? "or.l" : NULL;
     int r;
     materialize(m);
+    if (p == P_FETCH && op && fill(m, 1) && (r = own_any(m, 0)) >= 0) {
+        ins(m, "%-7s (a%d),d%d", op, a, r);
+        m->b.skip_ops = 2;
+        return;
+    }
+    if ((p == P_STORE || p == P_CSTORE || p == P_PSTORE) && fill(m, 1) && !(p == P_CSTORE && top(0)->kind == IT_CONST && top(0)->v.sym)) {
+        Item *x = top(0);
+        if (p == P_CSTORE && x->kind == IT_CONST) ins(m, "move.b  #%d,(a%d)", (int)(num(x) & 255), a);
+        else if (p == P_CSTORE) ins(m, "move.b  d%d,(a%d)", x->r, a);
+        else if (p == P_STORE && is_num(x) && num(x) == 0) ins(m, "clr.l   (a%d)", a);
+        else if (p == P_STORE) ins(m, "move.l  %s,(a%d)", opnd(m, x), a);
+        else if (is_num(x) && num(x) >= 1 && num(x) <= 8) ins(m, "addq.l  #%d,(a%d)", (int)num(x), a);
+        else if (is_num(x) && num(x) >= -8 && num(x) <= -1) ins(m, "subq.l  #%d,(a%d)", (int)-num(x), a);
+        else ins(m, "add.l   %s,(a%d)", opnd(m, x), a);
+        vdrop();
+        m->b.skip_ops = 1;
+        return;
+    }
+    if (nvs >= VS_MAX - 1) vg_spill_bottom(&m->b);
     r = get_free(m, 0, 0);
-    if (r < 0 || nvs >= VS_MAX - 1) { flush(m); push_tos(m); ins(m, "move.l  d%d,d7", f); return; }
-    ins(m, "move.l  d%d,d%d", f, r);
+    if (r < 0) { flush(m); push_tos(m); r = TOS; vdrop(); }
+    if (p == P_FETCH) { ins(m, "move.l  (a%d),d%d", a, r); m->b.skip_ops = 1; }
+    else if (p == P_CFETCH) {
+        char ea[8];
+        int used;
+        snprintf(ea, sizeof ea, "(a%d)", a);
+        if ((used = v_cfetch_test(m, d, i + 1, ea)) >= 0) { m->b.skip_ops = 1 + used; return; }
+        ins(m, "moveq   #0,d%d", r); ins(m, "move.b  (a%d),d%d", a, r); m->b.skip_ops = 1; }
+    else ins(m, "move.l  a%d,d%d", a, r);
     vpush_reg(r);
 }
 
@@ -306,7 +463,8 @@ static void m68k_ir(Gen *gb, Def *d, int i)
     case I_LOOP: ir_loop(m, x); break;
     case I_PLOOP: ir_ploop(m, x); break;
     case I_LOOPI:
-        if (m->loops[x->a].reg) reg_copy(m, m->loops[x->a].reg);
+        if (m->loops[x->a].reg && m->loops[x->a].step) ptr_index(m, d, i, m->loops[x->a].areg);
+        else if (m->loops[x->a].reg) reg_copy(m, m->loops[x->a].reg);
         else cell_load(m, idx_off(m, x->a));
         break;
     case I_RPUSH:
@@ -394,6 +552,38 @@ static int tst_redundant(Lines *ls, int i)
     return 0;
 }
 
+/* "addq.l #4,aN" at line i: the last (aN) before it on the straight code becomes (aN)+, when
+ * the size is that of the step. ADDQ to an address register changes no flag. */
+static int post_increment(Lines *ls, int i)
+{
+    int step, a, j;
+    char reg[8], *at;
+    const char *op;
+    if (!line_is_code(ls->a[i]) || sscanf(line_op(ls->a[i]), "addq.l #%d,a%d", &step, &a) != 2 || (step != 4 && step != 1) || a < 2 || a > 4) return 0;
+    snprintf(reg, sizeof reg, "(a%d)", a);
+    for (j = i - 1; j >= 0; j--) {
+        if (is_label(ls->a[j])) return 0;
+        if (!line_is_code(ls->a[j]) || *(op = line_op(ls->a[j])) == ';') continue;
+        if (*op == 'b' || !strncmp(op, "db", 2) || !strncmp(op, "js", 2) || !strncmp(op, "jm", 2) || !strncmp(op, "movem", 5)) return 0;
+        if ((at = strstr(ls->a[j], reg)) != NULL) {
+            const char *dot = strchr(op, '.');
+            Buf t = { 0 };
+            if (!dot || dot > at || at[4] == '+' || dot[1] != (step == 4 ? 'l' : 'b')) return 0;
+            buf_printf(&t, "%.*s+%s", (int)(at - ls->a[j]) + 4, ls->a[j], at + 4);
+            lines_set(ls, j, t.s);
+            buf_free(&t);
+            line_kill(ls, i);
+            return 1;
+        }
+        {   /* the register alone, as an operand */
+            char r[4];
+            snprintf(r, sizeof r, "a%d", a);
+            if (strstr(op, r)) return 0;
+        }
+    }
+    return 0;
+}
+
 static void peephole(Lines *ls)
 {
     int changed = 1, i, j, n;
@@ -403,6 +593,7 @@ static void peephole(Lines *ls)
         changed = 0;
         for (i = 0; i < ls->n; i++) {
             if (!line_is_code(ls->a[i])) continue;
+            if (post_increment(ls, i)) { changed = 1; continue; }
             if (tst_redundant(ls, i)) { line_kill(ls, i); changed = 1; continue; }
             c[0] = i;
             for (n = 1, j = i; n < 4; n++) {
@@ -456,9 +647,10 @@ static void expand_body(M *m, const char *body, Buf *out)
 
 /* A DO loop whose body calls no word and runs no word through EXECUTE or CATCH keeps its index
  * in a register: D5, D4 and D3 for three nested ones. */
-static int loop_reg_ok(Def *d, int i)
+static int loop_reg_ok(Def *d, int i, void *ctx)
 {
     int id = d->code.a[i].a, j;
+    (void)ctx;
     for (j = i + 1; j < d->code.n; j++) {
         Ir *x = &d->code.a[j];
         if (x->op == I_LOOP && x->a == id) return 1;
@@ -473,7 +665,7 @@ static void choose_loop_regs(M *m, Def *d)
     int i, depth = 0, *open = xcalloc((size_t)d->nloops + 1, sizeof(int));
     for (i = 0; i < d->code.n; i++) {
         Ir *x = &d->code.a[i];
-        if (x->op == I_DO && depth < 3 && loop_reg_ok(d, i)) { m->loops[x->a].reg = 5 - depth++; open[x->a] = 1; }
+        if (x->op == I_DO && depth < 3 && loop_reg_ok(d, i, NULL)) { m->loops[x->a].reg = 5 - depth++; m->loops[x->a].areg = m->loops[x->a].reg - 1; open[x->a] = 1; }
         else if ((x->op == I_LOOP || x->op == I_PLOOP) && open[x->a]) { open[x->a] = 0; depth--; }
     }
     free(open);
@@ -484,17 +676,26 @@ static void gen_word(M *m, Word *w)
     Def *d = w->def;
     Buf body = { 0 }, full = { 0 };
     Lines ls = { 0 };
-    int i;
+    int i, *step;
     m->b.w = w;
     m->d = d;
     m->b.wl = gen_word_label(&m->b, w);
     m->b.klab = 0;
     m->b.last_file = NULL;
     m->b.reserved = 0;
+    step = ptr_loops(d, m->b.p->opt_size, loop_reg_ok, NULL);
     m->frame = 4 * (d->nslots + 2 * d->nloops);
     m->loops = xcalloc((size_t)d->nloops + 1, sizeof(MLoop));
-    choose_loop_regs(m, d);
-    vg_body(&m->b, d, &body);
+    do {                                        /* again when a loop is found to call a routine */
+        buf_free(&body);
+        for (i = 0; i < d->nloops; i++) { int c = m->loops[i].calls; memset(&m->loops[i], 0, sizeof *m->loops); m->loops[i].calls = c; m->loops[i].step = step[i]; }
+        for (i = 0; i < d->code.n; i++)
+            if (d->code.a[i].op == I_DO) m->loops[d->code.a[i].a].down = loop_end(d, i) >= 0 && !loop_uses_i(d, i);
+        choose_loop_regs(m, d);
+        m->b.klab = m->b.reserved = m->areserved = m->again = 0;
+        vg_body(&m->b, d, &body);
+    } while (m->again);
+    free(step);
     free(m->loops);
     m->loops = NULL;
     m->b.out = &full;
