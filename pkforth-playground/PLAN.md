@@ -1,6 +1,6 @@
 # Plan: the pkforth playground
 
-Status, 2026-12-28: milestones 1 to 5 are done; the rest is to do. Figures marked *(estimate)* are not measured.
+Status, 2026-12-28: the six milestones are done. The first publication happens when `pkforth-v2` is merged into `main`. Figures marked *(estimate)* are not measured.
 
 Measured on an Apple silicon Mac in Chrome: pkforth is 380 KB compressed, the 68000's simulator 53 KB and the others 11 to 14 KB each; a small program compiles in about 5 ms (20 ms the first time). Running the Queens benchmark, the simulators do from 340 million (68000) to 1,900 million (Z80) cycles a second, about the speed of the native ones. The page itself is 315 KB of JavaScript and 8 KB of CSS, compressed.
 

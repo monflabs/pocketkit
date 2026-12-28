@@ -98,6 +98,9 @@
   body { @apply bg-background text-foreground text-sm; }
 }
 
+/* a dialog (z-60) is above its overlay (z-50): opened again while they fade out, the overlay can
+   come after it in the page */
+
 /* the README of a snippet */
 .readme { @apply max-w-prose p-4 leading-relaxed; }
 .readme > * + * { @apply mt-3; }

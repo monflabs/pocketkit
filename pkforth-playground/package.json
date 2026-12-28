@@ -13,6 +13,8 @@
     "preview": "vite preview",
     "test:engine": "vitest run tests/unit tests/engine",
     "test:browser": "playwright test",
+    "site": "node scripts/site.mjs",
+    "test:site": "SITE=1 playwright test",
     "test": "npm run test:engine && npm run build && npm run test:browser"
   },
   "devDependencies": {

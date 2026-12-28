@@ -1,7 +1,15 @@
-# Publishes the documentation (docs/) to GitHub Pages. docsify renders the Markdown in the
-# browser, so docs/ is the site as it is: index.html, _sidebar.md, the introduction (README.md),
-# and the guides in cli/, g850/ and pkforth/. docs/check.py checks the sidebar and every link
-# first. Local preview: npx docsify-cli serve docs
+# Publishes the documentation (docs/) and the pkforth playground (pkforth-playground/) to GitHub
+# Pages, as one site: docs/ is its root and the playground its playground/ folder.
+#
+# - docsify renders the Markdown in the browser, so docs/ is published as it is: index.html,
+#   _sidebar.md, the introduction (README.md), and the guides in cli/, g850/ and pkforth/.
+#   docs/check.py checks the sidebar and every link first.
+# - The playground is pkforth and its simulators as WebAssembly, and a page that Vite builds.
+#   Neither is committed. Its tests compare them with the native tools, then run on the site as
+#   it will be published, in three browsers.
+#
+# Nothing is published if any step fails: the site stays as it was. On pkforth-v2, the site is
+# built and tested but not published: it is the run's "github-pages" artifact.
 #
 # One-time setup: Settings -> Pages -> Source = "GitHub Actions".
 name: Publish documentation
@@ -10,25 +18,30 @@ on:
   push:
     branches:
       - main
+      - pkforth-v2
     paths:
       - 'docs/**'
+      - 'pkforth/**'
+      - 'pkforth-playground/**'
       - '.github/workflows/docs.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 # One deployment at a time, and never cancel one half-done: a cancelled deploy
 # can leave the site serving a partial upload.
 concurrency:
-  group: pages
+  group: pages-${{ github.ref }}
   cancel-in-progress: false
+
+env:
+  EMSDK_VERSION: 7.0.5
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Check out code
         uses: actions/checkout@v7
@@ -36,17 +49,64 @@ jobs:
       - name: Check the sidebar and the links
         run: python3 docs/check.py
 
-      - name: Configure Pages
-        uses: actions/configure-pages@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: pkforth-playground/package-lock.json
+
+      - name: Emscripten, kept from an earlier run
+        id: emsdk
+        uses: actions/cache@v6
+        with:
+          path: ~/tools/emsdk
+          key: emsdk-${{ env.EMSDK_VERSION }}-${{ runner.os }}
+
+      - name: Install Emscripten
+        if: steps.emsdk.outputs.cache-hit != 'true'
+        run: |
+          git clone --depth 1 --branch "$EMSDK_VERSION" https://github.com/emscripten-core/emsdk.git ~/tools/emsdk
+          ~/tools/emsdk/emsdk install "$EMSDK_VERSION"
+          ~/tools/emsdk/emsdk activate "$EMSDK_VERSION"
+
+      - name: Build pkforth and its simulators, native
+        run: python3 pkforth/build.py
+
+      - name: Build and test the playground
+        working-directory: pkforth-playground
+        run: |
+          npm ci
+          npm run wasm
+          npm run test:engine
+          npm run build
+
+      - name: Make the site, and test the playground on it
+        working-directory: pkforth-playground
+        run: |
+          npm run site
+          npx playwright install --with-deps firefox webkit
+          npm run test:site
+
+      - name: Keep the report of the browser tests
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: browser-tests
+          path: pkforth-playground/test-results
+          if-no-files-found: ignore
 
       - name: Upload the site
         uses: actions/upload-pages-artifact@v5
         with:
-          path: docs
+          path: pkforth-playground/_site/pocketkit
 
   deploy:
+    if: github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

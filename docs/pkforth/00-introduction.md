@@ -23,6 +23,8 @@
              to IR
 ```
 
+To see it at work, open the [playground](https://monflabs.github.io/pocketkit/playground/): it compiles a program as you type, shows its assembly for the seven plain processors, and runs it, all in the browser.
+
 One command does it all: `pkforth --target 6502 prog.fs -o prog.bin` compiles and assembles; `-o prog.asm` stops at the assembly, and `pkforth --target 6502 prog.asm -o prog.bin` assembles one ([chapter 2](02-command-line.md)). The file for the machine depends on the platform: a binary, or the program file its system loads, `.prg`, `.8xp`, `.9xz`, `.com` or `.z1` ([8.1](08-platforms.md#81-what-differs-between-platforms)). [Chapter 3](03-how-a-program-is-compiled.md) follows a program through these stages.
 
 ## One program, nothing to install

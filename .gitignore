@@ -50,5 +50,6 @@ __pycache__/
 /pkforth-playground/node_modules/
 /pkforth-playground/public/
 /pkforth-playground/dist/
+/pkforth-playground/_site/
 /pkforth-playground/test-results/
 /pkforth-playground/playwright-report/

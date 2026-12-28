@@ -15,6 +15,7 @@ The documentation and the projects for the Sharp PC-G850V / PC-G850VS pocket com
 
 - `pkforth-playground/`: pkforth and its simulators in the browser, a static page published next to the docs (its README has the commands, `PLAN.md` the plan and what is done).
   - The WebAssembly files and the built page are never committed: `npm run wasm` and `npm run build` make them.
+  - `.github/workflows/docs.yml` builds, tests and publishes it with `docs/`, as one site (`npm run site` makes the same one): from `main` only; on `pkforth-v2` it does not publish.
   - `pkforth/tools/simapi.h` is what the page calls in a simulator: run the playground's `npm test` after a change to a simulator, `simapi.h` or `--playground`.
 
 Before writing, testing or deploying code for the machine, read and follow the kit's instructions for AI agents, [`Sharp-PC-G850VS/AGENTS.md`](Sharp-PC-G850VS/AGENTS.md). Its paths are relative to `Sharp-PC-G850VS/`.

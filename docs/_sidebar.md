@@ -6,6 +6,7 @@
 
 * pkforth
   * [Introduction](/pkforth/00-introduction)
+  * [Playground](https://monflabs.github.io/pocketkit/playground/)
   * Using pkforth
     * [1. Quick start](/pkforth/01-quick-start)
     * [2. Command line](/pkforth/02-command-line)
