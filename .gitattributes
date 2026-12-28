@@ -1,2 +1,4 @@
 # read by a Casio over the serial port: its line ends (CR LF) must stay
 /pkforth/tools/vxload.bas -text
+# the playground's snippets and what the tests want them to print: the same bytes on every system
+/pkforth-playground/snippets/** text eol=lf

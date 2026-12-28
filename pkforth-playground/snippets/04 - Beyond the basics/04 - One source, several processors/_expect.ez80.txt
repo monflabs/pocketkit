@@ -1,0 +1,3 @@
+This is an eZ80
+A cell has 3 bytes, low byte first
+The largest number is 8388607 

@@ -4,8 +4,10 @@
 //     node scripts/manifest.mjs
 //
 // A folder "NN - Name" with a main.fs is a snippet; one with other folders holds snippets. Each
-// can have a README.md. snippet.json gives a snippet's targets and options, when it is not for
-// every target. Names that start with _ or . are left out.
+// can have a README.md. snippet.json can give the name to show, when a folder cannot have it, and
+// for a snippet its targets, when it is not for all, and its options. Names that start with _ or .
+// are left out: _expect.txt is what the tests want a snippet to print, _expect.TARGET.txt the same
+// for one target, and testKeys in snippet.json what they type.
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 
@@ -29,7 +31,10 @@ function forthFiles(path, prefix = '') {
 }
 
 function node(path) {
-  const name = basename(path).replace(/^\d+ - /, '')
+  if (/[<>:"|?*\\]|[. ]$/.test(basename(path))) fail(`${path}: Windows does not take this name; use "name" in snippet.json`)
+  const file = join(FROM, path, 'snippet.json')
+  const info = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}
+  const name = info.name ?? basename(path).replace(/^\d+ - /, '')
   const url = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
   if (!url) fail(`${path}: a name needs a letter or a digit`)
   if (urls.has(url)) fail(`${path} and ${urls.get(url)} have the same address: ${url}`)
@@ -39,11 +44,8 @@ function node(path) {
   if (has('README.md')) n.readme = true
   if (has('main.fs')) {
     n.files = ['main.fs', ...forthFiles(path).filter((f) => f !== 'main.fs').sort()]
-    if (has('snippet.json')) {
-      const { targets, options } = JSON.parse(readFileSync(join(FROM, path, 'snippet.json'), 'utf8'))
-      if (targets) n.targets = targets
-      if (options) n.options = options
-    }
+    if (info.targets) n.targets = info.targets
+    if (info.options) n.options = info.options
   } else {
     n.children = nodes(path)
     if (!n.children.length && !n.readme) fail(`${path}: neither a main.fs, nor snippets, nor a README.md`)

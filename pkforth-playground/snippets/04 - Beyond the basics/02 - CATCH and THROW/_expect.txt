@@ -1,0 +1,4 @@
+stars: ***
+too small
+too large
+stars: *****

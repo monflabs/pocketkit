@@ -1,0 +1,6 @@
+Press some keys, then Return.
+   65 $41  A
+   97 $61  a
+   49 $31  1
+   27 $1B
+Bye

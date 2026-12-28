@@ -5,7 +5,7 @@ const out = (page: Page) => page.getByRole('log', { name: 'Console' })
 const status = (page: Page) => page.getByRole('status')
 const execute = (page: Page) => page.getByRole('button', { name: 'Execute', exact: true }).click()
 const stop = (page: Page) => page.getByRole('button', { name: 'Stop', exact: true }).click()
-const snippet = (page: Page, name: string) => page.getByRole('treeitem', { name })
+const snippet = (page: Page, name: string) => page.getByRole('treeitem', { name, exact: true })
 const target = (page: Page) => page.getByLabel('Target')
 const auto = (page: Page) => page.getByLabel('Auto Execute')
 const assembly = async (page: Page) => {
@@ -66,6 +66,15 @@ test('a folder with a README shows it alone', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Execute' })).toBeDisabled()
 })
 
+test('a click on a folder shows its README, and another closes it', async ({ page }) => {
+  await page.goto('./')
+  await snippet(page, 'Assembler').click()
+  await expect(page.getByRole('article', { name: 'README' })).toContainText('Top of the stack')
+  await expect(snippet(page, 'A CODE word')).toBeVisible()
+  await snippet(page, 'Assembler').click()
+  await expect(snippet(page, 'A CODE word')).toHaveCount(0)
+})
+
 test('a snippet for one target, and the target chosen before comes back', async ({ page }) => {
   await page.goto('./?snippet=hello-world&target=6502')
   await expect(status(page)).toHaveText('Returned')
@@ -73,7 +82,7 @@ test('a snippet for one target, and the target chosen before comes back', async 
   await expect(target(page)).toHaveValue('z80')
   await expect(page.getByRole('alert')).toContainText('only for: Z80')
   await expect(target(page).locator('option[value=m68k]')).toBeDisabled()
-  await expect(out(page)).toContainText('256 512')
+  await expect(out(page)).toContainText('5050')
   await snippet(page, 'Hello, world').click()
   await expect(target(page)).toHaveValue('6502')
 })
@@ -82,13 +91,13 @@ test('the tree with the keyboard', async ({ page }) => {
   await page.goto('./')
   await snippet(page, 'Hello, world').focus()
   await page.keyboard.press('ArrowDown')
-  await expect(snippet(page, 'Beyond the basics')).toBeFocused()
+  await expect(snippet(page, 'Basics')).toBeFocused()
   await page.keyboard.press('ArrowLeft')
-  await expect(snippet(page, 'INCLUDE')).toHaveCount(0)
+  await expect(snippet(page, 'The stack')).toHaveCount(0)
   await page.keyboard.press('ArrowRight')
   await page.keyboard.press('ArrowRight')
   await page.keyboard.press('Enter')
-  await expect(out(page)).toContainText('squared')
+  await expect(out(page)).toContainText('5 DUP . .')
 })
 
 test('edits of a snippet: a question before they are lost', async ({ page }) => {

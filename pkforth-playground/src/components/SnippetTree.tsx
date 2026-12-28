@@ -39,7 +39,8 @@ export function SnippetTree({ onOpen }: { onOpen: (node: SnippetNode) => void })
   const tabStop = [focus, current?.url].find((u) => rows.some((r) => r.node.url === u)) ?? rows[0].node.url
 
   const activate = ({ node, open }: Row) => {
-    if (node.children) toggle(node, !open)
+    // a folder shows its README first, and closes when it is chosen again
+    if (node.children) toggle(node, !open || (!!node.readme && node.url !== current?.url))
     if (node.files || node.readme) onOpen(node)
   }
 
@@ -82,11 +83,17 @@ export function SnippetTree({ onOpen }: { onOpen: (node: SnippetNode) => void })
             )}
           >
             {node.children ? (
-              <ChevronRight className={cn('size-4 shrink-0 text-muted-foreground transition-transform', open && 'rotate-90')} />
+              <ChevronRight
+                className={cn('size-4 shrink-0 text-muted-foreground transition-transform', open && 'rotate-90')}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  toggle(node, !open)
+                }}
+              />
             ) : (
               <Icon className="size-4 shrink-0 text-muted-foreground" />
             )}
-            <span className="truncate">{node.name}</span>
+            <span className="truncate" title={node.name}>{node.name}</span>
             {selected && dirty && <span className="ml-auto size-2 shrink-0 rounded-full bg-primary" role="img" aria-label="edited" />}
           </li>
         )

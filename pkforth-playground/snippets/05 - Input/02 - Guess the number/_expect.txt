@@ -1,0 +1,8 @@
+I think of a number from 1 to 100.
+Press a key when you are ready.
+Your guess? 50 - too small
+Your guess? abc - a number, please
+Your guess?  - a number, please
+Your guess? 1000 - too large
+Your guess? 100
+Found, in 5 tries

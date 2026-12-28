@@ -1,0 +1,5 @@
+Area of a circle of radius 2: 12.566 
+Square root of 2: 1.4142 
+1 / 3 = .33333 
+1E10 * 1E10 = 1.E20 
+32, 122 and 212 F in C: 0. 50. 100. 

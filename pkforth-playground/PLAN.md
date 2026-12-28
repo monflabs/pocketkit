@@ -1,6 +1,6 @@
 # Plan: the pkforth playground
 
-Status, 2026-12-28: milestones 1 to 3 are done; the rest is to do. Figures marked *(estimate)* are not measured.
+Status, 2026-12-28: milestones 1 to 4 are done; the rest is to do. Figures marked *(estimate)* are not measured.
 
 Measured on an Apple silicon Mac in Chrome: pkforth is 380 KB compressed, the 68000's simulator 53 KB and the others 11 to 14 KB each; a small program compiles in about 5 ms (20 ms the first time). Running the Queens benchmark, the simulators do from 340 million (68000) to 1,900 million (Z80) cycles a second, about the speed of the native ones. The page itself is 315 KB of JavaScript and 8 KB of CSS, compressed.
 
@@ -138,10 +138,10 @@ Not committed: `node_modules/`, `dist/` and `public/` (the WebAssembly files, `s
 A folder `NN - Name` with `main.fs`, and optionally `README.md`, other `.fs` files and `snippet.json`. A name that starts with `_` or `.` is hidden, as in GaltaJS.
 
 ```json
-{ "targets": ["z80"], "options": ["--float", "f64"], "testKeys": "Bob\r" }
+{ "name": "Which key?", "targets": ["z80"], "options": ["--float", "f64"], "testKeys": "Bob\r" }
 ```
 
-`_expect.txt` holds the output that the tests want.
+`name` is for the names that Windows does not take for a folder. `_expect.txt` holds the output that the tests want, and `_expect.TARGET.txt` that of a target whose output differs.
 
 ### The manifest
 
@@ -181,7 +181,7 @@ The page's address is `?snippet=hello-you&target=6502`. The script refuses two s
 | 06 - Assembler | A `CODE` word for the Z80; the same word for each processor, with `[IF]` | the first: `z80` |
 | 07 - Benchmarks | Fibonacci; Sieve; Bubble sort; Queens | |
 
-The benchmarks come from `pkforth/tests/bench/`. The other snippets are new and short, written from the examples in `docs/pkforth/05-words.md`. The kit's applications in `Sharp-PC-G850VS/examples/forth/` are not used as they are: none of them builds on a plain target today, because they need that machine's screen or keyboard words.
+Fibonacci, Sieve and Bubble sort come from `pkforth/tests/bench/`; Queens is new, and counts the 92 solutions. The other snippets are new and short, written from the examples in `docs/pkforth/05-words.md`. The kit's applications in `Sharp-PC-G850VS/examples/forth/` are not used as they are: none of them builds on a plain target today, because they need that machine's screen or keyboard words.
 
 **A snippet for some targets only:** the others are greyed in the Target menu, with the reason. If the current target is one of them, the snippet opens on its first target with a short notice, and the visitor's own choice comes back at the next snippet.
 
