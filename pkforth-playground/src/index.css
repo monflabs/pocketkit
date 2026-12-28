@@ -33,6 +33,13 @@
   --hl-register: oklch(0.43 0.09 210);
   --hl-meta: oklch(0.47 0.09 85);
   color-scheme: light;
+  --code-size: 13px;
+}
+
+/* Safari on a phone zooms in on a field whose text is smaller */
+@media (pointer: coarse) {
+  :root { --code-size: 16px; }
+  select { font-size: 16px; }
 }
 
 .dark {
@@ -108,4 +115,6 @@
 
 .cursor { animation: blink 1.1s steps(2, jump-none) infinite; }
 @keyframes blink { from { opacity: 1; } to { opacity: 0.15; } }
-@media (prefers-reduced-motion: reduce) { .cursor { animation: none; } }
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation: none !important; transition: none !important; }
+}

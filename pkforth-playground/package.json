@@ -7,7 +7,7 @@
   "type": "module",
   "scripts": {
     "wasm": "python3 scripts/wasm.py",
-    "snippets": "node scripts/manifest.mjs",
+    "snippets": "node scripts/manifest.mjs && node scripts/licenses.mjs",
     "dev": "npm run snippets && vite",
     "build": "npm run snippets && tsc --noEmit && vite build",
     "preview": "vite preview",
@@ -16,6 +16,7 @@
     "test": "npm run test:engine && npm run build && npm run test:browser"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.66.1",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.12",

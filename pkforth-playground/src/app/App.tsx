@@ -1,7 +1,7 @@
 // The page: a toolbar; the snippets, the code over its README, the results. On a narrow screen,
 // one of these three at a time.
 import { X } from 'lucide-react'
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { Group, Panel, Separator, useDefaultLayout } from 'react-resizable-panels'
 import { Assembly } from '../components/Assembly'
@@ -81,7 +81,8 @@ export function App() {
   const systemDark = useMedia('(prefers-color-scheme: dark)')
   const dark = settings.theme === 'system' ? systemDark : settings.theme === 'dark'
 
-  useEffect(() => void document.documentElement.classList.toggle('dark', dark), [dark])
+  // before the first paint: no flash of the other theme
+  useLayoutEffect(() => void document.documentElement.classList.toggle('dark', dark), [dark])
 
   const execute = () => {
     flushSync(() => session.show({ pane: 'results', tab: 'console' })) // the console must be there to take the keyboard

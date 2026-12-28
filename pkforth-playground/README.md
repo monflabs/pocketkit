@@ -9,8 +9,10 @@ npm ci
 npm run wasm       # public/wasm/: needs Python 3, a C compiler and Emscripten (on the PATH, or in $EMSDK)
 npm run dev        # the page, on http://localhost:5173/pocketkit/playground/
 npm run build      # dist/
-npm test           # the parts and the engine in Node against the native tools, then the built page in Chrome
+npm test           # the parts and the engine in Node against the native tools, then the built page in three browsers
 ```
+
+The browser tests use the installed Chrome, and Playwright's own Firefox and WebKit (Safari's engine): `npx playwright install firefox webkit` downloads them once, and `npx playwright test --project chrome` does without them.
 
 | Folder | Holds |
 |---|---|
@@ -20,5 +22,6 @@ npm test           # the parts and the engine in Node against the native tools, 
 | `src/lang/` | the colours of Forth and of the seven assembler syntaxes |
 | `snippets/` | the library: a folder `NN - Name` for each snippet, with `main.fs`, and optionally `README.md`, other `.fs` files, `snippet.json` (`scripts/manifest.mjs` describes it) and `_expect.txt`, the output that the tests want |
 | `scripts/wasm.py` | the WebAssembly build |
+| `scripts/licenses.mjs`, `licenses/` | the licences of what is shipped, for the About box |
 | `scripts/manifest.mjs` | the list of the snippets and their copy in `public/`, made by `npm run dev` and `npm run build` |
 | `tests/unit/`, `tests/engine/`, `tests/browser/` | the tests |

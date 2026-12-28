@@ -170,7 +170,7 @@ static Value addr_add(Compiler *c, Value a, int n)
 
 /* ---------------------------------------------------------------- CATCH / THROW */
 
-typedef struct Catch { jmp_buf jb; int dsp; struct Catch *prev; } Catch;
+typedef struct Catch { jmp_buf jb; int dsp, depth; Loc loc; struct Catch *prev; } Catch;
 static Catch *catch_top;
 static int thrown;
 
@@ -587,6 +587,8 @@ void eval_prim(Compiler *c, Prim p)
         Catch k;
         a = ds_pop(c);
         k.dsp = c->dsp;             /* the depth without the xt, for a THROW */
+        k.depth = c->eval_depth;    /* of the words running, which a THROW ends */
+        k.loc = c->loc;
         k.prev = catch_top;
         ds_push(c, a);              /* before setjmp: no local is used after a longjmp */
         catch_top = &k;
@@ -597,6 +599,8 @@ void eval_prim(Compiler *c, Prim p)
         } else {
             catch_top = k.prev;
             c->dsp = k.dsp;
+            c->eval_depth = k.depth;
+            c->loc = k.loc;
             push_n(c, thrown);
         }
         break;

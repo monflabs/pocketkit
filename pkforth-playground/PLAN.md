@@ -1,6 +1,6 @@
 # Plan: the pkforth playground
 
-Status, 2026-12-28: milestones 1 to 4 are done; the rest is to do. Figures marked *(estimate)* are not measured.
+Status, 2026-12-28: milestones 1 to 5 are done; the rest is to do. Figures marked *(estimate)* are not measured.
 
 Measured on an Apple silicon Mac in Chrome: pkforth is 380 KB compressed, the 68000's simulator 53 KB and the others 11 to 14 KB each; a small program compiles in about 5 ms (20 ms the first time). Running the Queens benchmark, the simulators do from 340 million (68000) to 1,900 million (Z80) cycles a second, about the speed of the native ones. The page itself is 315 KB of JavaScript and 8 KB of CSS, compressed.
 
@@ -61,7 +61,7 @@ No new interface: the page calls pkforth's `main()` with arguments, on files in 
 
 - `--playground` (3.3).
 - In the WebAssembly build only, `INCLUDE` of a URL is an error: `reading a URL is not possible in the playground`. The code that starts `curl` is left out.
-- Build flags: `setjmp`/`longjmp` support, a stack larger than Emscripten's default, and growing memory with a limit of 256 MB, so an endless compile cannot take all the computer's memory.
+- Build flags: `setjmp`/`longjmp` support, in JavaScript (Emscripten's other way uses exception instructions that browsers are replacing), a stack larger than Emscripten's default, and growing memory with a limit of 256 MB, so an endless compile cannot take all the computer's memory.
 
 ### 3.2 The simulators
 
@@ -241,7 +241,7 @@ npm test           # everything in section 7
 
 ### Licences shown on the page
 
-An "About" dialog lists pkforth (MIT), Musashi (MIT), MAME's LH5801 core (BSD-3-Clause, by Peter Trauner) and the npm packages, with their full texts in a file made by the build.
+An "About" dialog lists pkforth (MIT, with parts of Forth850, BSD-3-Clause), Musashi (MIT) and MAME's LH5801 core (BSD-3-Clause, by Peter Trauner), and links to the full texts, in two files made by the build: the programs, with SoftFloat, Emscripten, its C library and the styles; and the npm packages.
 
 ## 7. Tests
 

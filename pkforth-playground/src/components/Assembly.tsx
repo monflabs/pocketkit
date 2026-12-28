@@ -26,7 +26,7 @@ export function Assembly() {
         highlightSelectionMatches(),
         keymap.of([...defaultKeymap, ...searchKeymap]),
         EditorState.readOnly.of(true),
-        EditorView.contentAttributes.of({ 'aria-label': 'Assembly' }),
+        EditorView.contentAttributes.of({ 'aria-label': 'Assembly', tabindex: '0' }),
         language.of([]),
         codeTheme,
       ],

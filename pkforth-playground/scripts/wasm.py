@@ -11,6 +11,8 @@ instance, and NAME.wasm:
 
     pkforth     the compiler: its main() with arguments, on files in memory
     TARGETsim   the simulator of a target: the functions of pkforth/tools/simapi.h
+
+licenses/ takes the licences of Emscripten and of its C library, for scripts/licenses.mjs.
 """
 import os, shutil, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
@@ -23,7 +25,9 @@ import build  # noqa: E402
 
 COMMON = ["-O2", "-sMODULARIZE=1", "-sEXPORT_ES6=1", "-sENVIRONMENT=web,worker,node", "-sSTRICT=1"]
 
-COMPILER = ["-sINVOKE_RUN=0", "-sEXIT_RUNTIME=1", "-sFORCE_FILESYSTEM=1", "-sSUPPORT_LONGJMP=wasm",
+# longjmp in JavaScript: Emscripten's other way uses exception instructions that browsers are
+# replacing, and is no faster here
+COMPILER = ["-sINVOKE_RUN=0", "-sEXIT_RUNTIME=1", "-sFORCE_FILESYSTEM=1", "-sSUPPORT_LONGJMP=emscripten",
             "-sSTACK_SIZE=4MB", "-sALLOW_MEMORY_GROWTH=1", "-sMAXIMUM_MEMORY=256MB",
             "-sEXPORTED_RUNTIME_METHODS=FS,callMain", "-sINCOMING_MODULE_JS_API=instantiateWasm,print,printErr"]
 
@@ -86,7 +90,10 @@ def make(name, always):
 
 
 if __name__ == "__main__":
-    os.makedirs(OUT, exist_ok=True)
+    os.makedirs(os.path.join(OUT, "licenses"), exist_ok=True)
+    sdk = os.path.dirname(os.path.realpath(emcc()[0]))
+    for name, path in (("emscripten", "LICENSE"), ("musl", "system/lib/libc/musl/COPYRIGHT")):
+        shutil.copyfile(os.path.join(sdk, path), os.path.join(OUT, "licenses", name + ".txt"))
     build.ensure_pkforth()                  # makes src/embedded.c
     build.ensure_m68ksim()                  # makes build/musashi/m68kops.c
     with ThreadPoolExecutor() as pool:

@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
+import AxeBuilder from '@axe-core/playwright'
+import { devices, expect, test, type Page } from '@playwright/test'
 
 const editor = (page: Page) => page.getByRole('textbox', { name: 'Forth program' })
 const out = (page: Page) => page.getByRole('log', { name: 'Console' })
@@ -304,10 +305,117 @@ test('a narrow screen shows one part at a time', async ({ page }) => {
   await expect(status(page)).toHaveText('Waiting for a key')
   await page.keyboard.type('Al\r')
   await expect(out(page)).toContainText('Hello Al!')
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 780 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+  }
   await page.getByRole('tab', { name: 'Code' }).click()
   await write(page, ': MAIN FOO ;')
   await page.getByRole('tab', { name: 'Results' }).click()
   await page.getByRole('button', { name: /undefined word FOO/ }).click()
   await expect(editor(page)).toBeFocused()
+})
+
+test('the page with the keyboard alone', async ({ page }) => {
+  await scratchpad(page)
+  await editor(page).focus()
+  await page.keyboard.press('ControlOrMeta+a')
+  await page.keyboard.type(': MAIN KEY . ;')
+  await expect(status(page)).toHaveText('Waiting for a key')
+  await page.keyboard.press('ControlOrMeta+Enter')
+  await page.keyboard.type('C')
+  await expect(out(page)).toHaveText('67')
+  // Tab indents in the editor, and leaves it after Escape
+  await editor(page).focus()
+  await page.keyboard.press('Home')
+  await page.keyboard.press('Tab')
+  await expect(editor(page)).toBeFocused()
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Tab')
+  await expect(editor(page)).not.toBeFocused()
+})
+
+test('a divider moves with the keyboard, and stays where it was put', async ({ page }) => {
+  await page.goto('./')
+  const tree = page.getByRole('tree')
+  const width = async () => Math.round((await tree.boundingBox())!.width)
+  const before = await width()
+  await page.getByRole('separator').first().focus()
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight')
+  await expect.poll(width).toBeGreaterThan(before + 20)
+  const after = await width()
+  await page.waitForTimeout(300)
+  await page.reload()
+  await expect.poll(async () => Math.abs((await width()) - after)).toBeLessThan(3)
+})
+
+test('About gives the licences', async ({ page }) => {
+  await page.goto('./')
+  await page.getByRole('button', { name: 'About' }).click()
+  const about = page.getByRole('dialog')
+  await expect(about).toContainText(/pkforth \d+\.\d+\.\d+/)
+  for (const [link, texts] of [
+    ['the programs and the style', ['Philippe Riand', 'Robert van Engelen', 'Karl Stenerud', 'John R. Hauser', 'Peter Trauner', 'musl', 'shadcn', 'Tailwind']],
+    ['the JavaScript packages', ['react', 'codemirror', 'lucide', 'radix']],
+  ] as const) {
+    const response = await page.request.get((await about.getByRole('link', { name: link }).getAttribute('href'))!)
+    expect(response.ok()).toBe(true)
+    const text = await response.text()
+    for (const t of texts) expect(text).toContain(t)
+  }
+  await page.keyboard.press('Escape')
+  await expect(about).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'About' })).toBeFocused()
+})
+
+for (const colorScheme of ['light', 'dark'] as const)
+  test(`no accessibility fault that axe finds, ${colorScheme}`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
+    const faults: string[] = []
+    const check = async (where: string) => {
+      const { violations } = await new AxeBuilder({ page }).disableRules('region').analyze() // a menu is at the end of the page
+      for (const v of violations) for (const n of v.nodes) faults.push(`${where}: ${v.id}: ${n.target} ${n.any[0]?.message ?? v.help}`)
+    }
+    await page.goto('./?snippet=a-code-word')
+    await expect(out(page)).toContainText('5050')
+    await check('a snippet')
+    await assembly(page)
+    await check('its assembly')
+    await page.goto('./?snippet=input')
+    await expect(page.getByRole('table')).toBeVisible()
+    await check('a folder')
+    await scratchpad(page)
+    await write(page, ': MAIN\n FOO ;')
+    await expect(status(page)).toHaveText('Does not compile')
+    await check('an error')
+    await page.getByRole('button', { name: 'About' }).click()
+    await expect(page.getByRole('dialog')).toBeVisible()
+    await page.waitForTimeout(300)
+    await check('About')
+    await page.keyboard.press('Escape')
+    await write(page, ': MAIN KEY . ;')
+    await expect(page.getByRole('button', { name: /waits for a key/ })).toBeVisible()
+    await page.setViewportSize({ width: 390, height: 780 })
+    await page.getByRole('button', { name: 'Options' }).click()
+    await expect(page.getByRole('menu')).toBeVisible()
+    await page.waitForTimeout(300)
+    await check('the options, narrow')
+    expect(faults).toEqual([])
+  })
+
+test('a phone: tap, type in the console, tap an error', async ({ browser, browserName, baseURL }) => {
+  test.skip(browserName === 'firefox', 'Playwright has no phone for Firefox')
+  const context = await browser.newContext({ ...devices['iPhone 15'], baseURL })
+  const page = await context.newPage()
+  await page.goto('./?snippet=hello-you')
+  await page.getByRole('tab', { name: 'Results' }).tap()
+  await page.getByRole('button', { name: /waits for a key/ }).tap()
+  await page.keyboard.type('Al\r')
+  await expect(out(page)).toContainText('Hello Al!')
+  await page.getByRole('tab', { name: 'Code' }).tap()
+  await write(page, ': MAIN FOO ;')
+  await page.getByRole('tab', { name: 'Results' }).tap()
+  await page.getByRole('button', { name: /undefined word FOO/ }).tap()
+  await expect(editor(page)).toBeFocused()
+  await context.close()
 })

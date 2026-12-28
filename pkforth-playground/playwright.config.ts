@@ -8,6 +8,10 @@ export default defineConfig({
   workers: 4,
   testDir: 'tests/browser',
   use: { baseURL: url },
-  projects: [{ name: 'chrome', use: { channel: 'chrome' } }],
+  projects: [
+    { name: 'chrome', use: { channel: 'chrome' } },
+    { name: 'firefox', use: { browserName: 'firefox' } },
+    { name: 'webkit', use: { browserName: 'webkit' } }, // Safari's engine
+  ],
   webServer: { command: 'npx vite preview --host 127.0.0.1 --port 4179 --strictPort', url },
 })

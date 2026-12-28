@@ -1,8 +1,9 @@
-import { BookOpen, Eraser, Moon, Play, SlidersHorizontal, Square, Sun } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { BookOpen, Eraser, Info, Moon, Play, SlidersHorizontal, Square, Sun } from 'lucide-react'
+import { useRef, useState, type ReactNode } from 'react'
 import { session, useSession, type Settings } from '../app/session'
 import { supports } from '../app/snippets'
 import { TARGET_NAMES, TARGETS, type Target } from '../engine/messages'
+import { About } from './About'
 import { Button } from './ui/button'
 import {
   DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger,
@@ -48,6 +49,9 @@ function Choice<K extends 'optimize' | 'comments' | 'float'>({ name, label, valu
 
 export function Toolbar({ dark, onExecute }: { dark: boolean; onExecute: () => void }) {
   const { node, target, activity, settings } = useSession()
+  const [about, setAbout] = useState(false)
+  const aboutButton = useRef<HTMLButtonElement>(null)
+  const optionsButton = useRef<HTMLButtonElement>(null)
   const program = !!node?.files
   const busy = activity === 'running' || activity === 'waiting' || activity === 'compiling'
   return (
@@ -74,9 +78,9 @@ export function Toolbar({ dark, onExecute }: { dark: boolean; onExecute: () => v
           ))}
         </select>
       </label>
-      <DropdownMenu>
+      <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
-          <Button size="sm" variant="outline"><SlidersHorizontal /> Options</Button>
+          <Button ref={optionsButton} size="sm" variant="outline"><SlidersHorizontal /> Options</Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start">
           <Choice name="optimize" label="Optimise" values={[['speed', 'For speed'], ['size', 'For size'], ['none', 'Not at all']]} />
@@ -92,6 +96,7 @@ export function Toolbar({ dark, onExecute }: { dark: boolean; onExecute: () => v
             <DropdownMenuCheckboxItem checked={dark} onCheckedChange={(d) => session.setSettings({ theme: d ? 'dark' : 'light' })}>Dark theme</DropdownMenuCheckboxItem>
             <DropdownMenuItem inset onSelect={() => session.clearConsole()}>Clear the console</DropdownMenuItem>
             <DropdownMenuItem inset asChild><a href={DOCUMENTATION} target="_blank" rel="noreferrer">Documentation</a></DropdownMenuItem>
+            <DropdownMenuItem inset onSelect={() => setAbout(true)}>About</DropdownMenuItem>
           </div>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -109,7 +114,16 @@ export function Toolbar({ dark, onExecute }: { dark: boolean; onExecute: () => v
             {dark ? <Sun /> : <Moon />}
           </Button>
         </Tip>
+        <Tip text="About this page, its keys and its licences">
+          <Button ref={aboutButton} size="icon-sm" variant="ghost" aria-label="About" onClick={() => setAbout(true)}><Info /></Button>
+        </Tip>
       </div>
+      <About
+        open={about}
+        onOpenChange={setAbout}
+        onClosed={() => (aboutButton.current?.offsetParent ? aboutButton : optionsButton).current?.focus()}
+        mac={MAC}
+      />
     </header>
   )
 }

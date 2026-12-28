@@ -16,7 +16,7 @@ const colours = HighlightStyle.define([
 export const codeTheme = [
   syntaxHighlighting(colours),
   EditorView.theme({
-    '&': { height: '100%', fontSize: '13px', backgroundColor: 'transparent' },
+    '&': { height: '100%', fontSize: 'var(--code-size)', backgroundColor: 'transparent' },
     '&.cm-focused': { outline: 'none' },
     '.cm-scroller': { fontFamily: 'var(--font-mono)', lineHeight: '1.5' },
     '.cm-gutters': { backgroundColor: 'transparent', color: 'var(--muted-foreground)', border: 'none' },

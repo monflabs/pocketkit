@@ -7,7 +7,7 @@ import { Compartment, EditorState } from '@codemirror/state'
 import { drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from '@codemirror/view'
 import { useLayoutEffect, useRef } from 'react'
 import { session, useSession } from '../app/session'
-import { Tabs, TabsList, TabsTrigger } from './ui/tabs'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs'
 import { forth } from '../lang/forth'
 import { codeTheme } from '../lang/theme'
 import type { Diagnostic } from '../engine/diagnostics'
@@ -29,7 +29,7 @@ const newState = (file: string, text: string) =>
       keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
       language.of([]),
       codeTheme,
-      EditorView.contentAttributes.of({ 'aria-label': 'Forth program', spellcheck: 'false' }),
+      EditorView.contentAttributes.of({ 'aria-label': 'Forth program', tabindex: '0', spellcheck: 'false' }),
       EditorView.updateListener.of((u) => {
         if (u.docChanged) session.edit(file, u.state.doc.toString())
       }),
@@ -89,8 +89,7 @@ export function Editor() {
   }, [])
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <Tabs value={file} onValueChange={(f) => session.showFile(f)}>
+    <Tabs value={file} onValueChange={(f) => session.showFile(f)} className="h-full min-h-0 gap-0">
         <TabsList variant="line" className="h-9 max-w-full justify-start overflow-x-auto px-2">
           {Object.keys(files).map((f) => (
             <TabsTrigger key={f} value={f} className="flex-none">
@@ -101,8 +100,8 @@ export function Editor() {
             </TabsTrigger>
           ))}
         </TabsList>
-      </Tabs>
-      <div ref={host} className="min-h-0 flex-1 border-t" />
-    </div>
+      {/* one editor for all the tabs */}
+      <TabsContent forceMount value={file} ref={host} tabIndex={-1} className="min-h-0 border-t" />
+    </Tabs>
   )
 }
