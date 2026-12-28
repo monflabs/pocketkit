@@ -95,7 +95,7 @@ def run(src, name, m, out=OUT, execute=True):
     fs, asm = os.path.join(out, name + ".fs"), os.path.join(out, name + ".asm")
     open(fs, "w").write(src)
     opts = [o for line in SRC_OPTIONS.findall(src) for o in line.split()]
-    r = subprocess.run([machine.PKFORTH, "--target", m.target] + opts + [fs, "-o", asm], capture_output=True, text=True)
+    r = subprocess.run([machine.PKFORTH, *m.options] + opts + [fs, "-o", asm], capture_output=True, text=True)
     if r.returncode:
         return None, "does not compile: " + r.stderr.strip()
     if not execute:

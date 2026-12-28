@@ -293,6 +293,46 @@ END-CODE
   END-CODE ;
 [THEN]
 
+CPU-8086 [IF]
+: BUMP ( n -- n+1 )  CODE ( n -- n+1 )
+        jmp     short x86_skip
+        nop
+x86_skip:
+        inc     bx
+  END-CODE ;
+CODE
+my_double:
+        shl     bx,1
+        ret
+my_table:                       ; in the code: read through CS
+        dw      100, 200, 300
+END-CODE
+: ADD4 ( a b c d -- n )
+  CODE ( a b c d -- n )
+        lodsw
+        add     bx,ax
+        lodsw
+        add     bx,ax
+        lodsw
+        add     bx,ax
+  END-CODE ;
+: TWICE ( n -- 2n )  CODE ( n -- 2n )
+        call    my_double
+  END-CODE ;
+: TABLE@ ( i -- n )
+  CODE ( i -- n )
+        shl     bx,1
+        mov     bx,[cs:bx+my_table]
+  END-CODE ;
+: SEVEN ( -- 7 )
+  CODE ( -- n )
+        dec     si
+        dec     si
+        mov     [si],bx
+        mov     bx,7
+  END-CODE ;
+[THEN]
+
 : E0 ( -- )  CODE ( -- )
   END-CODE ;
 : E1 ( x -- x )  CODE ( x -- x )

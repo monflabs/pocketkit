@@ -6,6 +6,7 @@
  *            PF_RSTACK      = touches the return stack (handled by the front end)
  *            PF_HOSTONLY    = compile-time data space only
  *            PF_MACHINE     = a machine word: only some targets have it (MACHINE_LIST below)
+ *            PF_SEGMENTS    = long addresses: only a processor with segments has it (cpu.h)
  *            PF_THROWS      = can THROW (the analyser's stack effects, src/analyze/stackfx.c)
  *
  * The same table drives the front end (names), the compile-time evaluator (host semantics)
@@ -17,6 +18,7 @@
 #define PF_HOSTONLY   4    /* compile-time data space: not available in compiled code */
 #define PF_MACHINE    8    /* needs a routine of the target's own modules (MACHINE_LIST) */
 #define PF_THROWS     16   /* can THROW */
+#define PF_SEGMENTS   32   /* a segment and an offset: the 8086 family */
 
 #define PRIM_LIST \
  /* stack */ \
@@ -136,6 +138,13 @@
  PRIM(UNDEF, "UNDEF", 0, 0, 16) PRIM(CATCHING, "(CATCHING)", 0, 1, 1) \
  PRIM(CELLPLUS, "CELL+", 1, 1, 1) PRIM(CELLS, "CELLS", 1, 1, 1) PRIM(CHARPLUS, "CHAR+", 1, 1, 1) \
  PRIM(CHARS, "CHARS", 1, 1, 1) \
+ /* the cell of a DEFER from its execution token, where the token is code apart from the cell \
+  * (defer_oplen 0 in cpu.h): DEFER! and DEFER@ compile it */ \
+ PRIM(DEFERCELL, "(DEFER>)", 1, 1, 1) \
+ /* long addresses ( segment offset ), the offset on top: the 8086 family */ \
+ PRIM(LFETCH, "@L", 2, 1, 32) PRIM(LSTORE, "!L", 3, 0, 32) PRIM(LCFETCH, "C@L", 2, 1, 32) \
+ PRIM(LCSTORE, "C!L", 3, 0, 32) PRIM(LMOVE, "MOVEL", 5, 0, 32) PRIM(LNORM, "NORML", 2, 2, 33) \
+ PRIM(DSFETCH, "DS", 0, 1, 32) PRIM(CSFETCH, "CS", 0, 1, 32) \
  /* data space at compile time only */ \
  PRIM(HERE, "HERE", 0, 1, 5) PRIM(ALLOT, "ALLOT", 1, 0, 5) PRIM(COMMA, ",", 1, 0, 5) \
  PRIM(CCOMMA, "C,", 1, 0, 5) PRIM(ALIGN, "ALIGN", 0, 0, 5) PRIM(ALIGNED, "ALIGNED", 1, 1, 1)

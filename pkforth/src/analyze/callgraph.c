@@ -165,6 +165,8 @@ static void walk_word(Walk *k, Word *w)
             if (x->a == P_BASE) sym_rt(k->p, "rt_base")->used = 1;
             if (prim_info[x->a].flags & PF_HOSTONLY)
                 diag_error(x->loc, "%s is only available at compile time (outside definitions)", prim_info[x->a].name);
+            if ((prim_info[x->a].flags & PF_SEGMENTS) && !cpu->segments)
+                diag_error(x->loc, "%s is only available with a processor of the 8086 family", prim_info[x->a].name);
             if ((prim_info[x->a].flags & PF_MACHINE) && !platform_provides(k->p->plat, prim_needs((Prim)x->a))) {
                 char buf[200];
                 /* the primitives that a parsing word (B@ B! DIM BERASE) compiles carry its

@@ -565,7 +565,7 @@ static int falls_through(const char *s, const char *e)
 }
 
 static const char *const lh_builtin[] = { "rt_exit", "rt_bsp", "rt_sp0", NULL };
-static const AsmSyntax lh_syntax = { ".byte", ".word", ".byte", lh_builtin, falls_through, NULL, 32 };
+static const AsmSyntax lh_syntax = { ".byte", ".word", ".byte", lh_builtin, falls_through, NULL, 32, NULL, NULL };
 
 static int lh5801_generate(Program *p, Analysis *an, Buf *out)
 {

@@ -26,6 +26,9 @@ typedef struct {
     /* the longest label the processor's usual assembler takes (TASM: 32), 0: GEN_MAX_LABEL. A
        longer name is cut, so that the word's local labels (name__k12) fit too. */
     int max_label;
+    /* the lines that begin the program's data and its code again, when the assembler keeps them
+       apart (NULL: the data is written where it comes, after the code) */
+    const char *data_section, *code_section;
 } AsmSyntax;
 
 /* the longest label pkforth writes when the syntax sets no limit: a Forth name may be any
@@ -83,6 +86,7 @@ void gen_klabel(Gen *g, int k);                     /* local label k of the word
 
 const char *gen_word_label(Gen *g, Word *w);
 const char *gen_area_label(Gen *g, DataArea *d);
+const char *gen_defer_label(Gen *g, Word *w);           /* the cell of a DEFER (defer_oplen 0 in cpu.h) */
 const char *gen_str_label(Gen *g, Sym *s);
 const char *gen_val_expr(Gen *g, Value v);          /* a value as an assembler expression */
 

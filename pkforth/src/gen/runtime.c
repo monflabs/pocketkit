@@ -55,6 +55,7 @@ typedef struct {
     const char *label;          /* its label, label_len characters */
     size_t label_len;
     int falls;                  /* execution may run into the next piece */
+    int data;                   /* it is data: for the data section, when the assembler has one */
 } Piece;
 typedef VEC(Piece) PieceList;
 
@@ -65,6 +66,24 @@ static int comment_line(const char *p)
 {
     while (*p == ' ' || *p == '\t') p++;
     return *p == ';';
+}
+
+/* Is the piece data: is its first statement a db, dw, resb or resw? */
+static int data_piece(const Piece *pc)
+{
+    static const char *const dirs[] = { "db", "dw", "resb", "resw", NULL };
+    const char *p = pc->label + pc->label_len + 1;
+    int k;
+    for (;;) {                                      /* past blanks, comments and line ends */
+        while (p < pc->end && isspace((unsigned char)*p)) p++;
+        if (p >= pc->end || *p != ';') break;
+        p = line_end(p);
+    }
+    for (k = 0; dirs[k]; k++) {
+        size_t n = strlen(dirs[k]);
+        if (p + n < pc->end && !strncmp(p, dirs[k], n) && !token_char((unsigned char)p[n])) return 1;
+    }
+    return 0;
 }
 
 /* Cut module m into pieces; *body is where its first piece starts (the end of its header). */
@@ -91,7 +110,7 @@ static void cut_module(const EmbeddedFile *m, int mod, PieceList *pieces, const 
                 if (pieces->n > first) pieces->a[pieces->n - 1].end = start;
                 else *body = start;
                 pc.mod = mod; pc.start = start; pc.end = end;
-                pc.label = p; pc.label_len = (size_t)(t - p); pc.falls = 1;
+                pc.label = p; pc.label_len = (size_t)(t - p); pc.falls = 1; pc.data = 0;
                 VEC_PUSH(*pieces, pc);
                 prev = p;
             }
@@ -146,13 +165,16 @@ void gen_runtime(Gen *g)
     int i, j, k;
     gen_code_blocks(g);
     {
-        const EmbeddedDir *shared = cpu_rt(pl->cpu), *own = platform_rt(pl);
+        const EmbeddedDir *shared = cpu_rt(cpu), *own = platform_rt(pl);
         for (j = 0; j < shared->n; j++) VEC_PUSH(mods, &shared->files[j]);
         for (j = 0; j < own->n; j++) VEC_PUSH(mods, &own->files[j]);
     }
     body = xcalloc((size_t)mods.n + 1, sizeof *body);
     for (j = 0; j < mods.n; j++) cut_module(mods.a[j], j, &pieces, &body[j]);
-    for (k = 0; k < pieces.n; k++) pieces.a[k].falls = g->syn->falls_through(pieces.a[k].start, pieces.a[k].end);
+    for (k = 0; k < pieces.n; k++) {
+        pieces.a[k].falls = g->syn->falls_through(pieces.a[k].start, pieces.a[k].end);
+        if (g->syn->data_section) pieces.a[k].data = data_piece(&pieces.a[k]);
+    }
     in = xcalloc((size_t)pieces.n + 1, 1);
     if (g->o.s) scan_rt(g->o.s, g->o.s + strlen(g->o.s), &need);
     {                                           /* the platform's own lines may call the runtime too */
@@ -188,7 +210,11 @@ void gen_runtime(Gen *g)
         if (g->syn->align_dir) buf_printf(&g->o, "        %s\n", g->syn->align_dir);
         put_range(&g->o, mods.a[j]->text, (size_t)(body[j] - mods.a[j]->text));
         for (k = 0; k < pieces.n; k++)
-            if (pieces.a[k].mod == j && in[k]) put_range(&g->o, pieces.a[k].start, (size_t)(pieces.a[k].end - pieces.a[k].start));
+            if (pieces.a[k].mod == j && in[k]) {
+                if (pieces.a[k].data) gen_ins(g, "%s", g->syn->data_section);
+                put_range(&g->o, pieces.a[k].start, (size_t)(pieces.a[k].end - pieces.a[k].start));
+                if (pieces.a[k].data) gen_ins(g, "%s", g->syn->code_section);
+            }
     }
     for (i = 0; i < need.n; i++) free(need.a[i]);
     free(need.a);

@@ -10,9 +10,12 @@
   MAME's encodings, and against pkforth's earlier assemblers on every test program.
 - The 6502: its 151 opcodes, each in its one mode, as Ghidra's description of the 6502 encodes
   them, and the assembler's choices (zero page or absolute, long branches).
+- The 8086 family: every instruction form gives the bytes of clang's assembler, the reference
+  (skipped when clang is not installed); then the assembler's choices, sections and long
+  jumps.
 - Each processor: errors that must stay errors.
 """
-import os, re, subprocess, sys, tempfile
+import os, re, shutil, struct, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -31,7 +34,7 @@ def report(ok, what, detail=""):
             print("      " + detail.strip().replace("\n", "\n      "))
 
 
-def pk(target, asm_text, name):
+def pk(target, asm_text, name, options=()):
     """assemble with pkforth: (bytes or None, messages)"""
     asm = os.path.join(TMP, name + ".asm")
     binf = os.path.join(TMP, name + ".bin")
@@ -39,7 +42,7 @@ def pk(target, asm_text, name):
         f.write(asm_text)
     if os.path.exists(binf):
         os.remove(binf)
-    r = subprocess.run([machine.PKFORTH, "--target", target, asm, "-o", binf], capture_output=True, text=True)
+    r = subprocess.run([machine.PKFORTH, "--target", target, *options, asm, "-o", binf], capture_output=True, text=True)
     return (open(binf, "rb").read() if r.returncode == 0 else None), r.stdout + r.stderr
 
 
@@ -211,6 +214,124 @@ def m6502_forms():
     return src, " ".join(hexes)
 
 
+def i86_forms(l186):
+    """every instruction form of the 8086, or those that the 80186 adds"""
+    R16 = "ax cx dx bx sp bp si di".split()
+    R8 = "al cl dl bl ah ch dh bh".split()
+    SEG = "es ss ds".split()
+    MEM = ["[bx+si]", "[bx+di]", "[bp+si]", "[bp+di]", "[si]", "[di]", "[bx]", "[1234h]", "[bp]", "[si+5]", "[bx-3]",
+           "[bp+di+127]", "[bx+si+128]", "[bp-129]", "[es:di]", "[cs:bx+1234h]", "[ss:bp+si-1]"]
+    L = []
+    if l186:
+        L += ["push 5", "push -1", "push 1234h", "push 80h"]
+        for r in R16:
+            L += ["imul %s,%s,5" % (r, x) for x in R16 + ["[bx+4]"]] + ["imul %s,bx,1000" % r, "imul %s,-3" % r]
+        for op in "rol ror rcl rcr shl shr sar".split():
+            L += ["%s %s,4" % (op, x) for x in R16 + R8 + ["byte [bx]", "word [es:di+2]"]]
+        L += ["enter 16,0", "enter 300,2", "leave", "pusha", "popa", "bound ax,[bx]", "insb", "insw", "outsb", "outsw", "rep outsw"]
+        return L
+    for op in "add or adc sbb and sub xor cmp mov test".split():
+        for regs, size, imms in ((R16, "word", ("5", "-5", "1234h", "0FFF0h")), (R8, "byte", ("5", "0F0h"))):
+            for r in regs:
+                L += ["%s %s,%s" % (op, r, x) for x in regs]
+                L += ["%s %s,%s" % (op, r, n) for n in imms]
+            for m in MEM:
+                L += ["%s %s,%s" % (op, m, regs[3])] + ["%s %s %s,%s" % (op, size, "%s" % m, n) for n in imms]
+                L += ["%s %s,%s" % (op, r, m) for r in (regs[0], regs[6])] if op != "test" else []
+                L += ["%s %s,%s" % (op, m, regs[0])]
+    for op in "inc dec not neg mul imul div idiv".split():
+        L += ["%s %s" % (op, x) for x in R16 + R8 + ["%s %s" % (z, m) for z in ("byte", "word") for m in MEM]]
+    for op in "rol ror rcl rcr shl shr sar".split():
+        for n in ("1", "cl"):
+            L += ["%s %s,%s" % (op, x, n) for x in R16 + R8 + ["%s %s" % (z, m) for z in ("byte", "word") for m in MEM]]
+    for op in ("push", "pop"):
+        L += ["%s %s" % (op, x) for x in R16 + SEG + ["word " + m for m in MEM]]
+    L += ["push cs"]
+    for g in SEG:
+        L += ["mov %s,%s" % (g, x) for x in R16 + MEM] + ["mov %s,%s" % (x, g) for x in R16 + MEM]
+    L += ["xchg ax,%s" % r for r in R16[1:]] + ["xchg %s,%s" % (m, r) for m in MEM for r in ("bx", "cl")]
+    for op in ("lea", "lds", "les"):
+        L += ["%s %s,%s" % (op, r, m) for r in R16 for m in MEM if m[1:4] not in ("es:", "cs:", "ss:")]
+    L += ["call ax", "call word [bx+2]", "call far [bx+2]", "jmp si", "jmp word [1234h]", "jmp far [di]"]
+    L += ["ret", "ret 4", "retf", "retf 6", "int 21h", "int3", "into", "iret", "aam", "aad", "xlatb",
+          "in al,12h", "in ax,12h", "in al,dx", "in ax,dx", "out 12h,al", "out 12h,ax", "out dx,al", "out dx,ax"]
+    L += "aaa aas cbw clc cld cli cmc cmpsb cmpsw cwd daa das hlt lahf lodsb lodsw movsb movsw nop popf pushf sahf scasb scasw stc std sti stosb stosw wait".split()
+    L += ["rep movsw", "rep stosb", "repe cmpsb", "repne scasb", "lock inc word [bx]"]
+    L += ["%s $+5" % j for j in "jo jno jb jae je jne jbe ja js jns jp jnp jl jge jle jg jcxz loop loope loopne".split()]
+    L += ["jmp $+5", "jmp $-100", "jmp $+1234h", "call $+100", "jmp 1234h:5678h", "call 1234h:5678h"]
+    return L
+
+
+labels = 0
+ATT = {     # Intel syntax gives these their 32-bit form, in 16-bit code too: written in AT&T's
+    "call far [bx+2]": "lcallw *2(%bx)", "jmp far [di]": "ljmpw *(%di)", "ret": "retw", "ret 4": "retw $4",
+    "retf": "lretw", "retf 6": "lretw $6", "call $+100": "CALL: callw CALL+100"}
+
+
+def to_clang(line):
+    """an instruction as clang's Intel syntax writes it"""
+    if line in ATT:
+        return ".att_syntax\n%s\n.intel_syntax noprefix" % ATT[line]
+    line = re.sub(r"\b([0-9][0-9A-Fa-f]*)h\b", lambda m: str(int(m[1], 16)), line)
+    line = re.sub(r"\[(\w\w):", r"\1:[", line)                 # [es:di] is es:[di]
+    line = re.sub(r"\b(byte|word)(?=\s+(\w\w:)?\[)", r"\1 ptr", line)
+    line = re.sub(r"\bfar\s+(?=\[)", "dword ptr ", line)
+    line = re.sub(r"^(\s*)(call|jmp)(\s+)(\d+):(\d+)", r"\1l\2\3\4, \5", line)
+    if "$" in line:
+        global labels
+        labels += 1
+        line = "L%d: %s" % (labels, line.replace("$", "L%d" % labels))
+    return line
+
+
+def clang86(text, name):
+    """clang's bytes for a list of instructions: (bytes or None, messages)"""
+    src, obj = os.path.join(TMP, name + ".s"), os.path.join(TMP, name + ".o")
+    with open(src, "w") as f:
+        f.write(".code16\n.intel_syntax noprefix\n" + text)
+    r = subprocess.run(["clang", "-target", "i386-unknown-linux-code16", "-c", src, "-o", obj], capture_output=True, text=True)
+    if r.returncode:
+        return None, r.stderr
+    d = open(obj, "rb").read()          # an ELF file: its section .text
+    shoff, = struct.unpack_from("<I", d, 32)
+    size, count, names = struct.unpack_from("<HHH", d, 46)
+    sec = [struct.unpack_from("<10I", d, shoff + i * size) for i in range(count)]
+    for x in sec:
+        at = sec[names][4] + x[0]
+        if d[at:d.index(b"\0", at)] == b".text":
+            return d[x[4]:x[4] + x[5]], ""
+    return None, "no .text"
+
+
+def check_i86():
+    if not shutil.which("clang"):
+        print("skip  8086 against clang: clang is not installed")
+        return
+    for l186 in (False, True):
+        L = i86_forms(l186)
+        what = "80186" if l186 else "8086"
+        opts = ["--cpu", "80186"] if l186 else []
+        text = "        org 0\n" + "".join("        %s\n" % l for l in L)
+        mine, msg = pk("8086", text, "i86_forms", opts)
+        ref, rmsg = clang86("".join(to_clang(l) + "\n" for l in L), "i86_forms")
+        detail = msg or rmsg
+        if mine is not None and ref is not None and mine != ref:    # the instructions that differ
+            bad = []
+            for l in L:
+                a, b = pk("8086", "        org 0\n        %s\n" % l, "one", opts)[0], clang86(to_clang(l) + "\n", "one")[0]
+                if a != b:
+                    bad.append("%s: %s, clang %s" % (l, a and a.hex(), b and b.hex()))
+                if len(bad) == 20:
+                    break
+            detail = "\n".join(bad)
+        report(mine is not None and mine == ref, "%s: %d instruction forms, as clang assembles them" % (what, len(L)), detail)
+        if not l186:
+            continue
+        refused = [l for l in L if pk("8086", "        org 0\n        %s\n" % l, "one")[0] is None]
+        report(len(refused) == len(L), "8086: refuses the %d forms that the 80186 adds" % len(L),
+               "accepts " + "; ".join(l for l in L if l not in refused)[:300])
+
+
 GOLDEN = [
     ("m68k", """        org     0
         move.l  d0,-(a6)
@@ -289,6 +410,33 @@ later:  .equ    $12
         .byte   1, "AB", later >> 4
         .text   "C"
 """, "B91200 B612 AD1200 D0FE 90FC D003 4CD908" + " 00" * 200 + " 60 D9083412 01414201 43"),
+    # sections: the data after the code, on its own addresses (the small model) or following
+    ("8086", """        org     100h
+        mov     bx,var
+        mov     ax,[tab+2]
+        section .data align=16 vstart=16
+var:    dw      5, code_end
+tab:    db      "AB", 0
+        section .text
+code_end:
+        ret
+        section .data
+        resb    2
+        dw      tab
+""", "BB1000 A11600 C3" + " 00" * 9 + " 0500 0601 414200 0000 1400"),
+    # a branch past 127 bytes: the opposite branch over a JMP; a jump back; a name known
+    # only later takes the long forms
+    ("8086", """        org     0
+        je      away
+        jmp     away
+        add     bx,later
+        mov     al,[bx+later]
+        resb    200
+away:   jmp     away
+        jmp     near $+3
+        ret
+later   equ     5
+""", "7503E9D300 E9D000 81C30500 8A870500" + " 00" * 200 + " EBFE E90000 C3"),
 ]
 
 # (target, source, a part of the message)
@@ -314,6 +462,16 @@ ERRORS = [
     ("6502", "        .org 0\n        inx $12\n", "does not take"),
     ("6502", "        .org 0\n        jmp nowhere\n", "undefined"),
     ("lh5801", "        .org $FFFF\n        .word 1\n", "too large"),
+    ("8086", "        org 0\n        mov [bx],5\n", "byte or word"),
+    ("8086", "        org 0\n        mov ax,bl\n", "different sizes"),
+    ("8086", "        org 0\n        mov ax,[cx]\n", "not an address"),
+    ("8086", "        org 0\n        mov al,300\n", "out of range"),
+    ("8086", "        org 0\n        mov cs,ax\n", "bad operands"),
+    ("8086", "        org 0\n        loop away\n        resb 200\naway:    ret\n", "out of range"),
+    ("8086", "        org 0\n        jmp short away\n        resb 200\naway:    ret\n", "out of range"),
+    ("8086", "        org 0\n        shl ax,3\n", "80186"),
+    ("8086", "        org 0\n        in al,300h\n", "port"),
+    ("8086", "        org 0\n        jmp nowhere\n", "undefined"),
     # never cut short: an operand, a name or a label past 255 characters, more than 64 items
     ("z80", "        org 0\n        defb 1+" + "1+" * 130 + "1\n", "operand is too long"),
     ("z80", "        org 0\n        defb " + ",".join(["1"] * 65) + "\n", "too many items"),
@@ -345,6 +503,7 @@ def check_golden():
 
 
 check_z80()
+check_i86()
 check_golden()
 print("asm_check: %s" % ("all passed" if not failed else "%d FAILED" % failed))
 sys.exit(1 if failed else 0)

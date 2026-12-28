@@ -25,6 +25,7 @@ Directives in the Forth source:
     \\ setup ...               a machine-specific setup command (only machines that have it)
     \\ cells 16                the test is only for processors with these cell widths (16, 24,
                               32; several separated by commas): skipped on the others
+    \\ family 8086            the test is only for the targets of this processor family
     \\ expect cells=24,32 ...  an expectation only for these cell widths, endian=big (or little)
                               only for that byte order, cpu=z80,lh5801 only for these
                               processors (a size, which depends on the code); several
@@ -107,6 +108,9 @@ def run_one(path, m, out, verbose):
         if k == "cells" and widths(v):      # only "cells 16,24": a comment may start with "cells"
             if m.cell_bits not in widths(v):
                 return None
+        elif k == "family":
+            if getattr(m, "family", None) != v:
+                return None
         elif k == "expect":
             try:
                 applies, qual, e = qualified(v, m)
@@ -132,7 +136,7 @@ def run_one(path, m, out, verbose):
         return run_eval(path, m, expects, opts, want_error, verbose)
     os.makedirs(out, exist_ok=True)
     asm = os.path.join(out, name + ".asm")
-    opts = ["--target", m.target] + with_env(opts)
+    opts = ([] if "--target" in opts else m.options) + with_env(opts)
     r = subprocess.run([machine.PKFORTH, *opts, path, "-o", asm], capture_output=True, text=True)
     if want_error:
         if not r.returncode:
@@ -256,7 +260,8 @@ def main(m=None, dirs=None, out=None):
         del argv[i:i + 2]
     m = m or machine.Z80Sim()
     dirs = dirs or [HERE]
-    out = out or os.path.join(BUILD, "tests")
+    if not out:                         # one folder for each machine and format: runs may overlap
+        out = os.path.join(BUILD, "tests", "-".join([getattr(m, "key", m.target)] + os.environ.get("PKFORTH_OPTS", "").replace("--", "").split()))
     args = [a for a in argv if not a.startswith("-")]
     verbose = "-v" in argv
     build_pkforth()

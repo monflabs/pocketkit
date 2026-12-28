@@ -549,7 +549,7 @@ static int falls_through(const char *s, const char *e)
 }
 
 static const char *const m68k_builtin[] = { "rt_exit", "rt_bsp", "rt_sp0", NULL };
-static const AsmSyntax m68k_syntax = { "dc.b", "dc.l", "dc.b", m68k_builtin, falls_through, "even", 0 };
+static const AsmSyntax m68k_syntax = { "dc.b", "dc.l", "dc.b", m68k_builtin, falls_through, "even", 0, NULL, NULL };
 
 static int m68k_generate(Program *p, Analysis *an, Buf *out)
 {

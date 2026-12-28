@@ -1,6 +1,6 @@
 /* asm.c - the assembler's engine (see asm.h): lines, labels, symbols, expressions, the
  * directives of each dialect, passes, the bytes, the listing. The processors are in
- * z80asm.c, m68kasm.c and lh5801asm.c. */
+ * z80asm.c, m68kasm.c, lh5801asm.c, m6502asm.c and i86asm.c. */
 #include "asm.h"
 #include <ctype.h>
 #include <stdarg.h>
@@ -19,6 +19,7 @@ typedef struct {
 
 typedef struct {
     unsigned long addr;
+    int data;                   /* of SECTION .data */
     VEC(unsigned char) d;
 } Chunk;
 
@@ -40,6 +41,11 @@ struct Asm {
     /* output */
     VEC(Chunk) chunks;
     int cur;
+    /* sections: the chunks where .text and .data go on (data_at -1: no .data yet), what
+       SECTION .data asked for, and where the code ended in the last pass */
+    int text_at, data_at;
+    unsigned long data_align, text_end;
+    long long data_vstart;      /* -1: the data's addresses follow the code's */
     unsigned long stmt_pc;
     int msfirst;                /* TASM's .MSFIRST: .WORD high byte first */
     VEC(unsigned long) relocs;
@@ -70,6 +76,9 @@ static void trim(char *s)
     while (s[i] == ' ' || s[i] == '\t') i++;
     if (i) memmove(s, s + i, n - i + 1);
 }
+
+/* the dialects that share Zilog's way: colons after labels, 0FFh, $ for here, precedence */
+static int zilog_like(const Asm *a) { return a->cpu->dialect == DIALECT_ZILOG || a->cpu->dialect == DIALECT_INTEL; }
 
 /* the length of a quoted item starting at p (p[0] is the quote), 0 if it is no quote:
  * "..." always; '...' in Motorola's syntax (with '' inside); elsewhere only 'c' */
@@ -168,6 +177,8 @@ const AsmCpu *asm_cpu_for(const char *cpu)
     if (!strcmp(cpu, "z80")) return &asm_cpu_z80;
     if (!strcmp(cpu, "ez80")) return &asm_cpu_ez80;
     if (!strcmp(cpu, "6502")) return &asm_cpu_6502;
+    if (!strcmp(cpu, "8086")) return &asm_cpu_8086;
+    if (!strcmp(cpu, "80186")) return &asm_cpu_80186;
     return NULL;
 }
 
@@ -292,7 +303,7 @@ static AVal ep_atom(EP *e)
         e->p = p + n;
         return mk(v, 0);
     }
-    if ((*p == '$' && d != DIALECT_MOTOROLA) || (*p == '*' && d != DIALECT_ZILOG)) {   /* here */
+    if ((*p == '$' && d != DIALECT_MOTOROLA) || (*p == '*' && !zilog_like(a))) {   /* here */
         e->p = p + 1;
         return mk((long long)a->stmt_pc, 1);
     }
@@ -303,7 +314,7 @@ static AVal ep_atom(EP *e)
         e->p = p + n;
         return mk(v, 0);
     }
-    if (*p == '@' && d != DIALECT_ZILOG && p[1] >= '0' && p[1] <= '7') {
+    if (*p == '@' && !zilog_like(a) && p[1] >= '0' && p[1] <= '7') {
         size_t n = 1;
         while (p[n] >= '0' && p[n] <= '7') n++;
         parse_digits(p + 1, n - 1, 8, &v);
@@ -314,7 +325,7 @@ static AVal ep_atom(EP *e)
         size_t n = 0;
         int ok;
         char last;
-        if (p[0] == '0' && (p[1] == 'x' || p[1] == 'X') && d == DIALECT_ZILOG) {
+        if (p[0] == '0' && (p[1] == 'x' || p[1] == 'X') && zilog_like(a)) {
             n = 2;
             while (isxdigit((unsigned char)p[n])) n++;
             ok = parse_digits(p + 2, n - 2, 16, &v);
@@ -495,6 +506,47 @@ static void set_org(Asm *a, unsigned long addr)
     c.addr = addr;
     VEC_PUSH(a->chunks, c);
     a->cur = a->chunks.n - 1;
+    a->text_at = a->cur;
+}
+
+/* the start of .data, for a code that ends at end: aligned; its place in the file */
+static unsigned long data_place(const Asm *a, unsigned long end)
+{
+    return a->data_align > 1 ? (end + a->data_align - 1) / a->data_align * a->data_align : end;
+}
+
+/* SECTION NAME [align=N] [vstart=ADDR] (NASM's words) */
+static void section(Asm *a, const char *ops)
+{
+    char w[ASM_MAX_TEXT + 1];
+    const char *p = skip_sp(ops);
+    int data = 0, first = 1;
+    while (*p) {
+        size_t n = 0;
+        while (p[n] && !isspace((unsigned char)p[n])) n++;
+        if (n > ASM_MAX_TEXT) { asm_error(a, "an operand is too long"); return; }
+        memcpy(w, p, n);
+        w[n] = 0;
+        p = skip_sp(p + n);
+        if (first) {
+            data = !strcmp(w, ".data");
+            if (!data && strcmp(w, ".text")) { asm_error(a, "SECTION .text or .data"); return; }
+            first = 0;
+        } else if (data && !strncmp(w, "align=", 6)) a->data_align = (unsigned long)asm_expr(a, w + 6).v;
+        else if (data && !strncmp(w, "vstart=", 7)) a->data_vstart = asm_expr(a, w + 7).v;
+        else { asm_error(a, "SECTION: align=N and vstart=ADDR, for .data: %s", w); return; }
+    }
+    if (first) { asm_error(a, "SECTION .text or .data"); return; }
+    if (!data) { a->cur = a->text_at; return; }
+    if (a->data_at < 0) {
+        Chunk c;
+        memset(&c, 0, sizeof c);
+        c.data = 1;
+        c.addr = a->data_vstart >= 0 ? (unsigned long)a->data_vstart : data_place(a, a->text_end);
+        VEC_PUSH(a->chunks, c);
+        a->data_at = a->chunks.n - 1;
+    }
+    a->cur = a->data_at;
 }
 
 int asm_stmt(Asm *a) { return a->stmt; }
@@ -599,6 +651,7 @@ static int directive(Asm *a, const char *mn, const char *ops)
     const char *m = (d == DIALECT_TASM && mn[0] == '.') ? mn + 1 : mn;
     if (!strcmp(m, "ORG") || (d == DIALECT_ZILOG && !strcmp(mn, ".ORG"))) {
         AVal v = asm_expr(a, ops);
+        if (cur(a)->data) { asm_error(a, "ORG in SECTION .data"); return 1; }
         set_org(a, (unsigned long)v.v);
         return 1;
     }
@@ -618,6 +671,12 @@ static int directive(Asm *a, const char *mn, const char *ops)
             return 1;
         }
         return 0;
+    }
+    if (d == DIALECT_INTEL) {
+        if (!strcmp(mn, "DB")) { data(a, ops, 1, 1); return 1; }
+        if (!strcmp(mn, "DW")) { data(a, ops, 2, 0); return 1; }
+        if (!strcmp(mn, "SECTION") || !strcmp(mn, "SEGMENT")) { section(a, ops); return 1; }
+        return 0;                                           /* RESB, BITS, CPU: i86asm.c */
     }
     if (d == DIALECT_MOTOROLA) {
         if (!strcmp(mn, "DC.B")) { data(a, ops, 1, 1); return 1; }
@@ -657,14 +716,13 @@ static void statement(Asm *a, char *s)
     char label[ASM_MAX_TEXT + 1] = "", mn[64];
     const char *p = s;
     size_t n = 0;
-    AsmDialect d = a->cpu->dialect;
     a->stmt_pc = asm_here(a);
     /* a label: an identifier in column 1 (Motorola, TASM: with or without its colon), or an
      * identifier followed by a colon */
     if (isalpha((unsigned char)*p) || *p == '_') {
         while (id_char((unsigned char)p[n])) n++;
         if (n > ASM_MAX_TEXT) { asm_error(a, "a label is too long (more than %d characters)", ASM_MAX_TEXT); return; }
-        if (p[n] == ':' || d != DIALECT_ZILOG) {
+        if (p[n] == ':' || !zilog_like(a)) {
             memcpy(label, p, n);
             label[n] = 0;
             p += n;
@@ -717,7 +775,7 @@ static void statement(Asm *a, char *s)
 static void statement_body(Asm *a, const char *label, const char *mn, char *ops)
 {
     {
-        if (!strcmp(mn, "=") || !strcmp(mn, "EQU") || !strcmp(mn, ".EQU") || (a->cpu->dialect != DIALECT_ZILOG && !strcmp(mn, "SET")) || !strcmp(mn, ".SET")) {
+        if (!strcmp(mn, "=") || !strcmp(mn, "EQU") || !strcmp(mn, ".EQU") || (!zilog_like(a) && !strcmp(mn, "SET")) || !strcmp(mn, ".SET")) {
             if (!*label) { asm_error(a, "%s needs a name", mn); return; }
             define(a, label, asm_expr(a, ops));
             return;
@@ -750,6 +808,10 @@ static void run_pass(Asm *a, char **lines, int nlines, Buf *list)
     memset(&c, 0, sizeof c);
     VEC_PUSH(a->chunks, c);
     a->cur = 0;
+    a->text_at = 0;
+    a->data_at = -1;
+    a->data_align = 1;
+    a->data_vstart = -1;
     a->stmt = 0;
     a->stop = 0;
     a->msfirst = 0;
@@ -806,6 +868,18 @@ static void run_pass(Asm *a, char **lines, int nlines, Buf *list)
         }
         free(buf);
     }
+    {   /* the data comes after the code: its addresses change with the code's size */
+        Chunk *t = &a->chunks.a[a->text_at];
+        unsigned long end = t->addr + (unsigned long)t->d.n;
+        if (a->data_at >= 0 && a->data_vstart < 0 && end != a->text_end) {
+            a->changed = 1;
+            if (a->final) asm_error(a, "the code's size changed in the last pass");
+        }
+        a->text_end = end;
+        if (a->data_at >= 0 && a->data_vstart >= 0) {       /* its place in the image */
+            a->chunks.a[a->data_at].addr = data_place(a, end);
+        }
+    }
     if (!a->final && a->cpu->end_pass) a->cpu->end_pass(a);
 }
 
@@ -837,7 +911,8 @@ int asm_run(const AsmCpu *cpu, const char *name, const char *text, int listing, 
         if (a.final) {      /* a program past the end of memory: only that error */
             for (i = 0; i < a.chunks.n; i++) {
                 Chunk *c = &a.chunks.a[i];
-                if (c->d.n && c->addr + (unsigned long)c->d.n - 1 > cpu->addr_max) {
+                unsigned long at = c->data && a.data_vstart >= 0 ? (unsigned long)a.data_vstart : c->addr;
+                if (c->d.n && at + (unsigned long)c->d.n - 1 > cpu->addr_max) {
                     fprintf(stderr, "%s: program too large: it passes %lXh, the end of the %s's memory\n", name, cpu->addr_max, cpu->name);
                     a.errors++;
                     break;

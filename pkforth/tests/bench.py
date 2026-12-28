@@ -35,7 +35,7 @@ def compile_run(m, name, src, main, opts, out):
     fs = os.path.join(out, name + ".fs")
     asm = os.path.join(out, name + ".asm")
     open(fs, "w").write(src + "\n: MAIN %s ;\n" % main)
-    r = subprocess.run([machine.PKFORTH, "--target", m.target, *opts, fs, "-o", asm],
+    r = subprocess.run([machine.PKFORTH, *m.options, *opts, fs, "-o", asm],
                        capture_output=True, text=True)
     if r.returncode:
         sys.exit(r.stderr)

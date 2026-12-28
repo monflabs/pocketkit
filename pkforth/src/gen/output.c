@@ -117,10 +117,16 @@ const char *gen_word_label(Gen *g, Word *w)
     return w->label;
 }
 
+const char *gen_defer_label(Gen *g, Word *w)
+{
+    if (!w->cell_label) w->cell_label = unique_label(g, "d_", w->name);
+    return w->cell_label;
+}
+
 const char *gen_area_label(Gen *g, DataArea *d)
 {
     if (!d->owner) return "forth_data";
-    if (d->owner->kind == W_DEFER) return gen_word_label(g, d->owner);
+    if (d->owner->kind == W_DEFER) return cpu->defer_oplen ? gen_word_label(g, d->owner) : gen_defer_label(g, d->owner);
     if (!d->owner->label) d->owner->label = unique_label(g, "v_", d->owner->name);
     return d->owner->label;
 }
@@ -394,6 +400,7 @@ void gen_data(Gen *g)
 {
     Program *p = g->p;
     int i;
+    if (g->syn->data_section) gen_ins(g, "%s", g->syn->data_section);
     for (i = 0; i < g->an->areas.n; i++) {
         DataArea *d = &g->an->areas.a[i];
         int o, run;
@@ -415,11 +422,13 @@ void gen_data(Gen *g)
         }
         if (o > run) emit_bytes(g, p->dmem + run, o - run);
     }
+    if (g->syn->code_section) gen_ins(g, "%s", g->syn->code_section);
 }
 
 void gen_strings(Gen *g)
 {
     int i;
+    if (g->syn->data_section) gen_ins(g, "%s", g->syn->data_section);
     for (i = 0; i < g->p->syms.n; i++) {
         Sym *s = g->p->syms.a[i];
         int j, inq = 0, col = 0;
@@ -442,4 +451,5 @@ void gen_strings(Gen *g)
         buf_putc(&g->o, '\n');
     }
     if (g->syn->align_dir) gen_ins(g, "%s", g->syn->align_dir);
+    if (g->syn->code_section) gen_ins(g, "%s", g->syn->code_section);
 }

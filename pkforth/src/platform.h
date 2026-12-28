@@ -3,7 +3,8 @@
  * A machine runs on one processor (cpu.h), which sets the cell size and picks the back end.
  * What depends on the machine itself is collected in one Platform entry: the start and exit
  * code, the BREAK-key test, fixed buffer addresses, and the runtime modules that use the ROM
- * or the hardware (EMIT and its cursor). The processor's shared modules are in rt/<cpu>/,
+ * or the hardware (EMIT and its cursor). The processor's shared modules are in rt/<cpu>/
+ * (<cpu>: the name of its family),
  * the machine's own in rt/<cpu>/targets/<name>/. */
 #ifndef PLATFORM_H
 #define PLATFORM_H
@@ -27,6 +28,8 @@ typedef struct Platform {
                                        NULL: no BREAK key (as --no-break) */
     int zero_page;                  /* 6502: the first of the zero-page bytes the program uses
                                        (an even address); 0 on the other processors */
+    int model;                      /* 8086: the default of --model, MODEL_TINY or MODEL_SMALL
+                                       (ir.h); 0 on the other processors */
 } Platform;
 /* Found by name among the embedded files, so a new machine needs no registration:
  *   its runtime modules     rt/<cpu>/targets/<name>/, .asm    platform_rt()
@@ -36,7 +39,7 @@ typedef struct Platform {
 extern const Platform *const platforms[];      /* NULL-terminated; the first one is the default */
 
 const Platform *platform_find(const char *name);   /* NULL if unknown (case-insensitive) */
-const EmbeddedDir *cpu_rt(const Cpu *c);            /* rt/<cpu>/: the processor's shared modules */
+const EmbeddedDir *cpu_rt(const Cpu *c);            /* rt/<cpu>/: the modules its family shares */
 const EmbeddedDir *platform_rt(const Platform *pl); /* rt/<cpu>/targets/<name>/ */
 const EmbeddedFile *platform_lib(const Platform *pl);   /* lib/targets/<name>/prelude.fs, or NULL */
 

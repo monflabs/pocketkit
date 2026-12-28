@@ -93,7 +93,7 @@ typedef enum {
     W_CREATE,   /* VARIABLE / CREATE / BUFFER: (val = data address; does = DOES> word or NULL) */
     W_VALUE,    /* VALUE (val = address of the cell) */
     W_2VALUE,   /* 2VALUE */
-    W_DEFER,    /* DEFER (val = address of the 3-byte "jp target" stub) */
+    W_DEFER,    /* DEFER (val = address of its jump, then its action's address: cpu.h) */
     W_SPECIAL,  /* compiler word handled by the front end (IF, :, CREATE, ...) */
     W_CODE      /* a CODE ... END-CODE block (code, code_in, code_out): called (I_CALL) from the
                    word that holds it, its text is put in place of the call; or global code */
@@ -115,6 +115,7 @@ typedef struct Word {
     Loc loc;
     /* filled by the analyser and the back end */
     char *label;            /* asm label */
+    char *cell_label;       /* W_DEFER: the label of its cell, when the word's is code apart from it */
     int reachable;
     int xt_taken;           /* used through ' ['] IS DEFER, so it must exist as a callable word */
     int recursive;          /* part of a call-graph cycle (may be re-entered) */
@@ -141,6 +142,12 @@ enum {
 #define FMODE_CELLS(m) ((m) == FM_F64 || (m) == FM_F64S ? 4 : 2)
 #define FMODE_STACK(m) ((m) == FM_F32S || (m) == FM_F64S)
 
+/* --model, on the 8086 family: where the code and the data are */
+enum {
+    MODEL_TINY,     /* in one segment of 64 KB */
+    MODEL_SMALL     /* in a segment each */
+};
+
 /* ---- the whole program ---- */
 typedef struct {
     VEC(Word *) words;      /* every word ever defined, in definition order */
@@ -163,6 +170,7 @@ typedef struct {
     int fmode;              /* --float: FM_F32, FM_F32S or FM_BCD */
     int fstack;             /* --fstack: numbers on the float stack (--float f32-stack or bcd) */
     const struct Platform *plat;    /* --target (platform.h) */
+    int model;              /* --model: MODEL_TINY or MODEL_SMALL (8086) */
     int listing;
 } Program;
 

@@ -248,7 +248,7 @@ def convert(src_lines, fname):
 
 
 def pkforth(args):
-    return subprocess.run([PKFORTH, "--target", MACHINE.target] + args, capture_output=True, text=True, errors="replace")
+    return subprocess.run([PKFORTH, *MACHINE.options] + args, capture_output=True, text=True, errors="replace")
 
 
 def def_range(lines, idx):
@@ -510,7 +510,7 @@ def main(m=None, out=None):
     args = sys.argv[1:]
     if "--target" in args:             # on another of pkforth's machines
         MACHINE = machine.for_target(args[args.index("--target") + 1])
-        OUT = os.path.join(OUT, MACHINE.target)
+        OUT = os.path.join(OUT, MACHINE.key)
     if "--cpu" in args:
         CPU = args[args.index("--cpu") + 1]
         if CPU not in machine.Evaluator.CPUS:

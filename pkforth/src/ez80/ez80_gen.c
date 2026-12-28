@@ -548,7 +548,7 @@ static int falls_through(const char *s, const char *e)
 }
 
 static const char *const ez80_builtin[] = { "rt_exit", "rt_bsp", "rt_sp0", NULL };
-static const AsmSyntax ez80_syntax = { "defb", "dw24", "defm", ez80_builtin, falls_through, NULL, 0 };
+static const AsmSyntax ez80_syntax = { "defb", "dw24", "defm", ez80_builtin, falls_through, NULL, 0, NULL, NULL };
 
 static int ez80_generate(Program *p, Analysis *an, Buf *out)
 {

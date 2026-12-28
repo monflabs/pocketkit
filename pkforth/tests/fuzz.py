@@ -186,7 +186,7 @@ def run_case(src, idx, m, check=None, out=OUT):
     os.makedirs(out, exist_ok=True)
     fs = os.path.join(out, "f%d.fs" % idx)
     open(fs, "w").write(src)
-    r = subprocess.run([machine.PKFORTH, "--target", m.target, "--run",
+    r = subprocess.run([machine.PKFORTH, *m.options, "--run",
                         "--dump", "%Xh" % m.pad, str(NRES * m.cell_bits // 8), fs], capture_output=True, text=True)
     if r.returncode:
         return "host: " + r.stderr.strip()
@@ -196,7 +196,7 @@ def run_case(src, idx, m, check=None, out=OUT):
         if err:
             return err
     asm = os.path.join(out, "f%d.asm" % idx)
-    r = subprocess.run([machine.PKFORTH, "--target", m.target, "--no-break",
+    r = subprocess.run([machine.PKFORTH, *m.options, "--no-break",
                         *os.environ.get("PKFORTH_OPTS", "").split(), fs, "-o", asm], capture_output=True, text=True)
     if r.returncode:
         return "compile: " + r.stderr.strip()
@@ -221,7 +221,7 @@ def main(m=None, check=None, standard_only=False, out=OUT):
         m = machine.for_target(argv[i + 1])
         if m.pad is None:
             sys.exit("fuzz: %s has no fixed PAD for the results" % m.name)
-        out = os.path.join(out, m.target)
+        out = os.path.join(out, m.key)
         del argv[i:i + 2]
     m = m or machine.Z80Sim()
     WIDE = m.cell_bits > 16

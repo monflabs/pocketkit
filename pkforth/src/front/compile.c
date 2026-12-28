@@ -185,6 +185,15 @@ static void compile_prim(Compiler *c, Prim p)
     }
 }
 
+/* the execution token of a DEFER on the stack: the address of its action's cell, after its
+ * jump ("jp xt"), or apart from it */
+static void compile_defer_cell(Compiler *c)
+{
+    if (!cpu->defer_oplen) { emit_prim(c, P_DEFERCELL); return; }
+    compile_lit(c, val_num(cpu->defer_oplen));
+    emit_prim(c, P_PLUS);
+}
+
 /* Append a reference to w (its compilation semantics for a non-immediate word). */
 void compile_ref(Compiler *c, Word *w)
 {
@@ -204,8 +213,8 @@ void compile_ref(Compiler *c, Word *w)
     case W_SPECIAL:
         if (w->special == S_UNSUPPORTED) diag_error(c->loc, "%s is an interpreter word: not available in compiled code", w->name);
         else if (w->special == S_ABORT) { compile_lit(c, val_num(-1)); emit_prim(c, P_THROW); }
-        else if (w->special == S_DEFERSTORE || w->special == S_DEFERFETCH) {    /* the DEFER's stub is "jp xt" */
-            compile_lit(c, val_num(cpu->defer_oplen)); emit_prim(c, P_PLUS);
+        else if (w->special == S_DEFERSTORE || w->special == S_DEFERFETCH) {
+            compile_defer_cell(c);
             emit_prim(c, w->special == S_DEFERSTORE ? P_STORE : P_FETCH);
         }
         else emit(c, I_SPECIAL)->a = w->special;     /* runs when the definition is executed (at compile time) */
@@ -278,6 +287,7 @@ static int word_defined(Compiler *c)
     if (w && w->kind == W_PRIM && (prim_info[w->prim].flags & PF_MACHINE)
         && !platform_provides(c->p->plat, prim_needs(w->prim)))
         return 0;
+    if (w && w->kind == W_PRIM && (prim_info[w->prim].flags & PF_SEGMENTS) && !cpu->segments) return 0;
     return w != NULL;
 }
 
@@ -720,9 +730,9 @@ void special_run(Compiler *c, Special s, int compiling)
         if (c->state) { compile_lit(c, v); emit_prim(c, s == S_IS ? P_STORE : P_FETCH); }
         else { ds_push(c, v); eval_prim(c, s == S_IS ? P_STORE : P_FETCH); }
         break;
-    case S_DEFERSTORE: case S_DEFERFETCH:     /* ( xt2 xt1 -- ) / ( xt1 -- xt2 ): the stub is "jp xt" */
+    case S_DEFERSTORE: case S_DEFERFETCH:     /* ( xt2 xt1 -- ) / ( xt1 -- xt2 ) */
         if (compiling) {
-            compile_lit(c, val_num(cpu->defer_oplen)); emit_prim(c, P_PLUS); emit_prim(c, s == S_DEFERSTORE ? P_STORE : P_FETCH);
+            compile_defer_cell(c); emit_prim(c, s == S_DEFERSTORE ? P_STORE : P_FETCH);
         } else {
             v = ds_pop(c);                        /* the xt of a DEFER: use its action cell */
             if (!v.sym || v.sym->kind != SYM_WORD || v.sym->word->kind != W_DEFER)

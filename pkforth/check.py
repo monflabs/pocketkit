@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run pkforth's tests, on its own emulators (z80sim for --target z80, ez80sim for --target
 ez80 and ti84ce, m68ksim for --target m68k and ti92p, lh5801sim for --target lh5801 and
-pc1500, m6502sim for --target 6502 and c64), and in its compile-time evaluator with
+pc1500, m6502sim for --target 6502 and c64, i86sim for --target 8086), and in its compile-time evaluator with
 other cell sizes (--cpu eval24, eval32).
 
     python3 pkforth/check.py            # every test: test files, fuzzer, Forth 2012 suite
@@ -23,16 +23,21 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import build  # noqa: E402
 
-# the test files also run on the eZ80, the 68000, the LH5801, the 6502 and in the evaluator with 24- and 32-bit cells
+# the test files also run on the eZ80, the 68000, the LH5801, the 6502, the 8086 family
+# (both levels, both memory models: tests/machine.py) and in the evaluator with 24- and 32-bit cells
 # (--cpu), and so does the Forth 2012 suite in the full run
 QUICK = [["tests/run_tests.py"], ["tests/run_tests.py", "--target", "ez80"], ["tests/run_tests.py", "--target", "ti84ce"],
          ["tests/run_tests.py", "--target", "m68k"], ["tests/run_tests.py", "--target", "ti92p"],
          ["tests/run_tests.py", "--target", "lh5801"], ["tests/run_tests.py", "--target", "pc1500"],
          ["tests/run_tests.py", "--target", "6502"], ["tests/run_tests.py", "--target", "c64"],
+         ["tests/run_tests.py", "--target", "8086"], ["tests/run_tests.py", "--target", "8086-small"],
+         ["tests/run_tests.py", "--target", "80186"], ["tests/run_tests.py", "--target", "80186-small"],
          ["tests/run_tests.py", "--cpu", "eval24"], ["tests/run_tests.py", "--cpu", "eval32"],
          ["tests/run_tests.py", "--float", "f32-stack"], ["tests/run_tests.py", "--float", "f32-stack", "--target", "m68k"],
          ["tests/run_tests.py", "--float", "f64"], ["tests/run_tests.py", "--float", "f64-stack", "--target", "lh5801"],
          ["tests/run_tests.py", "--float", "f64", "--target", "6502"],
+         ["tests/run_tests.py", "--float", "f64", "--target", "8086-small"],
+         ["tests/run_tests.py", "--float", "f32-stack", "--target", "80186"],
          ["tests/run_tests.py", "--float", "f64", "--cpu", "eval24", "float"],
          ["tests/linking.py"], ["tests/include.py"], ["tests/asm_check.py"], ["tests/long_text.py"], ["tests/doc_examples.py"], ["tests/fmath/fmath_check.py"], ["tests/fconv.py"],
          ["tests/fops.py", "200"], ["tests/fops.py", "200", "1", "--target", "m68k"],
@@ -40,10 +45,21 @@ QUICK = [["tests/run_tests.py"], ["tests/run_tests.py", "--target", "ez80"], ["t
          ["tests/fops.py", "100", "1", "--target", "6502"], ["tests/f64ops.py", "100", "1", "--target", "6502"],
          ["tests/f64ops.py", "100", "1"], ["tests/f64ops.py", "100", "1", "--target", "m68k"],
          ["tests/f64ops.py", "100", "1", "--cpu", "eval24"],
-         ["tests/fops.py", "100", "1", "--stack"], ["tests/fops.py", "100", "1", "--target", "lh5801", "--stack"]]
+         ["tests/fops.py", "100", "1", "--stack"], ["tests/fops.py", "100", "1", "--target", "lh5801", "--stack"],
+         ["tests/fops.py", "200", "1", "--target", "8086"], ["tests/f64ops.py", "100", "1", "--target", "80186-small"]]
 FULL = QUICK + [["tests/fuzz.py", "300", "1"], ["tests/fuzz.py", "300", "1", "--target", "ez80"],
                 ["tests/fuzz.py", "300", "1", "--target", "m68k"], ["tests/fuzz.py", "300", "1", "--target", "lh5801"],
                 ["tests/fuzz.py", "300", "1", "--target", "6502"], ["tests/fuzz.py", "100", "2", "--target", "c64"],
+                ["tests/fuzz.py", "300", "1", "--target", "8086"], ["tests/fuzz.py", "300", "2", "--target", "80186-small"],
+                ["tests/ffuzz.py", "100", "1", "--target", "8086-small"], ["tests/ffuzz.py", "100", "2", "--target", "80186"],
+                ["tests/fops.py", "400", "2", "--target", "80186-small"], ["tests/fops.py", "300", "2", "--target", "8086-small", "--stack"],
+                ["tests/fconv.py", "300", "2", "--target", "8086"], ["tests/fconv.py", "300", "3", "--target", "80186-small"],
+                ["tests/f64ops.py", "400", "2", "--target", "8086"], ["tests/f64ops.py", "100", "2", "--target", "80186", "--stack"],
+                ["tests/suite.py", "--target", "8086"], ["tests/suite.py", "--target", "8086-small"],
+                ["tests/suite.py", "--target", "80186"], ["tests/suite.py", "--target", "80186-small"],
+                ["tests/run_tests.py", "--float", "f64", "--target", "80186"],
+                ["tests/run_tests.py", "--float", "f64-stack", "--target", "8086"],
+                ["tests/run_tests.py", "--float", "f32-stack", "--target", "8086-small"],
                 ["tests/ffuzz.py", "100", "1"], ["tests/ffuzz.py", "100", "1", "--target", "m68k"],
                 ["tests/ffuzz.py", "100", "1", "--target", "ez80"], ["tests/ffuzz.py", "30", "1", "--target", "ti84ce"],
                 ["tests/ffuzz.py", "100", "1", "--target", "lh5801"], ["tests/ffuzz.py", "100", "1", "--target", "6502"],
@@ -77,7 +93,9 @@ FULL = QUICK + [["tests/fuzz.py", "300", "1"], ["tests/fuzz.py", "300", "1", "--
                 ["tests/fops.py", "300", "2", "--target", "ez80", "--stack"],
                 ["tests/fops.py", "300", "2", "--target", "m68k", "--stack"],
                 ["tests/f64ops.py", "100", "2", "--stack"], ["tests/f64ops.py", "100", "2", "--target", "m68k", "--stack"],
-                ["tests/bench.py"], ["tests/bench.py", "--target", "6502"], ["tests/portable.py"], ["tests/sanitize.py"], ["tests/ez80check/ez80check.py"]]
+                ["tests/bench.py"], ["tests/bench.py", "--target", "6502"], ["tests/bench.py", "--target", "8086"],
+                ["tests/portable.py"], ["tests/sanitize.py"], ["tests/ez80check/ez80check.py"],
+                ["tests/i86check/i86check.py"]]
 
 
 def run_steps(base, steps):
@@ -100,6 +118,7 @@ def main(quick=False):
     build.ensure_m68ksim()
     build.ensure_lh5801sim()
     build.ensure_m6502sim()
+    build.ensure_i86sim()
     return run_steps(HERE, QUICK if quick else FULL)
 
 

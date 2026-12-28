@@ -70,11 +70,11 @@ def assemble(asm, incdirs=(), cpu=None):
     return binf
 
 
-def pkasm(asm, target, ext=".bin", name=None):
+def pkasm(asm, target, ext=".bin", name=None, options=()):
     """Assemble asm with pkforth's own assembler, for target's processor, into a file next to
     it (.bin, or .8xp, .9xz, .prg); returns its path."""
     out = os.path.splitext(asm)[0] + ext
-    r = subprocess.run([PKFORTH, "--target", target, asm, "-o", out, *(["--name", name] if name else [])], capture_output=True, text=True)
+    r = subprocess.run([PKFORTH, "--target", target, *options, asm, "-o", out, *(["--name", name] if name else [])], capture_output=True, text=True)
     if r.returncode:
         raise RuntimeError("assembly failed:\n" + r.stdout + r.stderr)
     return out
@@ -106,6 +106,18 @@ class Machine:
     floats = True               # False: its back end has no floating point yet
     pad = 0
     max_bin = 0
+    cpu_option = model = None   # pkforth's --cpu and --model, on the 8086 family
+
+    @property
+    def options(self):
+        """pkforth's options that compile for it"""
+        return ["--target", self.target, *(["--cpu", self.cpu_option] if self.cpu_option else []),
+                *(["--model", self.model] if self.model else [])]
+
+    @property
+    def key(self):
+        """a name for it in a file name: the target, and what else the options choose"""
+        return "-".join(x for x in (self.target, self.cpu_option, self.model) if x)
 
     def run(self, asm, dumps=(), setup=(), max_states=None):
         raise NotImplementedError
@@ -286,7 +298,50 @@ class C64Sim(M6502Sim):
         return pkasm(asm, self.target, ".prg")
 
 
-MACHINES = {"z80": Z80Sim, "ez80": EZ80Sim, "ti84ce": TI84CESim, "m68k": M68kSim, "ti92p": TI92PSim, "lh5801": LH5801Sim, "pc1500": PC1500Sim, "6502": M6502Sim, "c64": C64Sim}     # pkforth's own machines, by --target
+class I86Sim(Z80Sim):
+    """pkforth's plain 8086 machine: 1 MB of RAM, console on port 1 (tools/i86sim.c), which stops
+    at an instruction the processor does not have. 16-bit cells, low byte first; time in the
+    8086's cycles. The code and the data are in one segment (--model tiny)."""
+    name = "i86sim"
+    target = "8086"
+    cpu = family = "8086"
+    model = "tiny"
+    pad = 0xF000
+    max_bin = 0xE800            # 0100h up to the data stack, which grows down from F000h
+
+    def __init__(self):
+        build.ensure_i86sim()
+
+    def sim(self):
+        return build.I86SIM
+
+
+class I86SmallSim(I86Sim):
+    """the same with the data in a segment of its own (--model small)"""
+    name = "i86sim, small model"
+    model = "small"
+
+
+class I186Sim(I86Sim):
+    """an 80186: its instructions are used (--cpu 80186)"""
+    name = "i86sim --cpu 80186"
+    cpu = "80186"
+    cpu_option = "80186"
+    sim_args = ("--cpu", "80186")
+
+    def assemble(self, asm):
+        return pkasm(asm, self.target, options=("--cpu", "80186"))
+
+
+class I186SmallSim(I186Sim):
+    """the same with the data in a segment of its own (--model small)"""
+    name = "i86sim --cpu 80186, small model"
+    model = "small"
+
+
+MACHINES = {"z80": Z80Sim, "ez80": EZ80Sim, "ti84ce": TI84CESim, "m68k": M68kSim, "ti92p": TI92PSim, "lh5801": LH5801Sim, "pc1500": PC1500Sim, "6502": M6502Sim, "c64": C64Sim,
+            "8086": I86Sim, "8086-small": I86SmallSim, "80186": I186Sim, "80186-small": I186SmallSim}     # pkforth's own machines, by --target
+                                # (the 8086's: its two levels and its two memory models)
 
 
 def for_target(target):
@@ -302,7 +357,7 @@ class Evaluator(Machine):
     code: no memory dumps, sizes, screen or ports."""
     target = "z80"              # the platform whose prelude is compiled
     evaluates = True
-    CPUS = {"z80": (16, False), "ez80": (24, False), "m68k": (32, True), "lh5801": (16, True), "6502": (16, False), "eval24": (24, False), "eval32": (32, True)}   # src/cpu.c
+    CPUS = {"z80": (16, False), "ez80": (24, False), "m68k": (32, True), "lh5801": (16, True), "6502": (16, False), "8086": (16, False), "80186": (16, False), "eval24": (24, False), "eval32": (32, True)}   # src/cpu.c
 
     def __init__(self, cpu="eval32"):
         if cpu not in self.CPUS:

@@ -311,7 +311,7 @@ def main():
             res = m.run_source(fs, ["--float", fl])
         else:
             asm = os.path.join(OUT, name + ".asm")
-            r = subprocess.run([machine.PKFORTH, "--target", m.target, "--float", fl, "--no-break", "-o", asm, fs],
+            r = subprocess.run([machine.PKFORTH, *m.options, "--float", fl, "--no-break", "-o", asm, fs],
                                capture_output=True, text=True)
             if r.returncode:
                 print("%s: compile: %s" % (op, r.stderr.strip()))

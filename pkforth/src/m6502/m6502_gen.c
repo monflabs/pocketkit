@@ -1023,7 +1023,7 @@ static int falls_through(const char *s, const char *e)
 }
 
 static const char *const s_builtin[] = { "rt_exit", "rt_bsp", "rt_sp0", NULL };
-static const AsmSyntax s_syntax = { ".byte", ".word", ".byte", s_builtin, falls_through, NULL, 32 };
+static const AsmSyntax s_syntax = { ".byte", ".word", ".byte", s_builtin, falls_through, NULL, 32, NULL, NULL };
 
 /* the zero page: name, bytes, what it is */
 static const struct { const char *name; int size; const char *what; } ZP[] = {

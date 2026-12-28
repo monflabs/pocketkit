@@ -47,9 +47,13 @@ static void usage(void)
           "  --dump-ir        print the IR of every compiled word to stderr\n"
           "  --run            run the entry word in the compiler's evaluator (output to stdout)\n"
           "  --dump ADDR LEN  with --run: print LEN bytes of memory from ADDR in hex afterwards\n"
-          "  --cpu NAME       with --run: evaluate with that processor's cells instead of the target's:\n"
-          "                   eval24 (24 bits) or eval32 (32 bits, high byte first), to test the front\n"
-          "                   end for processors that have no back end yet\n"
+          "  --cpu NAME       the processor, when the machine's has a more capable relative: 80186 (its\n"
+          "                   instructions are used) for a target with an 8086. With --run: evaluate with\n"
+          "                   that processor's cells instead of the target's: eval24 (24 bits) or eval32\n"
+          "                   (32 bits, high byte first), to test the front end for processors that have\n"
+          "                   no back end yet\n"
+          "  --model MODEL    8086 family: tiny, the code and the data in one segment of 64 KB, or small,\n"
+          "                   in a segment each (default: the machine's)\n"
           "  --version        print the version of pkforth\n", stderr);
     exit(2);
 }
@@ -93,12 +97,12 @@ static int write_file(const char *name, const void *data, size_t n, int text)
 static int assemble_and_write(const Platform *pl, const char *srcname, const char *text, const char *outname,
                               const char *listing, const char *calcname, int mine)
 {
-    const AsmCpu *ac = asm_cpu_for(pl->cpu->name);
+    const AsmCpu *ac = asm_cpu_for(cpu->name);
     const char *ext = file_ext(outname);
     int as_text = !*ext || asm_ieq(ext, ".asm") || asm_ieq(ext, ".s"), rc = 0;
     AsmResult r;
     if (!ac) {
-        if (!as_text || listing) { fprintf(stderr, "pkforth: no assembler for the %s yet: write a .asm\n", pl->cpu->name); return 1; }
+        if (!as_text || listing) { fprintf(stderr, "pkforth: no assembler for the %s yet: write a .asm\n", cpu->name); return 1; }
         return write_file(outname, text, strlen(text), 1);
     }
     if (asm_run(ac, srcname, text, listing != NULL, &r)) {
@@ -171,6 +175,7 @@ int main(int argc, char **argv)
     memset(&prog, 0, sizeof prog);
     memset(&an, 0, sizeof an);
     prog.org = -1;
+    prog.model = -1;
     prog.plat = platforms[0];
     prog.dstack = 256;
     prog.rstack = 128;
@@ -212,6 +217,12 @@ int main(int argc, char **argv)
             else if (!strcmp(m, "bcd")) prog.fmode = FM_BCD;
             else { fprintf(stderr, "pkforth: --float %s: f32, f32-stack, f64, f64-stack or bcd\n", m); return 2; }
         }
+        else if (!strcmp(a, "--model") && i + 1 < argc) {
+            const char *m = argv[++i];
+            if (!strcmp(m, "tiny")) prog.model = MODEL_TINY;
+            else if (!strcmp(m, "small")) prog.model = MODEL_SMALL;
+            else { fprintf(stderr, "pkforth: --model %s: tiny or small\n", m); return 2; }
+        }
         else if (!strcmp(a, "--no-break")) prog.brk_mode = 0;
         else if (!strcmp(a, "--size")) prog.opt_size = 1;
         else if (!strcmp(a, "--no-opt")) prog.opt = 0;
@@ -242,12 +253,18 @@ int main(int argc, char **argv)
         else usage();
     }
     if (!in) usage();
-    if (run_cpu && !run && run_cpu != prog.plat->cpu) {
+    if (run_cpu && !run && strcmp(run_cpu->family, prog.plat->cpu->family)) {
         fprintf(stderr, "pkforth: --cpu %s works only with --run: --target %s compiles for %s\n",
                 run_cpu->name, prog.plat->name, prog.plat->cpu->name);
         return 2;
     }
+    if (run_cpu && !run && run_cpu->level < prog.plat->cpu->level) run_cpu = NULL;  /* the machine has no less */
     cpu_select(run_cpu ? run_cpu : prog.plat->cpu);
+    if (prog.model >= 0 && !cpu->segments) {
+        fprintf(stderr, "pkforth: --model is for the 8086 family: --target %s compiles for %s\n", prog.plat->name, cpu->name);
+        return 2;
+    }
+    if (prog.model < 0) prog.model = prog.plat->model;
     if (asm_ieq(file_ext(in), ".asm") || asm_ieq(file_ext(in), ".s")) {  /* only assemble */
         char *text = read_file(in, NULL);
         int rc;
@@ -274,12 +291,13 @@ int main(int argc, char **argv)
     {   /* the constants that say what the program is compiled for, for [IF] (05-words.md) */
         static const struct { const char *name, *cpu; } cpu_flags[] = {
             { "CPU-Z80", "z80" }, { "CPU-EZ80", "ez80" }, { "CPU-68000", "m68k" },
-            { "CPU-LH5801", "lh5801" }, { "CPU-6502", "6502" }, { NULL, NULL } };
+            { "CPU-LH5801", "lh5801" }, { "CPU-6502", "6502" }, { "CPU-8086", "8086" }, { NULL, NULL } };
         Buf b = { 0 };
         int major = 0, minor = 0;
         sscanf(PKFORTH_VERSION, "%d.%d", &major, &minor);
         for (i = 0; cpu_flags[i].name; i++)
-            buf_printf(&b, "%d CONSTANT %s\n", !strcmp(cpu->name, cpu_flags[i].cpu) ? -1 : 0, cpu_flags[i].name);
+            buf_printf(&b, "%d CONSTANT %s\n", !strcmp(cpu->family, cpu_flags[i].cpu) ? -1 : 0, cpu_flags[i].name);
+        buf_printf(&b, "%d CONSTANT CPU-80186\n", !strcmp(cpu->name, "80186") ? -1 : 0);
         for (i = 0; platforms[i]; i++) {
             const char *s;
             buf_printf(&b, "%d CONSTANT TARGET-", platforms[i] == prog.plat ? -1 : 0);
@@ -366,7 +384,7 @@ int main(int argc, char **argv)
         Buf text = { 0 };
         char *srcname;
         int rc;
-        if (prog.plat->cpu->backend->generate(&prog, &an, &text)) return 1;
+        if (cpu->backend->generate(&prog, &an, &text)) return 1;
         srcname = asm_ieq(file_ext(outname), ".asm") ? xstrdup(outname) : default_output(in);
         rc = assemble_and_write(prog.plat, srcname, text.s ? text.s : "", outname, listing, calcname, 1);
         free(srcname);

@@ -211,6 +211,8 @@ static void too_early(Compiler *c, Prim p)
             diag_fatal(c->loc, "%s: with --float bcd, the float words compute only in compiled code (BASIC's routines)", nm);
         diag_fatal(c->loc, "%s is a machine word: it runs only in compiled code, not at compile time", nm);
     }
+    if ((prim_info[p].flags & PF_SEGMENTS) && !cpu->segments)
+        diag_fatal(c->loc, "%s is only available with a processor of the 8086 family", nm);
     diag_fatal(c->loc, "%s is not available at compile time (it needs the machine)", nm);
 }
 
@@ -602,6 +604,19 @@ void eval_prim(Compiler *c, Prim p)
     case P_THROW: n = pop_n(c); do_throw(c, n); break;
     case P_BASE: ds_push(c, val_addr(sym_rt(c->p, "rt_base"), 0)); break;
     case P_PAD: push_n(c, c->p->plat->pad); break;
+    case P_DEFERCELL:
+        a = ds_pop(c);
+        if (!a.sym || a.sym->kind != SYM_WORD || a.sym->word->kind != W_DEFER || a.n)
+            diag_fatal(c->loc, "not the execution token of a DEFER");
+        ds_push(c, a.sym->word->val);
+        break;
+    case P_LNORM: {                         /* ( seg off -- seg' off' ), off' below 16 */
+        int off = pop_n(c), seg = pop_n(c);
+        if (!cpu->segments) too_early(c, p);
+        push_n(c, seg + (int)(ucell_of(off) >> 4));
+        push_n(c, off & 15);
+        break;
+    }
     case P_CATCHING: push_flag(c, catch_top != NULL); break;   /* ABORT" shows its message if 0 */
     case P_TIB: push_n(c, c->p->plat->tib); break;
     case P_UNDEF: do_throw(c, -256); break;

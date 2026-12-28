@@ -1,4 +1,4 @@
-/* asm.h - pkforth's assembler: one engine for its four processors, each in the syntax of
+/* asm.h - pkforth's assembler: one engine for its processors, each in the syntax of
  * the one who defined it, so that the source pkforth writes also goes through that
  * processor's usual tools:
  *   Z80, eZ80   Zilog's mnemonics and directives (DEFB, DEFW, DEFM, DEFS, DB, DW, DS, EQU,
@@ -8,7 +8,14 @@
  *               as vasm, Devpac and A68k take it;
  *   LH5801      Sharp's mnemonics in the syntax of TASM, the Telemark assembler, with the
  *               LH5801 table of Jeff Birt (TASM5801.TAB): .ORG, .BYTE, .WORD, .TEXT,
- *               .BLOCK, .EQU, .MSFIRST, expressions evaluated from left to right.
+ *               .BLOCK, .EQU, .MSFIRST, expressions evaluated from left to right;
+ *   6502        MOS Technology's mnemonics, in TASM's syntax too;
+ *   8086, 80186 Intel's mnemonics in the syntax of NASM: DB, DW, RESB, EQU, ORG, 0FFh, $ for
+ *               here, and SECTION .text and .data (see below).
+ *
+ * SECTION .data [align=N] [vstart=ADDR] switches to the program's data, SECTION .text back to its
+ * code. The data goes in the file after all the code, at a multiple of N bytes; its addresses
+ * go on from the code's, or start at ADDR (a segment of its own).
  *
  * The engine runs passes until every address is stable (a processor may make an
  * instruction longer, once, when its short form does not reach), then a last pass that
@@ -18,7 +25,7 @@
 
 #include "../util.h"
 
-typedef enum { DIALECT_ZILOG, DIALECT_MOTOROLA, DIALECT_TASM } AsmDialect;
+typedef enum { DIALECT_ZILOG, DIALECT_MOTOROLA, DIALECT_TASM, DIALECT_INTEL } AsmDialect;
 
 typedef struct Asm Asm;
 
@@ -45,7 +52,8 @@ typedef struct AsmCpu {
     void (*end_pass)(Asm *a);
 } AsmCpu;
 
-extern const AsmCpu asm_cpu_z80, asm_cpu_ez80, asm_cpu_m68k, asm_cpu_lh5801, asm_cpu_6502;
+extern const AsmCpu asm_cpu_z80, asm_cpu_ez80, asm_cpu_m68k, asm_cpu_lh5801, asm_cpu_6502,
+    asm_cpu_8086, asm_cpu_80186;
 const AsmCpu *asm_cpu_for(const char *cpu);         /* by src/cpu.c's name; NULL: none yet */
 
 /* the result of asm_run() */

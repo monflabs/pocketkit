@@ -226,7 +226,7 @@ def main():
         with open(fs, "w") as fp:
             fp.write(src)
         asm = os.path.join(OUT, name + ".asm")
-        r = subprocess.run([machine.PKFORTH, "--target", m.target, "--no-break", "-o", asm, fs] +
+        r = subprocess.run([machine.PKFORTH, *m.options, "--no-break", "-o", asm, fs] +
                            (["--float", "f32-stack"] if stack else []),
                            capture_output=True, text=True)
         if r.returncode:

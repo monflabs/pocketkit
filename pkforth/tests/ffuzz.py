@@ -132,7 +132,7 @@ def main(m=None, check=None, out=OUT):
         i = argv.index("--target")
         m = machine.for_target(argv[i + 1])
         del argv[i:i + 2]
-        out = os.path.join(out, m.target)
+        out = os.path.join(out, m.key)
     m = m or machine.Z80Sim()
     args = [a for a in argv if not a.startswith("--")]
     n = int(args[0]) if len(args) > 0 else 20

@@ -139,7 +139,7 @@ def main():
         m = machine.for_target(target)
         where, cell_bits = m.name, m.cell_bits
         asm = src[:-3] + ".asm"
-        r = subprocess.run([machine.PKFORTH, "--target", m.target, "--no-break", "-o", asm, src],
+        r = subprocess.run([machine.PKFORTH, *m.options, "--no-break", "-o", asm, src],
                            capture_output=True, text=True)
         if r.returncode:
             print("FAIL  fconv: " + r.stderr.strip())
