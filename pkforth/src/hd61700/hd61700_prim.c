@@ -702,7 +702,7 @@ void gen_prim(H *g, Def *d, int i)
             r = own(g, 0);
             if (k < 0 || k > 15) ins(g, "XRW     $%d,$%d", r, r);
             else if (p == P_RSHIFT) shr_n(g, r, k);
-            else mul_n(g, r, (int)cell_of(1L << k));
+            else mul_n(g, r, (int)cell_of((int64_t)1 << k));
             return;
         }
         break;
