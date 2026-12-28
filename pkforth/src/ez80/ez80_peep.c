@@ -149,6 +149,43 @@ void stack_moves(Lines *ls)
         }
 }
 
+/* Two things already done:
+ *     ld (v), hl / ld hl, (v)                                 the load
+ *     or a / sbc hl, de / add hl, de / or a / sbc hl, de      the last three: a test of the difference */
+void done_already(Lines *ls)
+{
+    int i, j, n, at[5];
+    for (i = 0; i < ls->n; i++) {
+        const char *op;
+        char m[96], t[112];
+        if (!ls->a[i][0] || !line_is_code(ls->a[i]) || is_comment(ls->a[i])) continue;
+        for (at[0] = i, n = 1, j = i; n < 5; n++) {
+            for (j++; j < ls->n && (!ls->a[j][0] || is_comment(ls->a[j])); j++) ;
+            if (j >= ls->n || !line_is_code(ls->a[j])) break;           /* a label: the code can be jumped into */
+            at[n] = j;
+        }
+        op = line_op(ls->a[i]);
+        if (n >= 2 && sscanf(op, "ld      (%90[^)]), %3s", m, t) == 2 && (!strcmp(t, "hl") || !strcmp(t, "de") || !strcmp(t, "bc"))
+            && strncmp(m, "hl", 2) && strcmp(m, "de") && strcmp(m, "bc")) {
+            char r[4], l[112];
+            snprintf(r, sizeof r, "%s", t);
+            snprintf(l, sizeof l, "ld      %s, (%s)", r, m);
+            if (is(ls->a[at[1]], l)) line_kill(ls, at[1]);
+        } else if (n == 5 && !strcmp(op, "or      a")) {
+            static const char *const R[] = { "de", "bc" };
+            int k;
+            for (k = 0; k < 2; k++) {
+                char sub[24], add[24];
+                snprintf(sub, sizeof sub, "sbc     hl, %s", R[k]);
+                snprintf(add, sizeof add, "add     hl, %s", R[k]);
+                if (is(ls->a[at[1]], sub) && is(ls->a[at[2]], add) && is(ls->a[at[3]], "or      a") && is(ls->a[at[4]], sub)) {
+                    line_kill(ls, at[2]); line_kill(ls, at[3]); line_kill(ls, at[4]);
+                }
+            }
+        }
+    }
+}
+
 /* An upper bound on the size in bytes of an instruction line */
 static int max_size(const char *op)
 {

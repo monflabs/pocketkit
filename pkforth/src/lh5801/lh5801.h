@@ -100,4 +100,8 @@ int v_test_zero(Gen *gb);
 void cond(L *m, const char *cc);            /* the condition cc onto the stack */
 int v_cfetch_test(L *m, Def *d, int i);     /* C@ and a byte test: the ops it consumed, or -1 */
 
+/* lh5801_peep.c */
+#define peephole lh5801_peephole
+void peephole(Lines *ls);
+
 #endif

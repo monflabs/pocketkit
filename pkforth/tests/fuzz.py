@@ -27,7 +27,7 @@ CONSTS = [0, 1, 2, 3, 4, 5, 7, 8, 9, 10, 15, 16, 100, 255, 256, 1000, -1, -2, -3
 
 TEMPLATES1 = [  # net stack effect 0, need depth >= 1
     "DUP >R 3 * R> +", ">R 5 R@ + R> XOR", "2 0 DO 3 0 DO J I * + LOOP LOOP", "10 0 DO I + 3 +LOOP",
-    "0 10 DO I - -3 +LOOP", "7 /", "-3 MOD", "3 LSHIFT", "2 RSHIFT", "3 7 */", "15 AND RSUM",
+    "0 10 DO I - -3 +LOOP", "7 /", "-3 MOD", "3 LSHIFT", "2 RSHIFT", "3 7 */", "15 AND RSUM", "15 AND 7 SWAP PTRIM + 6 9 PTRIM NIP -",
     "DUP 0< IF NEGATE THEN", "BEGIN DUP 100 > WHILE 2/ REPEAT", "5 0 DO DUP I = IF LEAVE THEN 1+ LOOP",
     "4 0 DO 3 + LOOP", "DUP 7 AND 0 ?DO 1+ LOOP", "3 1 DO 2* 1+ LOOP", "-2 -5 ?DO DUP XOR 5 + LOOP",
     "DUP 300 AND 0 ?DO 1- LOOP", "0 0 ?DO 1+ LOOP", "9 0 DO 1+ DUP 5 > IF LEAVE THEN LOOP",
@@ -181,6 +181,7 @@ def gen_program(rnd, nwords=8):
              ": RSUM ( n -- n ) DUP 0> IF DUP 1- RECURSE + THEN ;",
              ": PMIX ( a b -- c ) 2DUP > IF - ELSE + THEN 3 * >R R@ 7 / R> XOR 2DUP 2DROP DUP 2/ + 5 MOD ;",
              ": PSUM ( n -- s ) 0 SWAP 0 ?DO I + I 3 AND IF 1+ THEN LOOP 1000 MIN ;",
+             ": PTRIM ( a n -- a n ) BEGIN DUP 0> WHILE 2DUP + 1- 3 AND WHILE 1- REPEAT THEN ;",
              ": PDIV ( a b -- q ) DUP 0= IF DROP 1 THEN / ;"]
     calls, callees = [], []
     for i in range(nwords):

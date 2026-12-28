@@ -482,6 +482,7 @@ int v_div(G *g, Prim p)
     if (!div_fast(n, g->b.p->opt_size)) return 0;     /* --size: 20 to 50 bytes instead of about 7 */
     for (k = 1; (1 << k) != n; k++) ;
     r = own_any(g, 1);
+    while (r < 0 && bc_reserved(g) && nvs > 2) { vg_spill_bottom(&g->b); r = own_any(g, 1); }   /* no generic code then */
     if (r < 0) return 0;
     if (p == P_SLMOD) {
         q = get_free(g, 1 << r, 2);

@@ -26,83 +26,90 @@ static int peeks(Prim p)
     return p == P_DEPTH || p == P_SPFETCH || p == P_SPSTORE || p == P_CLEAR || p == P_PICK;
 }
 
-/* One pass over d; returns FX_KNOWN / FX_NONE / FX_UNKNOWN with *min, *net, *peek, *thr. */
+/* The effect of d: its code is walked until every label that a jump reaches has been, since a loop's
+ * body can come before the only jump to it (loops.c, shape_code). Returns FX_KNOWN / FX_NONE / FX_UNKNOWN with *min, *net, *peek, *thr. */
 static int walk(Def *d, int *pmin, int *pnet, int *ppeek, int *pthr)
 {
-    int n = d->code.n, i, dep = 0, low = 0, live = 1, net = 0, exits = 0, unknown = 0, peek = 0, thr = 0;
+    int n = d->code.n, i, dep = 0, low = 0, live = 1, net = 0, exits = 0, unknown = 0, peek = 0, thr = 0, more;
     int *at = calloc((size_t)d->nlabels + 1, sizeof(int));
-    char *seen = calloc((size_t)d->nlabels + 1, 1);
+    char *seen = calloc((size_t)d->nlabels + 1, 1), *skipped = calloc((size_t)d->nlabels + 1, 1);
 #define REACH(L) do { int L_ = (L); \
-        if (!seen[L_]) { seen[L_] = 1; at[L_] = dep; } else if (at[L_] != dep) unknown = 1; } while (0)
+        if (!seen[L_]) { seen[L_] = 1; at[L_] = dep; if (skipped[L_]) more = 1; } else if (at[L_] != dep) unknown = 1; } while (0)
 #define USE(k) do { dep -= (k); if (dep < low) low = dep; } while (0)
-    for (i = 0; i < n && !unknown; i++) {
-        Ir *x = &d->code.a[i];
-        if (x->op == I_LABEL) {
-            if (live) REACH(x->a);
-            else if (seen[x->a]) dep = at[x->a];
-            else continue;                      /* not reached (yet): after a cut path */
-            live = 1;
-            continue;
-        }
-        if (!live) continue;
-        switch (x->op) {
-        case I_LIT: case I_LOOPI: case I_RPOP: case I_RFETCH: dep++; break;
-        case I_SLIT: dep += 2; break;
-        case I_RPUSH: USE(1); break;
-        case I_PRIM: {
-            const PrimInfo *pi = &prim_info[x->a];
-            if (peeks((Prim)x->a)) peek = 1;
-            if (throws((Prim)x->a)) thr = 1;
-            if (x->a == P_QDUP && i + 1 < n && d->code.a[i + 1].op == I_0BRANCH) {
-                USE(1);                         /* ?DUP IF: 0 -> branch with nothing, else x x */
-                REACH(d->code.a[i + 1].a);
-                dep += 1;
-                i++;
+    do {
+        more = 0;
+        dep = 0;
+        live = 1;
+        for (i = 0; i < n && !unknown; i++) {
+            Ir *x = &d->code.a[i];
+            if (x->op == I_LABEL) {
+                if (live) REACH(x->a);
+                else if (seen[x->a]) dep = at[x->a];
+                else { skipped[x->a] = 1; continue; }      /* not reached (yet): after a cut path */
+                live = 1;
+                continue;
+            }
+            if (!live) continue;
+            switch (x->op) {
+            case I_LIT: case I_LOOPI: case I_RPOP: case I_RFETCH: dep++; break;
+            case I_SLIT: dep += 2; break;
+            case I_RPUSH: USE(1); break;
+            case I_PRIM: {
+                const PrimInfo *pi = &prim_info[x->a];
+                if (peeks((Prim)x->a)) peek = 1;
+                if (throws((Prim)x->a)) thr = 1;
+                if (x->a == P_QDUP && i + 1 < n && d->code.a[i + 1].op == I_0BRANCH) {
+                    USE(1);                         /* ?DUP IF: 0 -> branch with nothing, else x x */
+                    REACH(d->code.a[i + 1].a);
+                    dep += 1;
+                    i++;
+                    break;
+                }
+                if (x->a == P_THROW) { USE(1); break; }
+                if (pi->in < 0 || pi->out < 0) { unknown = 1; break; }
+                USE(pi->in);
+                dep += pi->out;
                 break;
             }
-            if (x->a == P_THROW) { USE(1); break; }
-            if (pi->in < 0 || pi->out < 0) { unknown = 1; break; }
-            USE(pi->in);
-            dep += pi->out;
-            break;
+            case I_CALL: {
+                Word *w = x->w;
+                if (w->kind == W_CODE) { USE(w->code_in); dep += w->code_out; break; }   /* its stack effect */
+                if (!w->def || w->fx_state == FX_UNKNOWN) { unknown = 1; break; }
+                if (w->fx_peek) peek = 1;
+                if (w->fx_throw) thr = 1;
+                if (w->fx_state == FX_NONE) { live = 0; break; }    /* not known yet: path cut */
+                USE(-w->fx_min);
+                dep += w->fx_net - w->fx_min;     /* after taking -min items, the depth ends at net */
+                break;
+            }
+            case I_BRANCH: REACH(x->a); live = 0; break;
+            case I_0BRANCH: USE(1); REACH(x->a); break;
+            case I_DO: USE(2); if (x->b) REACH(x->c); break;
+            case I_LOOP: REACH(x->b); break;
+            case I_PLOOP: USE(1); REACH(x->b); break;
+            case I_LEAVE: REACH(x->c); live = 0; break;
+            case I_EXIT:
+                if (exits && net != dep) unknown = 1;
+                net = dep;
+                exits = 1;
+                live = 0;
+                break;
+            case I_BREAK: thr = 1; break;
+            case I_UNLOOP: case I_NOP: break;
+            default: unknown = 1; break;
+            }
         }
-        case I_CALL: {
-            Word *w = x->w;
-            if (w->kind == W_CODE) { USE(w->code_in); dep += w->code_out; break; }   /* its stack effect */
-            if (!w->def || w->fx_state == FX_UNKNOWN) { unknown = 1; break; }
-            if (w->fx_peek) peek = 1;
-            if (w->fx_throw) thr = 1;
-            if (w->fx_state == FX_NONE) { live = 0; break; }    /* not known yet: path cut */
-            USE(-w->fx_min);
-            dep += w->fx_net - w->fx_min;     /* after taking -min items, the depth ends at net */
-            break;
-        }
-        case I_BRANCH: REACH(x->a); live = 0; break;
-        case I_0BRANCH: USE(1); REACH(x->a); break;
-        case I_DO: USE(2); if (x->b) REACH(x->c); break;
-        case I_LOOP: REACH(x->b); break;
-        case I_PLOOP: USE(1); REACH(x->b); break;
-        case I_LEAVE: REACH(x->c); live = 0; break;
-        case I_EXIT:
+        if (live && !unknown) {                     /* falling off the end */
             if (exits && net != dep) unknown = 1;
             net = dep;
             exits = 1;
-            live = 0;
-            break;
-        case I_BREAK: thr = 1; break;
-        case I_UNLOOP: case I_NOP: break;
-        default: unknown = 1; break;
         }
-    }
-    if (live && !unknown) {                     /* falling off the end */
-        if (exits && net != dep) unknown = 1;
-        net = dep;
-        exits = 1;
-    }
+    } while (more && !unknown);
 #undef REACH
 #undef USE
     free(at);
     free(seen);
+    free(skipped);
     *pmin = low;
     *pnet = net;
     *ppeek = peek;

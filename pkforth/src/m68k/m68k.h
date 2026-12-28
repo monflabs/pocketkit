@@ -27,6 +27,10 @@ typedef struct {
     int frame;                  /* bytes of the word's frame on SP */
     MLoop *loops;
     int areserved;              /* the address registers that loops hold (a bit mask) */
+    signed char *rreg;          /* per IR op: the address register of the value of a >R, R@ or R>; 0: a cell;
+                                   -1, at a >R: a routine is called while it is held, a cell */
+    int rheld[5];               /* per address register: the >R whose value it holds, + 1 */
+    int *rend;                  /* per >R: the last op that its value is held to */
     int again;                  /* a loop was found to call a routine: the word is made again */
 } M;
 

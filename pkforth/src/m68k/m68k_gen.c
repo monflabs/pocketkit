@@ -94,13 +94,23 @@ static int tail_ok(Gen *g, Def *d, int i)
 
 static void m68k_ir(Gen *gb, Def *d, int i);
 
+/* an address register whose >R value is held no more */
+static void op_start(Gen *gb, Def *d, int i)
+{
+    M *m = (M *)gb;
+    int k;
+    (void)d;
+    for (k = 2; k <= 4; k++)
+        if (m->rheld[k] && m->rend[m->rheld[k] - 1] < i) { m->rheld[k] = 0; m->areserved &= ~(1 << k); }
+}
+
 static const int m68k_order[] = { 7, 6, 5, 4, 3, 2 };
 static const int m68k_more[] = { 2 };       /* a loop start's third item; D5-D3 may hold loop indexes */
 
 static const VOps m68k_vops = {
     TOS, 6, m68k_order, 6,
     op_push, op_pop, op_push_const, op_drop_mem, op_mov, op_xchg, op_ld_const, op_cond_to_reg, inv_cc,
-    v_test_zero, "eq", op_jump, op_call, tail_ok, m68k_ir, NULL, m68k_more, 1, 0, 1,
+    v_test_zero, "eq", op_jump, op_call, tail_ok, m68k_ir, op_start, m68k_more, 1, 0, 1,
 };
 
 /* ---------------------------------------------------------------- IR ops */
@@ -131,7 +141,7 @@ static const char *reserved_list(M *m)
 }
 
 /* A routine is called in the open loops: a limit in a register would be saved around it, and is
- * better in the code or in the frame. gen_word makes the word again without it. */
+ * better in the code or in the frame, and so is a >R value. gen_word makes the word again without it. */
 static void loops_call(M *m)
 {
     int k;
@@ -139,6 +149,8 @@ static void loops_call(M *m)
         MLoop *li = &m->loops[k];
         if (li->areg && !li->step && !li->calls && m->areserved & 1 << li->areg) li->calls = m->again = 1;
     }
+    for (k = 2; k <= 4; k++)
+        if (m->rheld[k]) { m->rreg[m->rheld[k] - 1] = -1; m->again = 1; }
 }
 
 /* The generic code of a primitive, on the canonical stack. A runtime routine it calls may change
@@ -181,12 +193,12 @@ static void ir_prim(M *m, Def *d, int i)
     m->b.out = &snip;
     gen_prim(m, (Prim)x->a, x->loc);
     m->b.out = out;
-    if (m->b.reserved && snip.s && strstr(snip.s, "jsr") && !strstr(snip.s, "jsr     rt_emit")) {
+    if ((m->b.reserved || m->areserved) && snip.s && strstr(snip.s, "jsr") && !strstr(snip.s, "jsr     rt_emit")) {
         const char *l = reserved_list(m);
         loops_call(m);
-        ins(m, "movem.l %s,-(sp)", l);
+        ins(m, "%s  %s,-(sp)", strchr(l, '/') ? "movem.l" : "move.l ", l);
         buf_puts(out, snip.s);
-        ins(m, "movem.l (sp)+,%s", reserved_list(m));
+        ins(m, "%s  (sp)+,%s", strchr(l, '/') ? "movem.l" : "move.l ", l);
     } else if (snip.s) buf_puts(out, snip.s);
     buf_free(&snip);
     nvs = 0;
@@ -470,10 +482,17 @@ static void m68k_ir(Gen *gb, Def *d, int i)
     case I_RPUSH:
         materialize(m);
         if (!fill(m, 1)) flush(m);
-        ins(m, "move.l  %s,%d(sp)", opnd(m, top(0)), slot_off(x->a));
+        if (m->rreg[i] > 0) {
+            to_areg(m, m->rreg[i], top(0));
+            m->areserved |= 1 << m->rreg[i];
+            m->rheld[m->rreg[i]] = i + 1;
+        } else ins(m, "move.l  %s,%d(sp)", opnd(m, top(0)), slot_off(x->a));
         vdrop();
         break;
-    case I_RPOP: case I_RFETCH: cell_load(m, slot_off(x->a)); break;
+    case I_RPOP: case I_RFETCH:
+        if (m->rreg[i] > 0) { ptr_index(m, d, i, m->rreg[i]); break; }
+        cell_load(m, slot_off(x->a));
+        break;
     default:
         diag_error(x->loc, "internal: IR op %s in compiled code", ir_opname(x->op));
         break;
@@ -547,7 +566,7 @@ static int tst_redundant(Lines *ls, int i)
         if (!line_is_code(ls->a[j]) || *line_op(ls->a[j]) == ';') continue;
         ins_parts(ls->a[j], m, sizeof m, d, sizeof d);
         if (!strcmp(m, "exg") || !strcmp(m, "movem.l") || !strcmp(m, "lea")) continue;
-        return !strcmp(m, "beq") || !strcmp(m, "bne") || !strcmp(m, "bmi") || !strcmp(m, "bpl");
+        return !strcmp(m, "beq") || !strcmp(m, "bne") || !strcmp(m, "seq") || !strcmp(m, "sne") || !strcmp(m, "bmi") || !strcmp(m, "bpl");
     }
     return 0;
 }
@@ -671,6 +690,55 @@ static void choose_loop_regs(M *m, Def *d)
     free(open);
 }
 
+/* An address register for each >R value that only code that runs no other word uses (R@ R>), of
+ * those that the loops it is held in or that it is held around do not use: in m->rreg[], at the
+ * >R and its uses. */
+static void choose_rregs(M *m, Def *d)
+{
+    int i, j, k, last[5] = { -1, -1, -1, -1, -1 };
+    for (i = 0; i < d->code.n; i++) if (m->rreg[i] > 0) m->rreg[i] = 0;
+    for (i = 0; i < d->code.n; i++) {
+        Ir *x = &d->code.a[i];
+        int end = -1, used = 0;
+        if (x->op != I_RPUSH || m->rreg[i] < 0) continue;
+        for (j = i + 1; j < d->code.n; j++) {           /* its last use before the slot has another value */
+            Ir *y = &d->code.a[j];
+            if (y->op == I_RPUSH && y->a == x->a) break;
+            if ((y->op == I_RPOP || y->op == I_RFETCH) && y->a == x->a) end = j;
+        }
+        if (end < 0 || (d->rsplit && j < d->code.n)) continue;
+        end = held_to(d, i, end);
+        for (j = i + 1; j < end; j++) {
+            Ir *y = &d->code.a[j];
+            if (y->op == I_CALL || (y->op == I_PRIM && (y->a == P_EXECUTE || y->a == P_CATCH))) break;
+        }
+        if (j < end) continue;
+        for (j = 0; j < d->code.n; j++) {
+            Ir *y = &d->code.a[j];
+            int e;
+            if (y->op != I_DO || !m->loops[y->a].areg) continue;
+            e = loop_end(d, j);
+            if (e < 0 || (j < end && i < e)) used |= 1 << m->loops[y->a].areg;
+        }
+        for (k = 4; k >= 2 && (used >> k & 1 || last[k] >= i); k--) ;
+        if (k < 2) continue;
+        last[k] = end;
+        m->rend[i] = end;
+        m->rreg[i] = (signed char)k;
+        for (j = i + 1; j <= end; j++) {
+            Ir *y = &d->code.a[j];
+            if ((y->op == I_RPOP || y->op == I_RFETCH) && y->a == x->a) m->rreg[j] = (signed char)k;
+        }
+    }
+}
+
+/* is a cell of the frame used in the code? "8(sp)" */
+static int uses_frame(const char *s)
+{
+    for (; (s = strstr(s, "(sp)")) != NULL; s++) if (isdigit((unsigned char)s[-1])) return 1;
+    return 0;
+}
+
 static void gen_word(M *m, Word *w)
 {
     Def *d = w->def;
@@ -687,15 +755,27 @@ static void gen_word(M *m, Word *w)
     m->frame = 4 * (d->nslots + 2 * d->nloops);
     m->loops = xcalloc((size_t)d->nloops + 1, sizeof(MLoop));
     m->b.late_k = xcalloc((size_t)d->nlabels + 1, 1);
+    m->rreg = xcalloc((size_t)d->code.n + 1, 1);
+    m->rend = xcalloc((size_t)d->code.n + 1, sizeof(int));
     do {                                        /* again when a loop is found to call a routine */
         buf_free(&body);
         for (i = 0; i < d->nloops; i++) { int c = m->loops[i].calls; memset(&m->loops[i], 0, sizeof *m->loops); m->loops[i].calls = c; m->loops[i].step = step[i]; }
         for (i = 0; i < d->code.n; i++)
             if (d->code.a[i].op == I_DO) m->loops[d->code.a[i].a].down = loop_end(d, i) >= 0 && !loop_uses_i(d, i);
         choose_loop_regs(m, d);
+        choose_rregs(m, d);
+        memset(m->rheld, 0, sizeof m->rheld);
         m->b.klab = m->b.reserved = m->areserved = m->again = 0;
         vg_body(&m->b, d, &body);
+        if (m->frame && !m->again && !m->b.late_again && !uses_frame(body.s ? body.s : "")) {
+            m->frame = 0;                       /* nothing is in the frame: without one, and its last call a jump */
+            m->again = 1;
+        }
     } while (m->again || m->b.late_again);
+    free(m->rreg);
+    m->rreg = NULL;
+    free(m->rend);
+    m->rend = NULL;
     free(m->b.late_k);
     m->b.late_k = NULL;
     free(step);

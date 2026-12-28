@@ -392,10 +392,6 @@ static void gen_word(I *g, Word *w)
     g->b.w = w;
     g->d = d;
     g->b.wl = gen_word_label(&g->b, w);
-    g->b.klab = 0;
-    g->b.last_file = NULL;
-    g->b.reserved = 0;
-    g->bp_ok = 0;
     /* on addresses: only the loops that need no copy of their body (the 8086 addresses a table by
        its index almost as well) */
     step = ptr_loops(d, 1, loop_reg_ok, NULL);
@@ -409,7 +405,17 @@ static void gen_word(I *g, Word *w)
         li->down = loop_end(d, i) >= 0 && !loop_uses_i(d, i);
     }
     free(step);
-    vg_body(&g->b, d, &body);
+    for (;;) {
+        g->b.klab = 0;
+        g->b.last_file = NULL;
+        g->b.reserved = 0;
+        g->bp_ok = 0;
+        vg_body(&g->b, d, &body);
+        if (!g->frame || !body.s || strstr(body.s, "mov     bp,sp")) break;
+        g->frame = 0;                           /* the index in DI, a constant limit: no frame, and the last call a jump */
+        buf_free(&body);
+        memset(&body, 0, sizeof body);
+    }
     free(g->loops);
     g->loops = NULL;
     g->b.out = &full;
@@ -417,7 +423,6 @@ static void gen_word(I *g, Word *w)
     if (w->loc.file) buf_printf(&full, "   (%s:%d)", gen_base_name(w->loc.file), w->loc.line);
     buf_puts(&full, "\n");
     gen_lab(&g->b, "%s", g->b.wl);
-    if (body.s && !strstr(body.s, "mov     bp,sp")) g->frame = 0;    /* the index in DI, a constant limit */
     prologue(g);
     expand_body(g, body.s ? body.s : "", &full);
     lines_split(full.s, &ls);

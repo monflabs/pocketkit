@@ -714,6 +714,7 @@ static void gen_word(E *e, Word *w)
     lines_split(full.s, &ls);
     peephole(&ls);
     stack_moves(&ls);
+    done_already(&ls);
     short_jumps(&ls);
     for (i = 0; i < ls.n; i++)
         if (ls.a[i][0]) { buf_puts(&e->b.o, ls.a[i]); buf_putc(&e->b.o, '\n'); }

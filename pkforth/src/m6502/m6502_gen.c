@@ -868,6 +868,7 @@ static void choose_rzs(S *m, Def *d)
         if (end < 0) continue;
         if (d->rsplit && j < d->code.n) continue;   /* pushed again later: with R> in several
                                                        branches, the uses cannot be told apart */
+        end = held_to(d, i, end);
         for (j = i + 1; j < end && ok; j++) if (runs_word(&d->code.a[j])) ok = 0;
         if (!ok) continue;
         for (z = 0; z < 2 && busy[z] >= i; z++) ;

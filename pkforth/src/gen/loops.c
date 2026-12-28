@@ -115,43 +115,45 @@ int loop_uses_i(Def *d, int i)
  * branches carry their depth to their label, so IF/ELSE paths are not counted twice. */
 int body_reach(Def *d, int a, int b)
 {
-    int *at = xcalloc((size_t)d->nlabels + 1, sizeof(int)), *seen = xcalloc((size_t)d->nlabels + 1, sizeof(int));
-    int i, dep = 0, low = 0, live = 1, res;
-    for (i = a + 1; i < b; i++) {
-        Ir *x = &d->code.a[i];
-        int in = 0, out = 0;
-        if (x->op == I_LABEL) {
-            if (seen[x->a] && (!live || at[x->a] < dep)) dep = at[x->a];
-            live = 1;
-            continue;
-        }
-        if (!live) continue;
-        switch (x->op) {
-        case I_LIT: case I_LOOPI: case I_RPOP: case I_RFETCH: out = 1; break;
-        case I_SLIT: out = 2; break;
-        case I_PRIM:
-            if (prim_info[x->a].in < 0 || prim_info[x->a].out < 0) { low = -99; i = b; continue; }
-            in = prim_info[x->a].in; out = prim_info[x->a].out;
-            break;
-        case I_RPUSH: case I_0BRANCH: case I_PLOOP: in = 1; break;
-        case I_DO: in = 2; break;
-        case I_CALL: low = -99; i = b; continue;
-        default: break;
-        }
-        dep -= in;
-        if (dep < low) low = dep;
-        dep += out;
-        if (x->op == I_0BRANCH || x->op == I_BRANCH || x->op == I_LEAVE) {
-            int L = x->op == I_LEAVE ? x->c : x->a;
+    int *at = xcalloc((size_t)d->nlabels + 1, sizeof(int));
+    char *seen = xcalloc((size_t)d->nlabels + 1, 1), *skipped = xcalloc((size_t)d->nlabels + 1, 1);
+    int i, dep, low = 0, live, more;
+    do {                                        /* again when a label is reached only from behind it */
+        for (more = 0, dep = 0, live = 1, i = a + 1; i < b; i++) {
+            Ir *x = &d->code.a[i];
+            int in = 0, out = 0, L = -1;
+            if (x->op == I_LABEL) {
+                if (seen[x->a]) { if (!live || at[x->a] < dep) dep = at[x->a]; live = 1; }
+                else if (!live) skipped[x->a] = 1;
+                continue;
+            }
+            if (!live) continue;
+            switch (x->op) {
+            case I_LIT: case I_LOOPI: case I_RPOP: case I_RFETCH: out = 1; break;
+            case I_SLIT: out = 2; break;
+            case I_PRIM: in = prim_info[x->a].in; out = prim_info[x->a].out; break;
+            case I_RPUSH: case I_0BRANCH: case I_PLOOP: in = 1; break;
+            case I_DO: in = 2; break;
+            case I_CALL: in = -1; break;
+            default: break;
+            }
+            if (in < 0 || out < 0) { low = -99; more = 0; break; }
+            dep -= in;
+            if (dep < low) low = dep;
+            dep += out;
+            if (x->op == I_0BRANCH || x->op == I_BRANCH) L = x->a;
+            else if (x->op == I_LEAVE || (x->op == I_DO && x->b)) L = x->c;
+            if (L < 0) { if (x->op == I_EXIT) live = 0; continue; }
             if (!seen[L] || at[L] > dep) at[L] = dep;
+            if (!seen[L] && skipped[L]) more = 1;
             seen[L] = 1;
-            if (x->op != I_0BRANCH) live = 0;
+            if (x->op == I_BRANCH || x->op == I_LEAVE) live = 0;
         }
-    }
-    res = low;
+    } while (more);
     free(at);
     free(seen);
-    return res;
+    free(skipped);
+    return low;
 }
 
 /* What the loops of d do with the stack, per label (see LoopLabels). */
@@ -504,4 +506,19 @@ int *ptr_loops(Def *d, int size, int (*reg_ok)(Def *d, int i, void *ctx), void *
     }
     free(noptr);
     return step;
+}
+
+int held_to(Def *d, int i, int end)
+{
+    int j, p, again;
+    do {
+        for (again = 0, j = end + 1; j < d->code.n; j++) {
+            Ir *x = &d->code.a[j];
+            int L = x->op == I_BRANCH || x->op == I_0BRANCH ? x->a : x->op == I_LOOP || x->op == I_PLOOP ? x->b : -1;
+            if (L < 0) continue;
+            for (p = i + 1; p <= end && !(d->code.a[p].op == I_LABEL && d->code.a[p].a == L); p++) ;
+            if (p <= end) { end = j; again = 1; }
+        }
+    } while (again);
+    return end;
 }

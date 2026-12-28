@@ -20,8 +20,8 @@
  * out of it (need_x), and the labels that LOOP branches back to keep only the TOS in a
  * register (op_start). This file gives the
  * engine the LH5801's instructions (lh_vops) and the IR ops that are the back end's own
- * (lh_ir): primitives, DO loops, I, >R, R@ and R>. A peephole pass removes a push followed by
- * a pop. Branches have no direction or size: the assembler picks the forward or backward
+ * (lh_ir): primitives, DO loops, I, >R, R@ and R>. The peephole passes are in
+ * lh5801_peep.c. Branches have no direction or size: the assembler picks the forward or backward
  * opcode, and a JMP when the target is far.
  */
 #include "../version.h"
@@ -571,48 +571,6 @@ static void lh_ir(Gen *gb, Def *d, int i)
     }
 }
 
-/* ---------------------------------------------------------------- peephole */
-
-static int is(const char *l, const char *t) { return line_is_code(l) && !strcmp(line_op(l), t); }
-
-/* INC r then DEC r, or DEC r then INC r, of a 16-bit register: they change no flag */
-static int inc_dec_pair(const char *a, const char *b)
-{
-    static const char *const R[] = { "X", "Y", "U" };
-    int k;
-    char i1[16], d1[16];
-    for (k = 0; k < 3; k++) {
-        snprintf(i1, sizeof i1, "INC     %s", R[k]);
-        snprintf(d1, sizeof d1, "DEC     %s", R[k]);
-        if ((is(a, i1) && is(b, d1)) || (is(a, d1) && is(b, i1))) return 1;
-    }
-    return 0;
-}
-
-/* %push then %pop on consecutive code lines: nothing; so is an INC undone by a DEC. Then the
-   push and pop are expanded. */
-static void peephole(Lines *ls)
-{
-    int changed = 1, i, j;
-    while (changed) {
-        changed = 0;
-        for (i = 0; i < ls->n; i++) {
-            j = lines_next_code(ls, i);
-            if (j < 0) break;
-            if (is(ls->a[i], "%push") && is(ls->a[j], "%pop")) { line_kill(ls, i); line_kill(ls, j); changed = 1; }
-            else if (inc_dec_pair(ls->a[i], ls->a[j])) { line_kill(ls, i); line_kill(ls, j); changed = 1; }
-        }
-    }
-}
-
-static void put_line(Buf *o, const char *l)
-{
-    const char *op = line_is_code(l) ? line_op(l) : "";
-    if (!strcmp(op, "%push")) buf_puts(o, "        LDA     YH\n        SIN     U\n        LDA     YL\n        SIN     U\n");
-    else if (!strcmp(op, "%pop")) buf_puts(o, "        DEC     U\n        LDE     U\n        STA     YL\n        LDA     (U)\n        STA     YH\n");
-    else { buf_puts(o, l); buf_putc(o, '\n'); }
-}
-
 /* ---------------------------------------------------------------- words */
 
 /* The body with its EXIT and tail-call markers expanded */
@@ -692,7 +650,7 @@ static void gen_word(L *m, Word *w)
     lines_split(full.s, &ls);
     peephole(&ls);
     for (i = 0; i < ls.n; i++)
-        if (ls.a[i][0]) put_line(&m->b.o, ls.a[i]);
+        if (ls.a[i][0]) { buf_puts(&m->b.o, ls.a[i]); buf_putc(&m->b.o, '\n'); }
     lines_free(&ls);
     buf_free(&body);
     buf_free(&full);

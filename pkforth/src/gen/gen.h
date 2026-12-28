@@ -161,6 +161,9 @@ char *guard_ptr_loops(Def *d, int size, int (*reg_ok)(Def *d, int i, void *ctx),
 /* the same, then the loops themselves turned, in the IR, into loops on the address: the step that
    LOOP adds, per loop, or 0 for a loop on its index */
 int *ptr_loops(Def *d, int size, int (*reg_ok)(Def *d, int i, void *ctx), void *ctx);
+/* the >R at i has its value's last use at end: the last op it must be held to, which a jump back to
+ * between them, from behind end, puts later */
+int held_to(Def *d, int i, int end);
 
 /* ---------------------------------------------------------------- the virtual stack */
 

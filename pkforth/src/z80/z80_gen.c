@@ -275,7 +275,7 @@ static void choose_rslots(G *g, Def *d)
             if (y->op == I_RPUSH && y->a == s) break;
             if ((y->op == I_RPOP || y->op == I_RFETCH) && y->a == s) end = j;
         }
-        if (end < 0) continue;
+        if (end < 0 || held_to(d, i, end) != end) continue;
         if (d->rsplit && j < d->code.n) continue;   /* pushed again later: with R> in several
                                                        branches, the uses cannot be told apart */
         for (j = i + 1; j < end && ok; j++) {

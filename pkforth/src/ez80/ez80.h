@@ -71,6 +71,7 @@ enum { R_HL, R_DE, R_BC };
 #define v_cfetch_test ez80_v_cfetch_test
 #define clear_reg ez80_clear_reg
 #define stack_moves ez80_stack_moves
+#define done_already ez80_done_already
 #define short_jumps ez80_short_jumps
 
 extern const char *rn[];                    /* "hl", "de", "bc" */
@@ -123,6 +124,7 @@ void clear_reg(E *e, int r);
 
 /* ez80_peep.c: over a word's lines */
 void stack_moves(Lines *ls);
+void done_already(Lines *ls);
 void short_jumps(Lines *ls);
 
 #endif
