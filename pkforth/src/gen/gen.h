@@ -85,7 +85,7 @@ typedef struct Gen {
     int reserved;           /* registers not available to the stack (a loop index...) */
     int skip_ops;           /* IR ops after the current one that its code consumed */
     Layout *lay;            /* per label: its stack layout */
-    /* A back end whose loads change the flags sets this array (an entry per label, zeroed) and
+    /* A back end whose loads change the flags (or that has few registers) sets this array (an entry per label, zeroed) and
        makes the word again while vg_body sets late_again: a loop start that only the loop's test
        jumps to (ll.late) then takes no more items than the test has at hand, so that nothing is
        loaded between the test and its jump. An entry is that number + 1. */
@@ -126,7 +126,7 @@ static inline int line_is_code(const char *l) { return l[0] == ' '; }
 static inline const char *line_op(const char *l) { while (*l == ' ') l++; return l; }
 static inline void line_kill(Lines *ls, int i) { ls->a[i][0] = 0; }
 /* the cost of one turn of the loop whose top label is WL__top: the lines from that label
-   to the last jump back to it, each costed by cost() */
+   to the last jump back to it, each costed by cost(), and half as much in an IF or an ELSE */
 long lines_loop_cost(Lines *ls, const char *wl, int top, int (*cost)(const char *));
 int gen_names_label(const char *text, const char *name);   /* text uses the label name */
 

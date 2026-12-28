@@ -330,7 +330,16 @@ static void gen_code(G *g, Word *w, Lines *ls, Buf *full)
         }
     g->rbc = xcalloc((size_t)d->code.n + 1, 1);
     choose_rslots(g, d);
-    vg_body(&g->b, d, &body);
+    g->b.late_k = xcalloc((size_t)d->nlabels + 1, 1);
+    do {                                        /* until no loop's test loads items for its jump back */
+        buf_free(&body);
+        g->b.klab = 0;
+        g->b.last_file = NULL;
+        g->b.reserved = 0;
+        vg_body(&g->b, d, &body);
+    } while (g->b.late_again);
+    free(g->b.late_k);
+    g->b.late_k = NULL;
     free(g->loops);
     g->loops = NULL;
     free(g->rbc);
@@ -395,9 +404,9 @@ static void gen_word(G *g, Word *w)
         in_bc = trial_cost(g, w, top);
         g->force_mem[id] = 1;
         in_mem = trial_cost(g, w, top);
-        /* the estimate counts both sides of an IF and ignores how often each runs: memory only
-           when it is clearly cheaper (8 %), otherwise BC, which saves the cells */
-        if (in_mem * 100 > in_bc * 92) g->force_mem[id] = 0;
+        /* the estimate takes both sides of an IF to run as often: memory only when it is
+           cheaper by more than 2 %, otherwise BC, which saves the cells */
+        if (in_mem * 100 > in_bc * 98) g->force_mem[id] = 0;
     }
     gen_code(g, w, &ls, &full);
     free(g->force_mem);

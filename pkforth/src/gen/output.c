@@ -346,11 +346,34 @@ void lines_free(Lines *ls)
     ls->a = NULL; ls->n = ls->cap = 0;
 }
 
+/* The label that line i jumps to, when it comes after it, up to line end: its line. The lines
+ * between them are those of an IF or of an ELSE. 0: no such jump, or one to the test of a loop
+ * between them (a jump back to them comes after the label). */
+static int jumped_over(Lines *ls, int i, int end)
+{
+    const char *l = ls->a[i], *s;
+    int j, k;
+    size_t n;
+    if (!line_is_code(l) || line_op(l)[0] != 'j') return 0;
+    for (n = 0, s = l + strlen(l); s > l && s[-1] != ' ' && s[-1] != ','; s--) n++;
+    for (j = i + 1; j <= end && (strncmp(ls->a[j], s, n) || ls->a[j][n] != ':'); j++) ;
+    if (!n || j > end) return 0;
+    for (k = j; k <= end; k++) {
+        const char *b = ls->a[k], *u;
+        size_t m;
+        int q;
+        if (!line_is_code(b) || (line_op(b)[0] != 'j' && line_op(b)[0] != 'd')) continue;
+        for (m = 0, u = b + strlen(b); u > b && u[-1] != ' ' && u[-1] != ','; u--) m++;
+        for (q = i + 1; q < j; q++) if (m && !strncmp(ls->a[q], u, m) && ls->a[q][m] == ':') return 0;
+    }
+    return j;
+}
+
 long lines_loop_cost(Lines *ls, const char *wl, int top, int (*cost)(const char *))
 {
     Buf labb = { 0 }, refb = { 0 };
     const char *lab, *ref;
-    int i, from = -1, to = -1;
+    int i, k, from = -1, to = -1, *w;
     long t = 0;
     buf_printf(&labb, "%s__%d:", wl, top);
     buf_printf(&refb, "%s__%d", wl, top);
@@ -367,8 +390,15 @@ long lines_loop_cost(Lines *ls, const char *wl, int top, int (*cost)(const char 
     buf_free(&labb);
     buf_free(&refb);
     if (from < 0 || to < 0) return 0;
-    for (i = from; i <= to; i++) t += cost(ls->a[i]);
-    return t;
+    w = xmalloc((size_t)(to - from + 1) * sizeof(int));
+    for (i = from; i <= to; i++) w[i - from] = 1024;
+    for (i = from; i <= to; i++) {
+        int end = jumped_over(ls, i, to);
+        for (k = i + 1; k < end; k++) if (w[k - from] > 1) w[k - from] /= 2;
+    }
+    for (i = from; i <= to; i++) t += (long)cost(ls->a[i]) * w[i - from];
+    free(w);
+    return t / 1024;
 }
 
 int gen_names_label(const char *text, const char *name)

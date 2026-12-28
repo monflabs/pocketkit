@@ -131,7 +131,12 @@ int body_reach(Def *d, int a, int b)
             switch (x->op) {
             case I_LIT: case I_LOOPI: case I_RPOP: case I_RFETCH: out = 1; break;
             case I_SLIT: out = 2; break;
-            case I_PRIM: in = prim_info[x->a].in; out = prim_info[x->a].out; break;
+            case I_PRIM:
+                in = prim_info[x->a].in; out = prim_info[x->a].out;
+                /* n PICK reads the stack in memory: that the item under the TOS is there is enough */
+                if (x->a == P_PICK && i && d->code.a[i - 1].op == I_LIT && !d->code.a[i - 1].v.sym && d->code.a[i - 1].v.n >= 0)
+                    in = out = d->code.a[i - 1].v.n ? 3 : 2;
+                break;
             case I_RPUSH: case I_0BRANCH: case I_PLOOP: in = 1; break;
             case I_DO: in = 2; break;
             case I_CALL: in = -1; break;
