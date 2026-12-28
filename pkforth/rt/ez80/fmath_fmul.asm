@@ -1,15 +1,13 @@
-;! provides: rt_m_fm_4 rt_m_fm_b rt_m_fm_e1 rt_m_fm_e2 rt_m_fm_go rt_m_fm_k1 rt_m_fm_k2 rt_m_fm_k3 rt_m_fm_k4 rt_m_fm_s1 rt_m_fm_sp rt_m_fm_spx rt_m_fm_x1 rt_m_fm_xi rt_m_fm_yi rt_m_fmul
+;! provides: rt_m_fm_e1 rt_m_fm_e2 rt_m_fm_go rt_m_fm_s1 rt_m_fm_sp rt_m_fm_spx rt_m_fm_x1 rt_m_fm_xi rt_m_fm_yi rt_m_fmul
 ;! needs: rt_m_fcls2 rt_m_fnorm rt_m_packx rt_m_retnan rt_m_sinf rt_m_szero
-; The Z80's routine (rt/z80/fmath_fmul.asm) in ADL mode: its 16-bit ADD, ADC and SBC HL,rr take
+; From the Z80's routine (rt/z80/fmath_fmul.asm), in ADL mode: its 16-bit ADD, ADC and SBC HL,rr take
 ; the .SIL suffix, which keeps their carry out of bit 15.
 ; Floating point, IEEE 754 binary32 complete (see fmath_pack.asm): F* (rt_m_fmul: BCDE * BCDE').
-; The significands X (CDE) and Y (CDE') are multiplied by the bytes of Y, from the lowest:
-; the byte in B, the product's high 24 bits in AHL, 8 steps (shift AHLB right, add X if the
-; bit that left B is 1) leave in B the product's next byte. After the 24 steps, the carry and
-; AHLB are the top 33 bits of 2 * X * Y, and the two bytes under them (kept in D' and E')
-; are only its sticky bit.
+; The significands X (CDE) and Y (CDE') are multiplied byte by byte with MLT, in memory under
+; the data stack. AHLB gets the product's top 32 bits, once shifted so that bit 31 is 1; the two
+; bytes under them are only its sticky bit.
 ; A float in BCDE (B: the sign and the exponent's top), the second in BCDE'. Uses AF, BC,
-; DE, HL and their shadow copies; keeps IX and IY. src/fmath.c gives the same bits.
+; DE, HL and their shadow copies; keeps IX and IY, and changes the 14 bytes under IX. src/fmath.c gives the same bits.
 
 ;------------------------------------------------------------------ multiply
 
@@ -53,55 +51,89 @@ rt_m_fmul:
 rt_m_fm_x1:
         push    hl
 rt_m_fm_go:                     ; X in CDE, Y in CDE', B' the sign; the exponent on the stack
+        ld      (ix-3),de       ; X at IX-3, Y at IX-12; 0 at IX-6, above the sum's bytes at IX-9
+        ld      (ix-1),c
         exx
-        ld      a,e
+        ld      (ix-12),de
+        ld      (ix-10),c
         exx
-        ld      b,a             ; Y's low byte
-        xor     a
-        ld      h,a
-        ld      l,a
-        call    rt_m_fm_b
-        push    bc              ; B: the product's first byte, to E'; Y's next to B
-        exx
-        pop     hl
-        ld      e,h
-        ld      h,d
-        push    hl
-        exx
-        pop     bc
-        call    rt_m_fm_b
-        push    bc              ; the second byte, to D'; Y's high byte to B
-        exx
-        pop     hl
-        ld      d,h
-        ld      h,c
-        push    hl
-        exx
-        pop     bc
-        call    rt_m_fm_b
-        ld      c,0             ; cf: 2XY >= 2^48, one bit right
-        jr      nc,rt_m_fm_e1
-        rra
-        rr      h
-        rr      l
-        rr      b
-        inc     c
+        ld      hl,0
+        ld      bc,0
+        ld      (ix-6),c
+        ld      b,(ix-3)
+        ld      c,(ix-12)
+        mlt     bc
+        add     hl,bc
+        ld      e,l             ; the product's byte 0
+        ld      (ix-9),hl
+        ld      hl,(ix-8)       ; the sum >> 8
+        ld      b,(ix-3)
+        ld      c,(ix-11)
+        mlt     bc
+        add     hl,bc
+        ld      b,(ix-2)
+        ld      c,(ix-12)
+        mlt     bc
+        add     hl,bc
+        ld      d,l             ; byte 1
+        ld      (ix-9),hl
+        ld      hl,(ix-8)       ; the sum >> 8
+        ld      b,(ix-3)
+        ld      c,(ix-10)
+        mlt     bc
+        add     hl,bc
+        ld      b,(ix-2)
+        ld      c,(ix-11)
+        mlt     bc
+        add     hl,bc
+        ld      b,(ix-1)
+        ld      c,(ix-12)
+        mlt     bc
+        add     hl,bc
+        ld      (ix-13),l       ; byte 2
+        ld      (ix-9),hl
+        ld      hl,(ix-8)       ; the sum >> 8
+        ld      b,(ix-2)
+        ld      c,(ix-10)
+        mlt     bc
+        add     hl,bc
+        ld      b,(ix-1)
+        ld      c,(ix-11)
+        mlt     bc
+        add     hl,bc
+        ld      (ix-14),l       ; byte 3
+        ld      (ix-9),hl
+        ld      hl,(ix-8)       ; the sum >> 8
+        ld      b,(ix-1)
+        ld      c,(ix-10)
+        mlt     bc
+        add     hl,bc
+        ld      a,h             ; AHLB: the top 32 bits, D and E the two bytes under them
+        ld      h,l
+        ld      l,(ix-14)
+        ld      b,(ix-13)
+        ld      c,1
+        or      a
+        jp      m,rt_m_fm_e1
+        sla     d               ; below 2^47: one bit left
+        rl      b
+        rl      l
+        rl      h
+        rla
+        dec     c
 rt_m_fm_e1:
-        ld      e,a
-        ld      a,0
-        rla                     ; the bit that left B
-        exx
-        or      d
+        ld      (ix-1),a
+        ld      a,d
         or      e
-        ld      l,b             ; L' = the sign, for rt_m_packx
-        exx
         jr      z,rt_m_fm_e2
         set     0,b             ; B: the guard byte with the sticky bit
 rt_m_fm_e2:
-        ld      a,c
+        exx
+        ld      l,b             ; L' = the sign, for rt_m_packx
+        exx
+        ld      e,c
         ld      c,b
-        ld      b,e
-        ld      e,a
+        ld      b,(ix-1)
         ld      d,0
         ex      (sp),hl
         add.sil hl,de           ; the exponent, plus 1 after a shift
@@ -109,43 +141,6 @@ rt_m_fm_e2:
         pop     hl
         ld      a,b
         jp      rt_m_packx
-
-rt_m_fm_b:                      ; 8 steps: rt_m_fm_4, and rt_m_fm_4 again as it returns
-        call    rt_m_fm_4
-rt_m_fm_4:
-        rra
-        rr      h
-        rr      l
-        rr      b
-        jr      nc,rt_m_fm_k1
-        add.sil hl,de
-        adc     a,c
-rt_m_fm_k1:
-        rra
-        rr      h
-        rr      l
-        rr      b
-        jr      nc,rt_m_fm_k2
-        add.sil hl,de
-        adc     a,c
-rt_m_fm_k2:
-        rra
-        rr      h
-        rr      l
-        rr      b
-        jr      nc,rt_m_fm_k3
-        add.sil hl,de
-        adc     a,c
-rt_m_fm_k3:
-        rra
-        rr      h
-        rr      l
-        rr      b
-        jr      nc,rt_m_fm_k4
-        add.sil hl,de
-        adc     a,c
-rt_m_fm_k4:
-        ret
 
 rt_m_fm_spx:
         exx

@@ -194,6 +194,71 @@ static void shr_n(H *g, int r, int n)
     while (n--) ins(g, "BIDW    $%d", r + 1);
 }
 
+/* r / 2^k (1 to 14), rounded toward zero: a negative one gets 2^k - 1 added before the shift */
+static void quot_pow2(H *g, int r, int k)
+{
+    int z = newk(g), n = (1 << k) - 1;
+    sign(g, r);
+    jk(g, "NC", z);
+    if (n == 1) ins(g, "ADW     $%d,$%d", r, ONE);
+    else if (n < 256) { ins(g, "AD      $%d,%d", r, n); jk(g, "NC", z); ins(g, "AD      $%d,$%d", r + 1, ONE); }
+    else add_n(g, r, n);
+    gen_klabel(&g->b, z);
+    if (k >= 8) {                               /* the high byte, and its sign above it */
+        int j = newk(g);
+        ins(g, "LD      $%d,$%d", r, r + 1);
+        ins(g, "LD      $%d,$%d", r + 1, ZERO);
+        ins(g, "ADC     $%d,&H80", r);
+        jk(g, "NC", j);
+        ins(g, "LD      $%d,&HFF", r + 1);
+        gen_klabel(&g->b, j);
+        k -= 8;
+    }
+    while (k--) { sign(g, r); ins(g, "RODW    $%d", r + 1); }
+}
+
+/* / MOD /MOD by 2^k without the routine; not with --size. The remainder is n - (n / 2^k) * 2^k. */
+static int v_div(H *g, Prim p)
+{
+    int k, r, q, s;
+    if (g->b.p->opt_size) return 0;
+    need(g, 2);
+    if (!is_num(top(0)) || top(1)->kind != IT_REG) return 0;
+    for (k = 14; k && num(top(0)) != 1 << k; k--) ;
+    if (!k) return 0;
+    vdrop();
+    if (p == P_SLASH) { quot_pow2(g, own(g, 0), k); return 1; }
+    if (p == P_MOD && k <= 8) {                 /* the low byte: ((n + m) AND m) - m, when n is negative */
+        int neg = newk(g), end = newk(g), m = (1 << k) - 1;
+        r = own(g, 0);
+        sign(g, r);
+        ins(g, "LD      $%d,$%d", r + 1, ZERO);
+        jk(g, "C", neg);
+        ins(g, "AN      $%d,%d", r, m);
+        jk(g, NULL, end);
+        gen_klabel(&g->b, neg);
+        ins(g, "AD      $%d,%d", r, m);
+        ins(g, "AN      $%d,%d", r, m);
+        ins(g, "SB      $%d,%d", r, m);
+        jk(g, "NC", end);
+        ins(g, "LD      $%d,&HFF", r + 1);
+        gen_klabel(&g->b, end);
+        return 1;
+    }
+    own(g, 0);
+    q = vg_get_free(&g->b, 0, 1);
+    r = top(0)->r;                              /* (spilling may have moved the stack) */
+    ins(g, "LDW     $%d,$%d", q, r);
+    vpush_reg(q);
+    quot_pow2(g, q, k);
+    s = T1;
+    ins(g, "LDW     $%d,$%d", s, q);
+    mul_n(g, s, 1 << k);
+    ins(g, "SBW     $%d,$%d", r, s);
+    if (p == P_MOD) vdrop();
+    return 1;
+}
+
 static void swap_top2(void) { Item t = *top(0); *top(0) = *top(1); *top(1) = t; }
 
 /* op commutes: work in the item of the two that is alone in its register, better $0, where the
@@ -679,6 +744,7 @@ void gen_prim(H *g, Def *d, int i)
             vpush_const(it.v);
         }
         break;
+    case P_SLASH: case P_MOD: case P_SLMOD: if (v_div(g, p)) return; break;
     case P_NEGATE: need(g, 1); negate(g, own(g, 0)); return;
     case P_INVERT: need(g, 1); ins(g, "INVW    $%d", own(g, 0)); return;
     case P_ABS:

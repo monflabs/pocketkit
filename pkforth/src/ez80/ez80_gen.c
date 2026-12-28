@@ -27,6 +27,7 @@
 
 const char *rn[] = { "hl", "de", "bc" };
 const char *rl[] = { "l", "e", "c" };
+const char *rh[] = { "h", "d", "b" };
 
 const char *inv_cc(const char *cc)
 {

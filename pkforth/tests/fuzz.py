@@ -42,6 +42,14 @@ TEMPLATES1 = [  # net stack effect 0, need depth >= 1
     "DUP 0= OVER 5 > OR IF 1+ THEN", "DUP 3 < OVER 0< AND IF 2* THEN", "DUP 7 AND OVER 12 AND OR IF 1- THEN",
     "DUP 300 U< OVER -5 > AND IF NEGATE THEN", "DUP -32768 = OVER 32767 > OR IF 3 + THEN", "DUP 255 U> IF 2/ THEN",
     "S>D D2* DROP", "DUP M* DROP", "S>D -1 M+ DROP", "1 5 WITHIN", "S>D D>S", "VA @ OVER VA ! VA !",
+    # / MOD /MOD by a power of two, alone and with the dividend still on the stack
+    "2 /", "8 /", "128 /", "256 /", "1024 /", "4 MOD", "16 MOD", "256 MOD", "DUP 4 /MOD + XOR", "DUP 16 / +",
+    "DUP 32 MOD -", "DUP DUP 256 /MOD XOR + +", "DUP >R 64 / R> 64 MOD +", "VA @ 8 MOD +", "VB @ 2 /MOD + -",
+    # loops with the test at the top, nested or left early, and values found by ?DUP
+    "15 AND 0 SWAP BEGIN DUP 0> WHILE TUCK + SWAP 1- REPEAT DROP", "?DUP IF 3 + ELSE 9 THEN", "7 AND ?DUP 0= IF 5 THEN",
+    "BEGIN DUP 40 > WHILE 3 - 2 / REPEAT", "0 SWAP BEGIN 2DUP < WHILE 3 / SWAP 2 + SWAP REPEAT -",
+    "7 AND BEGIN DUP WHILE 1- DUP 3 = IF 1- THEN REPEAT 5 +", "DUP 0= IF 1+ THEN 12 SWAP BEGIN ?DUP WHILE TUCK MOD REPEAT",
+    "S>D 2DUP D0= IF 1+ THEN +", "S>D DABS +", "S>D 2DUP D0= XOR XOR",
 ]
 
 
@@ -154,6 +162,10 @@ TABLES = [
     "0 16 4 DO TB I + C@ XOR LOOP +", "DUP 3 AND 1+ 0 DO TB I 2* + @ + LOOP",
     "0 4 0 DO 4 0 DO TB I CELLS + @ J + + LOOP LOOP +", ">R 0 6 0 DO TB I CELLS + @ R@ XOR + LOOP R> +",
     "DUP 5 AND 0 ?DO DUP TB I + C! LOOP", "VC C@ 7 AND 8 + 2 ?DO I CELLS TB + @ XOR LOOP",
+    "0 9 0 DO TB I CELLS + @ OVER > IF 1+ THEN LOOP +", "3 9 2 DO TB I CELLS + DUP @ ROT + DUP ROT ! LOOP +",
+    "0 15 0 DO TB I CELLS + DUP @ SWAP CELL+ @ < IF I + THEN LOOP +", "0 12 0 DO I CELLS TB + @ I XOR + LOOP +",
+    "DUP 7 AND 1+ 0 DO TB I CELLS + @ 5 > IF LEAVE THEN 1+ LOOP", "0 8 0 DO TB I CELLS + @ TB I CELLS + ! 1+ LOOP +",
+    "5 0 DO 1+ LOOP", "0 3 0 DO 5 0 DO 1+ TB I CELLS + @ + LOOP LOOP +", "6 0 DO DUP VA +! LOOP",
 ]
 STANDARD_ONLY = False
 WIDE = False            # cells wider than 16 bits: no template in WRAPS

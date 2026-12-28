@@ -123,6 +123,83 @@ static int v_logic(L *m, Prim p)
     return 1;
 }
 
+/* r shifted right by k bits (1 to 7) with its sign, or by 8 */
+static void sar(L *m, int r, int k)
+{
+    int j;
+    if (k >= 7) {                               /* 7: one bit left, then the high byte */
+        if (k == 7) { ins(m, "LDA     %sL", rn[r]); ins(m, "SHL"); ins(m, "LDA     %sH", rn[r]); ins(m, "ROL"); }
+        else { ins(m, "LDA     %sH", rn[r]); }
+        ins(m, "STA     %sL", rn[r]);
+        if (k == 8) ins(m, "SHL");              /* C = the sign */
+        j = newk(m);
+        ins(m, "LDI     %sH,0", rn[r]);
+        ins(m, "BCR     %s__k%d", m->b.wl, j);
+        ins(m, "LDI     %sH,255", rn[r]);
+        klabel(m, j);
+        return;
+    }
+    while (k--) {
+        ins(m, "LDA     %sH", rn[r]); ins(m, "SHL"); ins(m, "LDA     %sH", rn[r]); ins(m, "ROR"); ins(m, "STA     %sH", rn[r]);
+        ins(m, "LDA     %sL", rn[r]); ins(m, "ROR"); ins(m, "STA     %sL", rn[r]);
+    }
+}
+
+/* r / 2^k, rounded toward zero: a negative one gets 2^k - 1 added before the shift */
+static void quot_pow2(L *m, int r, int k)
+{
+    int z = newk(m);
+    ins(m, "LDA     %sH", rn[r]); ins(m, "SHL");
+    ins(m, "BCR     %s__k%d", m->b.wl, z);
+    ins(m, "LDA     %sL", rn[r]); ins(m, "ADI     A,%d", (1 << k) - 2); ins(m, "STA     %sL", rn[r]);   /* and C, 1 */
+    ins(m, "LDA     %sH", rn[r]); ins(m, "ADI     A,0"); ins(m, "STA     %sH", rn[r]);
+    klabel(m, z);
+    sar(m, r, k);
+}
+
+/* r MOD 2^k, of the sign of r: a negative one is ((r + 2^k-1) AND 2^k-1) - (2^k-1) */
+static void rem_pow2(L *m, int r, int k)
+{
+    int mask = (1 << k) - 1, neg = newk(m), end = newk(m);
+    ins(m, "LDA     %sH", rn[r]); ins(m, "SHL");
+    ins(m, "LDI     %sH,0", rn[r]);
+    ins(m, "LDA     %sL", rn[r]);
+    ins(m, "BCS     %s__k%d", m->b.wl, neg);
+    ins(m, "ANI     A,%d", mask);
+    ins(m, "BCH     %s__k%d", m->b.wl, end);
+    klabel(m, neg);
+    ins(m, "ADI     A,%d", mask - 1);           /* and C, 1 */
+    ins(m, "ANI     A,%d", mask);
+    ins(m, "SEC"); ins(m, "SBI     A,%d", mask);
+    ins(m, "BCS     %s__k%d", m->b.wl, end);    /* 0 */
+    ins(m, "LDI     %sH,255", rn[r]);
+    klabel(m, end);
+    ins(m, "STA     %sL", rn[r]);
+}
+
+/* / MOD /MOD by 2^k, k = 1 to 8, without the routine; not with --size */
+static int v_div(L *m, Prim p)
+{
+    int k, r, q;
+    if (m->b.p->opt_size || !fill(m, 2) || !is_num(top(0)) || top(1)->kind != IT_REG) return 0;
+    for (k = 8; k && num(top(0)) != 1 << k; k--) ;
+    if (!k) return 0;
+    r = own_any(m, 1);
+    if (r < 0) return 0;
+    if (p == P_SLASH) { vdrop(); quot_pow2(m, r, k); return 1; }
+    if (p == P_MOD) { vdrop(); rem_pow2(m, r, k); return 1; }
+    q = get_free(m, 1 << r, 2);
+    if (q < 0) return 0;
+    r = top(1)->r;                              /* spilling may have moved the stack */
+    vdrop();
+    ins(m, "LDA     %sH", rn[r]); ins(m, "STA     %sH", rn[q]);
+    ins(m, "LDA     %sL", rn[r]); ins(m, "STA     %sL", rn[q]);
+    rem_pow2(m, r, k);
+    vpush_reg(q);
+    quot_pow2(m, q, k);
+    return 1;
+}
+
 void cond(L *m, const char *cc)
 {
     m->zcc = cc[0] == 'Z';
@@ -450,6 +527,7 @@ int v_prim(L *m, Prim p)
     case P_PLUS: return v_add(m, 0);
     case P_MINUS: return v_add(m, 1);
     case P_AND: case P_OR: case P_XOR: return v_logic(m, p);
+    case P_SLASH: case P_MOD: case P_SLMOD: return v_div(m, p);
     case P_EQ: case P_NE: case P_LT: case P_GT: case P_ULT: case P_UGT: case P_ZEQ: case P_ZNE: case P_ZLT:
         return v_compare(m, p);
     case P_INC: case P_DEC: case P_INC2: case P_DEC2: case P_CELLPLUS: case P_CHARPLUS: case P_CHARS:

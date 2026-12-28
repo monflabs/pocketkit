@@ -1,8 +1,8 @@
 /* ez80_opt.c - eZ80 code generation: the specialised code of the primitives, on the virtual
  * stack (src/gen/vgen.c), with the operands where they are: HL, DE, BC or a constant, and
  * comparisons left in the flags for the branch that follows. The eZ80 has no instruction that
- * reaches a register's top byte, so 24-bit AND, OR and XOR stay runtime routines (but AND
- * with a byte mask). v_prim returns 0 when it has nothing better than the generic code
+ * reaches a register's top byte: shifts to the right do it in memory, under the data stack, and
+ * 24-bit AND, OR and XOR are runtime routines (but with a constant that leaves the top byte alone). v_prim returns 0 when it has nothing better than the generic code
  * (ez80_prim.c). */
 #include "ez80.h"
 
@@ -91,17 +91,44 @@ static int v_add(E *e, int neg)
     return 1;
 }
 
-/* AND with a byte mask: the low byte through A; OR and XOR with 0, AND with -1: nothing */
+/* The operands of a routine that works in registers: the second item in DE, the top one in HL,
+ * no other item there. The routine keeps BC. */
+static int hl_de(E *e)
+{
+    if (!fill(e, 2) || top(0)->kind == IT_COND || top(1)->kind == IT_COND) return 0;
+    if (!own(e, 1, R_DE) || !own(e, 0, R_HL)) return 0;
+    return top(1)->kind == IT_REG && top(1)->r == R_DE && refs(R_DE) == 1;
+}
+
+/* AND with a byte mask: the low byte through A; OR and XOR with 0, AND with -1: nothing. A
+ * constant that does not change the top byte (OR and XOR: 0 to 65535, AND: -65536 to -1): the
+ * low bytes through A */
 static int v_logic(E *e, Prim p)
 {
     int32_t n;
     int r;
     if (!fill(e, 2)) return 0;
     if (is_num(top(1)) && !is_num(top(0))) swap_top2();
-    if (!is_num(top(0)) || top(1)->kind == IT_CONST) return 0;
+    if (!is_num(top(0)) || top(1)->kind == IT_CONST) goto call;
     n = num(top(0));
     if ((p == P_AND && n == -1) || (p != P_AND && n == 0)) { vdrop(); return 1; }
-    if (p != P_AND || n < 0 || n > 255) return 0;
+    if (p == P_AND ? n < 0 && n >= -65536 : n > 0 && n <= 65535) {
+        int skip = p == P_AND ? 255 : 0, b;
+        const char *op = p == P_AND ? "and" : p == P_OR ? "or" : "xor";
+        r = own_any(e, 1);
+        if (r < 0) return 0;
+        vdrop();
+        for (b = 0; b < 2; b++) {
+            const char *rb = b ? rh[r] : rl[r];
+            int m = (int)(n >> 8 * b & 255);
+            if (m == skip) continue;
+            ins(e, "ld      a, %s", rb);
+            ins(e, "%-7s %d", op, m);
+            ins(e, "ld      %s, a", rb);
+        }
+        return 1;
+    }
+    if (p != P_AND || n < 0 || n > 255) goto call;
     r = own_any(e, 1);
     if (r < 0) return 0;
     vdrop();
@@ -109,6 +136,167 @@ static int v_logic(E *e, Prim p)
     ins(e, "and     %d", (int)n);
     clear_reg(e, r);
     ins(e, "ld      %s, a", rl[r]);
+    return 1;
+call:
+    if (!hl_de(e)) return 0;
+    ins(e, "call    %s", p == P_AND ? "rt_and" : p == P_OR ? "rt_or" : "rt_xor");
+    vdrop(); vdrop();
+    vpush_reg(R_HL);
+    return 1;
+}
+
+/* ---------------------------------------------------------------- * / and shifts */
+
+/* n * c, c = m * 2^t with m odd, by doublings and additions: HL = n, a free register holds n for
+ * the bits of m below its top one. The routine takes about 80 cycles, a doubling 1. */
+static int v_star(E *e)
+{
+    int32_t n;
+    int t = 0, b, r = -1, bytes = 0, m;
+    if (!fill(e, 2)) return 0;
+    if (is_num(top(1)) && !is_num(top(0))) swap_top2();
+    if (is_num(top(0)) && top(1)->kind == IT_REG && (n = num(top(0))) > 1) {
+        while (!(n & 1)) { n >>= 1; t++; }
+        for (m = n; m > 1; m >>= 1) bytes += 1 + (m & 1);
+        bytes += t + (n > 1 ? 2 : 0);
+        if (bytes <= (e->b.p->opt_size ? 5 : 20)) {
+            if (!own(e, 1, R_HL)) return 0;
+            if (n > 1) {
+                r = get_free(e, 1 << R_HL, 2);
+                if (r < 0) goto call;
+                ins(e, "push    hl"); ins(e, "pop     %s", rn[r]);
+            }
+            vdrop();
+            for (b = 22; !(n >> b & 1); b--) ;
+            while (--b >= 0) {
+                ins(e, "add     hl, hl");
+                if (n >> b & 1) ins(e, "add     hl, %s", rn[r]);
+            }
+            while (t--) ins(e, "add     hl, hl");
+            return 1;
+        }
+    }
+call:
+    if (!hl_de(e)) return 0;
+    ins(e, "call    rt_mul");
+    vdrop(); vdrop();
+    vpush_reg(R_HL);
+    return 1;
+}
+
+/* HL shifted right k times (1 to 15), its bit 23 kept (arith) or 0 coming in: the top byte in A.
+ * stored: HL is at (IX-3) already */
+static void shift_right(E *e, int k, int arith, int stored)
+{
+    if (k >= 8) {
+        ins(e, "ld      (ix-4), hl");
+        if (arith) { ins(e, "ld      a, (ix-2)"); ins(e, "rla"); ins(e, "sbc     a, a"); }
+        else ins(e, "xor     a");
+        ins(e, "ld      (ix-1), a");
+        ins(e, "ld      hl, (ix-3)");
+        if (!(k -= 8)) return;
+    } else {
+        if (!stored) ins(e, "ld      (ix-3), hl");
+        ins(e, "ld      a, (ix-1)");
+    }
+    while (k--) { ins(e, arith ? "sra     a" : "srl     a"); ins(e, "rr      h"); ins(e, "rr      l"); }
+    ins(e, "ld      (ix-3), hl"); ins(e, "ld      (ix-1), a"); ins(e, "ld      hl, (ix-3)");
+}
+
+/* LSHIFT and RSHIFT by a constant */
+static int v_shift(E *e, Prim p)
+{
+    int32_t k;
+    if (!fill(e, 2) || !is_num(top(0)) || top(1)->kind != IT_REG) return 0;
+    k = num(top(0));
+    if (k < 0 || k > (e->b.p->opt_size ? 4 : p == P_LSHIFT ? 23 : 15)) return 0;
+    if (p == P_RSHIFT && k > 0 && e->b.p->opt_size) return 0;
+    if (!own(e, 1, R_HL)) return 0;
+    vdrop();
+    if (p == P_RSHIFT && k) shift_right(e, (int)k, 0, 0);
+    else while (k--) ins(e, "add     hl, hl");
+    return 1;
+}
+
+/* HL / 2^k, rounded toward zero: 2^k-1 added before the shift when it is negative */
+static void quot_pow2(E *e, int k)
+{
+    int j = gen_newlab(&e->b), f = vg_free_reg(&e->b, 1 << R_HL), r = f < 0 ? R_DE : f;
+    ins(e, "ld      (ix-3), hl");
+    ins(e, "bit     7, (ix-1)"); ins(e, "jr      z, %s__k%d", e->b.wl, j);
+    if (f < 0) ins(e, "push    de");
+    ins(e, "ld      %s, %d", rn[r], (1 << k) - 1); ins(e, "add     hl, %s", rn[r]);
+    if (f < 0) ins(e, "pop     de");
+    ins(e, "ld      (ix-3), hl");
+    gen_klabel(&e->b, j);
+    shift_right(e, k, 1, 1);
+}
+
+/* HL MOD 2^k (k = 1 to 8), of the sign of HL: a negative one is ((n + 2^k-1) AND 2^k-1) - (2^k-1) */
+static void rem_pow2(E *e, int k)
+{
+    int m = (1 << k) - 1, neg = gen_newlab(&e->b), end = gen_newlab(&e->b);
+    ins(e, "ld      (ix-3), hl"); ins(e, "ld      a, l");
+    ins(e, "bit     7, (ix-1)"); ins(e, "jr      nz, %s__k%d", e->b.wl, neg);
+    ins(e, "and     %d", m); ins(e, "jr      %s__k%d", e->b.wl, end);
+    gen_klabel(&e->b, neg);
+    ins(e, "add     a, %d", m); ins(e, "and     %d", m); ins(e, "sub     %d", m);     /* C: not 0 */
+    gen_klabel(&e->b, end);
+    ins(e, "sbc     hl, hl"); ins(e, "ld      l, a");
+}
+
+/* / MOD /MOD: by a power of two in place; else in registers, by the routine */
+static int v_div(E *e, Prim p)
+{
+    int k = 0, f;
+    if (!fill(e, 2)) return 0;
+    if (is_num(top(0)) && top(1)->kind == IT_REG && !e->b.p->opt_size) {
+        for (k = 15; k && num(top(0)) != 1 << k; k--) ;
+        if (k > 8 && p != P_SLASH) k = 0;
+    }
+    if (k) {
+        if (!own(e, 1, R_HL)) return 0;
+        f = p == P_SLMOD ? get_free(e, 1 << R_HL, 2) : 0;
+        if (f >= 0) {
+            vdrop();
+            if (p == P_SLASH) { quot_pow2(e, k); return 1; }
+            if (p == P_MOD) { rem_pow2(e, k); return 1; }
+            ins(e, "push    hl");
+            rem_pow2(e, k);
+            ins(e, "push    hl"); ins(e, "pop     %s", rn[f]); ins(e, "pop     hl");
+            top(0)->r = f;
+            vpush_reg(R_HL);
+            quot_pow2(e, k);
+            return 1;
+        }
+    }
+    if (!hl_de(e)) return 0;
+    ins(e, "call    rt_slmod");                 /* HL = quotient, DE = remainder */
+    iy_lost(e);
+    vdrop(); vdrop();
+    if (p != P_SLASH) vpush_reg(R_DE);
+    if (p != P_MOD) vpush_reg(R_HL);
+    return 1;
+}
+
+/* MAX and MIN: HL compared with the other item as for <, and that one taken when it is right */
+static int v_minmax(E *e, Prim p)
+{
+    int s, k, l;
+    if (e->b.p->opt_size || !fill(e, 2)) return 0;
+    if (top(0)->kind != IT_CONST && top(1)->kind == IT_CONST) swap_top2();
+    s = pair(e, 1, 0, 1);
+    if (s < 0) return 0;
+    k = gen_newlab(&e->b); l = gen_newlab(&e->b);
+    ins(e, "push    hl"); ins(e, "or      a"); ins(e, "sbc     hl, %s", rn[s]); ins(e, "add     hl, hl");
+    ins(e, "jp      po, %s__k%d", e->b.wl, k);
+    ins(e, "ccf");
+    gen_klabel(&e->b, k);
+    ins(e, "pop     hl");                       /* C = HL < the other */
+    ins(e, "jr      %s, %s__k%d", p == P_MAX ? "nc" : "c", e->b.wl, l);
+    ins(e, "push    %s", rn[s]); ins(e, "pop     hl");
+    gen_klabel(&e->b, l);
+    vdrop();
     return 1;
 }
 
@@ -207,6 +395,10 @@ static int v_unary(E *e, Prim p)
         return 1;
     }
     case P_CHARS: case P_ALIGNED: return 1;
+    case P_TWOSLASH:
+        if (e->b.p->opt_size || !own(e, 0, R_HL)) return 0;
+        shift_right(e, 1, 1, 0);
+        return 1;
     case P_TWOSTAR:
         if (!own(e, 0, R_HL)) return 0;
         ins(e, "add     hl, hl");
@@ -434,10 +626,14 @@ int v_prim(E *e, Prim p)
     case P_PLUS: return v_add(e, 0);
     case P_MINUS: return v_add(e, 1);
     case P_AND: case P_OR: case P_XOR: return v_logic(e, p);
+    case P_STAR: return v_star(e);
+    case P_SLASH: case P_MOD: case P_SLMOD: return v_div(e, p);
+    case P_LSHIFT: case P_RSHIFT: return v_shift(e, p);
+    case P_MAX: case P_MIN: return v_minmax(e, p);
     case P_EQ: case P_NE: case P_LT: case P_GT: case P_ULT: case P_UGT: case P_ZEQ: case P_ZNE: case P_ZLT:
         return v_compare(e, p);
     case P_INC: case P_DEC: case P_INC2: case P_DEC2: case P_CELLPLUS: case P_CHARPLUS: case P_CHARS:
-    case P_ALIGNED: case P_TWOSTAR: case P_CELLS: case P_NEGATE: case P_INVERT: case P_ABS:
+    case P_ALIGNED: case P_TWOSTAR: case P_TWOSLASH: case P_CELLS: case P_NEGATE: case P_INVERT: case P_ABS:
         return v_unary(e, p);
     case P_FETCH: return v_fetch(e, 0);
     case P_CFETCH: return v_fetch(e, 1);

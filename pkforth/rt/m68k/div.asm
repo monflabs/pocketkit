@@ -1,6 +1,7 @@
 ;! provides: rt_udiv64 rt_sdivmod rt_umslmod rt_smrem rt_fmmod rt_slmod rt_slash rt_mod rt_starslmod rt_starslash
 ;! needs: rt_mstar
-; Division, 64 by 32 bits by shift and subtract: the 68000's DIVU divides 32 by 16 bits only.
+; Division, 64 by 32 bits. The 68000's DIVU divides 32 by 16 bits, with a quotient of 16 bits:
+; two of them do when the high cell is 0 and the divisor is below 65536; else shift and subtract.
 ; rt_udiv64: D0:D1 (high:low) / D2 unsigned -> D1 = quotient, D0 = remainder; undefined when
 ;   D2 = 0 or the quotient does not fit (as in Forth850). Changes D3.
 ; rt_sdivmod: the same, signed, rounded toward zero. Changes D3-D5.
@@ -8,6 +9,29 @@
 ;   UM/MOD SM/REM FM/MOD ( d n -- rem quot ), /MOD ( n m -- rem quot ), / MOD,
 ;   */MOD ( n1 n2 n3 -- rem quot ), */.
 rt_udiv64:
+;! speed
+        tst.l   d0
+        bne.s   rt_udiv64_0
+        tst.l   d2                      ; (DIVU by 0 is an exception)
+        beq.s   rt_udiv64_0
+        cmp.l   #$10000,d2
+        bcc.s   rt_udiv64_0
+        move.l  d1,d3
+        clr.w   d3
+        swap    d3                      ; the high word / D2, its remainder
+        divu    d2,d3
+        move.w  d3,d0                   ; the quotient's high word
+        move.w  d1,d3                   ; the remainder and the low word, / D2
+        divu    d2,d3
+        swap    d0
+        move.w  d3,d0
+        move.l  d0,d1
+        clr.w   d3
+        swap    d3
+        move.l  d3,d0
+        rts
+rt_udiv64_0:
+;! end
         moveq   #31,d3
 rt_udiv64_1:
         add.l   d1,d1

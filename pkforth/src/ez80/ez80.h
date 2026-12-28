@@ -38,6 +38,7 @@ enum { R_HL, R_DE, R_BC };
 /* every back end is linked into pkforth: the eZ80's own names, prefixed */
 #define rn ez80_rn
 #define rl ez80_rl
+#define rh ez80_rh
 #define push_tos ez80_push_tos
 #define pop_tos ez80_pop_tos
 #define pop_de ez80_pop_de
@@ -61,6 +62,7 @@ enum { R_HL, R_DE, R_BC };
 
 extern const char *rn[];                    /* "hl", "de", "bc" */
 extern const char *rl[];                    /* their low bytes */
+extern const char *rh[];                    /* and the bytes above these */
 
 /* the engine's functions, on the eZ80's state */
 #define get_free(e, avoid, keep) vg_get_free(&(e)->b, avoid, keep)

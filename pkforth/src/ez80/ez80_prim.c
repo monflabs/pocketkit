@@ -100,9 +100,9 @@ void gen_prim(E *e, Prim p, Loc loc)
     case P_PLUS: pop_de(e); ins(e, "add     hl, de"); break;
     case P_MINUS: pop_de(e); ins(e, "ex      de, hl"); ins(e, "or      a"); ins(e, "sbc     hl, de"); break;
     case P_STAR: pop_de(e); call(e, "rt_mul"); break;
-    case P_SLASH: call(e, "rt_slash"); break;
-    case P_MOD: call(e, "rt_mod"); break;
-    case P_SLMOD: call(e, "rt_slmod"); break;
+    case P_SLASH: pop_de(e); call(e, "rt_slmod"); break;
+    case P_MOD: pop_de(e); call(e, "rt_slmod"); ins(e, "ex      de, hl"); break;
+    case P_SLMOD: ins(e, "ld      de, (ix+0)"); call(e, "rt_slmod"); ins(e, "ld      (ix+0), de"); break;
     case P_STARSLASH: call(e, "rt_starslash"); break;
     case P_STARSLMOD: call(e, "rt_starslmod"); break;
     case P_NEGATE: negate_hl(e); break;
@@ -162,9 +162,9 @@ void gen_prim(E *e, Prim p, Loc loc)
     case P_D2SLASH: call(e, "rt_d2slash"); break;
 
     /* logic and comparison */
-    case P_AND: call(e, "rt_and"); break;
-    case P_OR: call(e, "rt_or"); break;
-    case P_XOR: call(e, "rt_xor"); break;
+    case P_AND: pop_de(e); call(e, "rt_and"); break;
+    case P_OR: pop_de(e); call(e, "rt_or"); break;
+    case P_XOR: pop_de(e); call(e, "rt_xor"); break;
     case P_INVERT: negate_hl(e); ins(e, "dec     hl"); break;
     case P_EQ: case P_NE: pop_de(e); ins(e, "or      a"); ins(e, "sbc     hl, de"); flag_from_z(e, p == P_EQ); break;
     case P_LT: cmp_setup(e, 1, 0); ins(e, "sbc     hl, hl"); break;

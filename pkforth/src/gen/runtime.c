@@ -86,10 +86,27 @@ static int data_piece(const Piece *pc)
     return 0;
 }
 
-/* Cut module m into pieces; *body is where its first piece starts (the end of its header). */
-static void cut_module(const EmbeddedFile *m, int mod, PieceList *pieces, const char **body)
+/* The text of a module for this program: without the lines from a line ";! speed" to ";! end" with
+ * --size, or those from ";! size" to ";! end" without it. */
+static char *module_text(const char *p, int size)
 {
-    const char *p = m->text, *prev = NULL, *end = m->text + strlen(m->text);
+    Buf o = { 0 };
+    int skip = 0;
+    while (*p) {
+        const char *e = line_end(p);
+        if (!strncmp(p, ";! speed", 8)) skip = size;
+        else if (!strncmp(p, ";! size", 7)) skip = !size;
+        else if (!strncmp(p, ";! end", 6)) skip = 0;
+        else if (!skip) put_range(&o, p, (size_t)(e - p));
+        p = e;
+    }
+    return o.s ? o.s : xstrdup("");
+}
+
+/* Cut a module into pieces; *body is where its first piece starts (the end of its header). */
+static void cut_module(const char *text, int mod, PieceList *pieces, const char **body)
+{
+    const char *p = text, *prev = NULL, *end = text + strlen(text);
     int first = pieces->n;
     *body = end;
     while (*p) {
@@ -101,9 +118,9 @@ static void cut_module(const EmbeddedFile *m, int mod, PieceList *pieces, const 
                 const char *start = p;
                 for (;;) {                          /* take the comment lines just above */
                     const char *q = start;
-                    if (q == m->text) break;
+                    if (q == text) break;
                     q--;                            /* the '\n' ending the line above */
-                    while (q > m->text && q[-1] != '\n') q--;
+                    while (q > text && q[-1] != '\n') q--;
                     if (q == prev || !comment_line(q)) break;
                     start = q;
                 }
@@ -161,7 +178,7 @@ void gen_runtime(Gen *g)
     VEC(const EmbeddedFile *) mods = { 0 };     /* the generic modules, then the machine's */
     PieceList pieces = { 0 };
     const char **body;
-    char *in;
+    char *in, **text;
     int i, j, k;
     gen_code_blocks(g);
     {
@@ -170,7 +187,11 @@ void gen_runtime(Gen *g)
         for (j = 0; j < own->n; j++) VEC_PUSH(mods, &own->files[j]);
     }
     body = xcalloc((size_t)mods.n + 1, sizeof *body);
-    for (j = 0; j < mods.n; j++) cut_module(mods.a[j], j, &pieces, &body[j]);
+    text = xcalloc((size_t)mods.n + 1, sizeof *text);
+    for (j = 0; j < mods.n; j++) {
+        text[j] = module_text(mods.a[j]->text, g->p->opt_size);
+        cut_module(text[j], j, &pieces, &body[j]);
+    }
     for (k = 0; k < pieces.n; k++) {
         pieces.a[k].falls = g->syn->falls_through(pieces.a[k].start, pieces.a[k].end);
         if (g->syn->data_section) pieces.a[k].data = data_piece(&pieces.a[k]);
@@ -208,7 +229,7 @@ void gen_runtime(Gen *g)
         if (!any) continue;
         buf_printf(&g->o, "\n; ---- %s\n", mods.a[j]->name);
         if (g->syn->align_dir) buf_printf(&g->o, "        %s\n", g->syn->align_dir);
-        put_range(&g->o, mods.a[j]->text, (size_t)(body[j] - mods.a[j]->text));
+        put_range(&g->o, text[j], (size_t)(body[j] - text[j]));
         for (k = 0; k < pieces.n; k++)
             if (pieces.a[k].mod == j && in[k]) {
                 if (pieces.a[k].data) gen_ins(g, "%s", g->syn->data_section);
@@ -219,6 +240,8 @@ void gen_runtime(Gen *g)
     for (i = 0; i < need.n; i++) free(need.a[i]);
     free(need.a);
     free(in);
+    for (j = 0; j < mods.n; j++) free(text[j]);
+    free(text);
     free(body);
     free(pieces.a);
     free(mods.a);

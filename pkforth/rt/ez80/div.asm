@@ -1,12 +1,11 @@
-;! provides: rt_udiv rt_sdivmod rt_umslmod rt_smrem rt_fmmod rt_slmod rt_slash rt_mod rt_starslmod rt_starslash
+;! provides: rt_udiv rt_sdivmod rt_umslmod rt_smrem rt_fmmod rt_slmod rt_starslmod rt_starslash
 ;! needs: rt_smul
 ; Division, 24 bits.
 ; rt_udiv: HL:IY / DE unsigned -> IY = quotient, HL = remainder; undefined when DE = 0 or
 ;   the quotient does not fit (as in Forth850). Uses A.
 ; rt_sdivmod: the same, signed, rounded toward zero. Uses A, BC.
 ; The others are the Forth words on the data stack (TOS in HL, the rest at IX):
-;   UM/MOD SM/REM FM/MOD ( d n -- rem quot ), /MOD ( n m -- rem quot ), / MOD,
-;   */MOD ( n1 n2 n3 -- rem quot ), */.
+;   UM/MOD SM/REM FM/MOD ( d n -- rem quot ), */MOD ( n1 n2 n3 -- rem quot ), */.
 rt_udiv:
         ld      a, 24
 rt_udiv_1:
@@ -139,27 +138,84 @@ rt_fmmod_2:
 rt_fmmod_1:
         pop     hl
         ret
+; n / m, in registers: DE = n, HL = m -> HL = quotient, DE = remainder. Uses A, IY.
+;! speed
 rt_slmod:
+        push    bc
+        ld      (ix-3), hl
+        ld      (ix-6), de
+        ld      a, (ix-4)
+        ld      b, a                    ; bit 7: the sign of the remainder
+        xor     (ix-1)
+        ld      c, a                    ; bit 7: the sign of the quotient
+        bit     7, b
+        jr      z, rt_slmod_1
+        push    hl                      ; DE = -DE
+        or      a
+        sbc     hl, hl
+        sbc     hl, de
         ex      de, hl
-        ld      hl, (ix+0)
+        pop     hl
+rt_slmod_1:
+        ex      de, hl                  ; HL = n, DE = m
+        bit     7, (ix-1)
+        jr      z, rt_slmod_2
+        push    hl
+        or      a
+        sbc     hl, hl
+        sbc     hl, de
+        ex      de, hl
+        pop     hl
+rt_slmod_2:
+        ld      (ix-5), hl
+        push    hl
+        pop     iy
+        ld      a, (ix-3)
+        or      a                       ; (clears C)
+        sbc     hl, hl
+        or      a
+        ld      a, 24
+        jr      nz, rt_slmod_3
+        ld      (ix-6), 0               ; below 65536: 16 steps are enough
+        ld      iy, (ix-6)
+        ld      a, 16
+rt_slmod_3:
+        call    rt_udiv_1
+        ex      de, hl                  ; DE = remainder
+        bit     7, b
+        jr      z, rt_slmod_4
+        or      a
+        sbc     hl, hl
+        sbc     hl, de
+        ex      de, hl
+rt_slmod_4:
+        push    iy
+        pop     hl
+        bit     7, c
+        pop     bc
+        ret     z
+        push    de                      ; HL = -HL
+        ex      de, hl
+        or      a
+        sbc     hl, hl
+        sbc     hl, de
+        pop     de
+        ret
+;! size
+rt_slmod:
+        push    bc
+        ex      de, hl
         push    hl
         pop     iy
         add     hl, hl
         sbc     hl, hl                  ; the sign, as the high cell
         call    rt_sdivmod
-        ld      (ix+0), hl
+        ex      de, hl
         push    iy
         pop     hl
+        pop     bc
         ret
-rt_slash:
-        call    rt_slmod
-        lea     ix, ix+3
-        ret
-rt_mod:
-        call    rt_slmod
-        ld      hl, (ix+0)
-        lea     ix, ix+3
-        ret
+;! end
 rt_starslmod:
         push    hl                      ; n3
         ld      hl, (ix+0)
