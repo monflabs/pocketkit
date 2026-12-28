@@ -32,7 +32,7 @@ Each processor has a plain machine, which `build.py` builds when a test script n
 python3 pkforth/tests/run_tests.py                  # every test, on z80sim (--target z80)
 python3 pkforth/tests/run_tests.py arith -v         # the tests whose name contains "arith"; -v shows the output
 python3 pkforth/tests/run_tests.py --target m68k    # on another machine: ez80, ti84ce, m68k, ti92p, lh5801, pc1500, 6502, c64,
-                                                    # 8086, 8086-small, 80186, 80186-small, dos, fx890p, z1gr, hd61700, fx870p, vx4
+                                                    # 8086, 8086-small, 80186, 80186-small, dos, fx890p, z1gr, hd61700, fx870p, vx4, vx4-40k
 ```
 
 It prints `ok` or `FAIL` and the reasons for each file, then `N/M passed on z80sim (--target z80)`. The expectations are the directives of [chapter 7](07-testing-programs.md#72-directives), the same that `pocket test` and the kit's runners read, including those for output that depends on the cell width, the byte order or the processor. The tests use only what every target has: they print with `EMIT`, `TYPE` and `.`, or store results in memory. The tests of one machine's words are in a folder of its name: `tests/dos/`, run with `--target dos`, and `tests/z1/`, which **`tests/z1.py`** runs on the display of the FX-890P and of the Z-1GR; it then loads and runs a program as a user does, with `CLEAR`, `BLOAD` and `CALL`. `tests/vx/` and **`tests/vx.py`** are the same for the FX-870P and the VX-4, with `LOAD`, `RUN`, `MODE110` and the loader `vxload.bas`.
@@ -145,9 +145,9 @@ How the same files fare in the real Forth850 is in [`Sharp-PC-G850VS/forth/READM
 
 | Step | Where it runs | |
 |---|---|---|
-| `run_tests.py` | `z80`, `ez80`, `ti84ce`, `m68k`, `ti92p`, `lh5801`, `pc1500`, `6502`, `c64`, `8086`, `8086-small`, `80186`, `80186-small`, `dos`, `fx890p`, `z1gr`, `hd61700`, `fx870p`, `vx4`, `--cpu eval24`, `--cpu eval32` | quick |
+| `run_tests.py` | `z80`, `ez80`, `ti84ce`, `m68k`, `ti92p`, `lh5801`, `pc1500`, `6502`, `c64`, `8086`, `8086-small`, `80186`, `80186-small`, `dos`, `fx890p`, `z1gr`, `hd61700`, `fx870p`, `vx4`, `vx4-40k` (a VX-4 with 40 KB of RAM), `--cpu eval24`, `--cpu eval32` | quick |
 | `z1.py` | the Casios' own words and the way a program is loaded, on both ROMs | quick |
-| `vx.py` | the same for the FX-870P and the VX-4 | quick |
+| `vx.py` | the same for the FX-870P and the VX-4, with 8 KB and with 40 KB | quick |
 | `run_tests.py --float f32-stack` | `z80`, `m68k`, `80186`, `hd61700` | quick |
 | | `ez80`, `lh5801`, `6502`, `8086-small`, `--cpu eval32` | full |
 | `run_tests.py --float f64` | `z80`, `6502`, `8086-small`, `hd61700`; the float tests with `--cpu eval24` | quick |

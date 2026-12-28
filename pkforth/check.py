@@ -26,7 +26,7 @@ import build  # noqa: E402
 sys.path.insert(1, os.path.join(HERE, "tests"))
 import machine  # noqa: E402
 
-NEED_ROM = ("fx890p", "z1gr", "fx870p", "vx4")       # the targets tested under their machine's ROM, where there is one (tests/machine.py)
+NEED_ROM = ("fx890p", "z1gr", "fx870p", "vx4", "vx4-40k")       # the targets tested under their machine's ROM, where there is one (tests/machine.py)
 
 # the test files also run on the eZ80, the 68000, the LH5801, the 6502, the 8086 family
 # (both levels, both memory models: tests/machine.py) and in the evaluator with 24- and 32-bit cells
@@ -40,7 +40,7 @@ QUICK = [["tests/run_tests.py"], ["tests/run_tests.py", "--target", "ez80"], ["t
          ["tests/run_tests.py", "--target", "dos"], ["tests/z1.py"],
          ["tests/run_tests.py", "--target", "fx890p"], ["tests/run_tests.py", "--target", "z1gr"],
          ["tests/run_tests.py", "--target", "hd61700"], ["tests/vx.py"],
-         ["tests/run_tests.py", "--target", "fx870p"], ["tests/run_tests.py", "--target", "vx4"],
+         ["tests/run_tests.py", "--target", "fx870p"], ["tests/run_tests.py", "--target", "vx4"], ["tests/run_tests.py", "--target", "vx4-40k"],
          ["tests/run_tests.py", "--cpu", "eval24"], ["tests/run_tests.py", "--cpu", "eval32"],
          ["tests/run_tests.py", "--float", "f32-stack"], ["tests/run_tests.py", "--float", "f32-stack", "--target", "m68k"],
          ["tests/run_tests.py", "--float", "f64"], ["tests/run_tests.py", "--float", "f64-stack", "--target", "lh5801"],

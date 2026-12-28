@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Tests of --target fx870p and vx4: Casio's FX-870P and VX-4, under the machines' own ROM on
-tools/vxsim.
+tools/vxsim; vx4-40k is a VX-4 with Casio's 32 KB RP-33.
 
-    python3 pkforth/tests/vx.py [fx870p|vx4] [-v]
+    python3 pkforth/tests/vx.py [fx870p|vx4|vx4-40k] [-v]
 
 The machine's words (tests/vx/*.fs, checked on the display), then the way a user runs a program:
 the .bas file sent to the serial port, read with LOAD, started with RUN, and BASIC after it. The
@@ -31,10 +31,11 @@ def clear_first(out):
 
 def whole_path(m):
     """The failures of a program loaded and run as a user does."""
-    d = os.path.join(machine.BUILD, "tests", m.target + "-path")
+    d = os.path.join(machine.BUILD, "tests", (m.vx_model or m.target) + "-path")
     os.makedirs(d, exist_ok=True)
     src, bas, bad = (os.path.join(d, n) for n in ("hello.fs", "hello.bas", "bad.bas"))
     fails = []
+    small = m.target == "vx4" and not m.vx_model       # 8 KB
 
     def compile(text, *options):
         with open(src, "w") as f:
@@ -57,7 +58,7 @@ def whole_path(m):
     check("the .bas is text", re.fullmatch(rb"(\d+ [\x20-\x7e]*\r\n)+\x1a", open(bas, "rb").read()) is not None, True)
     out = rows(m.vxsim(load(bas) + run))
     first = []
-    if m.target == "vx4":                       # BASIC's own space there is small: CLEAR first
+    if small:                       # BASIC's own space there is small: CLEAR first
         check("too small an area", (out[0].startswith("FIRST TYPE CLEAR 256, "), out[1]), (True, "THEN RUN"))
         first = clear_first(out)
     clear = ["key cls", "run 100"]
@@ -76,15 +77,15 @@ def whole_path(m):
     r = compile(PROGRAM, "--org", "0")
     if m.target == "fx870p":                    # the RAM that the system does not use
         check("--org 0", rows(m.vxsim(load(bas) + run))[0], "HELLO 42")
-    size = 4000 if m.target == "fx870p" else 60
-    r = compile("CREATE T %d ALLOT T %d 7 FILL : MAIN PAGE 0 %d 0 DO T I + C@ + LOOP . ;" % ((size,) * 3))
-    run_long = ["type run", "key exe", "run 60000", "text"]
+    size = 60 if small else 8000 if m.vx_model else 4000
+    r = compile("CREATE T %d ALLOT T %d 7 FILL : MAIN PAGE 0 %d 0 DO T I + C@ + LOOP U. ;" % ((size,) * 3))
+    run_long = ["type run", "key exe", "run %d" % (size * 8 + 28000), "text"]
     out = rows(m.vxsim(load(bas) + run_long))
     if out[0].startswith("FIRST"):
         out = rows(m.vxsim(load(bas) + clear_first(out) + run_long))
-    check("a larger program", out[0], str(size * 7))
+    check("a larger program", out[0], str(size * 7 & 0xFFFF))
     vxload, pbf = os.path.join(os.path.dirname(HERE), "tools", "vxload.bas"), os.path.join(d, "hello.pbf")
-    size = 12000 if m.target == "fx870p" else 1300
+    size = 1300 if small else 30000 if m.vx_model else 12000     # 30000: beyond 8000h
     with open(vxload, "rb") as f:
         check("tools/vxload.bas is made from vxload.asm", f.read() == mkvxload.text(), True)
     compile("CREATE T %d ALLOT T %d 7 FILL : MAIN PAGE 0 %d 0 DO T I + C@ + LOOP U. ;" % ((size,) * 3), "-o", pbf)
@@ -111,7 +112,7 @@ def main():
     args = [a for a in sys.argv[1:] if not a.startswith("-")]
     ok = True
     sys.argv = sys.argv[:1] + (["-v"] if "-v" in sys.argv else [])
-    for t in args or ["fx870p", "vx4"]:
+    for t in args or ["fx870p", "vx4", "vx4-40k"]:
         cls = machine.MACHINES[t]
         if not cls.available():
             print("skip  --target %s: no ROM images in %s" % (t, cls.rom_path()))
@@ -120,7 +121,7 @@ def main():
         m.screen = True
         ok &= run_tests.main(m, [os.path.join(HERE, "vx")], os.path.join(machine.BUILD, "tests", t + "-screen"))
         fails = whole_path(m)
-        print(("FAIL" if fails else "ok  ") + "  LOAD, RUN, MODE110, BASIC after it (--target %s)" % t)
+        print(("FAIL" if fails else "ok  ") + "  LOAD, RUN, MODE110, BASIC after it (%s)" % t)
         for f in fails:
             print("      " + f)
         ok &= not fails

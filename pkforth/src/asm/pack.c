@@ -207,7 +207,7 @@ const char *pack_vxbas(const unsigned char *bin, size_t size, unsigned org, int 
     Buf b = { 0 };
     size_t i, k, lines = (size + 23) / 24;
     unsigned end = org + (unsigned)size + (unsigned)room, sum = 0;
-    if (org < 0x1CD0 ? end > 0x1000 : end > 0x7800) return "the program does not fit in the machine's memory";
+    if (org < 0x1CD0 && end > 0x1000) return "the program does not fit in the machine's memory";
     for (i = 0; i < size; i++) sum += bin[i];
     sum &= 0xFFFF;
     buf_printf(&b, "10 ' %.40s, from pkforth: RUN\r\n", name);
@@ -238,6 +238,11 @@ const char *pack_vxbas(const unsigned char *bin, size_t size, unsigned org, int 
     buf_puts(&b, "\r\n\x1A");
     *out = (unsigned char *)b.s;
     *outn = strlen(b.s);
+    if (org >= 0x1CD0 && end + *outn > 0x10000) {   /* the area and the BASIC program, in 64 KB; the machine checks its own RAM */
+        free(*out);
+        *out = NULL;
+        return "the program does not fit in the machine's memory";
+    }
     return NULL;
 }
 

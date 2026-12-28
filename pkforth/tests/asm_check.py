@@ -504,7 +504,7 @@ ERRORS = [
     ("hd61700", "        ORG 0\n        JP nowhere\n", "undefined"),
     ("hd61700", "        ORG 0\n        LD $32,1\n", "register"),
     ("hd61700", "        ORG 0\n        LD $2,256\n", "out of range"),
-    ("hd61700", "        ORG 0\n        LDM $0,($2),9\n", "8"),
+    ("hd61700", "        ORG 0\n        LDM $0,($2),9\n", "does not take these operands"),
     ("hd61700", "        ORG 0\n        MOV $2,$3\n", "unknown instruction"),
     ("hd61700", "        ORG 0\n        STW $6,(IX+2)\n", "does not take"),
     # never cut short: an operand, a name or a label past 255 characters, more than 64 items

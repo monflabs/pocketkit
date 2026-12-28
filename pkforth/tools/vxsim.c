@@ -1,13 +1,15 @@
 /* vxsim.c - Casio's FX-870P and VX-4 pocket computers, to run a program under the machine's own
- * ROM: the HD61700 at 921 kHz with its interrupts, RAM (32 KB; 8 KB for the VX-4), the internal
+ * ROM: the HD61700 at 921 kHz with its interrupts, RAM (32 KB; 8 or 40 KB for the VX-4), the internal
  * ROM and the 128 KB external one, the 191 x 32 LCD behind its HD44352 controller, the keyboard,
  * and the serial port of the gate array. The processor is in hd61700core.h. The ROM images are
  * Casio's firmware: they are not part of this repository. C99, standard library only.
  *
- *   vxsim [--model fx870p|vx4] ROMFOLDER < COMMANDS
+ *   vxsim [--model fx870p|vx4|vx4-40k] ROMFOLDER < COMMANDS
  *     ROMFOLDER      holds rom0.bin (the internal ROM, 6 KB), rom1.bin (128 KB) and charset.bin (the
  *                    display controller's characters, 2 KB)
- *     --model NAME   the RAM: 32 KB for the FX-870P (the default), 8 KB for the VX-4
+ *     --model NAME   the RAM: 32 KB for the FX-870P (the default), 8 KB for the VX-4, and 40 KB
+ *                    for the VX-4 with Casio's 32 KB RP-33. The RP-33 is where the ROM looks for
+ *                    it, just after the 8 KB: the ROM then says "RAM :  8KB + 32KB"
  *
  * Commands, one per line; addresses have 18 bits, in hexadecimal: the RAM is at 10000 to 1FFFF:
  *   run MS                run for MS milliseconds (decimal)
@@ -458,11 +460,12 @@ int main(int argc, char **argv)
         if (!strcmp(argv[i], "--model") && i + 1 < argc) {
             i++;
             if (!strcmp(argv[i], "vx4")) { ram_from = 0x1000; ram_to = 0x3000; }
+            else if (!strcmp(argv[i], "vx4-40k")) { ram_from = 0x1000; ram_to = 0xB000; }
             else if (strcmp(argv[i], "fx870p")) bad = 1;
         } else if (argv[i][0] == '-' || folder) bad = 1;
         else folder = argv[i];
     }
-    if (bad || !folder) { fputs("usage: vxsim [--model fx870p|vx4] ROMFOLDER < COMMANDS\n", stderr); return 2; }
+    if (bad || !folder) { fputs("usage: vxsim [--model fx870p|vx4|vx4-40k] ROMFOLDER < COMMANDS\n", stderr); return 2; }
     if (!load_rom(folder, "rom0.bin", rom0, sizeof rom0) || !load_rom(folder, "rom1.bin", rom1, sizeof rom1)
         || !load_rom(folder, "charset.bin", font, sizeof font)) return 2;
     for (i = 0; i < 4096; i++) chars[i >> 4][i & 15] = i & 1 ? font[i >> 1] & 15 : font[i >> 1] >> 4;

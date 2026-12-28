@@ -415,7 +415,7 @@ static const Platform fx870p = {
 };
 
 static const Platform vx4 = {
-    "vx4", "Casio VX-4 (HD61700, 16-bit cells): as fx870p, with 8 KB of RAM",
+    "vx4", "Casio VX-4 (HD61700, 16-bit cells): as fx870p, with 8 KB of RAM, or 40",
     &cpu_hd61700, NULL, NULL, 0x1CD0, 0x18D3, 0x19D5,
     vx_start, vx_exit, vx_brk, 0, 0, "        PST     UA,&H54                 ; the ROM is in bank 0\n        RTN", 0, 256, "fx870p"
 };

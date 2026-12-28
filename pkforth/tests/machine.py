@@ -471,6 +471,7 @@ class FX870PSim(HD61700Sim):
     top = 0x7980                # the end of the area
     max_bin = top - 0x1CD0 - 256
     screen = False
+    vx_model = None             # vxsim's --model, if it is not the target's name
 
     def __init__(self):
         if not self.available():
@@ -491,7 +492,7 @@ class FX870PSim(HD61700Sim):
     def vxsim(self, commands):
         """vxsim's output for commands, given after ALL RESET, in BASIC mode"""
         start = ["hold reset", "run 500", "release", "run 1000", "key exe cls mode 1", "run 200"]
-        p = subprocess.run([build.VXSIM, "--model", self.target, self.rom_path()],
+        p = subprocess.run([build.VXSIM, "--model", self.vx_model or self.target, self.rom_path()],
                            input="\n".join(start + commands) + "\n", capture_output=True, text=True, encoding="latin-1")
         if p.returncode:
             raise RuntimeError("vxsim: " + p.stdout[-500:] + p.stderr)
@@ -544,11 +545,20 @@ class VX4Sim(FX870PSim):
     max_bin = top - 0x1CD0 - 256
 
 
+class VX40KSim(FX870PSim):
+    """the same for a VX-4 with Casio's 32 KB RP-33, 40 KB of RAM in all"""
+    name = "vxsim, VX-4 with 40 KB"
+    target = "vx4"
+    vx_model = "vx4-40k"
+    top = 0xA980
+    max_bin = top - 0x1CD0 - 256
+
+
 MACHINES = {"z80": Z80Sim, "ez80": EZ80Sim, "ti84ce": TI84CESim, "m68k": M68kSim, "ti92p": TI92PSim, "lh5801": LH5801Sim, "pc1500": PC1500Sim, "6502": M6502Sim, "c64": C64Sim,
             "8086": I86Sim, "8086-small": I86SmallSim, "80186": I186Sim, "80186-small": I186SmallSim, "dos": DosSim,
             "hd61700": HD61700Sim,
             "fx890p": FX890PSim, "z1gr": Z1GRSim,
-            "fx870p": FX870PSim, "vx4": VX4Sim}     # pkforth's own machines, by --target
+            "fx870p": FX870PSim, "vx4": VX4Sim, "vx4-40k": VX40KSim}     # pkforth's own machines, by --target
                                 # (the 8086's: its two levels and its two memory models)
 
 
