@@ -168,6 +168,14 @@ void need_x(L *m)
 
 /* ---------------------------------------------------------------- IR ops */
 
+/* the DO at i has a LOOP, and no loop in it */
+static int innermost(Def *d, int i)
+{
+    int e = loop_end(d, i);
+    for (i++; i < e; i++) if (d->code.a[i].op == I_DO) return 0;
+    return e >= 0;
+}
+
 static void prologue(L *m)
 {
     if (!m->frame) return;
@@ -261,16 +269,95 @@ static void cell_load(L *m, int off)
     }
 }
 
+/* I with the loop's address in X, and the @ C@ ! C! after it (with + after a fetch): the ops it
+ * took are in m->b.skip_ops. Otherwise the item is X itself. */
+static void index_in_x(L *m, LLoop *li, Def *d, int i)
+{
+    int p = i + 1 < d->code.n && d->code.a[i + 1].op == I_PRIM ? (int)d->code.a[i + 1].a : -1, used;
+    int plus = i + 2 < d->code.n && d->code.a[i + 2].op == I_PRIM && d->code.a[i + 2].a == P_PLUS;
+    materialize(m);
+    if (nvs >= VS_MAX - 1) vg_spill_bottom(&m->b);
+    vpush_reg(R_X);
+    if (p == P_CFETCH && (used = v_cfetch_test(m, d, i + 1)) >= 0) { m->b.skip_ops = 1 + used; return; }
+    if (p == P_FETCH || p == P_CFETCH) {
+        vdrop();
+        if (plus && fill(m, 1) && top(0)->kind == IT_REG && top(0)->r == R_Y && refs(R_Y) == 1) {
+            if (p == P_FETCH) {
+                ins(m, "INC     X"); ins(m, "LDA     YL"); ins(m, "REC"); ins(m, "ADC     (X)"); ins(m, "STA     YL");
+                ins(m, "DEC     X"); ins(m, "LDA     YH"); ins(m, "ADC     (X)"); ins(m, "STA     YH");
+                li->x_lines += 2;
+            } else {
+                int k = newk(m);
+                ins(m, "LDA     YL"); ins(m, "REC"); ins(m, "ADC     (X)"); ins(m, "STA     YL");
+                ins(m, "BCR     %s__k%d", m->b.wl, k); ins(m, "INC     YH");
+                klabel(m, k);
+            }
+            m->b.skip_ops = 2;
+            return;
+        }
+        get_free(m, 1 << R_X, 0);
+        if (p == P_FETCH) {
+            ins(m, "LIN     X"); ins(m, "STA     YH"); ins(m, "LDA     (X)"); ins(m, "STA     YL"); ins(m, "DEC     X");
+            li->x_lines += 2;
+        } else { ins(m, "LDA     (X)"); ins(m, "STA     YL"); ins(m, "LDI     YH,0"); }
+        vpush_reg(R_Y);
+        m->b.skip_ops = 1;
+        return;
+    }
+    if (p == P_STORE || p == P_CSTORE) {
+        Item *t;
+        vdrop();
+        if (fill(m, 1) && !((t = top(0))->kind == IT_CONST && t->v.sym) && t->kind != IT_COND) {
+            int hi;
+            for (hi = p == P_STORE; hi >= 0; hi--) {
+                if (t->kind == IT_REG) ins(m, "LDA     %s%c", rn[t->r], hi ? 'H' : 'L');
+                else ins(m, "LDI     A,%d", (int)(hi ? (cell_of(t->v.n) >> 8) & 0xFF : cell_of(t->v.n) & 0xFF));
+                ins(m, hi ? "SIN     X" : "STA     (X)");
+            }
+            if (p == P_STORE) { ins(m, "DEC     X"); li->x_lines += 2; }
+            vdrop();
+            m->b.skip_ops = 1;
+            return;
+        }
+        vpush_reg(R_X);
+    }
+}
+
+/* The lines that change X in the code o from start on; a call counts for a lot. */
+static int x_writes(Buf *o, size_t from)
+{
+    const char *start = o->s ? o->s + from : NULL, *end = o->s ? o->s + o->n : NULL;
+    int n = 0;
+    while (start < end) {
+        const char *e = strchr(start, '\n'), *a;
+        char op[8] = "", arg[24] = "";
+        if (!e || e > end) e = end;
+        if (*start == ' ' && sscanf(start, " %7s %23[^\n]", op, arg) >= 1 && e > start) {
+            a = strchr(arg, 'X');
+            if (*op == ';') ;
+            else if (*op == '%') { if (strcmp(op, "%push") && strcmp(op, "%pop")) n += 10000; }
+            else if (!strcmp(op, "SJP") || *op == 'V') { if (strcmp(arg, "rt_emit")) n += 10000; }
+            else if (!strcmp(op, "LDX")) n++;
+            else if (a && (a == arg || (a == arg + 1 && *arg == '(')) && !(!strcmp(op, "LDA") || !strcmp(op, "ADC") || !strcmp(op, "SBC")
+                     || !strcmp(op, "CPA") || !strcmp(op, "CPI") || !strcmp(op, "PSH") || (!strcmp(op, "STA") && *arg == '('))) n++;
+        }
+        start = e + 1;
+    }
+    return n;
+}
+
 /* DO / ?DO ( limit index -- ): the limit and the index into their cells. When both are in Y
  * or constants, here, and the limit, when it is a constant, stays in the code, where LOOP
  * compares with it; otherwise rt_do, which also tests ?DO. */
-static void ir_do(L *m, Ir *x)
+static void ir_do(L *m, Def *d, int i)
 {
+    Ir *x = &d->code.a[i];
     LLoop *li = &m->loops[x->a];
     Item *lim, *idx;
     materialize(m);
     if (!fill(m, 2)) flush(m);
-    li->lim_const = 0;
+    li->lim_const = li->count = 0;
+    li->in_x = m->stat && li->step && !li->no_x && innermost(d, i);
     if (nvs >= 2) {
         lim = top(1); idx = top(0);
         if (x->b && lim->kind == IT_CONST && idx->kind == IT_CONST && lim->v.sym == idx->v.sym && lim->v.n == idx->v.n) {
@@ -289,6 +376,40 @@ static void ir_do(L *m, Ir *x)
             c[0] = *idx; c[1] = *lim;
             li->lim_const = lim->kind == IT_CONST;
             li->lim = lim->v;
+            if (m->stat && li->lim_const && idx->kind == IT_CONST && !lim->v.sym && !idx->v.sym && loop_end(d, i) >= 0 && !loop_uses_i(d, i)) {
+                int n = (int)ucell_of((int64_t)lim->v.n - idx->v.n), o = idx_off(m, x->a);
+                li->count = n ? n : 65536;
+                ins(m, "LDI     A,%d", li->count & 255); ins(m, "STA     (%s)", cell_at(m, o + 1));
+                if (li->count > 256) { ins(m, "LDI     A,%d", (((li->count - 1) >> 8) + 1) & 255); ins(m, "STA     (%s)", cell_at(m, o)); }
+                vdrop(); vdrop();
+                return;
+            }
+            if (li->in_x) {                     /* the limit first: the index may take its register */
+                if (!li->lim_const) {
+                    ins(m, "LDA     %sH", rn[lim->r]); ins(m, "STA     (%s)", cell_at(m, idx_off(m, x->a) + 2));
+                    ins(m, "LDA     %sL", rn[lim->r]); ins(m, "STA     (%s)", cell_at(m, idx_off(m, x->a) + 3));
+                }
+                c[0] = *idx;
+                vdrop(); vdrop();
+                if (!(c[0].kind == IT_REG && c[0].r == R_X)) {
+                    if (c[0].kind == IT_REG) {
+                        vs[nvs++] = c[0];       /* (so that need_x keeps it) */
+                        need_x(m);
+                        c[0] = *top(0);
+                        if (c[0].kind == IT_REG) ins(m, "LDX     Y");
+                        vdrop();
+                    } else need_x(m);
+                    if (c[0].kind == IT_CONST) ld_halves(&m->b, "X", c[0].v);
+                } else if (refs(R_X)) { vs[nvs++] = c[0]; vg_own(&m->b, 0, R_X); vdrop(); }
+                m->b.reserved |= 1 << R_X;
+                for (j = i + 1; j < loop_end(d, i); j++) {      /* its labels: the TOS only in a register */
+                    int L0 = d->code.a[j].a;
+                    if (d->code.a[j].op == I_LABEL && !m->b.ll.zero[L0]) m->b.ll.force1[L0] = 1;
+                }
+                li->start = m->body->n;
+                li->x_lines = x_writes(m->b.out, 0);
+                return;
+            }
             if (!m->stat) frame_x(m, idx_off(m, x->a));
             for (j = 0; j < 4; j++) {           /* index high, low, limit high, low */
                 Item *it = &c[j / 2];
@@ -309,6 +430,7 @@ static void ir_do(L *m, Ir *x)
             return;
         }
     }
+    li->in_x = 0;
     flush(m);
     frame_x(m, idx_off(m, x->a));
     call(m, "rt_do");
@@ -328,9 +450,30 @@ static void ir_loop(L *m, Ir *x)
     LLoop *li = &m->loops[x->a];
     int k = newk(m);
     to_label(m, x->b);
+    if (li->count) {
+        int o = idx_off(m, x->a);
+        ins(m, "ADI     (%s),255", cell_at(m, o + 1));
+        jump(m, "ZR", x->b);
+        if (li->count > 256) { ins(m, "ADI     (%s),255", cell_at(m, o)); jump(m, "ZR", x->b); }
+        return;
+    }
+    if (li->in_x) {
+        int hi, o = idx_off(m, x->a);
+        m->b.reserved &= ~(1 << R_X);
+        if (x_writes(m->body, li->start) + x_writes(m->b.out, 0) != li->x_lines) li->no_x = m->again = 1;
+        for (k = 0; k < li->step; k++) ins(m, "INC     X");
+        for (hi = 0; hi < 2; hi++) {
+            char h = hi ? 'H' : 'L';
+            if (li->lim_const && li->lim.sym) ins(m, hi ? "CPI     XH,(%s) >> 8" : "CPI     XL,(%s) & $FF", val_expr(m, li->lim));
+            else if (li->lim_const) ins(m, "CPI     X%c,%d", h, (int)((cell_of(li->lim.n) >> 8 * hi) & 0xFF));
+            else { ins(m, "LDA     X%c", h); ins(m, "CPA     (%s)", cell_at(m, o + 3 - hi)); }
+            jump(m, "ZR", x->b);
+        }
+        return;
+    }
     if (m->stat) {                              /* static cells: at their addresses, X untouched */
         int o = idx_off(m, x->a);
-        ins(m, "ADI     (%s),1", cell_at(m, o + 1));
+        ins(m, "ADI     (%s),%d", cell_at(m, o + 1), li->step ? li->step : 1);
         ins(m, "BCR     %s__k%d", m->b.wl, k);
         ins(m, "ADI     (%s),1", cell_at(m, o));
         klabel(m, k);
@@ -411,10 +554,11 @@ static void lh_ir(Gen *gb, Def *d, int i)
     Ir *x = &d->code.a[i];
     switch (x->op) {
     case I_PRIM: ir_prim(m, d, i); break;
-    case I_DO: ir_do(m, x); break;
+    case I_DO: ir_do(m, d, i); break;
     case I_LOOP: ir_loop(m, x); break;
     case I_PLOOP: ir_ploop(m, x); break;
     case I_LOOPI:
+        if (m->loops[x->a].in_x) { index_in_x(m, &m->loops[x->a], d, i); break; }
         if (m->stat && i + 1 < d->code.n && d->code.a[i + 1].op == I_PRIM && d->code.a[i + 1].a == P_PLUS
             && v_iplus(m, idx_off(m, x->a))) { m->b.skip_ops = 1; break; }
         cell_load(m, idx_off(m, x->a));
@@ -489,17 +633,30 @@ static void expand_body(L *m, const char *body, Buf *out)
     m->b.out = saved;
 }
 
+/* A word with static cells may run any of its loops on an address (ctx: the word). With --size,
+ * one with a constant limit only: the others would need more code before DO. */
+typedef struct { Word *w; int size; } LoopCtx;
+static int address_ok(Def *d, int i, void *ctx)
+{
+    LoopCtx *c = (LoopCtx *)ctx;
+    return !c->w->recursive && (!c->size || (i >= 2 && d->code.a[i - 1].op == I_LIT && d->code.a[i - 2].op == I_LIT));
+}
+
 static void gen_word(L *m, Word *w)
 {
     Def *d = w->def;
     Buf body = { 0 }, full = { 0 };
     Lines ls = { 0 };
-    int i;
+    int i, *step;
+    LoopCtx ctx;
     m->b.w = w;
     m->d = d;
     m->b.wl = gen_word_label(&m->b, w);
     m->b.klab = 0;
     m->b.last_file = NULL;
+    ctx.w = w;
+    ctx.size = m->b.p->opt_size;
+    step = ptr_loops(d, ctx.size, address_ok, &ctx);
     m->frame = 2 * (d->nslots + 2 * d->nloops);
     /* A word that cannot be re-entered (not recursive, directly or through an xt) keeps its >R
        cells and loop parameters at a static address, which the LH5801 reaches without X */
@@ -510,7 +667,16 @@ static void gen_word(L *m, Word *w)
     }
     if (m->frame > 254) diag_error(w->loc, "%s: too many >R cells and DO loops for the LH5801 (a frame of %d bytes, at most 254)", w->name, m->frame);
     m->loops = xcalloc((size_t)d->nloops + 1, sizeof(LLoop));
-    vg_body(&m->b, d, &body);
+    for (i = 0; i < d->nloops; i++) m->loops[i].step = step[i];
+    free(step);
+    do {                                        /* until no loop has its address in X in vain */
+        buf_free(&body);
+        m->again = 0;
+        m->b.klab = 0;
+        m->b.reserved = 0;
+        m->body = &body;
+        vg_body(&m->b, d, &body);
+    } while (m->again);
     free(m->loops);
     m->loops = NULL;
     m->b.out = &full;

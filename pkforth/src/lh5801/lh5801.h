@@ -13,6 +13,12 @@
 typedef struct {
     int lim_const;              /* the limit is a constant (lim): LOOP compares with it */
     Value lim;
+    int step;                   /* the loop runs on an address: what LOOP adds; else 0 */
+    int count;                  /* a constant count, 1 to 65536, in two bytes that go down; else 0 */
+    int in_x;                   /* that address is in X, not in its cell */
+    int no_x;                   /* it cannot be: the body changes X */
+    size_t start;               /* in_x: where the code of DO starts in the word's, */
+    int x_lines;                /* and the lines from there that may change X: they put it back */
 } LLoop;
 
 typedef struct {
@@ -21,6 +27,8 @@ typedef struct {
     int frame;                  /* bytes of the word's frame on S (0 with static cells) */
     int stat;                   /* its cells are static (w_NAME__f): the word is not recursive */
     LLoop *loops;
+    Buf *body;                  /* the word's code so far (b.out: that of the IR op being made) */
+    int again;                  /* a loop cannot have its address in X: the word is made again */
     int zcc;                    /* the condition in the flags is on Z (else on C): LDA changes Z */
 } L;
 
