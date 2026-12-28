@@ -669,6 +669,7 @@ static void gen_word(L *m, Word *w)
     m->loops = xcalloc((size_t)d->nloops + 1, sizeof(LLoop));
     for (i = 0; i < d->nloops; i++) m->loops[i].step = step[i];
     free(step);
+    m->b.late_k = xcalloc((size_t)d->nlabels + 1, 1);
     do {                                        /* until no loop has its address in X in vain */
         buf_free(&body);
         m->again = 0;
@@ -676,7 +677,9 @@ static void gen_word(L *m, Word *w)
         m->b.reserved = 0;
         m->body = &body;
         vg_body(&m->b, d, &body);
-    } while (m->again);
+    } while (m->again || m->b.late_again);
+    free(m->b.late_k);
+    m->b.late_k = NULL;
     free(m->loops);
     m->loops = NULL;
     m->b.out = &full;

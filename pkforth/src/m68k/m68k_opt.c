@@ -461,6 +461,38 @@ static int push_value(Value v)
     return 1;
 }
 
+/* ---------------------------------------------------------------- doubles */
+
+/* D0= D0< S>D DABS, in registers */
+static int v_double(M *m, Prim p)
+{
+    int k, r, s;
+    if (p == P_DZEQ || p == P_DZLT) {
+        int how = vg_dtest(&m->b, &p);
+        if (how != 2) return how == 1 ? v_compare(m, p) : how;
+        ins(m, "move.l  d%d,d0", top(1)->r); ins(m, "or.l    d%d,d0", top(0)->r);
+        vdrop(); vdrop();
+        vpush_cond("eq");
+        return 1;
+    }
+    if (p == P_STOD) {
+        if (!fill(m, 1) || top(0)->kind != IT_REG || nvs >= VS_MAX - 1) return 0;
+        s = get_free(m, 0, 1);
+        if (s < 0) return 0;
+        r = top(0)->r;
+        ins(m, "move.l  d%d,d%d", r, s); ins(m, "add.l   d%d,d%d", s, s); ins(m, "subx.l  d%d,d%d", s, s);
+        vpush_reg(s);
+        return 1;
+    }
+    if (m->b.p->opt_size || !fill(m, 2) || (s = own_any(m, 1)) < 0 || (r = own_any(m, 0)) < 0) return 0;
+    s = top(1)->r;
+    k = newk(m);
+    ins(m, "tst.l   d%d", r); ins(m, "bpl.s   %s__k%d", m->b.wl, k);
+    ins(m, "neg.l   d%d", s); ins(m, "negx.l  d%d", r);
+    klabel(m, k);
+    return 1;
+}
+
 /* ---------------------------------------------------------------- the choice */
 
 int v_test_zero(Gen *gb)
@@ -480,6 +512,7 @@ int v_prim(M *m, Prim p)
     case P_DUP: case P_DROP: case P_SWAP: case P_OVER: case P_NIP: case P_TUCK: case P_ROT:
     case P_MROT: case P_TWODUP: case P_TWODROP:
         return vg_stackop(&m->b, p);
+    case P_DZEQ: case P_DZLT: case P_STOD: case P_DABS: return v_double(m, p);
     case P_PLUS: return v_add(m, 0);
     case P_MINUS: return v_add(m, 1);
     case P_AND: case P_OR: case P_XOR: return v_logic(m, p);

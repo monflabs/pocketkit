@@ -1,6 +1,6 @@
 /* loops.c - analyses of a word's IR that every back end can use: flags on the stack, DO
  * loops that can run on an address instead of their index (strength reduction), and how
- * the body of a loop uses the stack below it. */
+ * the body of a loop uses the stack below it. Also the order of a word's code: shape_code(). */
 #include "gen.h"
 #include <string.h>
 #include <stdlib.h>
@@ -163,6 +163,8 @@ void loop_labels(Def *d, LoopLabels *ll)
     char *lay_zero = ll->zero = xcalloc((size_t)d->nlabels + 1, 1);
     char *lay_one = ll->one = xcalloc((size_t)d->nlabels + 1, 1);
     signed char *deep = ll->deep = xcalloc((size_t)d->nlabels + 1, 1);
+    char *late = ll->late = xcalloc((size_t)d->nlabels + 1, 1);
+    int k;
     for (i = 0; i < d->code.n; i++) if (d->code.a[i].op == I_LABEL) pos[d->code.a[i].a] = i;
     for (i = 0; i < d->code.n; i++) {
         Ir *x = &d->code.a[i];
@@ -172,14 +174,143 @@ void loop_labels(Def *d, LoopLabels *ll)
         else if (x->op == I_LOOP) L = x->b;
         if (L < 0 || pos[L] > i) continue;          /* forward branch */
         reach = body_reach(d, pos[L], i);
+        /* not known (?DUP): the items under the TOS may not exist, and are not the loop's to move */
+        if (reach == -99) { lay_force1[L] = 1; continue; }
         if (reach <= -2) lay_loop[L] = 1;           /* the body uses the item under the TOS */
         if (reach >= 0) lay_zero[L] = 1;            /* ... or no item at all (calls give -99) */
         if (reach == -1) lay_one[L] = 1;            /* ... or only the TOS */
-        if (reach < 0 && -reach > deep[L]) deep[L] = (signed char)(-reach > 99 ? 99 : -reach);
+        if (reach < 0 && -reach > deep[L]) deep[L] = (signed char)-reach;
         for (j = pos[L]; j <= i; j++)               /* loop body: a call inside? */
             if (d->code.a[j].op == I_CALL || d->code.a[j].op == I_EXIT) { lay_force1[L] = 1; break; }
     }
+    for (i = 1; i < d->code.n; i++) {               /* BRANCH T, L: ... T: ... 0BRANCH L */
+        int L = d->code.a[i].a, T = d->code.a[i - 1].a, net = 0;
+        if (d->code.a[i].op != I_LABEL || d->code.a[i - 1].op != I_BRANCH || pos[T] < i
+            || !(lay_loop[L] || lay_zero[L] || lay_one[L] || lay_force1[L])) continue;
+        /* the same loop, seen from the test, which leaves net items for the body */
+        for (k = pos[T] + 1; k < d->code.n && d->code.a[k].op != I_0BRANCH; k++) {
+            Ir *x = &d->code.a[k];
+            if (x->op == I_PRIM) net += prim_info[x->a].out - prim_info[x->a].in;       /* (known: not force1) */
+            else if (x->op == I_SLIT) net += 2;
+            else if (x->op != I_NOP) net++;
+        }
+        net--;                                      /* the flag */
+        late[L] = 1;
+        lay_force1[T] = lay_force1[L];
+        reach = lay_zero[L] ? net : net - deep[L];
+        if (reach >= 0) lay_zero[T] = 1;
+        else if (reach == -1) lay_one[T] = 1;
+        else { lay_loop[T] = 1; deep[T] = (signed char)-reach; }
+    }
     free(pos);
+}
+
+/* ---------------------------------------------------------------- the order of the code */
+
+static int label_uses(Def *d, int L)
+{
+    int i, n = 0;
+    for (i = 0; i < d->code.n; i++) {
+        Ir *x = &d->code.a[i];
+        if ((x->op == I_BRANCH || x->op == I_0BRANCH) && x->a == L) n++;
+        if ((x->op == I_DO || x->op == I_LEAVE) && x->c == L) n++;
+        if ((x->op == I_LOOP || x->op == I_PLOOP) && (x->b == L || x->c == L)) n++;
+    }
+    return n;
+}
+
+/* The test of a BEGIN ... WHILE ... REPEAT loop at its end, so that a turn has one jump:
+ *     L: A 0BRANCH X  B BRANCH L  X:    ->    BRANCH T  L: B  T: A 0= 0BRANCH L  X:
+ * for a test A without a jump of its own. ?DUP as the end of A becomes DUP, with a DROP after the
+ * loop. */
+static void test_at_end(Def *d)
+{
+    int i, j, h, k, n;
+    for (i = 0; i < d->code.n; i++) {
+        Ir *c = d->code.a, *out, br;
+        int L = c[i].a, inv, qdup;
+        n = d->code.n;
+        if (c[i].op != I_LABEL) continue;
+        for (j = i + 1; j < n && !(c[j].op == I_BRANCH && c[j].a == L); j++) ;
+        if (j >= n - 1 || label_uses(d, L) != 1) continue;
+        for (h = i + 1; h < j && (c[h].op == I_PRIM || c[h].op == I_LIT || c[h].op == I_LOOPI || c[h].op == I_RFETCH
+                                  || c[h].op == I_CALL || c[h].op == I_SLIT || c[h].op == I_NOP); h++) ;
+        if (h >= j || h == i + 1 || c[h].op != I_0BRANCH) continue;
+        for (k = j + 1; k < n && c[k].op == I_LABEL && c[k].a != c[h].a; k++) ;
+        if (k >= n || c[k].op != I_LABEL) continue;
+        qdup = c[h - 1].op == I_PRIM && c[h - 1].a == P_QDUP;
+        if (qdup && (k != j + 1 || label_uses(d, c[k].a) != 1)) continue;
+        /* flags combined for a branch: back ends branch on each (below_is_flag), if it follows */
+        if (c[h - 1].op == I_PRIM && (c[h - 1].a == P_AND || c[h - 1].a == P_OR) && below_is_flag(d, h - 1)) continue;
+        inv = !(c[h - 1].op == I_PRIM && c[h - 1].a == P_ZEQ);
+        out = xcalloc((size_t)n + 5, sizeof(Ir));
+        k = 0;
+        memcpy(out, c, (size_t)i * sizeof(Ir)); k = i;
+        br = c[j];
+        br.a = d->nlabels++;
+        out[k++] = br;                                              /* BRANCH T */
+        out[k++] = c[i];                                            /* L: */
+        memcpy(out + k, c + h + 1, (size_t)(j - h - 1) * sizeof(Ir)); k += j - h - 1;
+        out[k] = c[i]; out[k++].a = br.a;                           /* T: */
+        memcpy(out + k, c + i + 1, (size_t)(h - 1 - i) * sizeof(Ir)); k += h - 1 - i;
+        if (qdup) out[k - 1].a = P_DUP;
+        if (inv) { out[k] = c[h]; out[k].op = I_PRIM; out[k++].a = P_ZEQ; }
+        else k--;
+        out[k] = c[h]; out[k++].a = L;                              /* 0BRANCH L */
+        if (qdup) { out[k] = c[h]; out[k].op = I_PRIM; out[k++].a = P_DROP; }
+        memcpy(out + k, c + j + 1, (size_t)(n - j - 1) * sizeof(Ir)); k += n - j - 1;
+        free(d->code.a);
+        d->code.a = out; d->code.n = k; d->code.cap = n + 5;
+    }
+}
+
+/* CALL ; BRANCH L, where L: is the end of a word without return-stack cells: CALL ; EXIT, which
+ * is one jump. The end itself goes when nothing reaches it any more. */
+static void jump_to_end(Def *d)
+{
+    int i, k, e;
+    Ir *c = d->code.a;
+    if (d->nslots || d->nloops) return;
+    for (i = 1; i < d->code.n; i++) {
+        int L = c[i].a;
+        if (c[i].op != I_BRANCH || c[i - 1].op != I_CALL || c[i - 1].w->kind == W_CODE) continue;
+        for (k = 0; k < d->code.n && !(c[k].op == I_LABEL && c[k].a == L); k++) ;
+        for (e = k; e < d->code.n && c[e].op == I_LABEL; e++) ;
+        if (e >= d->code.n || c[e].op != I_EXIT) continue;
+        c[i].op = I_EXIT;
+        if (!label_uses(d, L)) {
+            c[k].op = I_NOP;
+            for (k = e - 1; k > 0 && c[k].op == I_NOP; k--) ;
+            if (c[k].op == I_EXIT || c[k].op == I_BRANCH) c[e].op = I_NOP;
+        }
+    }
+}
+
+/* ?DUP IF A ELSE B THEN: DUP IF A ELSE DROP B THEN */
+static void dup_for_qdup(Def *d)
+{
+    int i, k;
+    for (i = 0; i + 1 < d->code.n; i++) {
+        Ir *c = d->code.a, x;
+        if (c[i].op != I_PRIM || c[i].a != P_QDUP || c[i + 1].op != I_0BRANCH || label_uses(d, c[i + 1].a) != 1) continue;
+        for (k = i + 2; k < d->code.n && !(c[k].op == I_LABEL && c[k].a == c[i + 1].a); k++) ;
+        if (k >= d->code.n || (c[k - 1].op != I_BRANCH && c[k - 1].op != I_EXIT && c[k - 1].op != I_LEAVE)) continue;
+        c[i].a = P_DUP;
+        x = c[i];
+        x.a = P_DROP;
+        VEC_PUSH(d->code, x);                                       /* (room for one more) */
+        memmove(d->code.a + k + 2, d->code.a + k + 1, (size_t)(d->code.n - k - 2) * sizeof(Ir));
+        d->code.a[k + 1] = x;
+    }
+}
+
+void shape_code(Def *d)
+{
+    dup_for_qdup(d);
+    test_at_end(d);
+    jump_to_end(d);
+    free(d->labpos);
+    d->labpos = NULL;
 }
 
 void loop_labels_free(LoopLabels *ll)
@@ -189,6 +320,7 @@ void loop_labels_free(LoopLabels *ll)
     free(ll->zero);
     free(ll->one);
     free(ll->deep);
+    free(ll->late);
     memset(ll, 0, sizeof *ll);
 }
 

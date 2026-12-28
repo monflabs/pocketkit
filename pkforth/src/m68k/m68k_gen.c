@@ -686,6 +686,7 @@ static void gen_word(M *m, Word *w)
     step = ptr_loops(d, m->b.p->opt_size, loop_reg_ok, NULL);
     m->frame = 4 * (d->nslots + 2 * d->nloops);
     m->loops = xcalloc((size_t)d->nloops + 1, sizeof(MLoop));
+    m->b.late_k = xcalloc((size_t)d->nlabels + 1, 1);
     do {                                        /* again when a loop is found to call a routine */
         buf_free(&body);
         for (i = 0; i < d->nloops; i++) { int c = m->loops[i].calls; memset(&m->loops[i], 0, sizeof *m->loops); m->loops[i].calls = c; m->loops[i].step = step[i]; }
@@ -694,7 +695,9 @@ static void gen_word(M *m, Word *w)
         choose_loop_regs(m, d);
         m->b.klab = m->b.reserved = m->areserved = m->again = 0;
         vg_body(&m->b, d, &body);
-    } while (m->again);
+    } while (m->again || m->b.late_again);
+    free(m->b.late_k);
+    m->b.late_k = NULL;
     free(step);
     free(m->loops);
     m->loops = NULL;

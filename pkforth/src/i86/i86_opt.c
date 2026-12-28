@@ -723,6 +723,29 @@ static int push_value(Value v)
     return 1;
 }
 
+/* ---------------------------------------------------------------- doubles */
+
+/* D0= D0< DABS, in registers */
+static int v_double(I *g, Def *d, int i, Prim p)
+{
+    int k, r, s;
+    if (p == P_DZEQ || p == P_DZLT) {
+        int how = vg_dtest(&g->b, &p);
+        if (how != 2) return how == 1 ? v_compare(g, d, i, p) : how;
+        ins(g, "mov     ax,%s", n16(top(1)->r)); ins(g, "or      ax,%s", n16(top(0)->r));
+        vdrop(); vdrop();
+        vpush_cond("e");
+        return 1;
+    }
+    if (g->b.p->opt_size || !fill(g, 2) || (s = own_any(g, 1)) < 0 || (r = own_any(g, 0)) < 0) return 0;
+    s = top(1)->r;
+    k = newk(g);
+    ins(g, "test    %s,%s", n16(r), n16(r)); jk(g, "ns", k);
+    ins(g, "neg     %s", n16(s)); ins(g, "adc     %s,0", n16(r)); ins(g, "neg     %s", n16(r));
+    klabel(g, k);
+    return 1;
+}
+
 /* ---------------------------------------------------------------- the choice */
 
 int v_test_zero(Gen *gb)
@@ -753,6 +776,7 @@ int v_prim(I *g, Def *d, int i)
     case P_SLASH: case P_MOD: case P_SLMOD: return v_div(g, p);
     case P_LSHIFT: case P_RSHIFT: return v_shift(g, p);
     case P_STOD: return v_stod(g);
+    case P_DZEQ: case P_DZLT: case P_DABS: return v_double(g, d, i, p);
     case P_MAX: return v_keep_if(g, "ge");
     case P_MIN: return v_keep_if(g, "le");
     case P_UMAX: return v_keep_if(g, "ae");

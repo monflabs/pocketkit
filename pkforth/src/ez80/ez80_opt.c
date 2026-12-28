@@ -616,6 +616,40 @@ int v_cfetch_test(E *e, Def *d, int i, const char *at)
     return used;
 }
 
+/* ---------------------------------------------------------------- doubles */
+
+/* D0= D0< S>D DABS, in registers */
+static int v_double(E *e, Prim p)
+{
+    int k;
+    if (p == P_DZEQ || p == P_DZLT) {
+        int how = vg_dtest(&e->b, &p);
+        if (how != 2) return how == 1 ? v_compare(e, p) : how;
+        k = gen_newlab(&e->b);
+        v_test_zero(&e->b);
+        ins(e, "jr      nz, %s__k%d", e->b.wl, k);
+        v_compare(e, P_ZEQ);
+        gen_klabel(&e->b, k);
+        return 1;
+    }
+    if (p == P_STOD) {                          /* n to DE, its sign in HL */
+        if (!fill(e, 1) || top(0)->kind != IT_REG || nvs >= VS_MAX - 1 || !own(e, 0, R_HL)) return 0;
+        if (refs(R_DE)) return 0;
+        ins(e, "push    hl"); ins(e, "add     hl, hl"); ins(e, "sbc     hl, hl"); ins(e, "pop     de");
+        top(0)->r = R_DE;
+        vpush_reg(R_HL);
+        return 1;
+    }
+    if (e->b.p->opt_size || !fill(e, 2) || !own(e, 0, R_HL) || !own(e, 1, R_DE) || top(0)->r != R_HL) return 0;
+    k = gen_newlab(&e->b);
+    ins(e, "push    hl"); ins(e, "add     hl, hl"); ins(e, "pop     hl");
+    ins(e, "jr      nc, %s__k%d", e->b.wl, k);
+    ins(e, "push    hl"); ins(e, "or      a"); ins(e, "sbc     hl, hl"); ins(e, "sbc     hl, de"); ins(e, "pop     de");
+    ins(e, "push    hl"); ins(e, "ld      hl, 0"); ins(e, "sbc     hl, de"); ins(e, "pop     de");
+    gen_klabel(&e->b, k);
+    return 1;
+}
+
 /* ---------------------------------------------------------------- the choice */
 
 int v_prim(E *e, Prim p)
@@ -626,6 +660,7 @@ int v_prim(E *e, Prim p)
     case P_DUP: case P_DROP: case P_SWAP: case P_OVER: case P_NIP: case P_TUCK: case P_ROT:
     case P_MROT: case P_TWODUP: case P_TWODROP:
         return vg_stackop(&e->b, p);
+    case P_DZEQ: case P_DZLT: case P_STOD: case P_DABS: return v_double(e, p);
     case P_PLUS: return v_add(e, 0);
     case P_MINUS: return v_add(e, 1);
     case P_AND: case P_OR: case P_XOR: return v_logic(e, p);

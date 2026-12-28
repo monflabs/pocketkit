@@ -513,6 +513,53 @@ static int room(Prim p)
     return nvs >= need || need - nvs <= free;
 }
 
+/* ---------------------------------------------------------------- doubles */
+
+/* D0= D0< S>D DABS, in registers */
+static int v_double(L *m, Prim p)
+{
+    int k, r, s;
+    if (p == P_DZEQ || p == P_DZLT) {
+        int how = vg_dtest(&m->b, &p);
+        if (how != 2) return how == 1 ? v_compare(m, p) : how;
+        r = top(1)->r; s = top(0)->r;
+        k = newk(m);
+        ins(m, "LDA     %sL", rn[s]); ins(m, "BZR     %s__k%d", m->b.wl, k);
+        ins(m, "LDA     %sH", rn[s]); ins(m, "BZR     %s__k%d", m->b.wl, k);
+        ins(m, "LDA     %sL", rn[r]); ins(m, "BZR     %s__k%d", m->b.wl, k);
+        ins(m, "LDA     %sH", rn[r]);
+        klabel(m, k);
+        vdrop(); vdrop();
+        cond(m, "ZS");
+        return 1;
+    }
+    if (p == P_STOD) {
+        if (m->b.p->opt_size) return 0;
+        if (!fill(m, 1) || top(0)->kind != IT_REG || nvs >= VS_MAX - 1) return 0;
+        s = get_free(m, 0, 1);
+        if (s < 0) return 0;
+        r = top(0)->r;
+        k = newk(m);
+        ins(m, "LDI     %sH,0", rn[s]); ins(m, "LDI     %sL,0", rn[s]);
+        ins(m, "LDA     %sH", rn[r]); ins(m, "SHL"); ins(m, "BCR     %s__k%d", m->b.wl, k);
+        ins(m, "DEC     %s", rn[s]);
+        klabel(m, k);
+        vpush_reg(s);
+        return 1;
+    }
+    if (m->b.p->opt_size || !fill(m, 2) || (s = own_any(m, 1)) < 0 || (r = own_any(m, 0)) < 0) return 0;
+    s = top(1)->r;
+    k = newk(m);
+    ins(m, "LDA     %sH", rn[r]); ins(m, "SHL"); ins(m, "BCR     %s__k%d", m->b.wl, k);
+    ins(m, "SEC");
+    ins(m, "LDI     A,0"); ins(m, "SBC     %sL", rn[s]); ins(m, "STA     %sL", rn[s]);
+    ins(m, "LDI     A,0"); ins(m, "SBC     %sH", rn[s]); ins(m, "STA     %sH", rn[s]);
+    ins(m, "LDI     A,0"); ins(m, "SBC     %sL", rn[r]); ins(m, "STA     %sL", rn[r]);
+    ins(m, "LDI     A,0"); ins(m, "SBC     %sH", rn[r]); ins(m, "STA     %sH", rn[r]);
+    klabel(m, k);
+    return 1;
+}
+
 /* ---------------------------------------------------------------- the choice */
 
 int v_prim(L *m, Prim p)
@@ -524,6 +571,7 @@ int v_prim(L *m, Prim p)
     case P_MROT: case P_TWODUP: case P_TWODROP:
         if (!room(p)) return 0;
         return vg_stackop(&m->b, p);
+    case P_DZEQ: case P_DZLT: case P_STOD: case P_DABS: return v_double(m, p);
     case P_PLUS: return v_add(m, 0);
     case P_MINUS: return v_add(m, 1);
     case P_AND: case P_OR: case P_XOR: return v_logic(m, p);

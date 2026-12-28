@@ -950,13 +950,20 @@ static void gen_word(S *m, Word *w)
        cells and loop parameters at a static address, which the 6502 reaches directly */
     m->stat = m->frame > 0 && !w->recursive;
     if (m->frame > 255 && !m->stat) diag_error(w->loc, "%s: too many >R cells and DO loops for the 6502 (a frame of %d bytes, at most 255)", w->name, m->frame);
-    m->loops = xcalloc((size_t)d->nloops + 1, sizeof(SLoop));
     m->rzs = xcalloc((size_t)d->code.n + 1, 1);
-    choose_loop_regs(m, d);
     choose_rzs(m, d);
-    vg_body(&m->b, d, &body);
-    free(m->loops);
-    m->loops = NULL;
+    m->b.late_k = xcalloc((size_t)d->nlabels + 1, 1);
+    do {
+        buf_free(&body);
+        m->b.klab = m->b.reserved = 0;
+        m->loops = xcalloc((size_t)d->nloops + 1, sizeof(SLoop));
+        choose_loop_regs(m, d);
+        vg_body(&m->b, d, &body);
+        free(m->loops);
+        m->loops = NULL;
+    } while (m->b.late_again);
+    free(m->b.late_k);
+    m->b.late_k = NULL;
     free(m->rzs);
     m->rzs = NULL;
     free(m->noptr);

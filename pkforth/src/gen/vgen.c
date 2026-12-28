@@ -195,33 +195,41 @@ static void conform_k(Gen *g, int k)
         if (top(d)->kind != IT_REG || top(d)->r != lay_reg(g, d)) diag_fatal(l, "internal: layout mismatch");
 }
 
+/* the layout of label L, from what the loops do (loop_labels) and, at another label, from the items
+ * the first path has. More of them stay in registers when the processor has registers for them
+ * (VOps.more): at a loop start whose body uses them (filled once before the loop), and at another
+ * label those that the first path has in registers (the labels of an IF in such a loop). */
+static void choose_layout(Gen *g, int L)
+{
+    int k = g->ll.force1[L] || g->ll.one[L] ? 1 : g->ll.zero[L] ? 0 : (g->ll.loop[L] || nvs >= 2) ? 2 : nvs;
+    if (k == 2 && OPS->nmore && !(g->reserved & (1 << OPS->more[0]))) {
+        int want = 2 + OPS->nmore, d;
+        if (g->ll.loop[L]) {
+            if (g->ll.deep[L] < want) want = g->ll.deep[L];
+        } else {
+            for (d = 2; d < want && d < nvs && vs[nvs - 1 - d].kind == IT_REG; d++) ;
+            want = d;
+        }
+        if (want > 2) k = want;
+    }
+    if (g->ll.late[L] && g->late_k && g->late_k[L] && k > g->late_k[L] - 1) k = g->late_k[L] - 1;
+    g->lay[L].set = 1;
+    g->lay[L].k = k;
+}
+
 void vg_to_label(Gen *g, int L)
 {
-    if (!g->lay[L].set) {
-        vg_materialize(g);
-        g->lay[L].set = 1;
-        g->lay[L].k = g->ll.force1[L] || g->ll.one[L] ? 1 : g->ll.zero[L] ? 0 : (g->ll.loop[L] || nvs >= 2) ? 2 : nvs;
-        /* more items in registers, when the processor has registers for them (VOps.more): at a
-           loop start whose body uses them (filled once before the loop), and at another label
-           the items that the first path has in registers (the labels of an IF in such a loop) */
-        if (g->lay[L].k == 2 && OPS->nmore && !(g->reserved & (1 << OPS->more[0]))) {
-            int want = 2 + OPS->nmore, d;
-            if (g->ll.loop[L]) {
-                if (g->ll.deep[L] < want) want = g->ll.deep[L];
-            } else {        /* another label: the items that the first path has in registers */
-                for (d = 2; d < want && d < nvs && vs[nvs - 1 - d].kind == IT_REG; d++) ;
-                want = d;
-            }
-            if (want > 2) g->lay[L].k = want;
-        }
-    }
+    if (!g->lay[L].set) { vg_materialize(g); choose_layout(g, L); }
     conform_k(g, g->lay[L].k);
 }
 
 /* Falling into label L after an unconditional jump: take its layout as it is. */
 static void adopt_label(Gen *g, int L)
 {
-    if (!g->lay[L].set) { g->lay[L].set = 1; g->lay[L].k = 1; }
+    if (!g->lay[L].set) {
+        if (g->ll.late[L]) choose_layout(g, L);
+        else { g->lay[L].set = 1; g->lay[L].k = 1; }
+    }
     nvs = 0;
     {
         int d;
@@ -280,6 +288,23 @@ int vg_stackop(Gen *g, Prim p)
     return 1;
 }
 
+int vg_dtest(Gen *g, Prim *p)
+{
+    int c0, c1;
+    if (!vg_fill(g, 2)) return 0;
+    c0 = top(0)->kind == IT_CONST; c1 = top(1)->kind == IT_CONST;
+    if ((c0 && top(0)->v.sym) || (c1 && top(1)->v.sym)) return 0;
+    if (*p == P_DZLT) { vs[nvs - 2] = vs[nvs - 1]; vdrop(); *p = P_ZLT; }
+    else {
+        if (!c0 && !c1) return 2;
+        if (!c0) { Item t = vs[nvs - 1]; vs[nvs - 1] = vs[nvs - 2]; vs[nvs - 2] = t; }
+        if (cell_of(top(0)->v.n)) { vdrop(); vdrop(); vpush_const(val_num(0)); return 3; }
+        vdrop();
+        *p = P_ZEQ;
+    }
+    return vg_fold(*p) ? 3 : 1;
+}
+
 /* ---------------------------------------------------------------- IR ops */
 
 /* I_0BRANCH: on a condition item, on a constant (a jump or nothing), else a test of the TOS */
@@ -294,6 +319,10 @@ static void ir_0branch(Gen *g, Ir *x)
         if (zero) { vg_to_label(g, x->a); OPS->jump(g, NULL, x->a); g->dead = 1; }
         return;
     } else if (!OPS->test_zero(g)) { vg_flush(g); OPS->test_zero(g); }
+    if (g->ll.late[x->a] && g->late_k && !g->late_k[x->a]) {
+        g->late_k[x->a] = (signed char)(nvs + 1);
+        if (g->lay[x->a].k > nvs) g->late_again = 1;
+    }
     g->flags_live++;
     vg_to_label(g, x->a);
     g->flags_live--;
@@ -372,6 +401,7 @@ static void vg_ir(Gen *g, Def *d, int i)
 void vg_body(Gen *g, Def *d, Buf *body)
 {
     int i;
+    g->late_again = 0;
     g->lay = xcalloc((size_t)d->nlabels + 1, sizeof(Layout));
     g->dead = 0;
     loop_labels(d, &g->ll);

@@ -33,6 +33,10 @@ typedef struct {
     int frame;                  /* bytes of the word's frame on SS */
     int ix_ok;                  /* IX holds the address ix */
     Value ix;
+    /* per label: what IX holds there when only the test at a loop's end jumps to it (b.ll.late).
+       It is known once the test is made: the word is then made again */
+    struct LateIx { int state; Value ix; } *late;      /* state: 1 known, -1 not to be relied on */
+    int again;
 } H;
 
 /* The registers: cells in pairs, named by the low byte's. The virtual stack's are $0 (the TOS) to

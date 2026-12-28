@@ -62,11 +62,22 @@ static int tail_ok(Gen *g, Def *d, int i)
 
 static void h_ir(Gen *gb, Def *d, int i);
 
-/* IX is not known after a label (another path may join) or a call */
+/* IX is not known after a label (another path may join) or a call; at a loop start that only the
+ * loop's test jumps to, it is what the test leaves */
 static void op_start(Gen *gb, Def *d, int i)
 {
+    H *g = (H *)gb;
     IrOp op = d->code.a[i].op;
-    if (op == I_LABEL || op == I_CALL || op == I_BREAK) ((H *)gb)->ix_ok = 0;
+    if (i && d->code.a[i - 1].op == I_0BRANCH && gb->ll.late[d->code.a[i - 1].a]) {
+        struct LateIx *l = &g->late[d->code.a[i - 1].a];
+        if (l->state == 0 && g->ix_ok) { l->state = 1; l->ix = g->ix; g->again = 1; }
+        else if (l->state == 1 && !(g->ix_ok && g->ix.sym == l->ix.sym && g->ix.n == l->ix.n)) { l->state = -1; g->again = 1; }
+    }
+    if (op == I_LABEL || op == I_CALL || op == I_BREAK) g->ix_ok = 0;
+    if (op == I_LABEL && gb->ll.late[d->code.a[i].a] && g->late[d->code.a[i].a].state == 1) {
+        g->ix_ok = 1;
+        g->ix = g->late[d->code.a[i].a].ix;
+    }
 }
 
 static const int h_order[] = { 0, 2, 4, 6, 8, 10 };
@@ -396,11 +407,19 @@ static void expand_body(H *g, const char *body, Buf *out)
 static void gen_body(H *g, int leaf, Buf *body)
 {
     place_cells(g, leaf);
-    g->b.klab = 0;
-    g->b.last_file = NULL;
-    g->b.reserved = 0;
-    g->ix_ok = 0;
-    vg_body(&g->b, g->d, body);
+    g->late = xcalloc((size_t)g->d->nlabels + 1, sizeof *g->late);
+    do {
+        buf_free(body);
+        memset(body, 0, sizeof *body);
+        g->again = 0;
+        g->b.klab = 0;
+        g->b.last_file = NULL;
+        g->b.reserved = 0;
+        g->ix_ok = 0;
+        vg_body(&g->b, g->d, body);
+    } while (g->again);
+    free(g->late);
+    g->late = NULL;
 }
 
 static void gen_word(H *g, Word *w)

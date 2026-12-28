@@ -47,6 +47,7 @@ typedef struct {
     char *zero;             /* loop starts whose body leaves the stack below alone */
     char *one;              /* loop starts whose body uses only the TOS below */
     signed char *deep;      /* loop starts: how many items below its own the body uses (0..99) */
+    char *late;             /* loop starts that no code reaches but the loop's test, at its end */
 } LoopLabels;
 
 /* the layout of the virtual stack at a label (vgen.c): k items in registers */
@@ -73,6 +74,12 @@ typedef struct Gen {
     int reserved;           /* registers not available to the stack (a loop index...) */
     int skip_ops;           /* IR ops after the current one that its code consumed */
     Layout *lay;            /* per label: its stack layout */
+    /* A back end whose loads change the flags sets this array (an entry per label, zeroed) and
+       makes the word again while vg_body sets late_again: a loop start that only the loop's test
+       jumps to (ll.late) then takes no more items than the test has at hand, so that nothing is
+       loaded between the test and its jump. An entry is that number + 1. */
+    signed char *late_k;
+    int late_again;
     LoopLabels ll;          /* force1, loop, zero, one */
     int dead;               /* the code here cannot be reached by falling through */
     int flags_live;         /* > 0: the flags hold a condition that a branch will test, so the
@@ -130,6 +137,8 @@ int loop_uses_i(Def *d, int i);         /* the DO loop at i reads its index */
 int loop_end(Def *d, int i);            /* the LOOP of the DO at i, or -1 */
 int body_reach(Def *d, int a, int b);
 
+/* The order of the code of a word: the test of a WHILE loop at its end, a jump to the end after a call */
+void shape_code(Def *d);
 void loop_labels(Def *d, LoopLabels *ll);
 void loop_labels_free(LoopLabels *ll);
 
@@ -227,7 +236,10 @@ int vg_own_any(Gen *g, int d);              /* the item at depth d alone in some
 void vg_flush(Gen *g);                      /* the canonical stack: TOS in vops->tos, the rest in memory */
 void vg_to_label(Gen *g, int L);            /* the stack in label L's layout (fixing it, on the first path) */
 int vg_fold(Prim p);                        /* p on constant operands, folded: 1 if done */
-int vg_stackop(Gen *g, Prim p);             /* DUP DROP SWAP OVER NIP TUCK ROT -ROT 2DUP 2DROP */
+int vg_stackop(Gen *g, Prim p);
+/* D0= and D0< (*p) on the virtual stack: 2, D0= of two registers is left to do; 1, the test *p
+ * (0= or 0<) of the item on top is; 3, done; 0, nothing done */
+int vg_dtest(Gen *g, Prim *p);             /* DUP DROP SWAP OVER NIP TUCK ROT -ROT 2DUP 2DROP */
 /* the code of word d's IR into body, op by op (vops->ir for the processor's own) */
 void vg_body(Gen *g, Def *d, Buf *body);
 

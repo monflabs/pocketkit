@@ -7,6 +7,7 @@
 #include "front/compile.h"
 #include "analyze/analyze.h"
 #include "target.h"
+#include "gen/gen.h"
 #include "platform.h"
 #include "version.h"
 #include "asm/asm.h"
@@ -425,6 +426,8 @@ int main(int argc, char **argv)
         Buf text = { 0 };
         char *srcname;
         int rc;
+        if (prog.opt)
+            for (i = 0; i < an.code.n; i++) shape_code(an.code.a[i]->def);
         if (cpu->backend->generate(&prog, &an, &text)) return 1;
         srcname = asm_ieq(file_ext(outname), ".asm") ? xstrdup(outname) : default_output(in);
         rc = assemble_and_write(prog.plat, srcname, text.s ? text.s : "", outname, listing, calcname, 1);
