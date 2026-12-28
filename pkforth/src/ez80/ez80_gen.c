@@ -7,20 +7,21 @@
  *   SP     the return stack: return addresses, and a frame for each word that has >R cells
  *          or DO loops (3 bytes per cell). SP does not move inside a word between calls, so
  *          a cell is at a fixed offset from it: "ld iy, 0 / add iy, sp", then (IY+d).
- *   IY, A, BC, DE   scratch; runtime routines keep IX except where they say otherwise.
+ *   IY, A, BC, DE   scratch; runtime routines keep IX except where they say otherwise. In a loop
+ *          whose body calls no word, BC or IY holds its index, its count or its address in a table.
  *
  * The eZ80 has no instruction that reaches the top byte of HL alone, so the code works on
- * whole 24-bit registers (add, adc, sbc, ld rr,(ix+d), lea) or on memory, byte by byte (the
- * runtime routines for AND, OR, XOR and shifts).
+ * whole 24-bit registers (add, adc, sbc, ld rr,(ix+d), lea) or on memory, byte by byte (shifts to
+ * the right, and the runtime routines for AND, OR and XOR).
  *
  * The code is made by the optimising generator's engine (src/gen/vgen.c): between calls, the
  * top items of the stack stay in HL, DE and BC, as constants, or as a condition in the flags,
  * and the operations work on them there (ez80_opt.c). This file gives the engine the eZ80's
  * instructions (ez80_vops) and the IR ops that are the back end's own (ez80_ir): primitives,
- * DO loops (the index of an innermost loop whose body calls no word in BC), I, >R, R@ and
+ * DO loops (an innermost one whose body calls no word in BC and IY), I, >R, R@ and
  * R>. IY, the frame's base, is set once and kept until a label or a call. A peephole pass
  * then removes the push and pop of the TOS left between the generic code of primitives
- * (ez80_prim.c). What every back end shares is in src/gen/.
+ * (ez80_prim.c), and those of ez80_peep.c follow. What every back end shares is in src/gen/.
  */
 #include "../version.h"
 #include "ez80.h"
@@ -147,7 +148,7 @@ static const int ez80_order[] = { R_HL, R_DE, R_BC };
 static const VOps ez80_vops = {
     R_HL, R_DE, ez80_order, 3,
     op_push, op_pop, op_push_const, op_drop_mem, op_mov, op_xchg, op_ld_const, op_cond_to_reg, inv_cc,
-    v_test_zero, "z", op_jump, op_call, tail_ok, ez80_ir, op_start, NULL, 0, 0, 1,
+    v_test_zero, "z", op_jump, op_call, tail_ok, ez80_ir, op_start, NULL, 0, 0, 1, 0,
 };
 
 /* ---------------------------------------------------------------- IR ops */

@@ -16,7 +16,7 @@
  * The code is made by the optimising generator's engine (src/gen/vgen.c): between calls, the
  * top items of the stack stay in Y and X, as constants, or as a condition in the flags, and
  * the operations work on them there (lh5801_opt.c). X is also the only pointer the code has
- * (a frame cell, a DO loop's index): an operation that needs it first moves the stack's items
+ * (a frame cell, a DO loop's index; a loop over a table may keep its address there): an operation that needs it first moves the stack's items
  * out of it (need_x), and the labels that LOOP branches back to keep only the TOS in a
  * register (op_start). This file gives the
  * engine the LH5801's instructions (lh_vops) and the IR ops that are the back end's own
@@ -151,7 +151,7 @@ static const int lh_order[] = { R_Y, R_X };
 static const VOps lh_vops = {
     R_Y, R_X, lh_order, 2,
     op_push, op_pop, op_push_const, op_drop_mem, op_mov, op_xchg, op_ld_const, op_cond_to_reg, inv_cc,
-    v_test_zero, "ZS", op_jump, op_call, tail_ok, lh_ir, op_start, NULL, 0, 0, 1,
+    v_test_zero, "ZS", op_jump, op_call, tail_ok, lh_ir, op_start, NULL, 0, 0, 1, 0,
 };
 
 /* No item in X: to Y if Y is free, else the items below the top go to memory until it is. */

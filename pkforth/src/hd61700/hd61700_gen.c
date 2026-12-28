@@ -15,7 +15,7 @@
  *          which there is no register.
  *   $2-$19, IX, IY, IZ   scratch: a word may change them.
  *   $20-$29   a word keeps them: it saves those it uses. They hold the >R cells, the index and the
- *          limit of the DO loops of the word that runs. Runtime routines do not change them.
+ *          limit of the DO loops of the word that runs, and constants that its loops use. Runtime routines do not change them.
  *   $30, $31   always 1 and 0, and SX, SY, SZ always 31, 30 and 0, as in Casio's ROMs: the second
  *          operands $31, $30 and $0 are a byte shorter through them. ($30, $31) is the cell 1.
  *   UA     as the caller had it: the program, its data and its stacks are in one bank.
@@ -86,7 +86,7 @@ static const int h_more[] = { 4, 6 };
 static const VOps h_vops = {
     TOS, 2, h_order, 6,
     op_push, op_pop, op_push_const, op_drop_mem, op_mov, NULL, op_ld_const, set_flag, inv_cc,
-    v_test_zero, "Z", op_jump, op_call, tail_ok, h_ir, op_start, h_more, 2, 0, 2,
+    v_test_zero, "Z", op_jump, op_call, tail_ok, h_ir, op_start, h_more, 2, 0, 2, 1,
 };
 
 /* ---------------------------------------------------------------- the word's cells */

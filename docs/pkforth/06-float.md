@@ -20,7 +20,7 @@ Which to choose:
 
 - **`f32`**, the default, is the fastest and the smallest, and its floats mix with the data stack's other values: a float is a double's two cells, so `2DUP` and `2@` work on it, as in Forth850.
 - **`f32-stack`** gives the floats a stack of their own, as the standard and most Forths do: `1E 2E F+` leaves nothing on the data stack. It costs some speed and about 400 bytes ([6.6](#66-speed)).
-- **`f64`** and **`f64-stack`**, for 16 digits, are 6 to 27 times slower than single precision, and a program that uses the main float words takes 3 to 7 KB more; on the 68000, whose arithmetic is in assembly, 1.4 to 2.6 times slower and 1 KB more ([6.6](#66-speed), [6.7](#67-size)).
+- **`f64`** and **`f64-stack`**, for 16 digits, are 6 to 24 times slower than single precision, and a program that uses the main float words takes 3 to 7 KB more; on the 68000, whose arithmetic is in assembly, 1.4 to 2.6 times slower and 1 KB more ([6.6](#66-speed), [6.7](#67-size)).
 - **`bcd`** computes as BASIC does, in decimal, with BASIC's functions (`FSQRT` `FSIN` `FLN` `F**`…), and shares BASIC's variables ([8.a-1.10](08a-1-g850-words.md#8a-110-basics-numbers)). It is the slowest: BASIC's routines are about 17 times slower than `f32` ([8.a-2.5](08a-2-g850-performance.md#8a-25-the-sieve-integers-floats-basics-numbers-and-basic)).
 
 ## 6.2 IEEE 754
@@ -103,27 +103,27 @@ The time of each word, in each format, on each processor's simulator ([8](08-pla
 
 | Word | Format | Z80 | eZ80 | 68000 | LH5801 | 6502 | 8086 | HD61700 |
 |---|---|---|---|---|---|---|---|---|
-| `F+` | `f32` | 621 | 229 | 1,122 | 4,719 | 827 | 1,136 | 1,702 |
-| | `f32-stack` | 1,005 | 313 | 1,280 | 4,846 | 1,037 | 1,235 | 1,883 |
-| | `f64` | 13,603 | 6,264 | 1,796 | 28,632 | 14,113 | 7,814 | 13,907 |
-| | `f64-stack` | 14,456 | 6,717 | 2,568 | 30,952 | 15,092 | 8,491 | 14,805 |
-| `F*` | `f32` | 1,962 | 606 | 1,088 | 8,933 | 2,119 | 1,280 | 3,574 |
-| | `f32-stack` | 2,346 | 690 | 1,246 | 9,060 | 2,370 | 1,379 | 3,755 |
-| | `f64` | 36,510 | 12,284 | 2,798 | 104,884 | 22,917 | 11,565 | 37,468 |
-| | `f64-stack` | 37,363 | 12,737 | 3,570 | 107,204 | 23,876 | 12,242 | 38,366 |
-| `F/` | `f32` | 3,048 | 814 | 2,332 | 18,639 | 3,662 | 1,558 | 5,609 |
-| | `f32-stack` | 3,432 | 898 | 2,490 | 18,766 | 3,839 | 1,657 | 5,781 |
-| | `f64` | 53,255 | 22,372 | 5,782 | 151,144 | 35,568 | 16,011 | 54,669 |
-| | `f64-stack` | 54,108 | 22,825 | 6,554 | 153,464 | 36,495 | 16,688 | 55,567 |
-| `F<` | `f32` | 452 | 155 | 292 | 777 | 462 | 332 | 550 |
-| | `f32-stack` | 679 | 186 | 270 | 814 | 588 | 256 | 522 |
-| | `f64` | 2,590 | 2,470 | 404 | 5,735 | 2,046 | 1,664 | 2,712 |
-| | `f64-stack` | 3,165 | 2,779 | 852 | 7,273 | 2,716 | 1,973 | 3,149 |
-| `FSWAP` | `f32` | 92 | 37 | 88 | 329 | 86 | 137 | 0 |
-| | `f32-stack` | 442 | 227 | 404 | 1,353 | 578 | 339 | 360 |
+| `F+` | `f32` | 621 | 263 | 1,122 | 4,719 | 827 | 1,136 | 1,702 |
+| | `f32-stack` | 1,005 | 320 | 1,280 | 4,856 | 1,037 | 1,235 | 1,883 |
+| | `f64` | 13,528 | 5,345 | 1,824 | 26,502 | 13,566 | 7,602 | 13,836 |
+| | `f64-stack` | 14,389 | 5,659 | 2,496 | 28,531 | 14,488 | 8,279 | 14,734 |
+| `F*` | `f32` | 1,962 | 470 | 1,088 | 8,933 | 2,119 | 1,280 | 3,574 |
+| | `f32-stack` | 2,346 | 527 | 1,246 | 9,070 | 2,370 | 1,379 | 3,755 |
+| | `f64` | 36,476 | 11,214 | 2,770 | 102,029 | 22,388 | 11,427 | 37,205 |
+| | `f64-stack` | 37,337 | 11,528 | 3,442 | 104,058 | 23,116 | 12,104 | 38,103 |
+| `F/` | `f32` | 3,048 | 848 | 2,332 | 18,639 | 3,662 | 1,558 | 5,609 |
+| | `f32-stack` | 3,432 | 905 | 2,490 | 18,776 | 3,839 | 1,657 | 5,781 |
+| | `f64` | 53,221 | 17,105 | 5,774 | 147,219 | 34,373 | 15,857 | 54,197 |
+| | `f64-stack` | 54,082 | 17,419 | 6,446 | 149,248 | 35,272 | 16,534 | 55,095 |
+| `F<` | `f32` | 452 | 192 | 292 | 777 | 462 | 332 | 550 |
+| | `f32-stack` | 679 | 193 | 270 | 824 | 588 | 256 | 522 |
+| | `f64` | 2,590 | 1,933 | 404 | 4,388 | 1,704 | 1,664 | 2,612 |
+| | `f64-stack` | 3,157 | 2,099 | 792 | 5,741 | 2,299 | 1,973 | 3,049 |
+| `FSWAP` | `f32` | 92 | 59 | 88 | 329 | 86 | 137 | 0 |
+| | `f32-stack` | 442 | 191 | 328 | 1,141 | 482 | 339 | 360 |
 
-- **The float stack** costs most where the data stack is fastest: on the Z80, whose data stack is its hardware stack, `F+` takes 60% longer on a float stack; on the eZ80 40%, on the 6502 25%, on the 68000 15%, on the HD61700 11%, on the 8086 9%, on the LH5801 3%. Moving floats (`FSWAP` `FDUP` `FOVER`) costs 2.5 to 6 times more there than on the data stack; on the HD61700, `FSWAP` on the data stack is a change of registers, and often costs nothing.
-- **Double precision** is 4 to 27 times slower than single precision on the Z80, the eZ80, the LH5801, the 6502, the 8086 and the HD61700: the most on the Z80 and the eZ80, whose single-precision routines are quick; the least on the LH5801, whose single precision is already slow. On the 68000, whose double-precision arithmetic is in assembly, it is 1.4 to 2.6 times slower.
+- **The float stack** costs most where the data stack is fastest: on the Z80, whose data stack is its hardware stack, `F+` takes 60% longer on a float stack; on the 6502 25%, on the eZ80 22%, on the 68000 14%, on the HD61700 11%, on the 8086 9%, on the LH5801 3%. Moving floats (`FSWAP` `FDUP` `FOVER`) costs 2.5 to 6 times more there than on the data stack; on the HD61700, `FSWAP` on the data stack is a change of registers, and often costs nothing.
+- **Double precision** is 4 to 24 times slower than single precision on the Z80, the eZ80, the LH5801, the 6502, the 8086 and the HD61700: the most on the Z80 and the eZ80, whose single-precision routines are quick; the least on the LH5801, whose single precision is already slow. On the 68000, whose double-precision arithmetic is in assembly, it is 1.4 to 2.6 times slower.
 - **Printing.** On the Z80, `F.` takes about 160,000 T-states (20 ms) in double precision, and `>FLOAT` about 225,000 for 17 digits.
 - **BASIC's numbers**, on the PC-G850VS: `F+` takes 4,700 to 9,000 T-states ([8.a-1.10](08a-1-g850-words.md#8a-110-basics-numbers)).
 
@@ -139,9 +139,9 @@ A program includes only the routines it uses. On the Z80:
 | every float word | | 9,900 |
 
 - `>FLOAT`, whose exact conversion is in Forth, adds about 3,000 bytes.
-- By default, each float word is inline: 9 to 20 bytes around the call to its routine. With `--size` (Z80 platforms only), it is a 3-byte call ([10.a](10a-z80.md)).
+- By default, each float word is inline: 9 to 20 bytes around the call to its routine. With `--size`, on the Z80 platforms, it is a 3-byte call ([10.a](10a-z80.md)).
 - `f32-stack` adds the float stack's words, about 400 bytes for a program that uses most of them; `f64-stack` about 300.
-- On each processor, a program that uses `F+` `F-` `F*` `F/` `F<` and `F=`, without printing, takes 1,800 bytes on the Z80, 2,450 on the eZ80, 1,700 on the 68000, 3,000 on the LH5801 and 2,800 on the 6502 with `f32`; 5,000, 9,150, 2,650, 8,750 and 11,150 with `f64`. The HD61700's takes 5 % less than the Z80's with `f32`, 2 % less with `f64`. The 8086's code is the shortest of the 16-bit processors': 13 % smaller than the Z80's on a program of these operations, with both formats.
+- On each processor, a program that uses `F+` `F-` `F*` `F/` `F<` and `F=`, without printing, takes 1,350 bytes on the Z80, 1,600 on the eZ80, 1,130 on the 68000, 2,090 on the LH5801 and 1,770 on the 6502 with `f32`; 4,350, 6,520, 1,780, 7,410 and 9,300 with `f64`. The HD61700's takes 10 % less than the Z80's with `f32`, 4 % less with `f64`. The 8086's code is the shortest of the 16-bit processors': 13 % smaller than the Z80's on a program of these operations, with both formats.
 
 ## 6.8 How the floats are tested
 

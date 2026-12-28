@@ -25,7 +25,7 @@ pkforth takes the other route. It is an **optimising ahead-of-time (AOT) compile
 - comparisons become a compare and a conditional jump, or a conditional return;
 - only the words, data and runtime routines the program uses are kept.
 
-For example, on the Z80, a recursive word like `FIB` compiles to a plain `call` and `ret`, and its `DUP 2 < IF EXIT THEN` to a compare of the HL register and one `ret m`. On the PC-G850VS, pkforth's programs run **5 to 7 times faster** than the same source on Forth850, and need no Forth system in memory; the same sieve of Eratosthenes takes 30.6 s in the machine's BASIC, 17.3 s compiled by pkforth with BASIC's decimal numbers, 1.1 s with floats and 0.19 s with integers ([the measurements](pkforth/08a-2-g850-performance.md)). The assembly it writes is meant to be read: each line of Forth appears as a comment above its code.
+For example, on the Z80, a recursive word like `FIB` compiles to a plain `call` and `ret`, and its `DUP 2 < IF EXIT THEN` to a compare of the HL register and one `ret m`. On the PC-G850VS, pkforth's programs run **5 to 7.6 times faster** than the same source on Forth850, and need no Forth system in memory; the same sieve of Eratosthenes takes 30.6 s in the machine's BASIC, 17.3 s compiled by pkforth with BASIC's decimal numbers, 1.1 s with floats and 0.19 s with integers ([the measurements](pkforth/08a-2-g850-performance.md)). The assembly it writes is meant to be read: each line of Forth appears as a comment above its code.
 
 ## Quick start
 

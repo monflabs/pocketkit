@@ -361,7 +361,7 @@ static int tail(Gen *g, Def *d, int i)
     return OPS->tail_ok(g, d, i);
 }
 
-/* An operation right before a call or a return: the items under its operands go to memory now, as
+/* An operation right before a call, a return, or a 2@ that is like a call: the items under its operands go to memory now, as
  * they must anyway. The operation then finds its operands alone in their registers and works in
  * them, where it would copy one and exchange it with the TOS afterwards. */
 static void spill_early(Gen *g, Def *d, int i)
@@ -375,7 +375,8 @@ static void spill_early(Gen *g, Def *d, int i)
     }
     if (OPS->keep_below && (p == P_FETCH || p == P_CFETCH)) return;
     for (j = i + 1; j < d->code.n && d->code.a[j].op == I_NOP; j++) ;
-    if (j == d->code.n || (d->code.a[j].op != I_CALL && d->code.a[j].op != I_EXIT)) return;
+    if (j == d->code.n) return;
+    if (d->code.a[j].op != I_CALL && d->code.a[j].op != I_EXIT && !(d->code.a[j].op == I_PRIM && d->code.a[j].a == P_TWOFETCH && !OPS->own_2fetch)) return;
     if (nvs && top(0)->kind == IT_COND) return;
     if (!vg_fill(g, n)) return;
     while (nvs > n) vg_spill_bottom(g);

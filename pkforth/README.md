@@ -125,11 +125,12 @@ pkforth/
                       z80_mem.c), its operations for the engine (z80_vstack.c), IR ops (z80_ir.c),
                       asm peephole (z80_peep.c)
     ez80/             eZ80 back end, ADL mode, on the engine: word assembly and loops (ez80_gen.c),
-                      primitives (ez80_prim.c generic, ez80_opt.c specialised)
+                      primitives (ez80_prim.c generic, ez80_opt.c specialised), peephole (ez80_peep.c)
     m68k/             68000 back end, on the engine: word assembly and loops (m68k_gen.c), primitives
                       (m68k_prim.c generic, m68k_opt.c specialised)
     lh5801/           LH5801 back end, on the engine: word assembly and loops (lh5801_gen.c),
-                      primitives (lh5801_prim.c generic, lh5801_opt.c specialised)
+                      primitives (lh5801_prim.c generic, lh5801_opt.c specialised), peephole
+                      (lh5801_peep.c)
     m6502/            6502 back end, on the engine: word assembly, loops and peephole (m6502_gen.c),
                       primitives (m6502_prim.c generic, m6502_opt.c specialised)
     i86/              8086 and 80186 back end, on the engine: word assembly and loops (i86_gen.c), primitives

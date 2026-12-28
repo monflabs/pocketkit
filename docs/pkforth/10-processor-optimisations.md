@@ -5,12 +5,12 @@ What the back ends do with the IR that [chapter 9](09-optimisations.md) produced
 | Page | Back end | Cells | What it adds |
 |---|---|---|---|
 | [10.a Z80](10a-z80.md) | `src/z80/` | 16 bits | five word classes, byte-wise arithmetic and comparisons, loops on BC that count down or run on an address, `>R` in BC, redundant loads, `djnz` and `jr` |
-| [10.b eZ80](10b-ez80.md) | `src/ez80/` | 24 bits | the Z80's instructions at 24 bits, a loop index in BC, the frame's base kept across labels |
-| [10.c 68000](10c-m68k.md) | `src/m68k/` | 32 bits | six data registers for the stack, three at a loop's start, three loop indexes in registers, shifts for `*` `/` `MOD` |
-| [10.d LH5801](10d-lh5801.md) | `src/lh5801/` | 16 bits | two registers, byte-wise arithmetic through A, static cells for words that are not recursive, flags kept across the moves that need A |
+| [10.b eZ80](10b-ez80.md) | `src/ez80/` | 24 bits | the Z80's instructions at 24 bits, a loop index in BC or IY, loops that count down or run on an address in IY, multiplication by `mlt`, the frame's base kept across labels |
+| [10.c 68000](10c-m68k.md) | `src/m68k/` | 32 bits | six data registers for the stack, three at a loop's start, three loop indexes in registers and their limits in address registers, loops that end with `dbf` or run on an address, `>R` in an address register, shifts for `*` `/` `MOD` |
+| [10.d LH5801](10d-lh5801.md) | `src/lh5801/` | 16 bits | two registers, byte-wise arithmetic through A, static cells for words that are not recursive, loops that count down or run on an address in X, flags kept across the moves that need A |
 | [10.e 6502](10e-6502.md) | `src/m6502/` | 16 bits | six registers in the zero page, operations in place, three loop indexes in the zero page, four items at a loop's start, loops that count their turns or run on an address, `>R` in the zero page, shifts for `*` `/` `MOD` |
-| [10.f 8086 and 80186](10f-8086.md) | `src/i86/` | 16 bits | operations on memory, address arithmetic in the operand, a loop index in DI, two levels of instructions |
-| [10.g HD61700](10g-hd61700.md) | `src/hd61700/` | 16 bits | many registers: `>R` cells and loops in registers that calls keep, pushes and pops of up to 4 cells at once |
+| [10.f 8086 and 80186](10f-8086.md) | `src/i86/` | 16 bits | operations on memory, address arithmetic in the operand, a loop index in DI, or a count, or an address, two levels of instructions |
+| [10.g HD61700](10g-hd61700.md) | `src/hd61700/` | 16 bits | many registers: `>R` cells and loops in registers that calls keep, cells that share a register, constants of loops kept in registers, pushes and pops of up to 4 cells at once |
 
 The runtime model that the code follows (where the TOS, the data stack and the return stack are) is in [chapter 4](04-runtime-model.md), with a page for each processor.
 
@@ -19,10 +19,10 @@ The runtime model that the code follows (where the TOS, the data stack and the r
 A back end gives the engine its instructions, and the engine decides when to use them:
 
 - **`src/gen/vgen.c`**, the engine, and **`src/gen/vstack.c`**, the items of the model: the virtual stack ([10.2](#102-the-virtual-stack)), the layouts at labels ([10.4](#104-registers-at-labels)), constant folding on the items it holds, the stack shuffles, and the walk over a word's IR. It calls the processor's operations through a table (`VOps`): push and pop a register, load a constant, move or exchange two registers, turn a condition into -1 or 0, jump, call.
-- **`src/gen/loops.c`**: analyses of the IR that any back end can use: how deep a loop's body reaches into the stack, whether a value is certainly a flag (`below_is_flag()`), and which `DO` loops could run on an address.
+- **`src/gen/loops.c`**: analyses of the IR that any back end can use: how deep a loop's body reaches into the stack, whether a value is certainly a flag (`below_is_flag()`), which `DO` loops could run on an address, and how long a `>R` value must be held. `shape_code()` puts the test of a `WHILE` loop at its end ([10.4](#104-registers-at-labels)).
 - **`src/gen/runtime.c`**: the runtime routines, linked one by one ([10.8](#108-the-runtime-routines)). **`src/gen/output.c`**: the assembly text, labels from Forth names, data and strings.
 - **The back end**, in three parts:
-  - `CPU_gen.c`: the runtime model, the code of a word (prologue, epilogue, frame), the IR ops that are its own (`DO` loops, `I`, `>R` `R@` `R>`), and the peephole pass (`z80_peep.c` on the Z80);
+  - `CPU_gen.c`: the runtime model, the code of a word (prologue, epilogue, frame), the IR ops that are its own (`DO` loops, `I`, `>R` `R@` `R>`), and the peephole pass (in a file of its own, `CPU_peep.c`, on most processors);
   - `CPU_opt.c` (on the Z80, `z80_ir.c` with `z80_arith.c` and `z80_mem.c`, and `z80_vstack.c` for its `VOps`): the **fast path** of each primitive on the virtual stack, with its operands where they are;
   - `CPU_prim.c`: the **generic code** of each primitive, for the standard form of the stack. Every primitive has one, so a fast path only has to cover the common cases.
 
@@ -72,6 +72,10 @@ Forth's control structures join paths: at `THEN` both branches of an `IF` meet, 
 - **k = 1:** the TOS in its register, the rest in memory;
 - **k = 2:** the TOS and the next item in registers, the rest in memory.
 
+- **exact:** the items as they are, registers and constants, at a label that a single jump reaches, forwards, and no code falls into (the `ELSE` of an `IF`, or the end of a loop with one way out). Nothing needs to match there, so nothing moves.
+
+On most processors, a label that is not a loop's start also takes the items in the registers where the first path has them, not in their usual ones (`VOps.free_layouts`): both branches of an `IF` often leave them in the same place. The Z80 and the HD61700 keep the usual registers there, which made shorter code.
+
 Every other path to the label is made to match before it jumps, with moves that keep the flags of a conditional jump ([10.3](#103-comparisons-in-the-flags)). The second register is DE on the Z80 and the eZ80, D6 on the 68000, X on the LH5801, zr1 on the 6502, CX on the 8086, `$2` on the HD61700.
 
 **Choosing the layout** (`vg_to_label()`, `src/gen/vgen.c`; the analyses are in `src/gen/loops.c`):
@@ -83,6 +87,10 @@ Every other path to the label is made to match before it jumps, with moves that 
 - Other labels take the layout of the first path: k = 2 if it has two or more items in registers, else what it has (0 or 1).
 - A label reached only by jumps (the code before it ends in a jump) takes the layout already fixed for it, or k = 1.
 
+**The test of a loop at its end** (`shape_code()`, `src/gen/loops.c`). In `BEGIN test WHILE body REPEAT`, the code of the test is put after the body when it has no jump of its own, so that a turn has one jump, the conditional one, instead of two. The loop is entered by a jump to the test. `--no-opt` keeps the order of the source, as in `COUNTUP` below.
+
+**Before a call**, and before a return, only the operands of the last operation stay in registers: the items below them must go to memory anyway, and going first leaves their registers free (`spill_early()`).
+
 **More registers.** A processor with more registers can give the engine a third and more (`VOps.more`): the 68000 has D2, used at the start of a loop whose body uses three items and at the labels inside it that the first path reaches with three items in registers ([10.c.4](10c-m68k.md#10c4-labels-flags-and-the-peephole-pass)); the 6502 has zr2 and zr3, for three and four ([10.e.4](10e-6502.md#10e4-labels-flags-and-the-peephole-pass)); the 8086 has DX, for three; the HD61700 has `$4` and `$6`, for three and four. A back end can also force k = 1 at its own labels: the LH5801's X is also its only pointer, so the labels that a `LOOP` with its cells in a frame branches back to keep only the TOS ([10.d.4](10d-lh5801.md#10d4-labels-flags-and-the-peephole-pass)).
 
 The same loop, `BEGIN DUP WHILE SWAP 1+ SWAP 1- REPEAT`, keeps its two items in registers on every processor ([10.6](#106-side-by-side)).
@@ -91,7 +99,7 @@ The same loop, `BEGIN DUP WHILE SWAP 1+ SWAP 1- REPEAT`, keeps its two items in 
 
 Where a word's return address, its `>R` cells and its loop parameters go is the runtime model ([4.3](04-runtime-model.md#43-how-calls-are-compiled), [4.4](04-runtime-model.md#44-return-stack-loop-parameters)): on the Z80, one of five word classes ([4.a.3](04a-z80.md#4a3-how-calls-are-compiled)); on the other processors, a frame on the return stack (on the 6502, at `zfp`), static cells on the LH5801 and the 6502, or registers that calls keep on the HD61700, and no prologue or epilogue for a word that needs neither.
 
-**Tail calls.** A call followed by the end of the word (`CALL w EXIT`) becomes a jump, so the called word returns directly to the caller: on the eZ80, the 68000, the LH5801, the 6502 and the 8086 in every word that has no frame to free (`tail_ok()`), on the HD61700 in every word, after its registers are taken back, on the Z80 in its keep, leaf and ix words ([10.a.1](10a-z80.md#10a1-words-and-their-class)).
+**Tail calls.** A call followed by the end of the word (`CALL w EXIT`), or by a jump to it, becomes a jump, so the called word returns directly to the caller: on the eZ80, the 68000, the LH5801, the 6502 and the 8086 in every word that has no frame to free (`tail_ok()`), on the HD61700 in every word, after its registers are taken back, on the Z80 in its keep, leaf and ix words ([10.a.1](10a-z80.md#10a1-words-and-their-class)).
 
 ## 10.6 Side by side
 
@@ -100,13 +108,13 @@ What each back end does, beyond the engine:
 | | Z80 | eZ80 | 68000 | LH5801 | 6502 | 8086 | HD61700 |
 |---|---|---|---|---|---|---|---|
 | `+` `-` with a small constant | `inc`/`dec` up to 4 | `inc`/`dec` up to 4 | `addq`/`subq` up to 8 | `INC`/`DEC` up to 3 | `INC`/`DEC` for 1, the low byte alone below 256, the high byte alone for a multiple of 256 | `inc`/`dec` up to 2 | `ADW`/`SBW` with `$30` up to 2, the low byte and its carry up to 255, the high byte alone for a multiple of 256 |
-| `AND` `OR` `XOR` | byte by byte in A, skipping the bytes a constant leaves alone | a routine, but `AND` with a byte mask (the eZ80 cannot reach a register's top byte) | one instruction | byte by byte, only the bytes a constant changes | byte by byte, only the bytes a constant changes | one instruction, on a register or on memory | one instruction on registers; with a constant, only the bytes it changes |
-| `*` by a constant of at most 4 bits set, `/` `MOD` `/MOD` by a power of two | shifts and adds, in place | a routine | shifts and adds, in place | a routine | shifts and adds, in place (at most 3 additions) | shifts and adds, in place (at most 8), `imul` on the 80186; by any other constant, `MUL` and `IDIV` in place | shifts and adds, in place, by 1, 4 or 8 bits at once; division: a routine |
-| A `DO` loop's index in a register | BC, in an innermost loop whose body leaves BC alone, when that is cheaper | BC, in an innermost loop whose body calls no word | D5, D4, D3: three nested loops whose bodies call no word | no: in static cells, or the frame of a recursive word | zi0, zi1, zi2 in the zero page: the innermost three nested loops whose bodies call no word | DI, in an innermost loop whose body calls no word | all loops, nested ones too, also when the body calls words: five cells in `$20` to `$29` (`$16` to `$19` first in a word that calls nothing) |
+| `AND` `OR` `XOR` | byte by byte in A, skipping the bytes a constant leaves alone | a routine in registers; the low bytes in A, with a constant that leaves the top byte alone (the eZ80 cannot reach a register's top byte) | one instruction | byte by byte, only the bytes a constant changes | byte by byte, only the bytes a constant changes | one instruction, on a register or on memory | one instruction on registers; with a constant, only the bytes it changes |
+| `*` by a constant of at most 4 bits set, `/` `MOD` `/MOD` by a power of two | shifts and adds, in place | shifts and adds, in place | shifts and adds, in place | `*`: a routine; division: shifts, in place, up to 256 | shifts and adds, in place (at most 3 additions) | shifts and adds, in place (at most 8), `imul` on the 80186; by any other constant, `MUL` and `IDIV` in place | shifts and adds, in place, by 1, 4 or 8 bits at once |
+| A `DO` loop's index in a register | BC, in an innermost loop whose body leaves BC alone, when that is cheaper | BC, in an innermost loop whose body calls no word; IY when that body has a `BEGIN` loop | D5, D4, D3: three nested loops whose bodies call no word, their limits in A4, A3, A2 | no: in static cells, or the frame of a recursive word; an address in a table is in X | zi0, zi1, zi2 in the zero page: the innermost three nested loops whose bodies call no word | DI, in an innermost loop whose body calls no word | all loops, nested ones too, also when the body calls words: five cells in `$20` to `$29` (`$16` to `$19` first in a word that calls nothing) |
 | Items in registers at a loop's start | 2 | 2 | 3 | 2 (1 with a frame) | 4 | 3 | 4 |
-| A constant limit | in the code | in the code | in the code | in the code | in the code | in the code | in a register, or the code |
-| Loops that count their turns, loops over tables on an address, `>R` in a register | yes: `djnz` or `dec bc`, `>R` in BC ([10.a.3](10a-z80.md#10a3-loops)) | | | | yes: `INC`/`BNE` up to 0, two `>R` values in zs0 and zs1 ([10.e.3](10e-6502.md#10e3-loops), [10.e.1](10e-6502.md#10e1-words-and-their-frame)) |  | count down when `I` is not read; `>R` in a register |
-| Peephole | push/pop pairs, copies back, jumps, redundant loads, `djnz`, `jr` with `--size` ([10.a.4](10a-z80.md#10a4-labels-and-the-peephole-pass)) | the TOS pushed then popped, popped then pushed, pushed then popped into DE, `ret cc` | the TOS pushed and popped, an operation with an immediate, `@` at a constant address, a `tst` that the instruction before made useless | a push and a pop, an `INC` undone by a `DEC` | push/pop pairs, an `INX` undone by a `DEX`, `PHP`/`PLP` and `PLP`/`PHP` pairs, a `CMP #0` after a load, redundant loads of A, jumps to the next line ([10.e.4](10e-6502.md#10e4-labels-flags-and-the-peephole-pass)) | the pushes and pops of a group around one change of SI, a `test` that the instruction before made useless, a move back ([10.f.4](10f-8086.md#10f4-labels-flags-and-the-peephole-pass)) | pushes and pops of up to 4 cells in one instruction, a test that the instruction before made useless, a move back, `RTN cc`, a jump inside the operation before it ([10.g.4](10g-hd61700.md#10g4-labels-flags-and-the-peephole-pass)) |
+| A constant limit | in the code | in the code | in an address register, or the code | in the code | in the code | in the code | in a register, or the code |
+| Loops that count their turns, loops over tables on an address, `>R` in a register | yes: `djnz` or `dec bc`, `>R` in BC ([10.a.3](10a-z80.md#10a3-loops)) | the loops, yes: `djnz` or `dec bc`, an address in IY ([10.b.3](10b-ez80.md#10b3-loops)); `>R` in the frame | yes: `dbf` or `subq`/`bne`, an address in A4 to A2, as `>R` ([10.c.3](10c-m68k.md#10c3-loops)) | the loops, yes: a count of bytes, an address in X ([10.d.3](10d-lh5801.md#10d3-loops)); `>R` in cells | yes: `INC`/`BNE` up to 0, two `>R` values in zs0 and zs1 ([10.e.3](10e-6502.md#10e3-loops), [10.e.1](10e-6502.md#10e1-words-and-their-frame)) | the loops, yes: `dec di`/`jne`, an address in DI ([10.f.3](10f-8086.md#10f3-loops)); `>R` in the frame | yes, in registers that calls keep ([10.g.3](10g-hd61700.md#10g3-loops)) |
+| Peephole | push/pop pairs, copies back, jumps, redundant loads, `djnz`, `jr` with `--size` ([10.a.4](10a-z80.md#10a4-labels-and-the-peephole-pass)) | the TOS pushed then popped, popped then pushed, pushed then popped into DE, `ret cc`, one change of IX for several pushes, a value kept on SP, a reload after a store, `jr` and `djnz` ([10.b.4](10b-ez80.md#10b4-labels-and-the-peephole-pass)) | the TOS pushed and popped, an operation with an immediate, `@` at a constant address, a `tst` that the instruction before made useless, `(an)+` | a push and a pop, an `INC` undone by a `DEC`, a register saved on S, redundant loads of A | push/pop pairs, an `INX` undone by a `DEX`, `PHP`/`PLP` and `PLP`/`PHP` pairs, a `CMP #0` after a load, redundant loads of A, jumps to the next line ([10.e.4](10e-6502.md#10e4-labels-flags-and-the-peephole-pass)) | the pushes and pops of a group around one change of SI, a `test` that the instruction before made useless, a move back ([10.f.4](10f-8086.md#10f4-labels-flags-and-the-peephole-pass)) | pushes and pops of up to 4 cells in one instruction, a test that the instruction before made useless, a move back, `RTN cc`, a jump inside the operation before it ([10.g.4](10g-hd61700.md#10g4-labels-flags-and-the-peephole-pass)) |
 
 The same word on each processor (`--no-opt`, so that it is not inlined), a loop that keeps both its items in registers ([10.4](#104-registers-at-labels)):
 
@@ -116,18 +124,18 @@ The same word on each processor (`--no-opt`, so that it is not inlined), a loop 
 
 | Z80 | eZ80 | 68000 | LH5801 | 6502 | 8086 | HD61700 |
 |---|---|---|---|---|---|---|
-| `pop ix`<br>`pop de`<br>**L0:** `ld a,h`<br>`or l`<br>`jp z,L1`<br>`inc de`<br>`dec hl`<br>`jp L0`<br>**L1:** `push de`<br>`jp (ix)` | `ld de,(ix+0)`<br>`lea ix,ix+3`<br>**L0:** `add hl,de`<br>`or a`<br>`sbc hl,de`<br>`jp z,L1`<br>`inc de`<br>`dec hl`<br>`jp L0`<br>**L1:** `lea ix,ix-3`<br>`ld (ix+0),de`<br>`ret` | `move.l (a6)+,d6`<br>**L0:** `tst.l d7`<br>`beq L1`<br>`addq.l #1,d6`<br>`subq.l #1,d7`<br>`bra L0`<br>**L1:** `move.l d6,-(a6)`<br>`rts` | `DEC U` / `LDE U`<br>`STA XL` / `LDA (U)` / `STA XH`<br>**L0:** `LDA YL`<br>`BZR K0`<br>`LDA YH`<br>**K0:** `BZS L1`<br>`INC X`<br>`DEC Y`<br>`BCH L0`<br>**L1:** `LDA XH` / `SIN U`<br>`LDA XL` / `SIN U`<br>`RTN` | `lda rt_dlo,x` / `sta zr1`<br>`lda rt_dhi,x` / `sta zr1+1`<br>`inx`<br>**L0:** `lda zr0`<br>`ora zr0+1`<br>`beq L1`<br>`inc zr1`<br>`bne K0`<br>`inc zr1+1`<br>**K0:** `lda zr0`<br>`bne K1`<br>`dec zr0+1`<br>**K1:** `dec zr0`<br>`jmp L0`<br>**L1:** `dex`<br>`lda zr1` / `sta rt_dlo,x`<br>`lda zr1+1` / `sta rt_dhi,x`<br>`rts` | `mov cx,[si]`<br>`inc si` / `inc si`<br>**L0:** `test bx,bx`<br>`je L1`<br>`inc cx`<br>`dec bx`<br>`jmp L0`<br>**L1:** `dec si` / `dec si`<br>`mov [si],cx`<br>`ret` | `PPUW $2`<br>**L0:** `ANCW $0,$0`<br>`JR Z,L1`<br>`ADW $2,$30`<br>`SBW $0,$30,JR L0`<br>**L1:** `PHUW $3`<br>`RTN` |
+| `pop ix`<br>`pop de`<br>**L0:** `ld a,h`<br>`or l`<br>`jp z,L1`<br>`inc de`<br>`dec hl`<br>`jp L0`<br>**L1:** `push de`<br>`jp (ix)` | `ld de,(ix+0)`<br>`lea ix,ix+3`<br>**L0:** `add hl,de`<br>`or a`<br>`sbc hl,de`<br>`jr z,L1`<br>`inc de`<br>`dec hl`<br>`jr L0`<br>**L1:** `lea ix,ix-3`<br>`ld (ix+0),de`<br>`ret` | `move.l (a6)+,d6`<br>**L0:** `tst.l d7`<br>`beq L1`<br>`addq.l #1,d6`<br>`subq.l #1,d7`<br>`bra L0`<br>**L1:** `move.l d6,-(a6)`<br>`rts` | `DEC U` / `LDE U`<br>`STA XL` / `LDA (U)` / `STA XH`<br>**L0:** `LDA YL`<br>`BZR K0`<br>`LDA YH`<br>**K0:** `BZS L1`<br>`INC X`<br>`DEC Y`<br>`BCH L0`<br>**L1:** `LDA XH` / `SIN U`<br>`LDA XL` / `SIN U`<br>`RTN` | `lda rt_dlo,x` / `sta zr1`<br>`lda rt_dhi,x` / `sta zr1+1`<br>`inx`<br>**L0:** `lda zr0`<br>`ora zr0+1`<br>`beq L1`<br>`inc zr1`<br>`bne K0`<br>`inc zr1+1`<br>**K0:** `lda zr0`<br>`bne K1`<br>`dec zr0+1`<br>**K1:** `dec zr0`<br>`jmp L0`<br>**L1:** `dex`<br>`lda zr1` / `sta rt_dlo,x`<br>`lda zr1+1` / `sta rt_dhi,x`<br>`rts` | `mov cx,[si]`<br>`inc si` / `inc si`<br>**L0:** `test bx,bx`<br>`je L1`<br>`inc cx`<br>`dec bx`<br>`jmp L0`<br>**L1:** `dec si` / `dec si`<br>`mov [si],cx`<br>`ret` | `PPUW $2`<br>**L0:** `ANCW $0,$0`<br>`JR Z,L1`<br>`ADW $2,$30`<br>`SBW $0,$30,JR L0`<br>**L1:** `PHUW $3`<br>`RTN` |
 
 The benchmarks of [12](12-testing-the-compiler.md) (`python3 pkforth/tests/bench.py --target T`), in each simulator's cycles (T-states on the Z80) and the bytes of the program:
 
 | Benchmark | Z80 | eZ80 | 68000 | LH5801 | 6502 | 8086 | HD61700 |
 |---|---|---|---|---|---|---|---|
-| `fib` | 2,265,743 (75 bytes) | 1,291,566 (116) | 2,167,196 (104) | 4,389,085 (130) | 2,484,586 (204) | 2,003,017 (102) | 4,027,919 (96) |
-| `nqueens` | 1,194,427 (245) | 775,967 (434) | 933,922 (322) | 2,183,553 (450) | 777,496 (516) | 682,865 (239) | 1,804,632 (308) |
-| `sieve` | 3,368,950 (8,339) | 1,702,856 (8,465) | 2,270,506 (8,374) | 6,814,690 (8,532) | 2,439,911 (8,600) | 1,345,273 (8,348) | 4,329,352 (8,383) |
-| `bubble` | 12,978,391 (968) | 6,559,709 (1,356) | 7,827,542 (1,506) | 30,022,211 (1,294) | 7,070,757 (1,415) | 5,537,328 (812) | 16,406,859 (901) |
+| `fib` | 2,178,183 (73 bytes) | 1,138,336 (108) | 2,123,416 (102) | 4,268,690 (128) | 2,046,786 (178) | 1,893,567 (96) | 3,874,689 (94) |
+| `nqueens` | 1,187,717 (245) | 639,135 (371) | 901,900 (320) | 2,091,450 (433) | 751,023 (508) | 680,852 (239) | 1,574,909 (301) |
+| `sieve` | 3,237,980 (8,339) | 1,345,020 (8,414) | 1,797,994 (8,352) | 6,383,838 (8,523) | 1,679,443 (8,539) | 1,309,780 (8,348) | 3,556,638 (8,383) |
+| `bubble` | 12,969,421 (965) | 4,747,563 (1,305) | 5,034,920 (1,476) | 25,565,074 (1,421) | 6,339,321 (1,321) | 5,178,953 (800) | 11,557,048 (957) |
 
-The cycles of different processors do not compare as times: each machine's clock decides that (the Z80 of the PC-G850VS runs at 8 MHz, the eZ80 of the TI-84 Plus CE at 48 MHz). They compare the code: the eZ80 takes a third to a half fewer cycles than the Z80, the 68000 from 4 % (`fib`) to 40 % (`bubble`) fewer, the LH5801, which computes a byte at a time through A, about twice as many, and the 6502, a byte at a time too but on registers in its zero page, from 10 % more (`fib`) to 46 % fewer (`bubble`), and the 8086, with 16-bit operations and rich addresses, 12 % (`fib`) to 60 % (`sieve`) fewer. The HD61700 takes 26 % (`bubble`) to 78 % (`fib`) more.
+The cycles of different processors do not compare as times: each machine's clock decides that (the Z80 of the PC-G850VS runs at 8 MHz, the eZ80 of the TI-84 Plus CE at 48 MHz). They compare the code: the eZ80 takes 46 % (`nqueens`) to 63 % (`bubble`) fewer cycles than the Z80, the 68000 from 3 % (`fib`) to 61 % (`bubble`) fewer, the LH5801, which computes a byte at a time through A, about twice as many, the 6502, a byte at a time too but on registers in its zero page, from 6 % (`fib`) to 51 % (`bubble`) fewer, and the 8086, with 16-bit operations and rich addresses, 13 % (`fib`) to 60 % (`sieve` and `bubble`) fewer. The HD61700 takes from 11 % fewer (`bubble`) to 78 % more (`fib`).
 
 ## 10.7 BREAK checks
 
@@ -139,12 +147,14 @@ On a platform with a BREAK key, the engine puts the platform's check on every ba
 
 **Linked routine by routine** (`gen_runtime()`, `src/gen/runtime.c`). The code is scanned for `rt_` names. Each module of `rt/CPU/` is cut at its labels, and a routine is included only when a name it defines is used, by the program or by a routine already included, until nothing new is needed. A routine that runs into the next one brings that one too (the back end's `falls_through()` tells). So a program that uses `UM*` but not `M*` gets only `rt_umstar` from the Z80's `umstar.asm`, and a program that prints but never divides does not get the division. Compared with including whole modules, this saves from about 100 bytes on the kit's Forth applications to about 780 on those that use BASIC's numbers (PC-G850VS).
 
+**For speed or for size.** The multiplication and the division of the eZ80 and the division of the 68000 have two versions of some of their code in the module, a fast one and, with `--size`, a short one ([11.13](11-inside-the-compiler.md#1113-platforms-and-runtime-modules)).
+
 ## 10.9 What is not optimised yet
 
 On every processor:
 - Values are not kept in registers across a call: the model is flushed before it, and a variable read before a call and after it is loaded twice.
-- At labels, at most two values stay in registers (three on the 68000 and the 8086, four on the 6502 and the HD61700, at a loop's start and the labels inside it).
+- At a loop's start, at most two values stay in registers (three on the 68000 and the 8086, four on the 6502 and the HD61700), and always the same registers.
 - `UM/MOD`, `*/`, and `/` `MOD` `/MOD` by a variable go through the standard form and a routine.
-- `+LOOP`'s index is in memory.
+- `+LOOP`'s index is in memory, but on the 8086 and the HD61700.
 
 Each processor's page lists its own gaps; what the target-independent part does not do yet is in [9.10](09-optimisations.md#910-what-is-not-optimised-yet).

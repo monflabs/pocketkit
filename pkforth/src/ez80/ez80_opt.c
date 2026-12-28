@@ -2,8 +2,8 @@
  * stack (src/gen/vgen.c), with the operands where they are: HL, DE, BC or a constant, and
  * comparisons left in the flags for the branch that follows. The eZ80 has no instruction that
  * reaches a register's top byte: shifts to the right do it in memory, under the data stack, and
- * 24-bit AND, OR and XOR are runtime routines (but with a constant that leaves the top byte alone). v_prim returns 0 when it has nothing better than the generic code
- * (ez80_prim.c). */
+ * 24-bit AND, OR and XOR are runtime routines (but with a constant that leaves the top byte
+ * alone). v_prim returns 0 when it has nothing better than the generic code (ez80_prim.c). */
 #include "ez80.h"
 
 static void swap_top2(void) { Item t = vs[nvs - 1]; vs[nvs - 1] = vs[nvs - 2]; vs[nvs - 2] = t; }

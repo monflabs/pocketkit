@@ -111,12 +111,12 @@ How the same files fare in the real Forth850 is in [`Sharp-PC-G850VS/forth/READM
 
 | Benchmark | What it does | T-states | s at 8 MHz | Bytes |
 |---|---|---|---|---|
-| `nqueens` | all 8-queens solutions with backtracking (`examples/NQUEENS.FTH` from Forth850) | 1194427 | 0.149 | 245 |
-| `sieve` | primes below 16384, byte flags | 3368950 | 0.421 | 8339 |
-| `fib` | recursive `20 FIB` | 2265743 | 0.283 | 75 |
-| `bubble` | bubble sort of 300 cells | 12978391 | 1.622 | 968 |
+| `nqueens` | all 8-queens solutions with backtracking (`examples/NQUEENS.FTH` from Forth850) | 1187717 | 0.148 | 245 |
+| `sieve` | primes below 16384, byte flags | 3237980 | 0.405 | 8339 |
+| `fib` | recursive `20 FIB` | 2178183 | 0.272 | 73 |
+| `bubble` | bubble sort of 300 cells | 12969421 | 1.621 | 965 |
 
-`python3 pkforth/tests/bench.py nqueens fib` runs some of them. The z80 target has no BREAK test in its loops, and its `EMIT` is one `out`, so it is a little faster than `--target g850`. The comparison with Forth850 on the PC-G850VS is in [8.a-2](08a-2-g850-performance.md) and in [`Sharp-PC-G850VS/forth/README.md`](https://github.com/monflabs/pocketkit/blob/main/Sharp-PC-G850VS/forth/README.md#benchmarks): pkforth is 5.0 to 7.3 times faster.
+`python3 pkforth/tests/bench.py nqueens fib` runs some of them. The z80 target has no BREAK test in its loops, and its `EMIT` is one `out`, so it is a little faster than `--target g850`. The comparison with Forth850 on the PC-G850VS is in [8.a-2](08a-2-g850-performance.md) and in [`Sharp-PC-G850VS/forth/README.md`](https://github.com/monflabs/pocketkit/blob/main/Sharp-PC-G850VS/forth/README.md#benchmarks): pkforth is 5.0 to 7.6 times faster.
 
 ## 12.8 Documentation, portability and the tools
 

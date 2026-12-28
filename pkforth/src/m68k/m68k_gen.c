@@ -14,6 +14,9 @@
  *   D0-D6, A0-A4   scratch: the code keeps nothing in them across a call, and runtime
  *          routines may change them (rt_emit keeps every register). A5 is left to the
  *          machine.
+ *   D5-D3  in loops whose body calls no word, three nested ones: the index, or the count
+ *   A4-A2  the limits of these loops, or their addresses in tables; and >R values that no other
+ *          word's code runs under. They are saved, or not used, where a routine is called.
  *
  * The code is made by the optimising generator's engine (src/gen/vgen.c): between calls, the
  * top items of the stack stay in D7, D6, D5, D4, D3 and D2, as constants, or as a condition in
@@ -110,7 +113,7 @@ static const int m68k_more[] = { 2 };       /* a loop start's third item; D5-D3 
 static const VOps m68k_vops = {
     TOS, 6, m68k_order, 6,
     op_push, op_pop, op_push_const, op_drop_mem, op_mov, op_xchg, op_ld_const, op_cond_to_reg, inv_cc,
-    v_test_zero, "eq", op_jump, op_call, tail_ok, m68k_ir, op_start, m68k_more, 1, 0, 1,
+    v_test_zero, "eq", op_jump, op_call, tail_ok, m68k_ir, op_start, m68k_more, 1, 0, 1, 0,
 };
 
 /* ---------------------------------------------------------------- IR ops */

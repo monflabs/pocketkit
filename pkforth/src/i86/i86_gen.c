@@ -13,7 +13,8 @@
  *   SP     the return stack: return addresses, and a frame for each word that has >R cells or
  *          DO loops, at fixed offsets from SP inside the word, read through BP.
  *   AX, CX, DX, DI, BP, ES   scratch: the code keeps nothing in them across a call, and runtime
- *          routines may change them (rt_emit keeps every register but AX and ES).
+ *          routines may change them (rt_emit keeps every register but AX and ES). In an innermost
+ *          loop whose body calls no word, DI holds its index, its count or its address in a table.
  *   DS = SS   the data and both stacks. CS is the same segment (--model tiny) or another one
  *          (--model small): the code never takes them for the same. The program runs in any
  *          segment: no segment's value is in it. The direction flag is clear.
@@ -95,7 +96,7 @@ static const int i86_more[] = { DX };       /* a loop start's third item; DI may
 static const VOps i86_vops = {
     TOS, CX, i86_order, 4,
     op_push, op_pop, op_push_const, op_drop_mem, op_mov, op_xchg, op_ld_const, set_flag, inv_cc,
-    v_test_zero, "e", op_jump, op_call, tail_ok, i86_ir, op_start, i86_more, 1, 0, 1,
+    v_test_zero, "e", op_jump, op_call, tail_ok, i86_ir, op_start, i86_more, 1, 0, 1, 1,
 };
 
 /* ---------------------------------------------------------------- IR ops */

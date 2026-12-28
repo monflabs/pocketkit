@@ -50,7 +50,7 @@ A stage that finds an error reports it and keeps going, so that one run shows as
 | `src/gen/gen.h` | what every back end shares ([11.11](#1111-the-shared-generator)) |
 | `src/gen/output.c` | the assembly text: instruction and label lines, labels from Forth names, source comments, lines for the peephole passes, data and strings |
 | `src/gen/runtime.c` | the runtime library, linked routine by routine |
-| `src/gen/loops.c` | analyses of the IR for a back end: flags, loops that can run on an address, what a loop body does with the stack |
+| `src/gen/loops.c` | analyses of the IR for a back end: flags, loops that can run on an address, what a loop body does with the stack, how long a `>R` value is held; the order of a word's code |
 | `src/gen/vstack.c` | the items of the virtual stack |
 | `src/gen/vgen.c` | the engine of the optimising generator: the virtual stack's moves, the stack layouts at labels, folding, the stack operations, the walk over a word's IR; the processor's instructions come from its `VOps` |
 | `src/z80/z80_gen.c` | the Z80 back end: its runtime model, a word's cells, prologue and epilogue, word classes, word assembly, the program's start code |
@@ -64,14 +64,16 @@ A stage that finds an error reports it and keeps going, so that one run shows as
 | `src/ez80/ez80_gen.c` | the eZ80 back end, ADL mode, on the engine ([10.b](10b-ez80.md)): its runtime model, its operations for the engine (`ez80_vops`), the IR ops that are its own (DO loops, with the index of an innermost one in BC), the peephole pass, words and the program |
 | `src/ez80/ez80_opt.c` | the eZ80's specialised code of the primitives, on the virtual stack |
 | `src/ez80/ez80_prim.c` | the eZ80's generic code of each primitive (`gen_prim()`), for the canonical stack |
+| `src/ez80/ez80_peep.c` | the passes over a word's finished lines: IX moved less often, values kept on SP, `jr` and `djnz` |
 | `src/ez80/ez80.h` | what the eZ80 back end's files share: `E`, the generator's state |
 | `src/m68k/m68k_gen.c` | the 68000 back end, on the engine ([10.c](10c-m68k.md)): its runtime model, its operations for the engine (`m68k_vops`), the IR ops that are its own (DO loops, with their index in a register when the body makes no call), words and the program |
 | `src/m68k/m68k_opt.c` | the 68000's specialised code of the primitives, on the virtual stack |
 | `src/m68k/m68k_prim.c` | the 68000's generic code of each primitive (`gen_prim()`), for the canonical stack |
 | `src/m68k/m68k.h` | what the 68000 back end's files share: `M`, the generator's state |
-| `src/lh5801/lh5801_gen.c` | the LH5801 back end, on the engine ([10.d](10d-lh5801.md)): its runtime model, its operations for the engine (`lh_vops`), the IR ops that are its own (DO loops), the peephole pass, words and the program |
+| `src/lh5801/lh5801_gen.c` | the LH5801 back end, on the engine ([10.d](10d-lh5801.md)): its runtime model, its operations for the engine (`lh_vops`), the IR ops that are its own (DO loops), words and the program |
 | `src/lh5801/lh5801_opt.c` | the LH5801's specialised code of the primitives, on the virtual stack |
 | `src/lh5801/lh5801_prim.c` | the LH5801's generic code of each primitive (`gen_prim()`), for the canonical stack: most words are runtime calls |
+| `src/lh5801/lh5801_peep.c` | the LH5801's peephole passes |
 | `src/lh5801/lh5801.h` | what the LH5801 back end's files share: `L`, the generator's state |
 | `src/m6502/m6502_gen.c` | the 6502 back end, on the engine ([10.e](10e-6502.md)): its runtime model and zero page, its operations for the engine (`s_vops`), the IR ops that are its own (DO loops, with their index in the zero page when the body makes no call), the peephole passes, words and the program |
 | `src/m6502/m6502_opt.c` | the 6502's specialised code of the primitives, on the virtual stack |
@@ -84,7 +86,7 @@ A stage that finds an error reports it and keeps going, so that one run shows as
 | `src/i86/i86.h` | what the 8086 back end's files share: `I`, the generator's state |
 | `src/hd61700/hd61700_gen.c` | the HD61700 back end, on the engine ([10.g](10g-hd61700.md)): its runtime model, its operations for the engine (`h_vops`), the places of the `>R` cells and loop parameters, the IR ops that are its own, words and the program |
 | `src/hd61700/hd61700_prim.c` | the HD61700's code of the primitives, on the virtual stack |
-| `src/hd61700/hd61700_peep.c` | the HD61700's peephole passes |
+| `src/hd61700/hd61700_peep.c` | the HD61700's peephole passes, and the constants of loops kept in registers |
 | `src/hd61700/hd61700.h` | what the HD61700 back end's files share: `H`, the generator's state |
 | `src/asm/asm.c`, `asm.h` | the assembler's engine: passes, expressions, directives in Zilog's, Motorola's, TASM's, NASM's and HD61's syntax, sections, listings, relocations ([chapter 13](13-the-assembler.md)) |
 | `src/asm/z80asm.c`, `m68kasm.c`, `lh5801asm.c`, `m6502asm.c`, `i86asm.c`, `hd61700asm.c` | each processor's instructions: the Z80 and the eZ80, the 68000, the LH5801, the 6502, the 8086 and the 80186, the HD61700 |
@@ -418,17 +420,25 @@ What does not depend on the processor is in `src/gen/` (`gen.h`), for every back
 - `Gen`, the state of the output, which a back end's own state starts with, and `AsmSyntax`, the back end's directives (`defb`, `defw`, `defm`; the 68000's `dc.b`, `dc.l`; the LH5801's `db`, `dw`; the 6502's `.byte`, `.word`), the runtime names its start code defines, its `falls_through()`, and the directive that aligns data, if the processor needs one (the 68000's `even`, before each data area, after the strings and after each runtime module);
 - the output (`output.c`): instruction and label lines, labels, source comments, data and strings;
 - the runtime linker (`runtime.c`);
-- analyses of the IR (`loops.c`): `below_is_flag()`, the strength reduction of loops (`ptr_use()`, `ptr_loop()`, `guard_ptr_loops()`), and what a loop body does with the stack (`body_reach()`, `loop_labels()`);
+- analyses of the IR (`loops.c`):
+  - `below_is_flag()`;
+  - the strength reduction of loops: `ptr_use()`, `ptr_loop()`, `guard_ptr_loops()`, and `ptr_loops()`, which also rewrites the IR of the loops it accepts, so that a back end only sees a loop on an address with a step;
+  - what a loop body does with the stack (`body_reach()`, `loop_labels()`);
+  - `held_to()`, the last op at which a `>R` value is still needed: a jump back to between the `>R` and its last use, from further on, puts it later. A back end that keeps such a value in a register asks it;
+- the order of a word's code (`shape_code()`, called on every word unless `--no-opt`): the test of a `WHILE` loop at its end, and a jump to the end of the word after a call turned into the end itself;
 - the items of the virtual stack (`vstack.c`): `vs[]`, `refs()`, `vpush_reg()` and the like;
 - the engine of the optimising generator (`vgen.c`).
 
 **The engine** (`vgen.c`). The ideas of the virtual stack ([10.2](10-processor-optimisations.md#102-the-virtual-stack)) do not depend on the processor, only their instructions do. A back end gives the engine its `VOps` (`gen.h`): its registers for items, in order of preference, the register of the TOS and of a label's second item, and how to push, pop, move and exchange registers, load a constant, turn a condition into -1/0, test the top for zero, jump, call, and whether a call can be a tail call. The engine then provides:
 - the moves of the virtual stack: `vg_fill()`, `vg_spill_bottom()`, `vg_materialize()`, `vg_to_reg()`, `vg_own()`, `vg_own_any()`, `vg_get_free()`, `vg_flush()`;
-- the stack layouts at labels (`vg_to_label()`, [10.4](10-processor-optimisations.md#104-registers-at-labels));
-- constant folding (`vg_fold()`) and the stack operations, which only move items (`vg_stackop()`);
+- the stack layouts at labels (`vg_to_label()`, [10.4](10-processor-optimisations.md#104-registers-at-labels)). A `Layout` is a number of items in registers and the register of each, or, at a label that a single jump reaches (`ll.single`), the items as they are at the jump. `vops->free_layouts` tells whether a label that is no loop's start takes the registers where the first path has the items;
+- before a call, a return, or a `2@` that takes the stack as a call does (`vops->own_2fetch` 0), the items below an operation's operands sent to memory first (`spill_early()`);
+- constant folding (`vg_fold()`) and the stack operations, which only move items (`vg_stackop()`), and the tests of doubles (`vg_dtest()`);
 - the walk over a word's IR (`vg_body()`), with the comments and notes of each op. It generates the ops that are the same on every processor (literals, calls, labels, branches, `0BRANCH`, `EXIT`, the BREAK test) and leaves the others to the back end (`vops->ir`): the primitives, which it specialises on the items' forms, and the loops and `>R`, whose cells and registers are its own.
 
-Where a processor's moves set the flags (the 68000's `move`), the engine says when they must not: `g->flags_live` is above 0 between a comparison and its branch, and while a condition becomes a value. A back end may also ask to see each IR op before the engine generates it (`vops->op_start`): the eZ80 forgets there that IY holds the frame's base, after a call or at a label, and the LH5801, before a word's first op, makes the labels that `LOOP` branches back to keep only the TOS in a register (`ll.force1`), so that X, its only pointer, is free for the loop.
+**Registers outside the stack.** A loop's index, or a `>R` value, in a register is reserved (`g->reserved`): the engine never gives it to an item, and never changes it. An item may still *be* that register, for the time until an operation uses it: `I` then costs nothing. The engine copies such an item before it changes it, as it does for a register that two items share. The 6502 numbers `zi0`–`zi2` and `zs0`, `zs1` after its stack's registers for this.
+
+Where a processor's moves set the flags (the 68000's `move`), the engine says when they must not: `g->flags_live` is above 0 between a comparison and its branch, and while a condition becomes a value. On the processors whose loads set the flags, a loop that is entered at its test (`ll.late`) must not load items between the test and the jump back: the back end generates the word again while `g->late_again` says so, and the loop's start then takes no more items than the test has at hand (`g->late_k`). A back end may also ask to see each IR op before the engine generates it (`vops->op_start`): the eZ80 forgets there that IY holds the frame's base, after a call or at a label, and the LH5801, before a word's first op, makes the labels that `LOOP` branches back to keep only the TOS in a register (`ll.force1`), so that X, its only pointer, is free for the loop.
 
 **Labels** (`output.c`).
 - `mangle()` turns a Forth name into a label: letters and digits in lowercase, and punctuation spelled out from a table (`!` store, `@` fetch, `>` to, from or gt depending on where it is, and `x2A` and the like for the rest).
@@ -473,7 +483,7 @@ It writes the header last but prints it first: the banner and the origin; `forth
 
 **A word** (`gen_word()`):
 1. It chooses the word's class ([4.a.3](04a-z80.md#4a3-how-calls-are-compiled)): **rstack** if it is recursive; **keep** if its stack effect allows it (known, balanced, no peeking, cannot throw); otherwise **static** for now.
-2. It makes the register choices for loops and `>R` (below), then the engine generates each IR op. Exits and tail calls are written as markers, because their code depends on the final class. Steps 1 to 4 are `gen_code()`, which can run several times: a loop whose index could go to BC is first generated both ways, and keeps its index in memory only when that turn is estimated to cost at least 2 % fewer T-states (`trial_cost()`, `lines_loop_cost()`, `tstates()`). Only the final run's code is kept.
+2. It makes the register choices for loops and `>R` (below), then the engine generates each IR op. Exits and tail calls are written as markers, because their code depends on the final class. Steps 1 to 4 are `gen_code()`, which can run several times: a loop whose index could go to BC is first generated both ways, and keeps its index in memory only when that turn is estimated to cost at least 8 % fewer T-states (`trial_cost()`, `lines_loop_cost()`, `tstates()`). Only the final run's code is kept.
 3. It looks at the code it made (`scan_body()`). A static word that makes no call becomes **ix**, or **leaf** if it does not touch the stack either. `expand_body()` then replaces the markers with that class's prologue, epilogue and tail calls (`prologue()`, `epilogue()`).
 4. It runs the assembly peephole (`peephole_asm()`), then `use_djnz()`, then, with `--size`, `use_jr()`; both measure distances with `max_size()`, an upper bound per instruction, so a `jr` is never out of range.
 5. It adds the word's fixed cells that the final code still names (`gen_names_label()`).
@@ -491,12 +501,12 @@ What these choices do to the code, with examples, is in [10.a](10a-z80.md).
 ### The eZ80, 68000, LH5801, 6502, 8086 and HD61700 back ends
 
 Each has the same parts, smaller, and no word classes: every word keeps its return address on the return stack, with a frame for its `>R` cells and loops.
-- **eZ80** (`src/ez80/`, [4.b](04b-ez80.md), [10.b](10b-ez80.md)): the TOS in HL, the rest at IX, the return stack at SP, items in HL, DE and BC (`ez80_vops`). The index of an innermost loop whose body calls no word goes in BC. IY holds the frame's base until a label or a call. Its peephole pass removes the push and pop of the TOS left between pieces of generic code.
-- **68000** (`src/m68k/`, [4.c](04c-m68k.md), [10.c](10c-m68k.md)): the TOS in D7, the rest at A6, the return stack at SP, items in D7 to D2 (`m68k_vops`). A loop's index stays in a register when its body makes no call. Branches have no size: the assembler makes them short. Calls and addresses are absolute, and a machine that moves the program relocates them.
-- **LH5801** (`src/lh5801/`, [4.d](04d-lh5801.md), [10.d](10d-lh5801.md)): the TOS in Y, the rest at U (growing up), the return stack at S, items in Y and X (`lh_vops`). X is also the only pointer, so an operation that needs it first moves the items out of it. A word that is not recursive keeps its `>R` cells and loop parameters in fixed cells. Most primitives are runtime calls.
+- **eZ80** (`src/ez80/`, [4.b](04b-ez80.md), [10.b](10b-ez80.md)): the TOS in HL, the rest at IX, the return stack at SP, items in HL, DE and BC (`ez80_vops`). The index of an innermost loop whose body calls no word goes in BC, or its address in IY. IY holds the frame's base until a label or a call; a word whose code uses no cell of its frame is generated again without one. Its peephole pass removes the push and pop of the TOS left between pieces of generic code; `ez80_peep.c` then moves IX less often, and picks `jr` and `djnz`.
+- **68000** (`src/m68k/`, [4.c](04c-m68k.md), [10.c](10c-m68k.md)): the TOS in D7, the rest at A6, the return stack at SP, items in D7 to D2 (`m68k_vops`). A loop's index stays in a data register and its limit, or its address, in an address register when its body makes no call; so does a `>R` value (`choose_rregs()`). Branches have no size: the assembler makes them short. Calls and addresses are absolute, and a machine that moves the program relocates them.
+- **LH5801** (`src/lh5801/`, [4.d](04d-lh5801.md), [10.d](10d-lh5801.md)): the TOS in Y, the rest at U (growing up), the return stack at S, items in Y and X (`lh_vops`). X is also the only pointer, so an operation that needs it first moves the items out of it. A word that is not recursive keeps its `>R` cells and loop parameters in fixed cells. The peephole passes are in `lh5801_peep.c`.
 - **6502** (`src/m6502/`, [4.e](04e-6502.md), [10.e](10e-6502.md)): the TOS in zr0, a pair of zero-page bytes, the rest in two arrays of bytes indexed by X, the return stack at S, items in zr0 to zr5 (`s_vops`). The registers are memory to the 6502, so operations work on them in place, a byte at a time through A, and a loop whose body calls no word keeps its index in the zero page. A word that is not recursive keeps its `>R` cells and loop parameters in fixed cells, a recursive one in a frame at `zfp`. The pushes and pops are pseudo-instructions until a first peephole pass has removed the pairs; a second one removes loads of what A holds.
 - **8086** (`src/i86/`, [4.f](04f-8086.md), [10.f](10f-8086.md)): the TOS in BX, the rest at SI, the return stack at SP, items in BX, CX, DX and DI (`i86_vops`). The code and the data are written in two sections of the assembly, which `--model tiny` puts in one segment and `small` in two; a `DEFER` is a cell in the data, called through memory. `is186()` tells which level the code is for. The pushes and pops are pseudo-instructions until the peephole pass.
-- **HD61700** (`src/hd61700/`, [4.g](04g-hd61700.md), [10.g](10g-hd61700.md)): the TOS in `$0`, the rest at US, the return stack at SS, items in `$0` to `$10` (`h_vops`). A word's `>R` cells and loop parameters are in registers that calls keep, and in a frame when there are more than five. A word is generated as if it called nothing, and again if it does.
+- **HD61700** (`src/hd61700/`, [4.g](04g-hd61700.md), [10.g](10g-hd61700.md)): the TOS in `$0`, the rest at US, the return stack at SS, items in `$0` to `$10` (`h_vops`). A word's `>R` cells and loop parameters are in registers that calls keep, and in a frame when there are more than five. A word is generated as if it called nothing, and again if it does. `keep_constants()` (`hd61700_peep.c`) then gives the registers left to the constants of the word's loops.
 
 ## 11.13 Platforms and runtime modules
 
@@ -539,6 +549,7 @@ Each has the same parts, smaller, and no word classes: every word keeps its retu
 - All modules end up in one file, so every label starts with `rt_` and must be unique across all of them. The float modules use `rt_m_`.
 - Only the routines a program uses are written ([11.11](#1111-the-shared-generator)), so a module may hold many. Each label starts a piece that can be left out, so:
   - an address computed from a label (`rt_b_stub + 3`) must stay inside that label's piece, up to the next label;
+  - lines between `;! speed` and `;! end` are for the default code, those between `;! size` and `;! end` for `--size` (`module_text()`, `runtime.c`): two versions of a routine, of which a program gets one;
   - code that runs into the next label must not end with a return or an unconditional jump (the linker then takes both).
 - Routines take their arguments in registers, and a comment says which registers they keep. On the Z80, most keep IX, which holds return addresses ([4.a.1](04a-z80.md#4a1-registers-and-stacks)); a PC-G850 routine that calls the ROM saves IX around the call unless the ROM is known to keep it (`CIRCLE` and `PAINT` change it).
 - On the PC-G850, ROM addresses are `equ`s in the module that uses them. Since all modules share one file, an `equ` name may appear in one module only; another module uses the number (`call 0BB6Bh` for FARCALL). The kit checks each name and value against `Sharp-PC-G850VS/inc/g850.inc`.

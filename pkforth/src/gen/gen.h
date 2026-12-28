@@ -226,6 +226,8 @@ struct VOps {
        they are at the jump. 2: only the latter, and with --size only when the TOS is in its register,
        which 0 always asks */
     int free_layouts;
+    /* 1: 2@ works on the items where they are; 0: it takes the canonical stack, as a call does */
+    int own_2fetch;
 };
 
 /* markers in a word's generated body, which the back end expands once it knows its prologue */
