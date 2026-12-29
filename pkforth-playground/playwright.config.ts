@@ -1,11 +1,11 @@
 import { defineConfig } from '@playwright/test'
 
-// The browser tests run on the built page (npm run build), at its published path; with SITE=1,
-// on the whole site (npm run site), served as plain files.
+// The browser tests run on the built page (npm run build), at its published path; with SITE set
+// (npm run test:site), on the whole site (npm run site), served as plain files.
 const site = !!process.env.SITE
 const url = 'http://127.0.0.1:4179/pocketkit/playground/'
 const server = site
-  ? 'python3 -m http.server 4179 --bind 127.0.0.1 --directory _site'
+  ? 'python3 scripts/serve.py 4179'
   : 'npx vite preview --host 127.0.0.1 --port 4179 --strictPort'
 
 export default defineConfig({

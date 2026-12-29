@@ -16,6 +16,7 @@ const assembly = async (page: Page) => {
 
 /** a new text in the editor; it compiles by itself, and runs with Auto Execute */
 async function write(page: Page, source: string) {
+  await editor(page).press('ControlOrMeta+a') // fill's own selection may reach the editor too late in Firefox
   await editor(page).fill(source)
 }
 
