@@ -578,6 +578,37 @@ static int v_double(L *m, Prim p)
     return 1;
 }
 
+/* The routines of --float bcd (rt/lh5801/targets/pc1500/bcd.asm) keep Y and U: only X is free
+ * for the call. A comparison leaves the order of the numbers in A, for the flags. */
+static int v_bcd(L *m, Prim p)
+{
+    int k;
+    switch (p) {
+    case P_BLIT: case P_BFETCH:                 /* the address in X */
+        if (!fill(m, 1) || top(0)->kind == IT_COND) return 0;
+        for (k = 1; k < nvs; k++)
+            if (top(k)->kind == IT_REG && top(k)->r == R_X) {
+                while (nvs > k) vg_spill_bottom(&m->b);
+                break;
+            }
+        to_reg(m, 0, R_X);
+        call(m, p == P_BLIT ? "rt_b_litx" : "rt_b_fetchx");
+        vdrop();
+        return 1;
+    case P_BEQ: case P_BNE: case P_BLT: case P_BGT: case P_BLE: case P_BGE: case P_BZEQ: case P_BZLT:
+        if (nvs >= VS_MAX - 1) vg_spill_bottom(&m->b);
+        need_x(m);
+        call(m, p == P_BZEQ || p == P_BZLT ? "rt_b_zcls" : "rt_b_cmp");
+        ins(m, "CPI     A,%d", p == P_BLT || p == P_BGE ? 255 : p == P_BGT || p == P_BLE || p == P_BZEQ ? 1 : 0);
+        cond(m, p == P_BNE || p == P_BGE || p == P_BLE ? "ZR" : "ZS");
+        return 1;
+    default:
+        need_x(m);
+        call(m, prim_needs(p));
+        return 1;
+    }
+}
+
 /* ---------------------------------------------------------------- the choice */
 
 int v_prim(L *m, Prim p)
@@ -616,6 +647,13 @@ int v_prim(L *m, Prim p)
         vpush_const(val_num(a));
         return 1;
     }
+    case P_BDUP: case P_BDROP: case P_BSWAP: case P_BOVER: case P_BPLUS: case P_BMINUS: case P_BSTAR:
+    case P_BSLASH: case P_BPOW: case P_BNEGATE: case P_BABS: case P_BINT: case P_BSGN: case P_BPI:
+    case P_BSQR: case P_BSIN: case P_BCOS: case P_BTAN: case P_BASN: case P_BACS: case P_BATN: case P_BLN:
+    case P_BLOG: case P_BEXP: case P_BTEN: case P_BRCP: case P_BRND: case P_BDEG: case P_BDMS:
+    case P_DEGREE: case P_RADIAN: case P_GRAD: case P_BEQ: case P_BNE: case P_BLT: case P_BGT: case P_BLE:
+    case P_BGE: case P_BZEQ: case P_BZLT: case P_BLIT: case P_BFETCH:
+        return v_bcd(m, p);
     default:
         return 0;
     }

@@ -36,7 +36,7 @@ static void usage(void)
           "                   two cells on the data stack), f32-stack (the same on a float stack),\n"
           "                   f64 (IEEE 754 double precision, four cells on the data stack),\n"
           "                   f64-stack (the same on a float stack) or bcd (BASIC's 10-digit\n"
-          "                   numbers on a float stack, --target g850)\n"
+          "                   numbers on a float stack, --target g850 or pc1500)\n"
           "  --fstack N       numbers on the float stack of --float f32-stack, f64-stack or bcd\n"
           "                   (default 16)\n"
           "  --no-break       no BREAK-key checks\n"

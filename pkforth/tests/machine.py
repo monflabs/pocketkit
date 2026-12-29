@@ -264,6 +264,58 @@ class PC1500Sim(LH5801Sim):
     sim_args = ("--pc1500",)
 
 
+class PC1500ROMSim(PC1500Sim):
+    """The same program under the PC-1500's own ROM (lh5801sim --pc1500 --rom), as a person runs it:
+    NEW &XXXX, then CALL &40C5 typed at the ROM's prompt. setup: "basic LINE" types a line of BASIC
+    before the CALL. The time is the program's, with the ROM's routines that it calls. The ROM images
+    are not in the repository: rom_path() says where they are looked for."""
+    target = "pc1500"
+    version = "a04"
+    max_bin = 0x2E00            # a page less than on the stand-ins: BASIC's memory above the program
+
+    def __init__(self):
+        super().__init__()
+        self.name = "lh5801sim, PC-1500's ROM " + self.version.upper()
+        self.key = "pc1500-" + self.version
+        if not self.available():
+            raise ValueError("--target %s needs the machine's ROM: %s" % (self.key, self.rom_path()))
+
+    key = None
+
+    @classmethod
+    def rom_path(cls):
+        """$PC1500_ROMS, or the repository's Sharp-PC-1500/roms (not in git)"""
+        return os.path.join(os.environ.get("PC1500_ROMS") or os.path.join(os.path.dirname(FORTH), "Sharp-PC-1500", "roms"), cls.version + ".bin")
+
+    @classmethod
+    def available(cls):
+        return os.path.exists(cls.rom_path())
+
+    def run(self, asm, dumps=(), setup=(), max_states=None):
+        typed = "".join("\x18" + s.split(None, 1)[1] + "\n" for s in setup if s.startswith("basic "))
+        self.sim_args = ("--pc1500", "--rom", self.rom_path(), "--type", typed + "\x18CALL &40C5\n")
+        return super().run(asm, dumps, [s for s in setup if not s.startswith("basic ")], max_states)
+
+    def basic(self, lines, dumps):
+        """The memory asked for, {address: bytes}, after these lines of BASIC, without a program"""
+        args = [self.sim(), "--pc1500", "--rom", self.rom_path(), "--type", "".join("\x18" + l + "\n" for l in lines)]
+        for a, n in dumps:
+            args += ["--dump", str(a), str(n)]
+        p = subprocess.run(args + ["-"], capture_output=True, text=True, encoding="latin-1")
+        if " returned " not in p.stderr:
+            raise RuntimeError(p.stderr)
+        d = [l.split() for l in p.stderr.splitlines() if l.startswith("dump ")]
+        return {int(w[1], 16): bytes.fromhex(w[2]) for w in d}
+
+
+class PC1500A01Sim(PC1500ROMSim):
+    version = "a01"
+
+
+class PC1500A03Sim(PC1500ROMSim):
+    version = "a03"
+
+
 class M6502Sim(Z80Sim):
     """pkforth's plain 6502 machine: 64 KB of RAM, a console byte at FFF0h (tools/m6502sim.c,
     an NMOS 6502). 16-bit cells, low byte first; time in the 6502's cycles."""
@@ -575,7 +627,8 @@ class VX40KSim(FX870PSim):
     max_bin = top - 0x1CD0 - 256
 
 
-MACHINES = {"z80": Z80Sim, "ez80": EZ80Sim, "ti84ce": TI84CESim, "m68k": M68kSim, "ti92p": TI92PSim, "lh5801": LH5801Sim, "pc1500": PC1500Sim, "6502": M6502Sim, "c64": C64Sim, "6809": M6809Sim,
+MACHINES = {"z80": Z80Sim, "ez80": EZ80Sim, "ti84ce": TI84CESim, "m68k": M68kSim, "ti92p": TI92PSim, "lh5801": LH5801Sim, "pc1500": PC1500Sim,
+            "pc1500-a01": PC1500A01Sim, "pc1500-a03": PC1500A03Sim, "pc1500-a04": PC1500ROMSim, "6502": M6502Sim, "c64": C64Sim, "6809": M6809Sim,
             "8086": I86Sim, "8086-small": I86SmallSim, "80186": I186Sim, "80186-small": I186SmallSim, "dos": DosSim,
             "hd61700": HD61700Sim,
             "fx890p": FX890PSim, "z1gr": Z1GRSim,

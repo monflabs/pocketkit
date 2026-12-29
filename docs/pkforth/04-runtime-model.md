@@ -32,7 +32,7 @@ On every processor:
 | Free between words | DE, BC, A | DE, BC, A, IY | D0–D6, A0–A4 | A, X | A, Y, zr1–zr5 | X, Y | AX, CX, DX, DI, BP, ES | `$2`–`$19`, IX, IY, IZ |
 | Call, return | `call`, then `ret` or `jp (ix)` | `call`, `ret` | `jsr`, `rts` | `SJP`, `RTN` | `JSR`, `RTS` | `JSR` or `BSR`, `RTS` | `call`, `ret` | `CAL`, `RTN` |
 
-Floats, with the `--float` options of [chapter 6](06-float.md), are two or four cells on the data stack, or on a float stack in the program's data (`--float f32-stack`, `f64-stack`). `--float bcd`, on the PC-G850VS only, keeps BASIC's numbers on a float stack of their own ([8.a-1.10](08a-1-g850-words.md#8a-110-basics-numbers)).
+Floats, with the `--float` options of [chapter 6](06-float.md), are two or four cells on the data stack, or on a float stack in the program's data (`--float f32-stack`, `f64-stack`). `--float bcd`, on the PC-G850VS and the PC-1500 only, keeps BASIC's numbers on a float stack of their own ([8.a-1.10](08a-1-g850-words.md#8a-110-basics-numbers), [8.h.8](08h-pc1500.md#8h8-basics-numbers)).
 
 **Where the stacks are**, and how large, is the platform's choice. On the Z80, the data stack and the return addresses share SP, and the memory return stack `rt_rp` of the recursive words starts `--dstack` bytes below the data stack's start. On the other processors, the data stack is an area that its register points to (on the 6502, that X indexes), and the return stack is SP (S on the LH5801, the 6502 and the 6809): the machine's own stack, or an area of the program's. [8.1](08-platforms.md#81-what-differs-between-platforms) compares the platforms, and each platform's page has its memory map.
 

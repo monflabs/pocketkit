@@ -248,17 +248,17 @@ static void undefined(Loc l, const char *what, const char *name)
 {
     char buf[200];
     int i;
-    static const char *bcd_only[] = { "STR$", "HEX$", "DMS$", "VAL", NULL };     /* lib/targets/g850/bcd.fs */
-    for (i = 0; bcd_only[i]; i++)
-        if (str_ieq(bcd_only[i], name)) {
-            diag_error(l, "%s is only available with --float bcd (--target g850)", name);
-            return;
-        }
-    for (i = 0; bcd_alias[i].name; i++)
-        if (str_ieq(bcd_alias[i].name, name)) {
-            diag_error(l, "%s is only available with --float bcd (--target g850)", name);
-            return;
-        }
+    /* the string words of lib/targets/<name>/bcd.fs, and the routines they call; the F words
+     * that a target has no routine for are in Forth in its file */
+    static const struct { const char *name, *routine; } bcd_only[] = {
+        { "STR$", "rt_b_tostr" }, { "VAL", "rt_b_val" }, { "HEX$", "rt_b_hexs" }, { "DMS$", "rt_b_dmss" }, { NULL, NULL } };
+    const char *routine = NULL;
+    for (i = 0; bcd_only[i].name; i++) if (str_ieq(bcd_only[i].name, name)) routine = bcd_only[i].routine;
+    for (i = 0; bcd_alias[i].name; i++) if (str_ieq(bcd_alias[i].name, name)) routine = "rt_b_add";
+    if (routine) {
+        diag_error(l, "%s is only available with --float bcd (%s)", name, platforms_providing(routine, buf, sizeof buf));
+        return;
+    }
     if (platforms_defining(name, buf, sizeof buf)) diag_error(l, "%s is only available with %s", name, buf);
     else if (what) diag_error(l, "%s: undefined word %s", what, name);
     else diag_error(l, "undefined word %s", name);
@@ -522,8 +522,11 @@ static Value parse_string_value(Compiler *c, char delim, int *len)
 /* A float literal of --float bcd, into BASIC's 8-byte BCD form: an optional sign, digits
  * with an optional point, then an optional exponent (E, e, D or d, an optional sign, digits
  * or none), as >FLOAT. As BASIC reads a number, the digits after the tenth are dropped (not
- * rounded), and a number below 1E-99 is 0. NULL, or why it is not a number. */
-static const char *bcd_parse(const char *t, unsigned char out[8])
+ * rounded), and a number below 1E-99 is 0. NULL, or why it is not a number. The form is the
+ * machine's (Platform.basic). G850: the exponent in 3 digits (1000 + e when it is negative), then
+ * the sign (8: negative), 4 bits each. PC-1500: the exponent, a signed byte, then the sign, 80h or
+ * 0. Then the digits, two per byte. */
+static const char *bcd_parse(const Platform *pl, const char *t, unsigned char out[8])
 {
     char dig[64];
     int nd = 0, dp = -1, neg = 0, lz, e10, i, ex = 0, exneg = 0, any = 0, E;
@@ -548,8 +551,13 @@ static const char *bcd_parse(const char *t, unsigned char out[8])
     if (e10 > 99) return "out of range (more than 9.999999999E99)";
     if (e10 < -99) return NULL;                         /* below 1E-99: 0, as BASIC */
     E = e10 < 0 ? 1000 + e10 : e10;
-    out[0] = (unsigned char)((E / 100) << 4 | (E / 10 % 10));
-    out[1] = (unsigned char)((E % 10) << 4 | (neg ? 8 : 0));
+    if (pl->basic == BASIC_PC1500) {
+        out[0] = (unsigned char)e10;
+        out[1] = neg ? 0x80 : 0;
+    } else {
+        out[0] = (unsigned char)((E / 100) << 4 | (E / 10 % 10));
+        out[1] = (unsigned char)((E % 10) << 4 | (neg ? 8 : 0));
+    }
     for (i = 0; i < 10 && lz + i < nd; i++)
         out[2 + i / 2] |= (unsigned char)(dig[lz + i] << (i % 2 ? 0 : 4));
     return NULL;
@@ -598,6 +606,19 @@ static BName basic_name(Compiler *c, const char *what)
         if (b.str) *o++ = '$';
         *o = 0;
     }
+    if (c->p->plat->basic == BASIC_PC1500) {
+        if (b.len > 80) diag_fatal(c->loc, "%s %s: a string length of 1 to 80", what, tok);
+        if (!b.n1 && !b.dims) {                 /* 26 numbers of 8 bytes, 26 strings of 16 */
+            int n = b.n0 - 'A';
+            b.fixed = 1;
+            b.addr = !b.str ? 0x7900 + 8 * n : n < 4 ? 0x78C0 + 16 * n : n < 15 ? 0x7650 + 16 * (n - 4) : 0x7750 + 16 * (n - 15);
+            return b;
+        }
+        /* its second byte: the letter, the digit - 20h or 0, + 20h for a string, + 80h for an array */
+        if (isdigit(b.n1)) b.n1 -= 0x20;
+        b.n1 += (b.str ? 0x20 : 0) + (b.dims ? 0x80 : 0);
+        return b;
+    }
     if (!b.n1 && !b.dims) {                     /* A-Z, A$-Z$: 8 bytes each from 78C8h down */
         b.fixed = 1;
         b.addr = 0x78C8 - 8 * (b.n0 - 'A');
@@ -616,11 +637,18 @@ bad:
 static void emit_bprim(Compiler *c, Prim p, int word) { Ir *x = emit(c, I_PRIM); x->a = p; x->b = word; }
 enum { BW_FETCH = 1, BW_STORE, BW_DIM, BW_ERASE };
 
-/* DIM and BERASE: the name as text, for BASIC's handlers: length, characters, string length */
+/* DIM and BERASE: the name as text, for BASIC's handlers: length, characters, string length;
+ * on the PC-1500 the encoded name and the type of the variable */
 static Value bname_text(Compiler *c, const BName *b)
 {
     unsigned char t[8];
     int n = (int)strlen(b->text);
+    if (c->p->plat->basic == BASIC_PC1500) {
+        t[0] = (unsigned char)b->n0;
+        t[1] = (unsigned char)b->n1;
+        t[2] = (unsigned char)(!b->str ? 0x88 : b->len ? b->len : 16);
+        return val_addr(sym_str(c->p, t, 3), 0);
+    }
     t[0] = (unsigned char)n;
     memcpy(t + 1, b->text, (size_t)n);
     t[n + 1] = (unsigned char)b->len;
@@ -1129,7 +1157,7 @@ void special_run(Compiler *c, Special s, int compiling)
             break;
         }
         /* a dynamic variable or an array element: its address first, found from its name */
-        compile_lit(c, val_num(b.n0 | b.n1 << 8));
+        compile_lit(c, val_num(cpu->big_endian ? b.n0 << 8 | b.n1 : b.n0 | b.n1 << 8));
         emit_bprim(c, b.dims == 2 ? P_BARR2 : b.dims ? P_BARR1 : fetch ? P_BVREAD : P_BVWRITE, k);
         emit_bprim(c, fetch ? (b.str ? P_BSFETCHN : P_BFETCH) : (b.str ? P_BSSTOREN : P_BSTORE), k);
         break;
@@ -1170,7 +1198,7 @@ static void do_number(Compiler *c, const char *tok)
         const char *err;
         uint32_t f;
         if (fmath_atof(tok, (int)strlen(tok), &f) && !strpbrk(tok, "EeDd")) { undefined(c->loc, NULL, tok); return; }
-        if ((err = bcd_parse(tok, b)) != NULL) {
+        if ((err = bcd_parse(c->p->plat, tok, b)) != NULL) {
             if (strcmp(err, "out of range (more than 9.999999999E99)")) undefined(c->loc, NULL, tok);
             else diag_error(c->loc, "%s: %s", tok, err);
             return;
@@ -1273,16 +1301,24 @@ static const struct { const char *name; Prim p; } f64_alias[] = {
  * float stack (lib/float/float-stack.fs), f32-stack's arithmetic in place (float-stack-f32.fs,
  * rt/CPU/fstack.asm), f64-stack's the data stack's words (float-stack-f64.fs); bcd
  * with BASIC's routines, which are primitives under their own names, given here the F names
- * (bcd_alias), and the rest in lib/targets/g850/bcd.fs (--target g850 only). */
+ * (bcd_alias; those the target has), the target's own words in lib/targets/<name>/bcd.fs and
+ * the rest in lib/float/bcd.fs; the PC-1500 then has functions of its own, in bcdfn.fs. */
 void float_mode_start(Compiler *c)
 {
     int i, m = c->p->fmode;
     if (m == FM_BCD) {
+        const Platform *pl = c->p->plat;
+        char dir[64];
         for (i = 0; bcd_alias[i].name; i++) {
-            Word *w = word_new(c, bcd_alias[i].name, W_PRIM);
+            Word *w;
+            if (!platform_provides(pl, prim_needs(bcd_alias[i].p))) continue;
+            w = word_new(c, bcd_alias[i].name, W_PRIM);
             w->prim = bcd_alias[i].p;
         }
-        lib_file(c, "lib/targets/g850", "bcd.fs");
+        snprintf(dir, sizeof dir, "lib/targets/%s", pl->like ? pl->like : pl->name);
+        lib_file(c, dir, "bcd.fs");
+        lib_file(c, "lib/float", "bcd.fs");
+        if (pl->basic == BASIC_PC1500) lib_file(c, dir, "bcdfn.fs");
         return;
     }
     if (m == FM_F64 || m == FM_F64S) {

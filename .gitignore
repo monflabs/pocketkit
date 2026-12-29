@@ -7,6 +7,7 @@
 # Sharp ROM images and emulator pictures: not distributable, see Sharp-PC-G850VS/roms/README.md
 /Sharp-PC-G850VS/roms/*.bin
 /Sharp-PC-G850VS/roms/*.png
+/Sharp-PC-1500/roms/*.bin
 
 # Casio ROM images: not distributable either
 /Casio-Z-1GR/roms/*.bin

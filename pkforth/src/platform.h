@@ -14,6 +14,8 @@
 
 #define START_FRAMES "; frames"
 
+enum { BASIC_G850, BASIC_PC1500 };
+
 typedef struct Platform {
     const char *name;               /* --target NAME */
     const char *desc;               /* one line for --target help */
@@ -38,6 +40,8 @@ typedef struct Platform {
     int one_segment;                /* 8086: its ROM wants DS = CS: no --model small */
     int room;                       /* the bytes a program needs after its own, for what a .z1 says; or 0 */
     const char *like;               /* the target whose modules and prelude it uses; NULL: its own */
+    int basic;                      /* --float bcd: whose numbers and variables: BASIC_G850 or
+                                       BASIC_PC1500 (src/front/compile.c) */
 } Platform;
 /* Found by name among the embedded files, so a new machine needs no registration:
  * (or by the name of the target it is like):

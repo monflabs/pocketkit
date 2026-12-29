@@ -89,12 +89,12 @@ On Windows, add the `pkforth` folder to the user's Path (Settings → System →
 | PC-G850VS machine words: Forth850's keyboard and screen words (`KEY` `GETKEY` `INKEY` `BEEP` `DRAW` `REVERSE` `EDIT` `ACCEPT`…), and new ones for the graphics (`PSET` `LINE` `CIRCLE` `PAINT`…), sound, time, files (`OPEN-FILE` `READ-LINE`…), the serial port and the printer | Done, tested on the PC-G850VS emulator; Forth850's words are compared with Forth850. The serial port and the printer are tested only without a device (the emulator has none) |
 | `TMP` `UMD*` `MD*` | Not yet. Their names are reserved and rejected in compiled code |
 | String and extra words: `COMPARE` `SEARCH` `/STRING` `-TRAILING` `>NUMBER` `ROLL` `2ROT` `M*/` `DMAX` … | Done, checked with the Forth 2012 test suite |
-| BASIC's numbers on the PC-G850VS: with `--float bcd`, the floats are BASIC's 10-digit decimal numbers, computed through the ROM, on a float stack, with BASIC's functions (`F+` `FSQRT` `STR$`…), BASIC's variables and arrays (`B@ AB`, `DIM`), and its string functions (`MID$` `S+`…) | Done, compared with BASIC's own `EVAL` by a fuzzer on the PC-G850VS emulator. |
+| BASIC's numbers on the PC-G850VS and the PC-1500: with `--float bcd`, the floats are BASIC's 10-digit decimal numbers, computed through the ROM, on a float stack, with BASIC's functions (`F+` `FSQRT` `STR$`…), BASIC's variables and arrays (`B@ AB`, `DIM`), and its string functions (`MID$` `S+`…) | Done, compared with BASIC itself by a fuzzer, on the PC-G850VS emulator and under the PC-1500's three ROMs. The string functions other than `STR$` and `VAL` are the PC-G850VS's only |
 | Floating point: Forth850's words and the standard's float-stack words (`FDUP` `FCONSTANT` `F@`…), in five formats (`--float f32`, `f32-stack`, `f64`, `f64-stack`, `bcd`); IEEE 754 single and double precision complete (infinities, NaN, -0, subnormal numbers, rounding to the nearest), with exact decimal conversions; single precision computed at compile time by `src/fmath.c`, double precision in Forth (`lib/float/f64.fs`) on each processor's routines for its 16-bit pieces (`rt/CPU/f64limb.asm`); with `f32-stack`, the arithmetic in place on the float stack (`rt/CPU/fstack.asm`) | Done on every processor: `src/fmath.c` checked against the host's IEEE arithmetic, `>FLOAT` and `REPRESENT` against Python's exact conversions, each runtime (Z80, eZ80, 68000, LH5801, 6502, 6809, 8086, HD61700) against IEEE 754 operation by operation, on the data stack and on the float stack (`tests/fops.py`) and against `src/fmath.c` by a fuzzer; double precision against Python's binary64 word by word on each processor (`tests/f64ops.py`) |
 | Comparison with Forth850 itself, running on the PC-G850VS emulator | Done, in [`Sharp-PC-G850VS/forth/`](../Sharp-PC-G850VS/forth/README.md) |
 | eZ80 in ADL mode, 24-bit cells: a plain machine (`--target ez80`) and the TI-84 Plus CE (`--target ti84ce`, packed as a `.8xp` by pkforth) | Done, tested on pkforth's eZ80 emulator (`tools/ez80sim`) with the test files, the fuzzer and the Forth 2012 suite. The TI-84 Plus CE runs with stand-ins for TI-OS there: untested on a calculator |
 | 68000, 32-bit cells: a plain machine (`--target m68k`) and the TI-92 Plus (`--target ti92p`, relocated by AMS, packed as a `.9xz` by pkforth), in Motorola's syntax | Done, tested on pkforth's 68000 emulator (`tools/m68ksim`, around Musashi) with the test files, the fuzzer and the Forth 2012 suite. The TI-92 Plus runs with a loader and stand-ins for AMS there: untested on a calculator |
-| Sharp's LH5801, 16-bit cells stored high byte first: a plain machine (`--target lh5801`) and the PC-1500 / PC-1500A (`--target pc1500`, called from BASIC), in TASM's syntax with Jeff Birt's LH5801 table | Done, tested on pkforth's LH5801 emulator (`tools/lh5801sim`, around MAME's LH5801 core) with the test files, the fuzzer and the Forth 2012 suite. The PC-1500 runs with stand-ins for its ROM there: untested on a PC-1500 |
+| Sharp's LH5801, 16-bit cells stored high byte first: a plain machine (`--target lh5801`) and the PC-1500 / PC-1500A (`--target pc1500`, called from BASIC), in TASM's syntax with Jeff Birt's LH5801 table | Done, tested on pkforth's LH5801 emulator (`tools/lh5801sim`, around MAME's LH5801 core) with the test files, the fuzzer and the Forth 2012 suite. The PC-1500 runs with stand-ins for its ROM there, and under the ROM itself (A01, A03, A04) where there is an image: untested on a PC-1500 |
 | MOS Technology's 6502 (NMOS), 16-bit cells stored low byte first: a plain machine (`--target 6502`) and the Commodore 64 (`--target c64`, a `.prg` run from BASIC, RUN/STOP tested), in TASM's syntax with its 6502 table; the stack's items in six zero-page registers, three loop indexes in the zero page | Done, tested on pkforth's 6502 emulator (`tools/m6502sim`, which passes Klaus Dormann's functional test) with the test files, the fuzzer, the float checks and the Forth 2012 suite. The C64 runs with stand-ins for the KERNAL there: untested on a C64 |
 | Motorola's 6809, 16-bit cells stored high byte first: a plain machine (`--target 6809`), in Motorola's syntax; the TOS in D, operands in memory, a loop index or address in Y, each word compiled in several ways and the cheapest kept | Done, tested on pkforth's 6809 emulator (`tools/m6809sim`, compared with MAME's 6809 on random instructions) with the test files, the fuzzer, the float checks and the Forth 2012 suite |
 | Intel's 8086 and 80186, 16-bit cells stored low byte first: a plain machine (`--target 8086`, with `--cpu 80186` for the later instructions), DOS (`--target dos`, a `.com`), and Casio's FX-890P, Z-1 and Z-1GR (`--target fx890p`, `z1gr`: a file for `BLOAD`, with the screen, keyboard and graphics words through the ROM, BRK tested), in NASM's syntax; one segment, or the code and the data in two (`--model small`); long addresses to the whole megabyte (`@L` `!L` `MOVEL`…) | Done, tested on pkforth's 8086 emulator (`tools/i86sim`, checked against tests recorded on real chips) with the test files, the fuzzer, the float checks and the Forth 2012 suite, at both levels and in both memory models. DOS runs with stand-ins there: untested under DOS. The Casios' programs run under the machines' own ROMs in an emulator (`tools/z1sim`; the ROM images are not in the repository): untested on a machine |
@@ -156,7 +156,7 @@ pkforth/
   rt/ez80/            the eZ80's runtime modules; targets/ez80/ (EMIT to port 1), targets/ti84ce/ (TI-OS)
   rt/m68k/            the 68000's runtime modules; targets/m68k/ (EMIT to FFFF01h), targets/ti92p/ (AMS)
   rt/lh5801/          the LH5801's runtime modules; targets/lh5801/ (EMIT to F001h in ME1),
-                      targets/pc1500/ (the display through the ROM)
+                      targets/pc1500/ (the display and BASIC's numbers through the ROM)
   rt/6502/            the 6502's runtime modules; targets/6502/ (EMIT to FFF0h, the data stack in
                       pages 2 and 3), targets/c64/ (the KERNAL, RUN/STOP, BASIC's zero page saved)
   rt/6809/            the 6809's runtime modules; targets/6809/ (EMIT to FF00h)
@@ -166,10 +166,11 @@ pkforth/
                       ROM of Casio's FX-870P and VX-4)
   lib/prelude.fs      Forth850 words that are written in Forth (. U. .R <# # #S #> SPACES ...)
   lib/targets/g850/    the PC-G850VS's own Forth: prelude.fs, its machine words written in Forth
-                      (KEY LINE OPEN-FILE MID$ ...), and bcd.fs, the float words of --float bcd
+                      (KEY LINE OPEN-FILE MID$ ...), and bcd.fs, its part of --float bcd
   lib/targets/dos/, fx890p/, fx870p/  the same for DOS (KEY ACCEPT) and the Casios (KEY ACCEPT LINE CIRCLE MS ...)
+  lib/targets/pc1500/ bcd.fs and bcdfn.fs, the PC-1500's part of --float bcd
   lib/float/          the float words of the other --float formats: f64.fs, f64-ops.fs and f64-words.fs
-                      (double precision),
+                      (double precision), bcd.fs (BASIC's numbers),
                       float-stack.fs (f32-stack, f64-stack) and its arithmetic float-stack-f32.fs,
                       float-stack-f64.fs
   tools/embed.c       build-time tool that embeds rt/ and lib/ in the binary
@@ -177,7 +178,8 @@ pkforth/
   tools/ez80sim.c     the eZ80 emulator (ADL mode, console on port 1; --ti84ce: TI-OS stand-ins)
   tools/m68ksim.c     the 68000 emulator (console at FFFF01h; --ti92p: AMS's loader and stand-ins),
                       around Musashi (tools/ext/musashi/, MIT licence, unchanged; m68ksim_conf.h)
-  tools/lh5801sim.cpp the LH5801 emulator (console at F001h in ME1; --pc1500: CALL and ROM stand-ins),
+  tools/lh5801sim.cpp the LH5801 emulator (console at F001h in ME1; --pc1500: CALL and ROM stand-ins,
+                      or the ROM itself with --rom),
                       around MAME's LH5801 core (tools/ext/mame-lh5801/, BSD-3-Clause, unchanged)
   tools/m6502sim.c    the NMOS 6502 emulator (console at FFF0h; --c64: a .prg run from BASIC, KERNAL
                       stand-ins)

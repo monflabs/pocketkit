@@ -37,6 +37,21 @@
  *   - at the end, a line that was not shown that way goes to stdout too.
  *   Any other address from E000h up stops the machine.
  *
+ * --pc1500 --rom FILE runs it with the PC-1500's own ROM instead (16 KB, C000h-FFFFh; Sharp's
+ * firmware, not in this repository), as a person would. The ROM starts from its RESET, with RAM
+ * from 4000h to 6FFFh (--ram ADDR: to ADDR), and finds keys typed at its prompt:
+ *     NEW0
+ *     NEW &XXXX     in PRO mode, XXXX being the end of the program: BASIC's memory above it
+ *     CALL &40C5    in RUN mode, once the program is in memory
+ *   The ROM does everything, but for the wait for a key (E243h), since there is no keyboard: at
+ *   the prompt it gives the next key typed; in the program, ENTER, and the characters that the
+ *   program gave to ED4Dh since it last cleared the display go to stdout as a line.
+ *     --type TEXT    lines typed at the prompt (each ends with a newline) in the place of CALL:
+ *                    BASIC, to compare with it (--dump shows its variables); prog.bin may be -,
+ *                    for no program
+ *   The time is that of the program only, from its first instruction to its return. "not-called"
+ *   means that BASIC never reached it.
+ *
  * At the end, on stderr:
  *   lh5801sim: returned states=N       (or "illegal opcode at XXXXh", "timeout at XXXXh",
  *                                        "waiting for input at XXXXh",
@@ -62,6 +77,11 @@ union PAIR {                                    /* MAME's PAIR, on a host that s
 };
 
 static uint8_t me0[0x10000], me1[0x10000];
+static int rom_on;                              /* --rom: what is there on a PC-1500 */
+static int ram_end = 0x7000;
+
+/* a PC-1500's ME0: 2 no memory, 1 ROM, 0 RAM */
+static int kind(int a) { return a >= 0xC000 ? 1 : a < 0x4000 || (a >= ram_end && a < 0x7600) || a >= 0x8000 ? 2 : 0; }
 #define CONSOLE 0xF001
 
 class address_space {
@@ -73,12 +93,14 @@ public:
         if (one && a == CONSOLE) return (uint8_t)con_get();
         if (one && con_keyboard && a == CONSOLE + 1) return (uint8_t)con_ready();
         if (one && con_keyboard && a == CONSOLE + 2) return (uint8_t)con_wait();
+        if (rom_on && !one && kind(a) == 2) return 0xFF;
         return one ? me1[a] : me0[a];
     }
     void write_byte(int a, uint8_t v)
     {
         a &= 0xFFFF;
         if (one && a == CONSOLE) { con_put(v); return; }
+        if (rom_on && !one && kind(a)) return;
         (one ? me1 : me0)[a] = v;
     }
 };
@@ -91,7 +113,7 @@ public:
     address_space &space() { return s; }
 };
 
-struct in_func { uint8_t operator()() { return 0; } };
+struct in_func { uint8_t operator()() { return rom_on ? 0xFF : 0; } };   /* no key down */
 
 class lh5801_cpu_device {
 public:
@@ -209,7 +231,7 @@ static int rom_call(unsigned pc)
         unsigned col = me0[0x7875];
         if (col % 6 || col / 6 >= 26) { rom_error = "CHAR_OUT past the end of the line"; return 0; }
         lcd[col / 6] = cpu.m_a >= 32 && cpu.m_a < 127 ? (char)cpu.m_a : '?';
-        me0[0x7875] = (uint8_t)(col + 6);
+        me0[0x7875] = (uint8_t)(col < 150 ? col + 6 : 0);    /* as the ROM */
         lcd_shown = 0;
         cpu.m_a = 0xA5; cpu.m_x.w.l = 0x5A5A; cpu.m_u.w.l = 0x5A5A;
         break;
@@ -232,6 +254,55 @@ static int rom_call(unsigned pc)
     return 1;
 }
 
+/* ---- with the PC-1500's ROM */
+
+static uint8_t program[0x10000];
+static size_t program_size;
+static unsigned program_org;
+static const char *typed;               /* what is still to be typed at the prompt; LOAD: the program comes */
+#define LOAD '\001'
+static int in_program, called;
+static unsigned back_pc, back_s;
+static unsigned long long t0, t_program;
+
+/* before the instruction at pc: 1 if it is done, -1 if there is nothing more to type */
+static int rom_step(unsigned pc, unsigned long long now)
+{
+    if (pc == 0xD9CE && me0[pc] == 0x72) {      /* STR$ starts on a byte of data, DEC VL, not in Sharp's manual */
+        cpu.m_p.w.l++;
+        cpu.m_icount -= 5;
+        return 1;
+    }
+    if (in_program && pc == back_pc && cpu.m_s.w.l == back_s) { in_program = 0; t_program += now - t0; }
+    if (!in_program && program_size && pc == program_org) {
+        in_program = called = 1;
+        t0 = now;
+        back_pc = me0[(cpu.m_s.w.l + 1) & 0xFFFF] << 8 | me0[(cpu.m_s.w.l + 2) & 0xFFFF];
+        back_s = cpu.m_s.w.l + 2;
+    }
+    if (pc == 0xED4D && in_program) {
+        unsigned col = me0[0x7875];
+        if (col / 6 < 26) lcd[col / 6] = cpu.m_a >= 32 && cpu.m_a < 127 ? (char)cpu.m_a : '?';
+        lcd_shown = 0;
+    } else if (pc == 0xEE71 && in_program) {
+        memset(lcd, ' ', 26);
+        lcd_shown = 1;
+    } else if (pc == 0xE243) {
+        if (in_program) { lcd_out(); cpu.m_a = 0x0D; }
+        else {
+            if (*typed == LOAD) { memcpy(me0 + program_org, program, program_size); typed++; }
+            if (!*typed) return -1;
+            cpu.m_a = *typed == '\n' ? 0x0D : (uint8_t)*typed;
+            typed++;
+        }
+        cpu.m_t &= (uint8_t)~0x01;              /* C = 0: not BREAK */
+        cpu.lh5801_rtn();
+        cpu.m_icount -= 11;
+        return 1;
+    }
+    return 0;
+}
+
 static int done;                        /* 0: not yet, 1: returned, 2: illegal opcode, 3: a ROM call refused */
 static unsigned long long t;            /* cycles */
 
@@ -252,6 +323,16 @@ static int run(unsigned long long max)
     while (!done && t < max && !con_stop) {
         unsigned pc = cpu.m_p.w.l;
         cpu.m_icount = 0;
+        if (rom_on) {
+            int k = rom_step(pc, t);
+            if (k < 0) { done = 1; break; }
+            if (!k) {
+                cpu.lh5801_instruction();
+                if (cpu.illegal) { done = 2; cpu.m_p.w.l = (uint16_t)pc; }
+            }
+            t += (unsigned long long)(-cpu.m_icount);
+            continue;
+        }
         if (pc == EXIT_PC) { done = 1; break; }
         if (pc1500 && pc >= 0xE000) {
             if (!rom_call(pc)) { done = 3; break; }
@@ -296,7 +377,8 @@ static long parse_num(const char *s)
 
 int main(int argc, char **argv)
 {
-    const char *bin = NULL;
+    const char *bin = NULL, *rom = NULL, *lines = NULL;
+    static char script[70000];
     long org = -1, dumps[32][2];
     unsigned long long max = 4000000000ULL;
     int i, nd = 0, how;
@@ -312,37 +394,67 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--max") && i + 1 < argc) max = strtoull(argv[++i], NULL, 10);
         else if (con_option(argv[i], argv[i + 1], 0)) i++;
         else if (!strcmp(argv[i], "--pc1500")) pc1500 = 1;
+        else if (!strcmp(argv[i], "--rom") && i + 1 < argc) rom = argv[++i];
+        else if (!strcmp(argv[i], "--type") && i + 1 < argc) lines = argv[++i];
+        else if (!strcmp(argv[i], "--ram") && i + 1 < argc) ram_end = (int)parse_num(argv[++i]) + 1;
         else if (!strcmp(argv[i], "--dump") && i + 2 < argc && nd < 32) {
             dumps[nd][0] = parse_num(argv[++i]);
             dumps[nd][1] = parse_num(argv[++i]);
             nd++;
         }
-        else if (argv[i][0] == '-' || bin) bin = NULL, i = argc;
+        else if ((argv[i][0] == '-' && argv[i][1]) || bin) bin = NULL, i = argc;
         else bin = argv[i];
     }
     if (org < 0) org = pc1500 ? 0x40C5 : 0x0100;
-    if (!bin || org < 0x10 || org > 0xFFFF) {
-        fputs("usage: lh5801sim [--org ADDR] [--max N] [--dump ADDR LEN]... [--in TEXT | --keys TEXT] [--pc1500] prog.bin\n", stderr);
+    if (!bin || org < 0x10 || org > 0xFFFF || (rom && !pc1500) || ((lines || !strcmp(bin, "-")) && !rom)
+        || ram_end < 0x4800 || ram_end > 0x7000) {
+        fputs("usage: lh5801sim [--org ADDR] [--max N] [--dump ADDR LEN]... [--in TEXT | --keys TEXT] [--pc1500 [--rom FILE [--ram ADDR] [--type TEXT]]] prog.bin\n", stderr);
         return 2;
     }
-    f = fopen(bin, "rb");
-    if (!f) { perror(bin); return 2; }
-    {
+    if (rom) {
+        f = fopen(rom, "rb");
+        if (!f) { perror(rom); return 2; }
+        if (fread(me0 + 0xC000, 1, 0x4000, f) != 0x4000 || fgetc(f) != EOF) { fprintf(stderr, "lh5801sim: %s: not 16 KB\n", rom); return 2; }
+        fclose(f);
+    }
+    if (strcmp(bin, "-")) {
+        f = fopen(bin, "rb");
+        if (!f) { perror(bin); return 2; }
         size_t n = fread(me0 + org, 1, (size_t)(0x10000 - org), f);
         if (n == 0 && ferror(f)) { perror(bin); return 2; }
         fclose(f);
-        if (pc1500 && org + (long)n > 0x7000) {
-            fprintf(stderr, "lh5801sim: too-large (the program ends at %04lXh, past 7000h, the PC-1500's own RAM) states=0\n",
-                    (unsigned long)(org + (long)n));
+        if (pc1500 && org + (long)n > ram_end - (rom ? 0x100 : 0)) {
+            fprintf(stderr, "lh5801sim: too-large (the program ends at %04lXh, past %04Xh%s) states=0\n",
+                    (unsigned long)(org + (long)n), (unsigned)(ram_end - (rom ? 0x100 : 0)),
+                    ram_end == 0x7000 && !rom ? ", the PC-1500's own RAM" : "");
             return 1;
         }
+        program_size = n;
     }
     memset(lcd, ' ', 26);
 
     start((unsigned)org, (unsigned)(pc1500 ? 0x784D + 2 : org - 1));
     s0 = cpu.m_s.w.l;
+    if (rom) {
+        /* the ROM's RESET ends at its prompt, in PRO mode: CL, NEW0, NEW &XXXX, MODE (RUN mode) */
+        program_org = (unsigned)org;
+        memcpy(program, me0 + org, program_size);
+        memset(me0 + org, 0, program_size);
+        if (program_size) snprintf(script, sizeof script, "\030NEW0\nNEW &%lX\n\037%c", org + (long)program_size, LOAD);
+        else snprintf(script, sizeof script, "\030NEW0\n\037");
+        if (lines) snprintf(script + strlen(script), sizeof script - strlen(script), "%s", lines);
+        else snprintf(script + strlen(script), sizeof script - strlen(script), "CALL &%lX\n", org);
+        typed = script;
+        rom_on = 1;
+        cpu.m_p.w.l = (uint16_t)(me0[0xFFFE] << 8 | me0[0xFFFF]);
+    }
     how = run(max);
-    if (pc1500 && done == 1) {
+    if (rom) {
+        t = t_program;
+        if (!lcd_shown && called) lcd_out();
+        if (done == 1 && program_size && (!called || in_program)) done = called ? 4 : 5;
+    }
+    else if (pc1500 && done == 1) {
         if (!lcd_shown) lcd_out();
         if (cpu.m_s.w.l != (uint16_t)(s0 + 2)) done = 4;
     }
@@ -351,6 +463,7 @@ int main(int argc, char **argv)
     else if (done == 2) fprintf(stderr, "lh5801sim: illegal opcode at %04Xh states=%llu\n", cpu.m_p.w.l, t);
     else if (done == 3) fprintf(stderr, "lh5801sim: ROM %04Xh: %s states=%llu\n", cpu.m_p.w.l, rom_error, t);
     else if (done == 4) fprintf(stderr, "lh5801sim: unbalanced (returned with S moved) states=%llu\n", t);
+    else if (done == 5) fprintf(stderr, "lh5801sim: not-called (BASIC did not call the program) states=0\n");
     else fprintf(stderr, "lh5801sim: %s at %04Xh states=%llu\n", how == SIM_INPUT ? "waiting for input" : "timeout", cpu.m_p.w.l, t);
     for (i = 0; i < nd; i++) {
         long k;

@@ -214,7 +214,7 @@ Where a float is depends on `--float` ([6.3](06-float.md#63-how-a-float-is-laid-
 
 - **`f32` and `f64`, on the data stack:** a float is two cells (`f32`) or four (`f64`) of 16 bits each, sign-extended to the cell's width, the highest on top. With `f32`, the top item holds the sign, the exponent and the top 7 bits of the significand: on the Z80, the sign is bit 7 of H.
 - **`f32-stack` and `f64-stack`, on a float stack:** the same cells, laid out as on the data stack, in a buffer of their own that grows down. The cell `(FSP)` holds the address of the top float: pass it to the block on the data stack, as any address. With `f32`, the top float's highest cell is at that address, then its lower one.
-- **`bcd`** (the PC-G850V(S)): BASIC's numbers, 8 bytes each, on a stack of their own that grows up; `rt_bp` holds the address of the top number ([8.a-1.10](08a-1-g850-words.md#8a-110-basics-numbers)).
+- **`bcd`** (the PC-G850V(S)): BASIC's numbers, 8 bytes each, on a stack of their own that grows up; `rt_bp` holds the address of the top number ([8.a-1.10](08a-1-g850-words.md#8a-110-basics-numbers)). On the PC-1500, `rt_bp` (high byte first) holds the address after the top number ([8.h.8](08h-pc1500.md#8h8-basics-numbers)).
 
 On the data stack, a block that changes a float's sign changes a bit of the top item. Its stack effect counts cells: here, the float's two.
 

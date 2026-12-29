@@ -18,6 +18,6 @@
 \ error CHR$ is only available with --target g850
 : MAIN3  S" AB" 1 LEFT$ 65 CHR$ S+ TYPE ;
 \ error HEX$ is only available with --float bcd (--target g850)
-\ error FSIN is only available with --float bcd (--target g850)
+\ error FSIN is only available with --float bcd (--target g850 or pc1500)
 \ error INKEY$ is only available with --target g850
 : MAIN4  HEX$ TYPE 1E FSIN F. INKEY$ TYPE ;

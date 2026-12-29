@@ -26,7 +26,7 @@ import build  # noqa: E402
 sys.path.insert(1, os.path.join(HERE, "tests"))
 import machine  # noqa: E402
 
-NEED_ROM = ("fx890p", "z1gr", "fx870p", "vx4", "vx4-40k")       # the targets tested under their machine's ROM, where there is one (tests/machine.py)
+NEED_ROM = ("pc1500-a01", "pc1500-a03", "pc1500-a04", "fx890p", "z1gr", "fx870p", "vx4", "vx4-40k")       # the targets tested under their machine's ROM, where there is one (tests/machine.py)
 
 # the test files also run on the eZ80, the 68000, the LH5801, the 6502, the 6809, the 8086 family
 # (both levels, both memory models: tests/machine.py) and in the evaluator with 24- and 32-bit cells
@@ -34,6 +34,8 @@ NEED_ROM = ("fx890p", "z1gr", "fx870p", "vx4", "vx4-40k")       # the targets te
 QUICK = [["tests/run_tests.py"], ["tests/run_tests.py", "--target", "ez80"], ["tests/run_tests.py", "--target", "ti84ce"],
          ["tests/run_tests.py", "--target", "m68k"], ["tests/run_tests.py", "--target", "ti92p"],
          ["tests/run_tests.py", "--target", "lh5801"], ["tests/run_tests.py", "--target", "pc1500"],
+         ["tests/pc1500.py", "a01", "4"], ["tests/pc1500.py", "a03", "4"], ["tests/pc1500.py", "a04", "4"],
+         ["tests/run_tests.py", "--target", "pc1500-a04", "--float", "bcd", "float"], ["tests/run_tests.py", "--target", "pc1500-a04"],
          ["tests/run_tests.py", "--target", "6502"], ["tests/run_tests.py", "--target", "c64"],
          ["tests/run_tests.py", "--target", "6809"],
          ["tests/run_tests.py", "--target", "8086"], ["tests/run_tests.py", "--target", "8086-small"],
@@ -133,7 +135,7 @@ def run_steps(base, steps):
     """Run each step (a Python script and its arguments, relative to base); True if all pass."""
     failed = []
     for step in steps:
-        if step[-1] in NEED_ROM and not machine.MACHINES[step[-1]].available():
+        if any(w in NEED_ROM and not machine.MACHINES[w].available() for w in step):
             print("\n==== skipped, no ROM image: " + " ".join(step), flush=True)
             continue
         print("\n==== " + " ".join(step), flush=True)

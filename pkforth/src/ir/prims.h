@@ -105,8 +105,9 @@
  PRIM(SIOOPEN, "SIO-OPEN", 0, 1, 8) PRIM(SIOCLOSE, "SIO-CLOSE", 0, 1, 8) PRIM(SIOEMIT, "SIO-EMIT", 1, 1, 8) \
  PRIM(SIOKEY, "SIO-KEY", 0, 2, 8) PRIM(SIOKEYQ, "SIO-KEY?", 0, 1, 8) \
  PRIM(PRTOPEN, "PRT-OPEN", 0, 1, 8) PRIM(PRTEMIT, "PRT-EMIT", 1, 1, 8) PRIM(PRTCR, "PRT-CR", 0, 1, 8) \
- /* BASIC's numbers (rt/z80/targets/g850/bcd*.asm): the float stack of --float bcd, whose F words \
-  * name them (bcd_alias in src/front/compile.c); B@ B! are parsing words of the front end */ \
+ /* BASIC's numbers (rt/z80/targets/g850/bcd*.asm, rt/lh5801/targets/pc1500/bcd*.asm): the float \
+  * stack of --float bcd, whose F words name them (bcd_alias in src/front/compile.c); B@ B! are \
+  * parsing words of the front end */ \
  PRIM(BDUP, "(BDUP)", 0, 0, 8) PRIM(BDROP, "(BDROP)", 0, 0, 8) PRIM(BSWAP, "(BSWAP)", 0, 0, 8) \
  PRIM(BOVER, "(BOVER)", 0, 0, 8) PRIM(BPLUS, "(B+)", 0, 0, 24) PRIM(BMINUS, "(B-)", 0, 0, 24) \
  PRIM(BSTAR, "(B*)", 0, 0, 24) PRIM(BSLASH, "(B/)", 0, 0, 24) PRIM(BPOW, "(B^)", 0, 0, 24) \
@@ -171,9 +172,12 @@ extern const PrimInfo prim_info[P__COUNT];
  *                         stack last; results in HL (1) or DE, HL (2). The routine keeps IX
  *                         and may change every other register. The eZ80 as the Z80; the 8086
  *                         and the HD61700 as their modules say (rt/8086/targets/dos/keys.asm,
- *                         rt/hd61700/targets/fx870p/keys.asm). The 68000, the LH5801, the
- *                         6502 and the 6809 have words without arguments only, whose result is
- *                         the new TOS (D7, Y, zr0, D): see their rt/<cpu>/playground/keys.asm.
+ *                         rt/hd61700/targets/fx870p/keys.asm). The 68000, the 6502 and the
+ *                         6809 have words without arguments only, whose result is the new TOS
+ *                         (D7, zr0, D): see their rt/<cpu>/playground/keys.asm. The LH5801 as
+ *                         them, and with arguments the routine finds the stack in its standard
+ *                         form (TOS in Y, the rest at U) and does the word's whole stack effect
+ *                         (rt/lh5801/targets/pc1500/bcd.asm).
  *
  * To add one: its PRIM above with flag 8 (PF_MACHINE, + 16 if it can throw), a line here,
  * and the routine in the modules of the targets that have it. */

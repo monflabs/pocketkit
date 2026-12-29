@@ -688,7 +688,7 @@ static int falls_through(const char *s, const char *e)
     return 1;
 }
 
-static const char *const lh_builtin[] = { "rt_exit", "rt_bsp", "rt_sp0", NULL };
+static const char *const lh_builtin[] = { "rt_exit", "rt_bsp", "rt_sp0", "rt_bp", "rt_b0", NULL };
 static const AsmSyntax lh_syntax = { ".byte", ".word", ".byte", lh_builtin, falls_through, NULL, 32, NULL, NULL };
 
 static int lh5801_generate(Program *p, Analysis *an, Buf *out)
@@ -729,6 +729,9 @@ static int lh5801_generate(Program *p, Analysis *an, Buf *out)
     for (l = p->plat->start; *l; l++) buf_printf(&head, "%s\n", *l);
     if (gen_names(&m.b, "rt_sp0")) buf_puts(&head, "        LDA     UH                      ; the empty data stack\n"
                                                     "        STA     (rt_sp0)\n        LDA     UL\n        STA     (rt_sp0+1)\n");
+    if (gen_names(&m.b, "rt_bp"))         /* --float bcd: BASIC's numbers */
+        buf_printf(&head, "        LDI     A,rt_b0 >> 8            ; the float stack: %d numbers, rt_bp = after the top one\n"
+                          "        STA     (rt_bp)\n        LDI     A,rt_b0 & $FF\n        STA     (rt_bp+1)\n", p->fstack);
     buf_puts(&head, "        LDI     YH,0                    ; the cell under it, in Y\n        LDI     YL,0\n");
     buf_printf(&head, "        SJP     %s\n", gen_word_label(&m.b, p->entry));
     buf_puts(&head, "rt_exit:\n");
@@ -737,6 +740,10 @@ static int lh5801_generate(Program *p, Analysis *an, Buf *out)
     buf_puts(&head, "        RTN\n");
     buf_puts(&head, "rt_bsp: .word   0\n");
     if (gen_names(&m.b, "rt_sp0")) buf_puts(&head, "rt_sp0: .word   0\n");
+    if (gen_names(&m.b, "rt_bp")) {
+        buf_puts(&head, "rt_bp:  .word   0\n");
+        buf_printf(&m.b.o, "rt_b0:  .block  %d                     ; the float stack (--fstack), growing up\n", 8 * p->fstack);
+    }
 
     buf_puts(out, head.s);
     buf_puts(out, m.b.o.s ? m.b.o.s : "");

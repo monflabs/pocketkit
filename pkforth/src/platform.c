@@ -38,7 +38,7 @@ static const char *const g850_brk[] = {
 static const Platform g850 = {
     "g850", "Sharp PC-G850V / PC-G850VS: ROM output routines, 24x6 screen, BREAK key", &cpu_z80,
     NULL, NULL, 0x0100, 0x7B00, 0x7C00,
-    g850_start, g850_exit, g850_brk, 0, 0, NULL, 0, 0, NULL
+    g850_start, g850_exit, g850_brk, 0, 0, NULL, 0, 0, NULL, 0
 };
 
 /* ---- a plain Z80 machine: 64 KB of RAM and a console on I/O port 1, nothing else. It is
@@ -55,7 +55,7 @@ static const char *const z80_exit[] = { NULL };
 static const Platform z80 = {
     "z80", "plain Z80: 64 KB RAM, console on I/O port 1 (pkforth's tools/z80sim)", &cpu_z80,
     NULL, NULL, 0x0100, 0xFB00, 0xFC00,
-    z80_start, z80_exit, NULL, 0, 0, NULL, 0, 0, NULL
+    z80_start, z80_exit, NULL, 0, 0, NULL, 0, 0, NULL, 0
 };
 
 /* ---- a plain eZ80 machine in ADL mode: 16 MB of RAM and a console on I/O port 1, nothing
@@ -76,7 +76,7 @@ static const char *const ez80_exit[] = { NULL };
 static const Platform ez80 = {
     "ez80", "plain eZ80 (ADL mode, 24-bit cells): 16 MB RAM, console on I/O port 1 (pkforth's tools/ez80sim)",
     &cpu_ez80, NULL, NULL, 0x000100, 0x00FB00, 0x00FC00,
-    ez80_start, ez80_exit, NULL, 0, 0, NULL, 0, 0, NULL
+    ez80_start, ez80_exit, NULL, 0, 0, NULL, 0, 0, NULL, 0
 };
 
 /* ---- the TI-84 Plus CE: an eZ80 assembly program (Asm(prgmNAME), or a shell), run by TI-OS
@@ -115,7 +115,7 @@ static const char *const ti84ce_exit[] = {
 static const Platform ti84ce = {
     "ti84ce", "TI-84 Plus CE (eZ80, ADL mode, 24-bit cells): TI-OS text output, a .8xp with -o prog.8xp",
     &cpu_ez80, NULL, ti84ce_head, 0xD1A87F, 0xD0EA1F, 0xD0EB1F,
-    ti84ce_start, ti84ce_exit, NULL, 0, 0, NULL, 0, 0, NULL
+    ti84ce_start, ti84ce_exit, NULL, 0, 0, NULL, 0, 0, NULL, 0
 };
 
 /* ---- a plain 68000 machine: 16 MB of RAM and a console byte at FFFF01h, nothing else. It is
@@ -134,7 +134,7 @@ static const char *const m68k_exit[] = { NULL };
 static const Platform m68k = {
     "m68k", "plain 68000 (32-bit cells): 16 MB RAM, console byte at FFFF01h (pkforth's tools/m68ksim)",
     &cpu_m68k, NULL, NULL, 0x001000, 0x0F0000, 0x0F0100,
-    m68k_start, m68k_exit, NULL, 0, 0, NULL, 0, 0, NULL
+    m68k_start, m68k_exit, NULL, 0, 0, NULL, 0, 0, NULL, 0
 };
 
 /* ---- the TI-92 Plus under AMS: an ASM program, packed into a .9xz by pkforth (-o prog.9xz).
@@ -164,7 +164,7 @@ static const char *const ti92p_exit[] = {
 static const Platform ti92p = {
     "ti92p", "TI-92 Plus (68000, 32-bit cells), AMS: an ASM program, a .9xz with -o prog.9xz",
     &cpu_m68k, NULL, ti92p_head, 0, 0, 0,
-    ti92p_start, ti92p_exit, NULL, 0, 0, NULL, 0, 0, NULL
+    ti92p_start, ti92p_exit, NULL, 0, 0, NULL, 0, 0, NULL, 0
 };
 
 /* ---- a plain LH5801 machine: 64 KB of RAM (ME0) and a console byte at F001h in ME1. It is
@@ -186,7 +186,7 @@ static const char *const lh5801_exit[] = { NULL };
 static const Platform lh5801 = {
     "lh5801", "plain LH5801 (16-bit cells): 64 KB RAM, console byte at F001h in ME1 (pkforth's tools/lh5801sim)",
     &cpu_lh5801, NULL, NULL, 0x0100, 0xF000, 0xF100,
-    lh5801_start, lh5801_exit, NULL, 0, 0, NULL, 0, 0, NULL
+    lh5801_start, lh5801_exit, NULL, 0, 0, NULL, 0, 0, NULL, 0
 };
 
 /* ---- the Sharp PC-1500 / PC-1500A, called from BASIC (CALL &40C5). From Jeff Birt's
@@ -207,13 +207,14 @@ static const char *const pc1500_start[] = {
 
 static const char *const pc1500_exit[] = {
     "        SJP     rt_pc_done              ; wait for a key if the display shows something",
+    "        REC                             ; C = 1 would set the variable of CALL &40C5,A",
     NULL
 };
 
 static const Platform pc1500 = {
     "pc1500", "Sharp PC-1500 / PC-1500A (LH5801, 16-bit cells): machine code CALLed from BASIC",
     &cpu_lh5801, NULL, NULL, 0x40C5, 0, 0,
-    pc1500_start, pc1500_exit, NULL, 0, 0, NULL, 0, 0, NULL
+    pc1500_start, pc1500_exit, NULL, 0, 0, NULL, 0, 0, NULL, BASIC_PC1500
 };
 
 /* ---- a plain 6502 machine: 64 KB of RAM and a console byte at FFF0h, nothing else. It is the
@@ -236,7 +237,7 @@ static const char *const m6502_exit[] = { NULL };
 static const Platform m6502 = {
     "6502", "plain 6502 (16-bit cells): 64 KB RAM, console byte at FFF0h (pkforth's tools/m6502sim)",
     &cpu_6502, NULL, NULL, 0x0800, 0xF000, 0xF100,
-    m6502_start, m6502_exit, NULL, 0x02, 0, NULL, 0, 0, NULL
+    m6502_start, m6502_exit, NULL, 0x02, 0, NULL, 0, 0, NULL, 0
 };
 
 /* ---- the Commodore 64, a program RUN from BASIC. From the Commodore 64 Programmer's Reference
@@ -283,7 +284,7 @@ static const char *const c64_brk[] = {
 static const Platform c64 = {
     "c64", "Commodore 64 (6502, 16-bit cells): KERNAL output, a .prg with -o prog.prg",
     &cpu_6502, NULL, c64_head, 0x0801, 0xC200, 0xC300,
-    c64_start, c64_exit, c64_brk, 0x02, 0, NULL, 0, 0, NULL
+    c64_start, c64_exit, c64_brk, 0x02, 0, NULL, 0, 0, NULL, 0
 };
 
 /* ---- a plain 6809 machine: 64 KB of RAM and a console byte at FF00h, nothing else. It is the
@@ -300,7 +301,7 @@ static const char *const m6809_exit[] = { NULL };
 static const Platform m6809 = {
     "6809", "plain 6809 (16-bit cells): 64 KB RAM, console byte at FF00h (pkforth's tools/m6809sim)",
     &cpu_6809, NULL, NULL, 0x0800, 0xF000, 0xF100,
-    m6809_start, m6809_exit, NULL, 0x10, 0, NULL, 0, 0, NULL
+    m6809_start, m6809_exit, NULL, 0x10, 0, NULL, 0, 0, NULL, 0
 };
 
 /* ---- a plain 8086 machine: 1 MB of RAM and a console on I/O port 1, nothing else. It is the
@@ -319,7 +320,7 @@ static const char *const i8086_exit[] = { NULL };
 static const Platform i8086 = {
     "8086", "plain 8086 (16-bit cells): 1 MB RAM, console on I/O port 1 (pkforth's tools/i86sim)",
     &cpu_8086, NULL, NULL, 0x0100, 0xF000, 0xF100,
-    i8086_start, i8086_exit, NULL, 0, MODEL_TINY, NULL, 0, 0, NULL
+    i8086_start, i8086_exit, NULL, 0, MODEL_TINY, NULL, 0, 0, NULL, 0
 };
 
 /* ---- a DOS program, a .COM file: DOS loads it at 0100h of a segment that all the segment
@@ -338,7 +339,7 @@ static const char *const dos_exit[] = { NULL };
 static const Platform dos = {
     "dos", "DOS (8086, 16-bit cells): a .COM program with -o prog.com",
     &cpu_8086, NULL, NULL, 0x0100, 0, 0,
-    dos_start, dos_exit, NULL, 0, MODEL_TINY, NULL, 0, 0, NULL
+    dos_start, dos_exit, NULL, 0, MODEL_TINY, NULL, 0, 0, NULL, 0
 };
 
 /* ---- Casio's Z-1 family: the FX-890P and Z-1 (one ROM) and the Z-1GR, an 80C188EB. The program
@@ -374,13 +375,13 @@ static const char *const z1_brk[] = {
 static const Platform fx890p = {
     "fx890p", "Casio FX-890P / Z-1 (80C188EB, 16-bit cells): the ROM's routines, a file for BLOAD with -o prog.z1",
     &cpu_80186, NULL, NULL, 0x2000, 0, 0,
-    z1_start, z1_exit, z1_brk, 0, MODEL_TINY, "iret", 1, 1664, NULL
+    z1_start, z1_exit, z1_brk, 0, MODEL_TINY, "iret", 1, 1664, NULL, 0
 };
 
 static const Platform z1gr = {
     "z1gr", "Casio Z-1GR (80C188EB, 16-bit cells): as fx890p, with 32 KB of RAM",
     &cpu_80186, NULL, NULL, 0x2000, 0, 0,
-    z1_start, z1_exit, z1_brk, 0, MODEL_TINY, "iret", 1, 1664, "fx890p"
+    z1_start, z1_exit, z1_brk, 0, MODEL_TINY, "iret", 1, 1664, "fx890p", 0
 };
 
 /* ---- a plain HD61700 machine: 64 KB of RAM and a console byte at FFF0h, nothing else. It is the
@@ -400,7 +401,7 @@ static const char *const hd61700_exit[] = { NULL };
 static const Platform hd61700 = {
     "hd61700", "plain HD61700 (16-bit cells): 64 KB RAM, console byte at FFF0h (pkforth's tools/hd61700sim)",
     &cpu_hd61700, NULL, NULL, 0x1000, 0xF000, 0xF100,
-    hd61700_start, hd61700_exit, NULL, 0, 0, NULL, 0, 0, NULL
+    hd61700_start, hd61700_exit, NULL, 0, 0, NULL, 0, 0, NULL, 0
 };
 
 /* ---- Casio's FX-870P and VX-4, one ROM: an HD61700 at 921 kHz. MODE110(&H1CD0) of BASIC calls the
@@ -430,13 +431,13 @@ static const char *const vx_brk[] = {
 static const Platform fx870p = {
     "fx870p", "Casio FX-870P (HD61700, 16-bit cells): the ROM's routines, a BASIC loader with -o prog.bas",
     &cpu_hd61700, NULL, NULL, 0x1CD0, 0x18D3, 0x19D5,
-    vx_start, vx_exit, vx_brk, 0, 0, "        PST     UA,&H54                 ; the ROM is in bank 0\n        RTN", 0, 256, NULL
+    vx_start, vx_exit, vx_brk, 0, 0, "        PST     UA,&H54                 ; the ROM is in bank 0\n        RTN", 0, 256, NULL, 0
 };
 
 static const Platform vx4 = {
     "vx4", "Casio VX-4 (HD61700, 16-bit cells): as fx870p, with 8 KB of RAM, or 40",
     &cpu_hd61700, NULL, NULL, 0x1CD0, 0x18D3, 0x19D5,
-    vx_start, vx_exit, vx_brk, 0, 0, "        PST     UA,&H54                 ; the ROM is in bank 0\n        RTN", 0, 256, "fx870p"
+    vx_start, vx_exit, vx_brk, 0, 0, "        PST     UA,&H54                 ; the ROM is in bank 0\n        RTN", 0, 256, "fx870p", 0
 };
 
 const Platform *const platforms[] = { &g850, &z80, &ez80, &ti84ce, &m68k, &ti92p, &lh5801, &pc1500, &m6502, &c64, &m6809,

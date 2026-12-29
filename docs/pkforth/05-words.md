@@ -2820,7 +2820,7 @@ INCLUDE https://example.com/forth/random.fs
 
 ### Exceptions
 
-Codes are Forth850's: -1 `ABORT`, -2 `ABORT"`, -11 result out of range (`D>S`, `F>S`, `F>D`), -28 BREAK pressed (PC-G850VS), -256 unset `DEFER`. With the IEEE formats, the float words raise no exception of their own: they give infinities and NaNs (see [5.12](#512-floating-point)); with `--float bcd`, they raise BASIC's errors ([8.a-1.10](08a-1-g850-words.md#8a-110-basics-numbers)). Some PC-G850VS words raise others: see [chapter 8.a-1](08a-1-g850-words.md). An exception that nothing catches ends the program with `ERROR n` (nothing for -1 and -2; `ABORT"` shows its message).
+Codes are Forth850's: -1 `ABORT`, -2 `ABORT"`, -11 result out of range (`D>S`, `F>S`, `F>D`), -28 BREAK pressed (PC-G850VS), -256 unset `DEFER`. With the IEEE formats, the float words raise no exception of their own: they give infinities and NaNs (see [5.12](#512-floating-point)); with `--float bcd`, they raise BASIC's errors ([8.a-1.10](08a-1-g850-words.md#8a-110-basics-numbers), [8.h.8](08h-pc1500.md#8h8-basics-numbers)). Some PC-G850VS words raise others: see [chapter 8.a-1](08a-1-g850-words.md). An exception that nothing catches ends the program with `ERROR n` (nothing for -1 and -2; `ABORT"` shows its message).
 
 <a id="catch"></a>
 #### `CATCH` `( ... xt -- ... 0 | ... n )` (C)
@@ -2908,12 +2908,12 @@ Write a byte to an I/O port, on the Z80, the eZ80 and the 8086 only, as `INP`. (
 Prints `Hi`.
 ## 5.12 Floating point
 
-pkforth has five float formats, chosen with `--float` ([2](02-command-line.md)): `f32` (the default) and `f64`, IEEE 754 single and double precision on the data stack; `f32-stack` and `f64-stack`, the same on a float stack; and `bcd`, the PC-G850's BASIC numbers (`--target g850` only). [Chapter 6](06-float.md) describes them: their precision and range, how a float is laid out on the stacks and in memory ([6.3](06-float.md#63-how-a-float-is-laid-out)), the IEEE rules ([6.2](06-float.md#62-ieee-754)), and their speed and size. The float words of this section work with each format, and give the same results where the formats can represent them.
+pkforth has five float formats, chosen with `--float` ([2](02-command-line.md)): `f32` (the default) and `f64`, IEEE 754 single and double precision on the data stack; `f32-stack` and `f64-stack`, the same on a float stack; and `bcd`, the decimal numbers of the machine's BASIC (`--target g850` and `pc1500` only). [Chapter 6](06-float.md) describes them: their precision and range, how a float is laid out on the stacks and in memory ([6.3](06-float.md#63-how-a-float-is-laid-out)), the IEEE rules ([6.2](06-float.md#62-ieee-754)), and their speed and size. The float words of this section work with each format, and give the same results where the formats can represent them.
 
 - **Stack comments.** `r` is a float, on the data stack or on the float stack according to the format. Where the two stacks meet, the float stack is shown as `F:`: `F>S` is `( -- n ) ( F: r -- )`. A program that uses the float words only (`FDUP` and not `2DUP`, `F@` and not `2@`, `FCONSTANT` and not `2CONSTANT`) works with each format.
 - **On the data stack.** With `f32`, a float is two cells, like a double, so the double-cell words work on floats too: `2DUP` `2DROP` `2SWAP` `2OVER` `2@` `2!` `2VARIABLE` `2CONSTANT` `2LITERAL`. With `f64`, it is four cells.
 - **The float stack** of `f32-stack`, `f64-stack` and `bcd` holds 16 floats; `--fstack N` changes that. Nothing checks its depth at run time.
-- **Exceptions.** With the IEEE formats, the float words raise none, except [`F>D`](#f-gt-d) and [`F>S`](#f-gt-s) (-11) for a float that is not in their range; `F.` prints `inf`, `-inf` and `nan`. With `bcd`, an overflow throws -43 and a division by zero -42, and BASIC's functions are there too (`FSQRT` `FSIN` `FLN` `F**`…) ([8.a-1.10](08a-1-g850-words.md#8a-110-basics-numbers)).
+- **Exceptions.** With the IEEE formats, the float words raise none, except [`F>D`](#f-gt-d) and [`F>S`](#f-gt-s) (-11) for a float that is not in their range; `F.` prints `inf`, `-inf` and `nan`. With `bcd`, an overflow throws -43 and a division by zero -42, and BASIC's functions are there too (`FSQRT` `FSIN` `FLN` `F**`…) ([8.a-1.10](08a-1-g850-words.md#8a-110-basics-numbers), and [8.h.8](08h-pc1500.md#8h8-basics-numbers) on the PC-1500).
 - **Literals.** `1E`, `1.5E3`, `-2.5e-3`: see [5.13](#513-number-syntax). `1.5` without an `E` is a double, not a float.
 
 <a id="fdup"></a>

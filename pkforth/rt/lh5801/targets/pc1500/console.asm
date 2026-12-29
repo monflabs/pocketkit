@@ -4,13 +4,14 @@
 ; changes, are those of Jeff Birt's disassembly of the PC-1500's ROM
 ; (https://github.com/Jeff-Birt/Sharp_PC-1500_ROM_Disassembly):
 ;   CHAR_OUT  ED4Dh  the character in A at the next column of the display; CURSOR_PTR, the
-;                    column, goes up by 6 (6 columns a character, 26 characters a line)
+;                    column, goes up by 6 (6 columns a character, 26 characters a line), and
+;                    back to 0 after the 26th character: rt_emit makes that 156, a full line
 ;   LCD_CLR   EE71h  clears the display; changes U and A (CURSOR_PTR is left as it is)
 ;   WAIT_4_KB E243h  waits for a key, its code in A
 ;   CURSOR_PTR 7875h
 ; The display is one line. A character past its end, or CR, waits for a key and then clears
-; it; PAGE clears it. rt_emit keeps X, Y and U. Not tested on a PC-1500: lh5801sim --pc1500
-; stands in for these routines.
+; it; PAGE clears it. rt_emit keeps X, Y and U. Tested with the PC-1500's ROM (tests/pc1500.py)
+; and with stand-ins for these routines (lh5801sim --pc1500), not on a PC-1500.
 CHAR_OUT   .equ 0ED4Dh
 LCD_CLR    .equ 0EE71h
 WAIT_4_KB  .equ 0E243h
@@ -32,6 +33,10 @@ rt_emit:
 rt_emit_1:
         POP     A
         SJP     CHAR_OUT
+        LDA     (CURSOR_PTR)
+        BZR     rt_emit_2
+        LDI     A,156
+        STA     (CURSOR_PTR)
         BCH     rt_emit_2
 rt_emit_cr:
         SJP     rt_pc_wait
