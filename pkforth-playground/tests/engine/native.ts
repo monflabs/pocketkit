@@ -18,6 +18,9 @@ export async function program<T>(name: string): Promise<{ factory: Factory<T>; m
   return { factory: js.default, module: await WebAssembly.compile(readFileSync(join(WASM, `${name}.wasm`))) }
 }
 
+/** On Windows the native tools end the lines of their text with CR LF; the WebAssembly ones never do. */
+const lines = (text: string) => (process.platform === 'win32' ? text.replaceAll('\r\n', '\n') : text)
+
 /** what the native pkforth and simulator make of a program */
 export function native(target: Target, source: string | Record<string, string>, options: string[], keys: string) {
   const dir = mkdtempSync(join(tmpdir(), 'pkforth-'))
@@ -31,9 +34,9 @@ export function native(target: Target, source: string | Record<string, string>, 
     pk('main.asm', '-o', 'main.bin')
     const run = spawnSync(join(PKFORTH, 'tools', SIMS[target] ?? `${target}sim`), ['--keys', keys, 'main.bin'], { cwd: dir, encoding: 'latin1' })
     return {
-      asm: readFileSync(join(dir, 'main.asm'), 'utf8'),
+      asm: lines(readFileSync(join(dir, 'main.asm'), 'utf8')),
       bin: new Uint8Array(readFileSync(join(dir, 'main.bin'))),
-      output: run.stdout,
+      output: lines(run.stdout),
       cycles: Number(/states=(\d+)/.exec(run.stderr)![1]),
     }
   } finally {
