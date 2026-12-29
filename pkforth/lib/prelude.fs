@@ -28,7 +28,7 @@
 : .R SWAP S>D ROT D.R ;
 \ (.) ( n u -- ) print u, after a minus if n is negative, and a space. For a single number, one
 \ division gives a digit (two in #); the text is made in the same buffer, from its end down.
-: (.)
+: (.) ( n u -- )
   [ HOLD-AREA (HOLD-SIZE) + 1- ] LITERAL BL OVER C! SWAP                      ( n addr u )
   BEGIN 0 BASE @ UM/MOD SWAP DUP 9 > IF 7 + THEN '0' + ROT 1- TUCK C! SWAP DUP 0= UNTIL DROP
   SWAP 0< IF 1- '-' OVER C! THEN

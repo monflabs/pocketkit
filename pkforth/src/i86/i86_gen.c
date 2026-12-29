@@ -408,7 +408,6 @@ static void gen_word(I *g, Word *w)
     free(step);
     for (;;) {
         g->b.klab = 0;
-        g->b.last_file = NULL;
         g->b.reserved = 0;
         g->bp_ok = 0;
         vg_body(&g->b, d, &body);
@@ -420,9 +419,7 @@ static void gen_word(I *g, Word *w)
     free(g->loops);
     g->loops = NULL;
     g->b.out = &full;
-    buf_printf(&full, "\n; ---- %s", w->name);
-    if (w->loc.file) buf_printf(&full, "   (%s:%d)", gen_base_name(w->loc.file), w->loc.line);
-    buf_puts(&full, "\n");
+    gen_word_header(&full, w, NULL);
     gen_lab(&g->b, "%s", g->b.wl);
     prologue(g);
     expand_body(g, body.s ? body.s : "", &full);
@@ -504,7 +501,8 @@ static int i86_generate(Program *p, Analysis *an, Buf *out)
     buf_printf(&head, "; %s: 16-bit cells. Data stack: TOS in BX, the rest at SI. Return stack: SP. Entry word: %s\n",
                is186() ? "80186" : "8086", p->entry->name);
     buf_printf(&head, "; Target: %s\n", p->plat->desc);
-    buf_printf(&head, "; %s\n\n", small ? "Code and data in a segment each: DS = SS, the data's, follows the code." : "Code, data and stacks in one segment.");
+    buf_printf(&head, "; %s\n%s\n", small ? "Code and data in a segment each: DS = SS, the data's, follows the code." : "Code, data and stacks in one segment.",
+               gen_legend(p));
     if (p->plat->include) buf_printf(&head, "%%include \"%s\"\n", p->plat->include);
     buf_printf(&head, "        cpu     %s\n", is186() ? "186" : "8086");
     buf_puts(&head, "        bits    16\n");

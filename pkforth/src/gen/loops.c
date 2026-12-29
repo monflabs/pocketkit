@@ -447,19 +447,20 @@ char *guard_ptr_loops(Def *d, int size, int (*reg_ok)(Def *d, int i, void *ctx),
     return noptr;
 }
 
-static void put_op(IrOp op, int a, Value v, Loc loc, Ir **o)
+/* an op in place of `from`: its source line and inlined word */
+static void put_op(IrOp op, int a, Value v, const Ir *from, Ir **o)
 {
     memset(*o, 0, sizeof **o);
-    (*o)->op = op; (*o)->a = a; (*o)->v = v; (*o)->loc = loc;
+    (*o)->op = op; (*o)->a = a; (*o)->v = v; (*o)->loc = from->loc; (*o)->in = from->in;
     (*o)++;
 }
 
 /* n is base + n*scale: the ops that make the item on top so */
-static void to_address(Value base, int scale, Loc loc, Ir **o)
+static void to_address(Value base, int scale, const Ir *from, Ir **o)
 {
-    if (scale > 1) put_op(I_PRIM, scale == cell_bytes() ? P_CELLS : P_TWOSTAR, val_num(0), loc, o);
-    put_op(I_LIT, 0, base, loc, o);
-    put_op(I_PRIM, P_PLUS, val_num(0), loc, o);
+    if (scale > 1) put_op(I_PRIM, scale == cell_bytes() ? P_CELLS : P_TWOSTAR, val_num(0), from, o);
+    put_op(I_LIT, 0, base, from, o);
+    put_op(I_PRIM, P_PLUS, val_num(0), from, o);
 }
 
 /* Strength reduction, in the IR: a DO loop that reg_ok() accepts and that reads its index only as
@@ -484,13 +485,13 @@ int *ptr_loops(Def *d, int size, int (*reg_ok)(Def *d, int i, void *ctx), void *
         o = out;
         for (k = 0; k < i - lit1 - lit2; k++) *o++ = c[k];
 #define ADDR(x) (base.sym ? val_addr(base.sym, (int)cell_of((int64_t)base.n + (int64_t)(x) * scale)) : val_num((int)cell_of((int64_t)base.n + (int64_t)(x) * scale)))
-        if (!lit1) put_op(I_PRIM, P_SWAP, val_num(0), c[i].loc, &o);
+        if (!lit1) put_op(I_PRIM, P_SWAP, val_num(0), &c[i], &o);
         if (lit2) { *o = c[i - 2]; o->v = ADDR(c[i - 2].v.n); o->w = NULL; o++; }
-        else to_address(base, scale, c[i].loc, &o);
+        else to_address(base, scale, &c[i], &o);
         if (lit1) { *o = c[i - 1]; o->v = ADDR(c[i - 1].v.n); o->w = NULL; o++; }
         else {
-            put_op(I_PRIM, P_SWAP, val_num(0), c[i].loc, &o);
-            to_address(base, scale, c[i].loc, &o);
+            put_op(I_PRIM, P_SWAP, val_num(0), &c[i], &o);
+            to_address(base, scale, &c[i], &o);
         }
 #undef ADDR
         step[id] = scale;

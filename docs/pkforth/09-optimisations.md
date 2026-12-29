@@ -34,7 +34,7 @@ This chapter works on the IR, so it is the same on every processor, but the code
 How to see what happened:
 - `--dump-ir` prints the optimised IR of every word that is kept. `--no-opt --dump-ir` prints it before optimisation.
 - `--no-opt` turns off the IR optimiser (this chapter, except reachability and stack effects). The back end still does everything in [chapter 10](10-processor-optimisations.md).
-- In the Z80's output, each word's header shows its class: `; ---- CLAMP0   (o3.fs:2)   [keep]` ([10.a](10a-z80.md)).
+- In the Z80's output, each word's header shows its class: `; ---- CLAMP0   (o3.fs)   [keep]` ([10.a](10a-z80.md)).
 - `--comments code` writes, above each piece of code, the Forth words it came from ([3.4.1](03-how-a-program-is-compiled.md#341-source-comments)). Words folded away show up next to the code that used their result.
 
 An example of this chapter's passes on their own. This program:

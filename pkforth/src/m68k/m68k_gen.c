@@ -753,7 +753,6 @@ static void gen_word(M *m, Word *w)
     m->d = d;
     m->b.wl = gen_word_label(&m->b, w);
     m->b.klab = 0;
-    m->b.last_file = NULL;
     m->b.reserved = 0;
     step = ptr_loops(d, m->b.p->opt_size, loop_reg_ok, NULL);
     m->frame = 4 * (d->nslots + 2 * d->nloops);
@@ -786,9 +785,7 @@ static void gen_word(M *m, Word *w)
     free(m->loops);
     m->loops = NULL;
     m->b.out = &full;
-    buf_printf(&full, "\n; ---- %s", w->name);
-    if (w->loc.file) buf_printf(&full, "   (%s:%d)", gen_base_name(w->loc.file), w->loc.line);
-    buf_puts(&full, "\n");
+    gen_word_header(&full, w, NULL);
     lab(m, "%s", m->b.wl);
     prologue(m);
     expand_body(m, body.s ? body.s : "", &full);
@@ -862,7 +859,7 @@ static int m68k_generate(Program *p, Analysis *an, Buf *out)
                     ";   pkforth --target %s file.asm -o file.9xz assembles and packs it.\n", p->plat->name);
     buf_printf(&head, "; 68000: 32-bit cells. Data stack: TOS in D7, the rest at A6. Return stack: SP. Entry word: %s\n",
                p->entry->name);
-    buf_printf(&head, "; Target: %s\n\n", p->plat->desc);
+    buf_printf(&head, "; Target: %s\n%s\n", p->plat->desc, gen_legend(p));
     if (p->plat->include) buf_printf(&head, "        include \"%s\"\n", p->plat->include);
     buf_printf(&head, "        org     $%X\n", p->org);
     if (p->plat->head) for (l = p->plat->head; *l; l++) buf_printf(&head, "%s\n", *l);

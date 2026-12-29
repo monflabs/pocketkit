@@ -128,12 +128,33 @@ static int rdepth_at(Def *d, int at)
     return r;
 }
 
+/* An op of the callee may come from a word inlined there before: the same words, now under `to`.
+ * old and new: those already made, for the ops of one copy to share them. */
+typedef VEC(Inlined *) Copies;
+static Inlined *inlined_under(Inlined *in, Inlined *to, Copies *old, Copies *new)
+{
+    Inlined *c;
+    int i;
+    if (!in) return to;
+    for (i = 0; i < old->n; i++) if (old->a[i] == in) return new->a[i];
+    c = xcalloc(1, sizeof *c);
+    c->w = in->w;
+    c->up = inlined_under(in->up, to, old, new);
+    VEC_PUSH(*old, in);
+    VEC_PUSH(*new, c);
+    return c;
+}
+
 /* Replace the call at index `at` in caller by the body of callee. */
 static void inline_at(Def *cd, int at, Word *callee)
 {
     Def *d = callee->def;
     int lab_off = cd->nlabels, loop_off = cd->nloops, end_label, rdepth = 0, i, n = d->code.n;
     VEC(Ir) out = { 0 };
+    Copies old = { 0 }, new = { 0 };
+    Inlined *copy = xcalloc(1, sizeof *copy);
+    copy->w = callee;
+    copy->up = cd->code.a[at].in;
     rdepth = rdepth_at(cd, at);
     end_label = lab_off + d->nlabels;
     cd->nlabels = end_label + 1;
@@ -143,6 +164,7 @@ static void inline_at(Def *cd, int at, Word *callee)
     for (i = 0; i < at; i++) VEC_PUSH(out, cd->code.a[i]);
     for (i = 0; i < n; i++) {
         Ir x = d->code.a[i];
+        x.in = inlined_under(x.in, copy, &old, &new);
         switch (x.op) {
         case I_LABEL: case I_BRANCH: case I_0BRANCH: x.a += lab_off; break;
         case I_DO: x.a += loop_off; x.c += lab_off; break;
@@ -165,8 +187,11 @@ static void inline_at(Def *cd, int at, Word *callee)
         l.op = I_LABEL;
         l.a = end_label;
         l.loc = cd->code.a[at].loc;
+        l.in = cd->code.a[at].in;
         VEC_PUSH(out, l);
     }
+    free(old.a);
+    free(new.a);
     for (i = at + 1; i < cd->code.n; i++) VEC_PUSH(out, cd->code.a[i]);
     free(cd->code.a);
     cd->code.a = out.a;
@@ -389,6 +414,7 @@ static int peephole(Def *d)
                         a[1].op = I_PRIM; a[1].a = P_PLUS;
                         a->ecol = last->loc.line == a->loc.line ? last->loc.col : a->ecol;
                         a[1].loc = a->loc;
+                        a[1].in = a->in;
                     }
                     changed = 1;
                     continue;
@@ -650,6 +676,7 @@ static int fold_call(Def *d, int at)
     memset(&lit, 0, sizeof lit);
     lit.op = I_LIT;
     lit.loc = d->code.a[first + keep < at ? first + keep : at].loc;
+    lit.in = d->code.a[first + keep < at ? first + keep : at].in;
     if (call->loc.file == lit.loc.file && call->loc.line == lit.loc.line && call->loc.col > lit.loc.col)
         lit.ecol = call->loc.col;
     for (i = 0; i < first + keep; i++) VEC_PUSH(out, d->code.a[i]);

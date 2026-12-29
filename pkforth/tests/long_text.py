@@ -41,7 +41,7 @@ def main():
     line = ": MAIN ( -- ) " + pad + " 1234 EMIT-ME 5678 EMIT-ME ;  \\ " + "c" * 200
     src = ": EMIT-ME ( n -- ) . ;\n" + line + "\n"
     r, asm = compile_asm(src, "--comments", "lines")
-    report(r.returncode == 0 and ("; 2  " + line.strip()) in asm, "--comments lines: a line of %d characters whole" % len(line),
+    report(r.returncode == 0 and ("; " + line.strip()) in asm, "--comments lines: a line of %d characters whole" % len(line),
            r.stderr)
     r, asm = compile_asm(src, "--comments", "code")
     report(r.returncode == 0 and "1234 EMIT-ME" in asm and "5678 EMIT-ME" in asm,

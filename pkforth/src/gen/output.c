@@ -181,18 +181,135 @@ const char *gen_keep(Buf *b, const char *s)
 
 /* ---------------------------------------------------------------- source comments */
 
-void gen_source_comment(Gen *g, Loc loc)
+/* Each source line is a comment above the first code it gives. A word inlined is enclosed:
+ *
+ *   ; 3 0 DO  I 1+ .  LOOP CR ;
+ *   ; >>> Begin Inlining word: .   (pkforth's library)
+ *   ; | : . DUP ABS (.) ;
+ *           ... its code; a word inlined in it is enclosed too, one more bar to the right
+ *   ; <<< End Inlining: .
+ *   ; 3 0 DO  I 1+ .  LOOP CR ;   (continued)
+ *
+ * A line waits until code is emitted (gen_source_flush), so that a word that gives no code (all of
+ * it computed at compile time) is not announced for nothing. */
+typedef struct { Inlined *in; Loc loc; } Place;
+static VEC(Place) levels;           /* the inlined words now open, the word itself first; the last line shown in each */
+static VEC(Place) waiting;          /* the lines not printed yet */
+static Loc above;                   /* the line of the comment just above, if nothing closed since */
+
+static int same_line(Loc a, Loc b) { return a.file == b.file && a.line == b.line; }
+
+static void bars(Buf *out)
+{
+    int i;
+    buf_putc(out, ';');
+    for (i = 1; i < levels.n; i++) buf_puts(out, " |");
+}
+
+/* Test runners (Sharp-PC-G850VS/tools/runex.py) read "; @word" as a test directive: a comment
+ * never starts so */
+static int like_directive(const char *t) { return levels.n == 1 && *t == '@'; }
+
+static void show_line(Buf *out, Loc loc)
 {
     static Buf line;
+    Place *lv = &levels.a[levels.n - 1];
+    char *c;
+    if (!loc.file || same_line(loc, above) || !src_line(loc.file, loc.line, &line) || !line.n) return;
+    for (c = line.s; *c; c++) if ((unsigned char)*c < 32) *c = ' ';
+    bars(out);
+    buf_printf(out, "%s %s%s\n", like_directive(line.s) ? ";" : "", line.s, same_line(loc, lv->loc) ? "   (continued)" : "");
+    lv->loc = above = loc;
+}
+
+static int comes_from(Inlined *in, Inlined *outer)
+{
+    for (; in && in != outer; in = in->up) ;
+    return in == outer;
+}
+
+static void close_level(Buf *out)
+{
+    const char *name = levels.a[levels.n - 1].in->w->name;
+    levels.n--;
+    bars(out);
+    buf_printf(out, " <<< End Inlining: %s\n", name);
+    above.file = NULL;
+}
+
+static void open_levels(Buf *out, Inlined *in)
+{
+    Place lv = { 0 };
+    if (in == levels.a[levels.n - 1].in) return;
+    open_levels(out, in->up);
+    bars(out);
+    buf_printf(out, " >>> Begin Inlining word: %s", in->w->name);
+    if (in->w->from_prelude) buf_puts(out, "   (pkforth's library)");
+    else if (in->w->loc.file) buf_printf(out, "   (%s)", gen_base_name(in->w->loc.file));
+    buf_putc(out, '\n');
+    lv.in = in;
+    VEC_PUSH(levels, lv);
+    above.file = NULL;
+    show_line(out, in->w->loc);
+}
+
+static void go_to(Buf *out, Inlined *in)
+{
+    while (!comes_from(in, levels.a[levels.n - 1].in)) close_level(out);
+    open_levels(out, in);
+}
+
+void gen_source_start(Gen *g)
+{
+    Place word = { 0 };
+    levels.n = waiting.n = 0;
+    above.file = NULL;
+    VEC_PUSH(levels, word);
+    word.loc = g->w->loc;
+    VEC_PUSH(waiting, word);
+}
+
+void gen_source_comment(Gen *g, Ir *x)
+{
+    Place p, *last = waiting.n ? &waiting.a[waiting.n - 1] : NULL;
+    if (!g->p->comments || !x->loc.file) return;
+    if (last && last->in == x->in && same_line(last->loc, x->loc)) return;
+    p.in = x->in;
+    p.loc = x->loc;
+    VEC_PUSH(waiting, p);
+}
+
+void gen_source_flush(Gen *g, Buf *out, Inlined *in)
+{
+    int i, k, is_open;
     if (!g->p->comments) return;
-    if (!loc.file || (loc.file == g->last_file && loc.line == g->last_line)) return;
-    g->last_file = loc.file;
-    g->last_line = loc.line;
-    if (src_line(loc.file, loc.line, &line)) {
-        char *c;
-        for (c = line.s; *c; c++) if ((unsigned char)*c < 32) *c = ' ';
-        buf_printf(g->out, "; %d  %s\n", loc.line, line.s);
+    for (i = 0; i < waiting.n; i++) {
+        Place *p = &waiting.a[i];
+        for (is_open = k = 0; k < levels.n; k++) if (levels.a[k].in == p->in) is_open = 1;
+        if (!is_open && !comes_from(in, p->in)) continue;       /* a word that gave no code */
+        go_to(out, p->in);
+        show_line(out, p->loc);
     }
+    waiting.n = 0;
+    go_to(out, in);
+}
+
+void gen_source_end(Buf *out) { while (levels.n > 1) close_level(out); }
+
+const char *gen_legend(Program *p)
+{
+    if (!p->comments) return "";
+    return "; The Forth source is in the comments, each line above its code. Between >>> and <<<, behind the\n"
+           "; bars: a word inlined, its code copied here in place of a call.\n";
+}
+
+void gen_word_header(Buf *out, Word *w, const char *note)
+{
+    buf_printf(out, "\n; ---- %s", w->name);
+    if (w->from_prelude) buf_puts(out, "   (pkforth's library)");
+    else if (w->loc.file) buf_printf(out, "   (%s)", gen_base_name(w->loc.file));
+    if (note) buf_printf(out, "   [%s]", note);
+    buf_putc(out, '\n');
 }
 
 /* ---- --comments code: the Forth words behind each code snippet ----
@@ -280,13 +397,14 @@ void gen_code_note_flush(Buf *out)
         }
         last_note = *a;
     } else last_note.file = NULL;
-    {   /* test runners (Sharp-PC-G850VS/tools/runex.py) read "; @word" as a test directive: never start the text with @word */
+    {   /* at the column of the instructions, behind the bars of the inlined words */
         static Buf tb;
-        const char *t;
         Span *sp = &pend.a[0];
-        int at = src_line_raw(sp->file, sp->line, &tb) && sp->s - 1 < (int)tb.n
-                 && (t = tb.s, t[sp->s - 1] == '@') && (isalnum((unsigned char)t[sp->s]) || t[sp->s] == '_');
-        buf_puts(out, at ? ";;      " : ";       ");
+        const char *t = src_line_raw(sp->file, sp->line, &tb) && sp->s - 1 < (int)tb.n ? tb.s + sp->s - 1 : "";
+        bars(out);
+        i = 2 * levels.n - 1;
+        buf_puts(out, like_directive(t) ? ";" : " ");
+        do buf_putc(out, ' '); while (++i < 7);
     }
     for (i = 0; i < pend.n; i++) {
         static Buf tb;

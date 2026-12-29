@@ -451,7 +451,7 @@ Where a processor's moves set the flags (the 68000's `move`), the engine says wh
 
 **Comments** ([3.4.1](03-how-a-program-is-compiled.md#341-source-comments)).
 - Each word starts with `; ---- name (file:line)`, and its class on the Z80 (`[keep]`).
-- `gen_source_comment()` copies each source line once.
+- `gen_source_comment()` keeps each source line, and `gen_source_flush()` prints it when code follows. Each op has the inlined word that it comes from (`Ir.in`, set by `inline_at()`), and the flush opens and closes the blocks of the inlined words from it.
 - With `--comments code`, `gen_code_note()` puts the exact Forth words above the code they became.
 - A comment never starts with `; @` followed by a letter, because the kit's test runner reads that as a directive.
 

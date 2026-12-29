@@ -456,11 +456,12 @@ void vg_body(Gen *g, Def *d, Buf *body)
     vpush_reg(OPS->tos);
     g->out = body;
     gen_notes_reset();
+    gen_source_start(g);
     for (i = 0; i < d->code.n; i++) {
         Ir *x = &d->code.a[i];
         Buf snip = { 0 };
         int k;
-        if (x->op != I_LABEL && x->op != I_EXIT && x->op != I_NOP) gen_source_comment(g, x->loc);
+        if (x->op != I_LABEL && x->op != I_EXIT && x->op != I_NOP) gen_source_comment(g, x);
         gen_code_note(g, x);
         if (tail(g, d, i)) gen_code_note(g, &d->code.a[i + 1]);
         g->out = &snip;
@@ -468,6 +469,7 @@ void vg_body(Gen *g, Def *d, Buf *body)
         g->out = body;
         for (k = 1; k <= g->skip_ops; k++) gen_code_note(g, &d->code.a[i + k]);
         if (snip.n) {                               /* code was emitted: the words behind it first */
+            gen_source_flush(g, body, x->in);
             gen_code_note_flush(body);
             buf_puts(body, snip.s);
         }
@@ -476,6 +478,7 @@ void vg_body(Gen *g, Def *d, Buf *body)
         if (tail(g, d, i)) i++;
     }
     if (gen_notes_pending()) gen_code_note_flush(body);     /* words that produced no code at all */
+    gen_source_end(body);
     free(g->lay);
     g->lay = NULL;
     loop_labels_free(&g->ll);

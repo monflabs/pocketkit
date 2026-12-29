@@ -77,8 +77,6 @@ typedef struct Gen {
     Word *w;
     const char *wl;         /* label of the word */
     int klab;               /* generated local labels */
-    const char *last_file;
-    int last_line;
     VEC(char *) labels;     /* every label assigned, for uniqueness */
     /* the optimising code generator (vgen.c), for a back end that uses it: */
     const VOps *vops;       /* the processor's operations */
@@ -109,7 +107,12 @@ const char *gen_str_label(Gen *g, Sym *s);
 const char *gen_val_expr(Gen *g, Value v);          /* a value as an assembler expression */
 
 /* source comments (--comments) and the Forth words behind each snippet (--comments code) */
-void gen_source_comment(Gen *g, Loc loc);
+void gen_source_start(Gen *g);                      /* a word's body begins */
+void gen_source_comment(Gen *g, Ir *x);             /* x's source line, printed with the next code */
+void gen_source_flush(Gen *g, Buf *out, Inlined *in);   /* code from `in` follows */
+void gen_source_end(Buf *out);                      /* the body ends */
+const char *gen_legend(Program *p);                 /* what the comments mean, for the file's header */
+void gen_word_header(Buf *out, Word *w, const char *note);  /* "; ---- NAME   (file)   [note]" */
 void gen_code_note(Gen *g, Ir *x);
 void gen_code_note_flush(Buf *out);
 void gen_notes_reset(void);

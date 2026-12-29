@@ -66,6 +66,10 @@ typedef enum {
     I_NOP
 } IrOp;
 
+/* A word whose code is copied in place of a call (opt.c), and the one it was copied into: NULL
+ * for the word being compiled. One for each copy, so that two in a row stay apart. */
+typedef struct Inlined { struct Word *w; struct Inlined *up; } Inlined;
+
 typedef struct {
     IrOp op;
     int a, b, c;
@@ -73,6 +77,7 @@ typedef struct {
     struct Word *w;         /* I_CALL, I_COMPILE: the word; I_LIT: the CREATE word or VALUE whose address it is, or NULL */
     Loc loc;
     int ecol;               /* last source column folded into this op (same line), 0 = loc.col */
+    Inlined *in;            /* the inlined word it comes from, for the comments, or NULL */
 } Ir;
 
 typedef struct Def {
