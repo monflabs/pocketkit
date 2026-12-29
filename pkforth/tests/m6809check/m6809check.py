@@ -69,9 +69,10 @@ def generate(out):
         + between(header, "\t// other state\n", "\t// incidentals\n") \
         + "\tinline void execute_one();\n"
     functions = between(source, "uint16_t m6809_base_device::read_tfr_exg_816_register", "//-------------------------------------------------\n//  log_illegal")
-    # MAME's own generator makes C++ of the list of instructions
-    code = subprocess.run([sys.executable, "-I", os.path.join(EXT, "m6809make.py"), os.path.join(EXT, "m6809.lst")],
-                          capture_output=True, text=True, check=True).stdout
+    # MAME's own generator makes C++ of the list of instructions; in its folder, as it finds the
+    # list's #include by a / in the path, which a path of Windows does not have
+    code = subprocess.run([sys.executable, "-I", os.path.join(EXT, "m6809make.py"), "m6809.lst"],
+                          cwd=EXT, capture_output=True, text=True, check=True).stdout
     with open(out, "w", encoding="utf-8", newline="\n") as f:
         f.write("struct m6809_base_device : Shim {\n" + members + "};\n"
                 + re.sub(r'#include "m6809\.h"', "", text("m6809inl.h")) + functions
