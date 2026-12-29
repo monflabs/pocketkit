@@ -464,6 +464,24 @@ static int v_emit(L *m)
     return 1;
 }
 
+/* rt_typer takes the address in X and the length in Y, all the registers there are: the items
+ * under them go to memory, and stay there until one is needed. With an
+ * operand still in memory, the generic code (rt_type, on the canonical stack) is shorter. */
+static int v_type(L *m)
+{
+    Item *a, *n;
+    if (nvs < 2 || top(0)->kind == IT_COND || top(1)->kind == IT_COND) return 0;
+    a = top(1); n = top(0);
+    if (a->kind == IT_REG && a->r == R_Y && n->kind == IT_REG && n->r == R_X) return 0;    /* crossed */
+    while (nvs > 2) vg_spill_bottom(&m->b);
+    if (top(0)->kind == IT_REG && top(0)->r == R_X) to_reg(m, 0, R_Y);      /* the length out of X first */
+    to_reg(m, 1, R_X);
+    to_reg(m, 0, R_Y);
+    call(m, "rt_typer");
+    vdrop(); vdrop();
+    return 1;
+}
+
 /* C@ followed by a byte test: the byte in A, compared there, the result in the flags. Handles
  * C@ n = / <> / < / > / U< / U> (0 <= n <= 255), C@ 0= / 0<> and C@ IF. Returns the IR ops
  * after i that it consumed, or -1 when it does not apply. */
@@ -587,6 +605,7 @@ int v_prim(L *m, Prim p)
     case P_CSTORE: return v_store(m, 1);
     case P_PSTORE: return v_plus_store(m);
     case P_EMIT: return v_emit(m);
+    case P_TYPE: return v_type(m);
     case P_CR: case P_SPACE: case P_PAGE:
         ins(m, "LDI     A,%d", p == P_CR ? 10 : p == P_SPACE ? 32 : 12);
         call(m, "rt_emit");

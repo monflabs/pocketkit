@@ -678,6 +678,24 @@ static int v_emit(S *m)
     return 1;
 }
 
+/* rt_typer takes the address in zw and the length in the cell after it, scratch bytes that hold no
+ * item, and keeps zr0-zr5: the stack under the operands stays where it is. With an
+ * operand still in memory, the generic code (rt_type, on the canonical stack) is shorter. */
+static int v_type(S *m)
+{
+    static const char *const at[4] = { "zw", "zw+1", "zw+2", "zw+3" };
+    int d, hi;
+    if (nvs < 2 || top(0)->kind == IT_COND || top(1)->kind == IT_COND) return 0;
+    for (d = 1; d >= 0; d--)
+        for (hi = 0; hi < 2; hi++) {
+            lda_item(m, top(d), hi);
+            ins(m, "sta     %s", at[(d ? 0 : 2) + hi]);
+        }
+    call(m, "rt_typer");
+    vdrop(); vdrop();
+    return 1;
+}
+
 /* C@ followed by a byte test: the byte in A, compared there, the result in the flags. Handles
  * C@ n = / <> / < / > / U< / U> (0 <= n <= 255), C@ 0= / 0<> and C@ IF. Returns the IR ops
  * after i that it consumed, or -1 when it does not apply. */
@@ -798,6 +816,7 @@ int v_prim(S *m, Prim p)
     case P_ON: return v_on_off(m, 1);
     case P_OFF: return v_on_off(m, 0);
     case P_EMIT: return v_emit(m);
+    case P_TYPE: return v_type(m);
     case P_CR: case P_SPACE: case P_PAGE:
         ins(m, "lda     #%d", p == P_CR ? 10 : p == P_SPACE ? 32 : 12);
         call(m, "rt_emit");

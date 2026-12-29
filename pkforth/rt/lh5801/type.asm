@@ -1,37 +1,30 @@
-;! provides: rt_type
+;! provides: rt_type rt_typer
 ;! needs: rt_emit
 ; TYPE ( addr u -- ) through EMIT, which keeps X, Y and U.
 rt_type:
-        LDA     YH
-        STA     (rt_type_n)
+        DEC     U
+        LDE     U
+        STA     XL
+        LDA     (U)
+        STA     XH
+        SJP     rt_typer
+        DEC     U
+        LDE     U
+        STA     YL
+        LDA     (U)
+        STA     YH
+        RTN
+
+; TYPE with its operands in registers: X = addr, Y = u.
+rt_typer:
         LDA     YL
-        STA     (rt_type_n+1)
-        DEC     U
-        LDE     U
-        STA     YL
-        LDA     (U)
-        STA     YH
-        LDX     Y
-        DEC     U
-        LDE     U
-        STA     YL
-        LDA     (U)
-        STA     YH
-rt_type_1:
-        LDA     (rt_type_n+1)
-        ORA     (rt_type_n)
-        BZS     rt_type_2
+        BZR     rt_typer_1
+        LDA     YH
+        BZS     rt_typer_2
+rt_typer_1:
         LIN     X
         SJP     rt_emit
-        LDA     (rt_type_n+1)
-        SEC
-        SBI     A,1
-        STA     (rt_type_n+1)
-        LDA     (rt_type_n)
-        SBI     A,0
-        STA     (rt_type_n)
-        BCH     rt_type_1
-rt_type_2:
+        DEC     Y
+        BCH     rt_typer
+rt_typer_2:
         RTN
-rt_type_n:
-        .word      0

@@ -454,6 +454,22 @@ static int v_emit(M *m)
     return 1;
 }
 
+/* rt_typer takes the address in A0 and the length in D1, and keeps every other register but D0:
+ * the operands go there from where they are, and the stack under them stays. With an
+ * operand still in memory, the generic code (rt_type, on the canonical stack) is shorter. */
+static int v_type(M *m)
+{
+    Item *a, *n;
+    if (nvs < 2 || top(0)->kind == IT_COND || top(1)->kind == IT_COND) return 0;
+    a = top(1); n = top(0);
+    ins(m, "move.l  %s,a0", opnd(m, a));
+    if (is_num(n) && num(n) >= -128 && num(n) <= 127) ins(m, "moveq   #%d,d1", (int)num(n));
+    else ins(m, "move.l  %s,d1", opnd(m, n));
+    ins(m, "jsr     rt_typer");
+    vdrop(); vdrop();
+    return 1;
+}
+
 static int push_value(Value v)
 {
     if (nvs >= VS_MAX - 1) return 0;
@@ -535,6 +551,7 @@ int v_prim(M *m, Prim p)
     case P_CSTORE: return v_store(m, 1);
     case P_PSTORE: return v_plus_store(m);
     case P_EMIT: return v_emit(m);
+    case P_TYPE: return v_type(m);
     case P_CR: case P_SPACE: case P_PAGE:
         ins(m, "moveq   #%d,d0", p == P_CR ? 10 : p == P_SPACE ? 32 : 12);
         ins(m, "jsr     rt_emit");

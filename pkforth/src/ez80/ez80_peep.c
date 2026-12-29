@@ -17,7 +17,7 @@ static int lea_ix(const char *l)
 /* the routines that take their operands in registers and leave the data stack alone */
 static int register_routine(const char *op)
 {
-    static const char *const rt[] = { "rt_mul", "rt_and", "rt_or", "rt_xor", "rt_slmod", "rt_emit", NULL };
+    static const char *const rt[] = { "rt_mul", "rt_and", "rt_or", "rt_xor", "rt_slmod", "rt_emit", "rt_typer", NULL };
     int k;
     if (strncmp(op, "call    ", 8)) return 0;
     for (k = 0; rt[k]; k++) if (!strcmp(op + 8, rt[k])) return 1;

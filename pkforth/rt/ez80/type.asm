@@ -1,23 +1,21 @@
-;! provides: rt_type
+;! provides: rt_type rt_typer
 ;! needs: rt_emit
-; TYPE ( addr n -- ) through EMIT.
+; TYPE ( addr n -- ) through EMIT, which keeps every register.
 rt_type:
-        push    hl
-        pop     bc
-        ld      de, (ix+0)
-rt_type_1:
-        push    hl
-        ld      hl, 0
-        or      a
-        adc     hl, bc
-        pop     hl
-        jr      z, rt_type_2
-        ld      a, (de)
-        call    rt_emit
-        inc     de
-        dec     bc
-        jr      rt_type_1
-rt_type_2:
+        ex      de, hl
+        ld      iy, (ix+0)
         ld      hl, (ix+3)
         lea     ix, ix+6
-        ret
+; TYPE with its operands in registers: IY = addr, DE = n. Keeps HL and BC.
+rt_typer:
+        push    hl
+        or      a
+        sbc     hl, hl
+        adc     hl, de                  ; n = 0?
+        pop     hl
+        ret     z
+        ld      a, (iy+0)
+        call    rt_emit
+        inc     iy
+        dec     de
+        jr      rt_typer

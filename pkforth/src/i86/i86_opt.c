@@ -685,6 +685,20 @@ static int v_emit(I *g)
     return 1;
 }
 
+/* rt_typer takes the address in AX and the length in BP, which hold no item, and keeps every
+ * other register: the stack under the operands stays where it is. With an
+ * operand still in memory, the generic code (rt_type, on the canonical stack) is shorter. */
+static int v_type(I *g)
+{
+    if (nvs < 2 || top(0)->kind == IT_COND || top(1)->kind == IT_COND) return 0;
+    ins(g, "mov     ax,%s", opnd(g, top(1)));
+    ins(g, "mov     bp,%s", opnd(g, top(0)));
+    g->bp_ok = 0;
+    vdrop(); vdrop();
+    ins(g, "call    rt_typer");
+    return 1;
+}
+
 /* @L C@L ( seg off -- x ), !L C!L ( x seg off -- ) */
 static int v_long(I *g, Prim p)
 {
@@ -801,6 +815,7 @@ int v_prim(I *g, Def *d, int i)
         vpush_reg(r);
         return 1;
     case P_EMIT: return v_emit(g);
+    case P_TYPE: return v_type(g);
     case P_CR: case P_SPACE: case P_PAGE:
         ins(g, "mov     al,%d", p == P_CR ? 10 : p == P_SPACE ? 32 : 12);
         ins(g, "call    rt_emit");

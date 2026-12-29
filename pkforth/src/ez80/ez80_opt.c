@@ -574,6 +574,30 @@ static int v_emit(E *e)
     return 1;
 }
 
+/* rt_typer takes the address in IY and the length in DE, and keeps HL and BC: the items under
+ * them stay where they are, but one in DE. With an
+ * operand still in memory, the generic code (rt_type, on the canonical stack) is shorter. */
+static int v_type(E *e)
+{
+    Item *a;
+    int i, busy;
+    if (nvs < 2 || top(0)->kind == IT_COND || top(1)->kind == IT_COND) return 0;
+    a = top(1);
+    if (a->kind == IT_CONST) ins(e, "ld      iy, %s", val_expr(e, a->v));
+    else { ins(e, "push    %s", rn[a->r]); ins(e, "pop     iy"); }
+    iy_lost(e);
+    *a = *top(0);                                   /* the address is gone: the length takes its place */
+    vdrop();
+    do {
+        for (busy = 0, i = 0; i < nvs - 1; i++) if (vs[i].kind == IT_REG && vs[i].r == R_DE) busy = 1;
+        if (busy) vg_spill_bottom(&e->b);
+    } while (busy);
+    to_reg(e, 0, R_DE);
+    ins(e, "call    rt_typer");
+    vdrop();
+    return 1;
+}
+
 /* C@ followed by a byte test: the byte in A, compared there, the result in the flags. Handles
  * C@ n = / <> / < / > / U< / U> (0 <= n <= 255), C@ 0= / 0<> and C@ IF. Returns the IR ops
  * after i that it consumed, or -1 when it does not apply. */
@@ -679,6 +703,7 @@ int v_prim(E *e, Prim p)
     case P_CSTORE: return v_store(e, 1);
     case P_PSTORE: return v_plus_store(e);
     case P_EMIT: return v_emit(e);
+    case P_TYPE: return v_type(e);
     case P_CR: case P_SPACE: case P_PAGE:
         ins(e, "ld      a, %s", p == P_CR ? "0Ah" : p == P_SPACE ? "' '" : "0Ch");
         ins(e, "call    rt_emit");

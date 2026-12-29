@@ -48,7 +48,7 @@ The rest of the stack is in memory. The **standard form** is the TOS in its regi
 
 Each primitive's **fast path** (`v_prim()`) either does the whole job on the model or gives up without changing anything; the generic code then takes over. The stack shuffles (`SWAP` `OVER` `ROT` `-ROT` `NIP` `TUCK` `DUP` `DROP` `2DUP` `2DROP`) usually emit nothing: only the model changes. (On the LH5801, which has two registers for items, `ROT` and `-ROT` of three items call a routine.) Constants are folded a second time here, for values that only become constant after inlining. A constant address is used as one: `X @ 1+ X !` is a load from `X`, an increment and a store on every processor.
 
-**Runtime calls without a flush.** `EMIT` `CR` `SPACE` `PAGE` call `rt_emit`, which keeps the registers the stack is in ([4.6](04-runtime-model.md#46-output)), so the model stays as it is around the call.
+**Runtime calls without a flush.** `EMIT` `CR` `SPACE` `PAGE` call `rt_emit`, which keeps the registers the stack is in ([4.6](04-runtime-model.md#46-output)), so the model stays as it is around the call. `TYPE` and `."` pass the address and the length in registers too (`rt_typer`, or `rt_type` on the Z80 and the HD61700).
 
 ## 10.3 Comparisons in the flags
 
