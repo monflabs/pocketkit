@@ -1,0 +1,3 @@
+This is a 6809
+A cell has 2 bytes, high byte first
+The largest number is 32767 

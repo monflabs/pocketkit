@@ -272,7 +272,7 @@ test('a program that asks for a name and a key', async ({ page }) => {
   await expect(status(page)).toHaveText('Returned')
 })
 
-for (const name of ['z80', 'ez80', 'm68k', 'lh5801', '6502', '8086', 'hd61700'])
+for (const name of ['z80', 'ez80', 'm68k', 'lh5801', '6502', '6809', '8086', 'hd61700'])
   test(`a key and Stop on ${name}`, async ({ page }) => {
     await scratchpad(page, `&target=${name}`)
     await write(page, ': MAIN KEY . BEGIN AGAIN ;')

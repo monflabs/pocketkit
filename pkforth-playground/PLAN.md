@@ -1,13 +1,13 @@
 # Plan: the pkforth playground
 
-Status, 2026-12-28: the six milestones are done. The first publication happens when `pkforth-v2` is merged into `main`. Figures marked *(estimate)* are not measured.
+Status, 2026-12-29: the six milestones are done; the 6809 joined the seven first targets on 2026-12-29. The first publication happens when `pkforth-v2` is merged into `main`. Figures marked *(estimate)* are not measured.
 
 Measured on an Apple silicon Mac in Chrome: pkforth is 380 KB compressed, the 68000's simulator 53 KB and the others 11 to 14 KB each; a small program compiles in about 5 ms (20 ms the first time). Running the Queens benchmark, the simulators do from 340 million (68000) to 1,900 million (Z80) cycles a second, about the speed of the native ones. The page itself is 315 KB of JavaScript and 8 KB of CSS, compressed.
 
 ## 1. Summary
 
 - A React page, built by Vite and published at `/pocketkit/playground/`, next to the docs. The site serves static files; everything runs in the browser.
-- pkforth and the seven simulators are compiled to WebAssembly from the same C sources as the native tools.
+- pkforth and the eight simulators are compiled to WebAssembly from the same C sources as the native tools.
 - Two web workers: one compiles, one runs. Each compile and each run gets a fresh WebAssembly instance, so nothing is left over from the one before.
 - The simulators get a small interface that runs a slice of cycles and says why it stopped. This gives live output, input and Stop, with no threads and no special HTTP headers.
 - `--playground`, a new compiler option, adds `KEY`, `KEY?` and `ACCEPT` to the plain targets. Without it, pkforth generates exactly the code it does today.
@@ -65,7 +65,7 @@ No new interface: the page calls pkforth's `main()` with arguments, on files in 
 
 ### 3.2 The simulators
 
-`tools/simapi.h`, implemented by each of the seven simulators:
+`tools/simapi.h`, implemented by each of the eight simulators:
 
 ```c
 enum { SIM_SLICE, SIM_INPUT, SIM_OUTPUT, SIM_RETURNED, SIM_ERROR };
@@ -85,7 +85,7 @@ const char *sim_message(void);        /* for SIM_ERROR: "illegal opcode 02h at 0
 
 ### 3.3 `--playground` in pkforth
 
-- **What it adds:** `KEY`, `KEY?`, `GETKEY`, `INKEY`, `KEY-CLEAR` and `ACCEPT`, on the seven plain targets.
+- **What it adds:** `KEY`, `KEY?`, `GETKEY`, `INKEY`, `KEY-CLEAR` and `ACCEPT`, on the eight plain targets.
 - **How:** two new embedded folders, used only with the option:
   - `rt/<cpu>/playground/keys.asm`, one per processor: `rt_keyq`, `rt_getkey`, `rt_inkey`, `rt_keyclear`;
   - `lib/playground/prelude.fs`: `KEY` and `ACCEPT`, the same Forth as DOS's.
@@ -102,6 +102,7 @@ The data register is today's, unchanged. Two registers are new, and exist only w
 | `z80`, `ez80`, `8086` | port 1 | port 2 | port 3 |
 | `m68k` | FFFF01h | FFFF03h | FFFF05h |
 | `lh5801` (ME1) | F001h | F002h | F003h |
+| `6809` | FF00h | FF01h | FF02h |
 | `6502`, `hd61700` | FFF0h | FFF1h | FFF2h |
 
 - **Status** reads 1 if a byte is ready, else 0.
@@ -169,7 +170,7 @@ The page's address is `?snippet=hello-you&target=6502`. The script refuses two s
 
 ## 5. Snippets
 
-25 to start with. All run on the seven targets unless the last column says otherwise.
+25 to start with. All run on the eight targets unless the last column says otherwise.
 
 | Folder | Snippets | Targets |
 |---|---|---|
@@ -249,7 +250,7 @@ An "About" dialog lists pkforth (MIT, with parts of Forth850, BSD-3-Clause), Mus
 |---|---|
 | No regression | `python3 check.py`; and the assembly of every test and benchmark without `--playground` is identical, byte for byte, before and after |
 | The simulators' refactoring | the existing tests, and the same cycles whether a program runs in one slice or in slices of 1, 100 and 10,000 cycles |
-| `--playground` | new `tests/playground_keys.py` on the seven targets with `--keys`: each word, Backspace, a full buffer, no input left |
+| `--playground` | new `tests/playground_keys.py` on the eight targets with `--keys`: each word, Backspace, a full buffer, no input left |
 | Native against WebAssembly | every snippet, on every target it supports: same assembly, output, cycles and size. The input is given before the start, so that the cycles can be compared |
 | Runs | input while running, Stop, an endless loop, an endless compile, endless output, a run replaced by another |
 | The page | Playwright, in Chromium, Firefox and WebKit: open, edit, compile error on its line, change target, type a key, Stop, scratchpad kept, warning before losing an edit, shared address, narrow screen |
@@ -263,7 +264,7 @@ Each one ends with a commit and with something to look at.
 | # | Content | Done when |
 |---|---|---|
 | 1 | **End to end on the Z80.** Emscripten; pkforth in WebAssembly; `z80sim` in slices; `--playground` for the Z80; a bare page with a text box | in a browser, a program asks for a key and prints it; Stop ends an endless loop; download size, compile time and speed are measured |
-| 2 | **All seven targets.** The other simulators and `keys.asm`; `--keys`; tests; docs of pkforth | `check.py` passes, and the comparison of the assembly shows no change |
+| 2 | **All the targets.** The other simulators and `keys.asm`; `--keys`; tests; docs of pkforth | `check.py` passes, and the comparison of the assembly shows no change |
 | 3 | **The page.** Layout, toolbar, tree, editor with colouring, errors on their lines, assembly tab, console, scratchpad, themes | the behaviour of the specification, with three snippets |
 | 4 | **The snippets**, their READMEs, the manifest | every snippet passes on every target it supports, native and WebAssembly |
 | 5 | **Quality.** Browser tests, narrow screen, keyboard use, licences | `npm test` passes in the three browsers |

@@ -11,6 +11,7 @@ When a block starts, the top of the stack is in a register:
 | 68000 | D7 | A6 |
 | LH5801 | Y | U, upwards |
 | 6502 | `zr0` | `rt_dlo,X` and `rt_dhi,X` |
+| 6809 | D | U |
 | 8086 | BX | SI |
 | HD61700 | $0 | US |
 

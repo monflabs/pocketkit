@@ -65,6 +65,8 @@ describe('the colours of the assembly', () => {
     ['6502', '        lda     zr0,x', ['keyword:lda', 'register:x']],
     ['8086', '        section .text', ['meta:section']],
     ['8086', '        mov     [rt_bsp],sp', ['keyword:mov', 'register:sp']],
+    ['6809', '        ldd     $12,x', ['keyword:ldd', 'number:$12', 'register:x']],
+    ['6809', '        fdb     100', ['meta:fdb', 'number:100']],
     ['hd61700', '        LDW     $2,(IX+$31)', ['keyword:LDW', 'register:$2', 'register:IX', 'register:$31']],
     ['hd61700', '        ORG     &H1000', ['meta:ORG', 'number:&H1000']],
   ]

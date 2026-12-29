@@ -53,6 +53,7 @@ PROGRAMS = {
                   ["-std=c++11", "-fno-exceptions", "-fno-rtti", "-w", "-Itools/ext/mame-lh5801", *SIMULATOR],
                   ["tools/simapi.h", "tools/ext/mame-lh5801/*.hxx"]),
     "6502sim": simulator("m6502sim"),
+    "6809sim": simulator("m6809sim", "tools/m6809core.h"),
     "8086sim": simulator("i86sim", "tools/i86core.h"),
     "hd61700sim": simulator("hd61700sim", "tools/hd61700core.h"),
 }

@@ -11,7 +11,7 @@ import { Simulator, Stop, type SimModule } from '../../src/engine/simulator'
 const ROOT = join(import.meta.dirname, '..', '..')
 const WASM = join(ROOT, 'public', 'wasm')
 const PKFORTH = join(ROOT, '..', 'pkforth')
-const SIMS: Partial<Record<Target, string>> = { '6502': 'm6502sim', '8086': 'i86sim' } // the others: TARGETsim
+const SIMS: Partial<Record<Target, string>> = { '6502': 'm6502sim', '6809': 'm6809sim', '8086': 'i86sim' } // the others: TARGETsim
 
 export async function program<T>(name: string): Promise<{ factory: Factory<T>; module: WebAssembly.Module }> {
   const js = await import(/* @vite-ignore */ pathToFileURL(join(WASM, `${name}.mjs`)).href)

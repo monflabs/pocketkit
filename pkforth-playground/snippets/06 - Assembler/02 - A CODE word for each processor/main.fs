@@ -1,4 +1,4 @@
-\ DOUBLE in machine code, seven times: [IF] keeps the one for the target.
+\ DOUBLE in machine code, eight times: [IF] keeps the one for the target.
 
 CPU-Z80 [IF]
 : DOUBLE ( n -- 2n )  CODE ( n -- 2n )
@@ -34,6 +34,13 @@ CPU-6502 [IF]
 : DOUBLE ( n -- 2n )  CODE ( n -- 2n )
         asl     zr0
         rol     zr0+1
+  END-CODE ;
+[THEN]
+
+CPU-6809 [IF]
+: DOUBLE ( n -- 2n )  CODE ( n -- 2n )
+        aslb
+        rola
   END-CODE ;
 [THEN]
 

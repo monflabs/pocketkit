@@ -1,4 +1,4 @@
-// The colours of the assembly: one tokenizer for the seven syntaxes, with the registers of each
+// The colours of the assembly: one tokenizer for the eight syntaxes, with the registers of each
 // processor and the characters that its numbers start with.
 import { StreamLanguage, type StreamParser, type StringStream } from '@codemirror/language'
 import type { Target } from '../engine/messages'
@@ -12,12 +12,13 @@ const REGISTERS: Record<Target, Set<string>> = {
   m68k: words('d0 d1 d2 d3 d4 d5 d6 d7 a0 a1 a2 a3 a4 a5 a6 a7 sp pc sr ccr usp'),
   lh5801: words('a x y u s p xh xl yh yl uh ul'),
   '6502': words('a x y'),
+  '6809': words('a b d x y u s pc pcr dp cc'),
   '8086': words('ax bx cx dx si di bp sp al ah bl bh cl ch dl dh cs ds es ss byte word dword short near far'),
   hd61700: words('ix iy iz us ss ky pc sx sy sz pd pe ua ia ie ib tm c z nz nc lz uz nlz'),
 }
 
 const DIRECTIVES = words(
-  'org equ defb defw defs defm defl db dw dw24 ds dl dc.b dc.w dc.l ds.b ds.w ds.l even section bits cpu align times resb resw end start',
+  'org equ defb defw defs defm defl db dw dw24 ds dl dc.b dc.w dc.l ds.b ds.w ds.l even section bits cpu align times resb resw end start fcb fcc fdb rmb setdp',
 )
 
 export interface AsmState {

@@ -25,7 +25,7 @@ export function About({ open, onOpenChange, onClosed, mac }: { open: boolean; on
         <DialogHeader>
           <DialogTitle>pkforth playground</DialogTitle>
           <DialogDescription>
-            pkforth {__PKFORTH_VERSION__} compiles Forth to assembly for seven processors, and a simulator runs the program. All of it
+            pkforth {__PKFORTH_VERSION__} compiles Forth to assembly for eight processors, and a simulator runs the program. All of it
             runs in this browser: nothing you type is sent anywhere.
           </DialogDescription>
         </DialogHeader>
