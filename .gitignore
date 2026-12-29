@@ -25,6 +25,7 @@
 /pkforth/tools/m68ksim
 /pkforth/tools/lh5801sim
 /pkforth/tools/m6502sim
+/pkforth/tools/m6809sim
 /pkforth/tools/i86sim
 /pkforth/tools/z1sim
 /pkforth/tools/hd61700sim

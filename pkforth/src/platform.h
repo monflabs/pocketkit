@@ -30,7 +30,8 @@ typedef struct Platform {
     const char *const *brk;         /* asm lines: the BREAK test, calling rt_break when pressed;
                                        NULL: no BREAK key (as --no-break) */
     int zero_page;                  /* 6502: the first of the zero-page bytes the program uses
-                                       (an even address); 0 on the other processors */
+                                       (an even address); 6809: the same in the direct page, which
+                                       is page 0; 0 on the other processors */
     int model;                      /* 8086: the default of --model, MODEL_TINY or MODEL_SMALL
                                        (ir.h); 0 on the other processors */
     const char *ret;                /* 8086: the instruction that returns to the caller; NULL: ret */

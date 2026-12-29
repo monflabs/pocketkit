@@ -63,8 +63,8 @@ def steps(nfuzz):
     """check.py's quick steps, the Forth 2012 suite on the Z80 and the fuzzer on each processor."""
     import check
     s = list(check.QUICK) + [["tests/suite.py"], ["tests/suite.py", "--target", "lh5801"], ["tests/suite.py", "--target", "6502"],
-                                ["tests/suite.py", "--target", "80186-small"]]
-    s += [["tests/fuzz.py", str(nfuzz), "1", "--target", t] for t in ("z80", "ez80", "m68k", "lh5801", "6502", "8086", "hd61700")]
+                                ["tests/suite.py", "--target", "6809"], ["tests/suite.py", "--target", "80186-small"]]
+    s += [["tests/fuzz.py", str(nfuzz), "1", "--target", t] for t in ("z80", "ez80", "m68k", "lh5801", "6502", "6809", "8086", "hd61700")]
     return s
 
 

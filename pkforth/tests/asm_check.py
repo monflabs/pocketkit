@@ -10,6 +10,9 @@
   MAME's encodings, and against pkforth's earlier assemblers on every test program.
 - The 6502: its 151 opcodes, each in its one mode, as Ghidra's description of the 6502 encodes
   them, and the assembler's choices (zero page or absolute, long branches).
+- The 6809: its instructions, each in all its modes, as Ghidra's description of the 6809 encodes
+  them, every indexed form, and the assembler's choices (direct page or extended, the size of an
+  offset, long branches).
 - The 8086 family: every instruction form gives the bytes of clang's assembler, the reference
   (skipped when clang is not installed); then the assembler's choices, sections and long
   jumps.
@@ -27,7 +30,7 @@ import machine  # noqa: E402
 
 TMP = tempfile.mkdtemp(prefix="pkasm")
 failed = 0
-DIRECT = ["z80", "g850", "ez80", "ti84ce", "m68k", "ti92p", "lh5801", "pc1500", "6502", "c64", "8086", "dos", "fx890p", "z1gr",
+DIRECT = ["z80", "g850", "ez80", "ti84ce", "m68k", "ti92p", "lh5801", "pc1500", "6502", "c64", "6809", "8086", "dos", "fx890p", "z1gr",
           "hd61700", "fx870p", "vx4"]
 
 
@@ -217,6 +220,91 @@ def m6502_forms():
         operand, tail = M6502_MODES[mode]
         src += "        %-7s %s\n" % (mn.lower(), operand)
         hexes.append(op + tail)
+    return src, " ".join(hexes)
+
+
+# The 6809's instructions, mnemonic/operands/opcodes, as Ghidra 12.2's SLEIGH description of the 6809
+# (Processors/MC6800/data/languages/6x09*.sinc) encodes them, the same as Motorola's programming
+# manual: inh none, m1 and m2 a byte or a cell at an address of any mode or (first opcode, 8x or Cx)
+# immediate, mj the address of a jump, ea an indexed one, rel and rel2 a branch, reg registers
+M6809_OPCODES = (
+    "NEGA/inh/40 NEGB/inh/50 NEG/m1/00,60,70 COMA/inh/43 COMB/inh/53 COM/m1/03,63,73 LSRA/inh/44 "
+    "LSRB/inh/54 LSR/m1/04,64,74 RORA/inh/46 RORB/inh/56 ROR/m1/06,66,76 ASRA/inh/47 ASRB/inh/57 "
+    "ASR/m1/07,67,77 LSLA/inh/48 LSLB/inh/58 LSL/m1/08,68,78 ROLA/inh/49 ROLB/inh/59 ROL/m1/09,69,79 "
+    "DECA/inh/4A DECB/inh/5A DEC/m1/0A,6A,7A INCA/inh/4C INCB/inh/5C INC/m1/0C,6C,7C TSTA/inh/4D "
+    "TSTB/inh/5D TST/m1/0D,6D,7D JMP/mj/0E,6E,7E CLRA/inh/4F CLRB/inh/5F CLR/m1/0F,6F,7F NOP/inh/12 "
+    "SYNC/inh/13 LBRA/rel2/16 LBSR/rel2/17 DAA/inh/19 ORCC/imm1/1A ANDCC/imm1/1C SEX/inh/1D "
+    "BRA/rel/20 BRN/rel/21 BHI/rel/22 BLS/rel/23 BCC/rel/24 BCS/rel/25 BNE/rel/26 BEQ/rel/27 "
+    "BVC/rel/28 BVS/rel/29 BPL/rel/2A BMI/rel/2B BGE/rel/2C BLT/rel/2D BGT/rel/2E BLE/rel/2F "
+    "LEAX/ea/30 LEAY/ea/31 LEAS/ea/32 LEAU/ea/33 RTS/inh/39 ABX/inh/3A RTI/inh/3B CWAI/imm1/3C "
+    "MUL/inh/3D SWI/inh/3F SUBA/m1/80,90,A0,B0 SUBB/m1/C0,D0,E0,F0 CMPA/m1/81,91,A1,B1 "
+    "CMPB/m1/C1,D1,E1,F1 SBCA/m1/82,92,A2,B2 SBCB/m1/C2,D2,E2,F2 SUBD/m2/83,93,A3,B3 "
+    "ADDD/m2/C3,D3,E3,F3 ANDA/m1/84,94,A4,B4 ANDB/m1/C4,D4,E4,F4 BITA/m1/85,95,A5,B5 "
+    "BITB/m1/C5,D5,E5,F5 LDA/m1/86,96,A6,B6 LDB/m1/C6,D6,E6,F6 STA/m1/97,A7,B7 STB/m1/D7,E7,F7 "
+    "EORA/m1/88,98,A8,B8 EORB/m1/C8,D8,E8,F8 ADCA/m1/89,99,A9,B9 ADCB/m1/C9,D9,E9,F9 "
+    "ORA/m1/8A,9A,AA,BA ORB/m1/CA,DA,EA,FA ADDA/m1/8B,9B,AB,BB ADDB/m1/CB,DB,EB,FB "
+    "CMPX/m2/8C,9C,AC,BC LDD/m2/CC,DC,EC,FC BSR/rel/8D JSR/mj/9D,AD,BD STD/m2/DD,ED,FD "
+    "LDX/m2/8E,9E,AE,BE LDU/m2/CE,DE,EE,FE STX/m2/9F,AF,BF STU/m2/DF,EF,FF LBRN/rel2/1021 "
+    "LBHI/rel2/1022 LBLS/rel2/1023 LBCC/rel2/1024 LBCS/rel2/1025 LBNE/rel2/1026 LBEQ/rel2/1027 "
+    "LBVC/rel2/1028 LBVS/rel2/1029 LBPL/rel2/102A LBMI/rel2/102B LBGE/rel2/102C LBLT/rel2/102D "
+    "LBGT/rel2/102E LBLE/rel2/102F SWI2/inh/103F CMPD/m2/1083,1093,10A3,10B3 "
+    "CMPY/m2/108C,109C,10AC,10BC LDY/m2/108E,109E,10AE,10BE STY/m2/109F,10AF,10BF "
+    "LDS/m2/10CE,10DE,10EE,10FE STS/m2/10DF,10EF,10FF SWI3/inh/113F CMPU/m2/1183,1193,11A3,11B3 "
+    "CMPS/m2/118C,119C,11AC,11BC PSHS/reg/34 PSHU/reg/36 PULS/reg/35 PULU/reg/37 EXG/reg/1E "
+    "TFR/reg/1F"
+).split()
+
+# an operand of each mode, and its bytes, by the opcode's high digit; the forms of an index
+M6809_MODES = {"8": "imm", "C": "imm", "0": "dir", "9": "dir", "D": "dir", "1": "dir", "6": "idx", "A": "idx", "E": "idx", "7": "ext", "B": "ext", "F": "ext"}
+M6809_INDEXED = [(",%s", "84"), ("5,%s", "05"), ("-16,%s", "10"), ("15,%s", "0F"), ("16,%s", "8810"), ("-17,%s", "88EF"), ("127,%s", "887F"),
+                 ("-128,%s", "8880"), ("128,%s", "890080"), ("-129,%s", "89FF7F"), ("$1234,%s", "891234"), (",%s+", "80"), (",%s++", "81"),
+                 (",-%s", "82"), (",--%s", "83"), ("b,%s", "85"), ("a,%s", "86"), ("d,%s", "8B"), ("<5,%s", "8805"), (">5,%s", "890005"),
+                 ("[,%s]", "94"), ("[5,%s]", "9805"), ("[-129,%s]", "99FF7F"), ("[,%s++]", "91"), ("[,--%s]", "93"), ("[b,%s]", "95"),
+                 ("[a,%s]", "96"), ("[d,%s]", "9B")]
+
+
+def m6809_forms():
+    """every opcode once, then every indexed form with each register: the source, and its bytes"""
+    src, hexes = "        org     $0200\n", []
+
+    def add(mn, operand, code):
+        nonlocal src
+        src += "        %-7s %s\n" % (mn.lower(), operand)
+        hexes.append(code)
+    for f in M6809_OPCODES:
+        mn, kind, ops = f.split("/")
+        for op in ops.split(","):
+            if kind == "inh": add(mn, "", op)
+            elif kind == "imm1": add(mn, "#$12", op + "12")
+            elif kind == "ea": add(mn, "5,y", op + "25")
+            elif kind == "rel": add(mn, "*+2", op + "00")
+            elif kind == "rel2": add(mn, "*+%d" % (len(op) // 2 + 2), op + "0000")
+            elif kind == "reg": add(mn, "a,b" if mn in ("TFR", "EXG") else "a,b,x", op + ("89" if mn in ("TFR", "EXG") else "16"))
+            else:
+                mode = M6809_MODES[op[-2]]
+                if mode == "imm": add(mn, "#$12" if kind == "m1" else "#$1234", op + ("12" if kind == "m1" else "1234"))
+                else: add(mn, {"dir": "$34", "idx": "5,y", "ext": "$1234"}[mode], op + {"dir": "34", "idx": "25", "ext": "1234"}[mode])
+    for r, bits in ("x", 0), ("y", 0x20), ("u", 0x40), ("s", 0x60):
+        for form, code in M6809_INDEXED:
+            add("lda", form % r, "A6%02X%s" % (int(code[:2], 16) | bits, code[2:]))
+    add("ldd", "[$1234]", "EC9F1234")
+    n = sum(len(h) // 2 for h in hexes)                     # to the program counter: 8 and 16 bits
+    add("leax", "$%X,pcr" % (0x200 + n + 3 + 4), "308C04")
+    add("leax", "$%X,pcr" % (0x200 + n + 3), "308CFD")
+    add("leax", "$%X,pcr" % (0x200 + n + 6 + 4 + 200), "308D00C8")
+    n += 10
+    add("ldd", "[$%X,pcr]" % (0x200 + n + 3 + 4), "EC9C04")
+    add("ldd", "[$%X,pcr]" % (0x200 + n + 3 + 4 + 200), "EC9D00C8")
+    for r, bit in ("cc", 1), ("a", 2), ("b", 4), ("d", 6), ("dp", 8), ("x", 0x10), ("y", 0x20), ("u", 0x40), ("pc", 0x80):
+        add("pshs", r, "34%02X" % bit)
+        if r != "u": add("pulu", r, "37%02X" % bit)
+    add("pshu", "s,d,x", "3656")
+    for r, n in ("d", 0), ("x", 1), ("y", 2), ("u", 3), ("s", 4), ("pc", 5):
+        add("tfr", r + ",x", "1F%X1" % n)
+        add("exg", "d," + r, "1E0%X" % n)
+    for r, n in ("a", 8), ("b", 9), ("cc", 10), ("dp", 11): add("tfr", r + ",b", "1F%X9" % n)
+    for a, b in ("asl", "08"), ("lsl", "08"): add(a, "$34", b + "34"); add(a + "a", "", "48")
+    add("bhs", "*+2", "2400"); add("blo", "*+2", "2500"); add("lbhs", "*+4", "10240000"); add("lblo", "*+4", "10250000")
     return src, " ".join(hexes)
 
 
@@ -437,6 +525,31 @@ later:  .equ    $12
         .byte   1, "AB", later >> 4
         .text   "C"
 """, "B91200 B612 AD1200 D0FE 90FC D003 4CD908" + " 00" * 200 + " 60 D9083412 01414201 43"),
+    ("6809", *m6809_forms()),
+    # an address in the direct page known before its use: direct, else extended; SETDP; branches
+    # back; branches past 127 bytes: the long branch, JMP and JSR; the data directives
+    ("6809", """        org     $0800
+zw      equ     $10
+        ldd     zw
+        std     zw+1
+        lda     later
+        lda     <later
+        lda     >zw
+back:   bne     back
+        bsr     back
+        beq     far
+        bra     far
+        bsr     far
+        setdp   $12
+        ldb     $1234
+        ldb     $34
+        rmb     200
+far:    rts
+later   equ     $12
+        fdb     far,$1234
+        fcb     1,later*2,255
+        fcc     "A,b"
+""", "DC10 DD11 B60012 9612 B60010 26FE 8DFC 102700D3 7E08E7 BD08E7 D634 F60034" + " 00" * 200 + " 39 08E71234 0124FF 412C62"),
     # sections: the data after the code, on its own addresses (the small model) or following
     ("8086", """        org     100h
         mov     bx,var
@@ -500,6 +613,21 @@ ERRORS = [
     ("6502", "        .org 0\n        ror ($12),y\n", "does not take"),
     ("6502", "        .org 0\n        inx $12\n", "does not take"),
     ("6502", "        .org 0\n        jmp nowhere\n", "undefined"),
+    ("6809", "        org 0\n        lda #256\n", "out of range"),
+    ("6809", "        org 0\n        sta #1\n", "immediate"),
+    ("6809", "        org 0\n        leax $1234\n", "indexed operand"),
+    ("6809", "        org 0\n        lda [,x+]\n", "counts by 2"),
+    ("6809", "        org 0\n        lda 5,x+\n", "no offset"),
+    ("6809", "        org 0\n        lda 5,z\n", "bad index"),
+    ("6809", "        org 0\n        lda <200,x\n", "out of range"),
+    ("6809", "        org 0\n        lda <$1234\n", "direct page"),
+    ("6809", "        org 0\n        tfr a,x\n", "one size"),
+    ("6809", "        org 0\n        pshs s\n", "does not take"),
+    ("6809", "        org 0\n        pulu x,u\n", "does not take"),
+    ("6809", "        org 0\n        rts 1\n", "takes no operand"),
+    ("6809", "        org 0\n        jsr nowhere\n", "undefined"),
+    ("6809", "        org 0\n        ldx a\n", "undefined"),
+    ("6809", "        org $FFFF\n        fdb 1\n", "too large"),
     ("lh5801", "        .org $FFFF\n        .word 1\n", "too large"),
     ("8086", "        org 0\n        mov [bx],5\n", "byte or word"),
     ("8086", "        org 0\n        mov ax,bl\n", "different sizes"),

@@ -10,6 +10,8 @@
  *               LH5801 table of Jeff Birt (TASM5801.TAB): .ORG, .BYTE, .WORD, .TEXT,
  *               .BLOCK, .EQU, .MSFIRST, expressions evaluated from left to right;
  *   6502        MOS Technology's mnemonics, in TASM's syntax too;
+ *   6809        Motorola's syntax for its 8-bit processors (FCB, FDB, FCC, RMB, SETDP, ORG, EQU,
+ *               $hex, * for here), as lwasm and asm6809 take it;
  *   8086, 80186 Intel's mnemonics in the syntax of NASM: DB, DW, RESB, EQU, ORG, 0FFh, $ for
  *               here, and SECTION .text and .data (see below);
  *   HD61700     the instructions and syntax of HD61, Ao's cross assembler: $12 is a register,
@@ -54,7 +56,7 @@ typedef struct AsmCpu {
     void (*end_pass)(Asm *a);
 } AsmCpu;
 
-extern const AsmCpu asm_cpu_z80, asm_cpu_ez80, asm_cpu_m68k, asm_cpu_lh5801, asm_cpu_6502,
+extern const AsmCpu asm_cpu_z80, asm_cpu_ez80, asm_cpu_m68k, asm_cpu_lh5801, asm_cpu_6502, asm_cpu_6809,
     asm_cpu_8086, asm_cpu_80186, asm_cpu_hd61700;
 const AsmCpu *asm_cpu_for(const char *cpu);         /* by src/cpu.c's name; NULL: none yet */
 
@@ -90,6 +92,9 @@ void asm_reloc(Asm *a, AVal v);     /* the next 4 bytes are an address: listed i
 /* a choice that sticks to a statement for the passes that follow (a long branch); 0 at first */
 int asm_flag(Asm *a);
 void asm_set_flag(Asm *a, int f);
+/* the 6809's direct page, as SETDP gives it: 0 at the start of a pass */
+int asm_page(Asm *a);
+void asm_set_page(Asm *a, int page);
 int asm_stmt(Asm *a);                               /* the statement's number, for: */
 int asm_flag_at(Asm *a, int stmt);
 void asm_set_flag_at(Asm *a, int stmt, int f);

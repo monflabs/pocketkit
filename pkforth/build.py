@@ -8,7 +8,7 @@ The Makefile does the same on systems that have make; this script needs only Pyt
 C compiler: $CC if set, else cc, gcc, clang or cl on the PATH. On Windows, if there is
 none, it finds Visual Studio's C compiler itself (vswhere and vcvars64.bat), so a normal
 command prompt works. The test scripts call ensure_pkforth() and ensure_z80sim(), and the
-others for the other emulators (ez80sim, m68ksim, lh5801sim, m6502sim, i86sim, z1sim, hd61700sim, vxsim).
+others for the other emulators (ez80sim, m68ksim, lh5801sim, m6502sim, m6809sim, i86sim, z1sim, hd61700sim, vxsim).
 
 Also used by Sharp-PC-G850VS/ to build rt850: compile(out, sources, ...).
 """
@@ -30,6 +30,7 @@ EZ80SIM = exe(os.path.join(HERE, "tools", "ez80sim"))
 M68KSIM = exe(os.path.join(HERE, "tools", "m68ksim"))
 LH5801SIM = exe(os.path.join(HERE, "tools", "lh5801sim"))
 M6502SIM = exe(os.path.join(HERE, "tools", "m6502sim"))
+M6809SIM = exe(os.path.join(HERE, "tools", "m6809sim"))
 HD61700SIM = exe(os.path.join(HERE, "tools", "hd61700sim"))
 I86SIM = exe(os.path.join(HERE, "tools", "i86sim"))
 VXSIM = exe(os.path.join(HERE, "tools", "vxsim"))
@@ -185,6 +186,13 @@ def ensure_m6502sim():
     return M6502SIM
 
 
+def ensure_m6809sim():
+    """tools/m6809sim: pkforth's own 6809, in C"""
+    if stale(M6809SIM, files("tools/m6809sim.c") + files("tools/m6809core.h") + files("tools/simapi.h")):
+        compile(os.path.join(HERE, "tools", "m6809sim"), files("tools/m6809sim.c"))
+    return M6809SIM
+
+
 def ensure_i86sim():
     """tools/i86sim: pkforth's own 8086 and 80186, in C"""
     if stale(I86SIM, files("tools/i86sim.c") + files("tools/i86core.h") + files("tools/simapi.h")):
@@ -214,7 +222,7 @@ def ensure_vxsim():
 
 
 def clean():
-    for f in (PKFORTH, EMBED, Z80SIM, EZ80SIM, M68KSIM, LH5801SIM, M6502SIM, I86SIM, Z1SIM, HD61700SIM, VXSIM, EMBEDDED, EMBEDDED + ".files"):
+    for f in (PKFORTH, EMBED, Z80SIM, EZ80SIM, M68KSIM, LH5801SIM, M6502SIM, M6809SIM, I86SIM, Z1SIM, HD61700SIM, VXSIM, EMBEDDED, EMBEDDED + ".files"):
         if os.path.exists(f):
             os.remove(f)
 
@@ -229,6 +237,7 @@ if __name__ == "__main__":
         ensure_m68ksim()
         ensure_lh5801sim()
         ensure_m6502sim()
+        ensure_m6809sim()
         ensure_i86sim()
         ensure_z1sim()
         ensure_hd61700sim()

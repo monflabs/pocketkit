@@ -64,6 +64,10 @@ typedef struct { int kind, r; Value v; const char *cc; } Item;
 #define LAY_MAX 8
 typedef struct { int set, k, r[LAY_MAX], exact, n; Item items[VS_MAX]; } Layout;
 
+/* Gen.lay_want: as usual; all in memory; the TOS alone in its register, or in the second item's;
+ * two items, each in the other's register */
+enum { LAY_USUAL, LAY_NONE, LAY_TOS, LAY_TOS2, LAY_SWAPPED, LAY_WAYS };
+
 typedef struct VOps VOps;
 
 /* The state of a back end's output. A back end's own state starts with a Gen. */
@@ -89,6 +93,9 @@ typedef struct Gen {
        loaded between the test and its jump. An entry is that number + 1. */
     signed char *late_k;
     int late_again;
+    /* A back end that makes a word in several ways to compare them sets this array (an entry per
+       label, or NULL): the layout it wants at a loop start, LAY_... below, instead of the usual */
+    const signed char *lay_want;
     LoopLabels ll;          /* force1, loop, zero, one */
     int dead;               /* the code here cannot be reached by falling through */
     int flags_live;         /* > 0: the flags hold a condition that a branch will test, so the
@@ -235,6 +242,9 @@ struct VOps {
     int free_layouts;
     /* 1: 2@ works on the items where they are; 0: it takes the canonical stack, as a call does */
     int own_2fetch;
+    /* 1: an operation can take an operand from the data stack's memory as it is; 0: its operands
+       are in registers */
+    int mem_operands;
 };
 
 /* markers in a word's generated body, which the back end expands once it knows its prologue */

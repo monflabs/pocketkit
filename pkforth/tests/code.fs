@@ -293,6 +293,44 @@ END-CODE
   END-CODE ;
 [THEN]
 
+CPU-6809 [IF]
+: BUMP ( n -- n+1 )  CODE ( n -- n+1 )
+        bra     m09_skip
+        nop
+m09_skip:
+        addd    #1
+  END-CODE ;
+CODE
+my_double:
+        aslb
+        rola
+        rts
+my_table:
+        fdb     100,200,300
+END-CODE
+: ADD4 ( a b c d -- n )
+  CODE ( a b c d -- n )
+        addd    ,u++
+        addd    ,u++
+        addd    ,u++
+  END-CODE ;
+: TWICE ( n -- 2n )  CODE ( n -- 2n )
+        jsr     my_double
+  END-CODE ;
+: TABLE@ ( i -- n )
+  CODE ( i -- n )
+        aslb
+        rola
+        ldx     #my_table
+        ldd     d,x
+  END-CODE ;
+: SEVEN ( -- 7 )
+  CODE ( -- n )
+        pshu    d
+        ldd     #7
+  END-CODE ;
+[THEN]
+
 CPU-8086 [IF]
 : BUMP ( n -- n+1 )  CODE ( n -- n+1 )
         jmp     short x86_skip

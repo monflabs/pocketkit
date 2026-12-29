@@ -33,6 +33,12 @@ const Cpu cpu_6502 = {
     "6502", "6502", 0, 16, 0, 1, 0x8000, { 0x4C }, 1, &target_6502, 0, 0, 0
 };
 
+/* Motorola's 6809: 16-bit cells, high byte first as in its instructions; a DEFER is "JMP action"
+ * (7Eh, then the address, high byte first). */
+const Cpu cpu_6809 = {
+    "6809", "6809", 0, 16, 1, 1, 0x8000, { 0x7E }, 1, &target_6809, 0, 0, 0
+};
+
 /* Intel's 8086 and 8088: 16-bit cells, low byte first; an address is an offset in a segment. A
  * DEFER is a cell of the data space. */
 const Cpu cpu_8086 = {
@@ -59,7 +65,7 @@ static const Cpu cpu_eval32 = {
     "eval32", "eval32", 0, 32, 1, 2, 0x8000, { 0x4E, 0xF9 }, 2, NULL, 0, 0, 0     /* 68000: jmp abs.l */
 };
 
-const Cpu *const cpus[] = { &cpu_z80, &cpu_ez80, &cpu_m68k, &cpu_lh5801, &cpu_6502, &cpu_8086, &cpu_80186, &cpu_hd61700, &cpu_eval24, &cpu_eval32, NULL };
+const Cpu *const cpus[] = { &cpu_z80, &cpu_ez80, &cpu_m68k, &cpu_lh5801, &cpu_6502, &cpu_6809, &cpu_8086, &cpu_80186, &cpu_hd61700, &cpu_eval24, &cpu_eval32, NULL };
 
 const Cpu *cpu_find(const char *name)
 {

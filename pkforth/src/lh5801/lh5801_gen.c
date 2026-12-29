@@ -151,7 +151,7 @@ static const int lh_order[] = { R_Y, R_X };
 static const VOps lh_vops = {
     R_Y, R_X, lh_order, 2,
     op_push, op_pop, op_push_const, op_drop_mem, op_mov, op_xchg, op_ld_const, op_cond_to_reg, inv_cc,
-    v_test_zero, "ZS", op_jump, op_call, tail_ok, lh_ir, op_start, NULL, 0, 0, 1, 0,
+    v_test_zero, "ZS", op_jump, op_call, tail_ok, lh_ir, op_start, NULL, 0, 0, 1, 0, 0,
 };
 
 /* No item in X: to Y if Y is free, else the items below the top go to memory until it is. */

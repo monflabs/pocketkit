@@ -96,7 +96,7 @@ static const int i86_more[] = { DX };       /* a loop start's third item; DI may
 static const VOps i86_vops = {
     TOS, CX, i86_order, 4,
     op_push, op_pop, op_push_const, op_drop_mem, op_mov, op_xchg, op_ld_const, set_flag, inv_cc,
-    v_test_zero, "e", op_jump, op_call, tail_ok, i86_ir, op_start, i86_more, 1, 0, 1, 1,
+    v_test_zero, "e", op_jump, op_call, tail_ok, i86_ir, op_start, i86_more, 1, 0, 1, 1, 0,
 };
 
 /* ---------------------------------------------------------------- IR ops */

@@ -13,7 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import machine  # noqa: E402
 
-TARGETS = ["z80", "ez80", "m68k", "lh5801", "6502", "8086", "8086-small", "80186", "hd61700"]
+TARGETS = ["z80", "ez80", "m68k", "lh5801", "6502", "6809", "8086", "8086-small", "80186", "hd61700"]
 
 ACCEPT = "CREATE B 9 ALLOT : MAIN B %d ACCEPT . B 5 TYPE KEY . ;"
 CASES = [                   # program, keys, output, how it ends

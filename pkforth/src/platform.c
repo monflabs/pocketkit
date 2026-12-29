@@ -286,6 +286,23 @@ static const Platform c64 = {
     c64_start, c64_exit, c64_brk, 0x02, 0, NULL, 0, 0, NULL
 };
 
+/* ---- a plain 6809 machine: 64 KB of RAM and a console byte at FF00h, nothing else. It is the
+ * machine of pkforth's own emulator, tools/m6809sim.c, which calls the program at 0800h with
+ * JSR; the character of a byte written to FF00h is printed. The return stack is the caller's,
+ * down from 0800h; the data stack grows down from F000h, where PAD is. */
+static const char *const m6809_start[] = {
+    "        ldu     #$F000                  ; the data stack",
+    NULL
+};
+
+static const char *const m6809_exit[] = { NULL };
+
+static const Platform m6809 = {
+    "6809", "plain 6809 (16-bit cells): 64 KB RAM, console byte at FF00h (pkforth's tools/m6809sim)",
+    &cpu_6809, NULL, NULL, 0x0800, 0xF000, 0xF100,
+    m6809_start, m6809_exit, NULL, 0x10, 0, NULL, 0, 0, NULL
+};
+
 /* ---- a plain 8086 machine: 1 MB of RAM and a console on I/O port 1, nothing else. It is the
  * machine of pkforth's own emulator, tools/i86sim.c, which loads the program at offset 0100h of
  * a segment and calls it there. The data stack (SI) grows down from F000h, PAD and the TIB are
@@ -422,7 +439,7 @@ static const Platform vx4 = {
     vx_start, vx_exit, vx_brk, 0, 0, "        PST     UA,&H54                 ; the ROM is in bank 0\n        RTN", 0, 256, "fx870p"
 };
 
-const Platform *const platforms[] = { &g850, &z80, &ez80, &ti84ce, &m68k, &ti92p, &lh5801, &pc1500, &m6502, &c64,
+const Platform *const platforms[] = { &g850, &z80, &ez80, &ti84ce, &m68k, &ti92p, &lh5801, &pc1500, &m6502, &c64, &m6809,
                                       &i8086, &dos, &fx890p, &z1gr, &hd61700, &fx870p, &vx4, NULL };
 
 const Platform *platform_find(const char *name)

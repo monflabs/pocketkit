@@ -7,7 +7,7 @@
   - it runs at the processor's own speed, with nothing interpreted at run time;
   - code outside definitions runs on the PC while compiling, so a table or a constant computed there costs the machine nothing ([3.1](03-how-a-program-is-compiled.md#31-compile-time-and-run-time));
   - seeing the whole program at once, it does without the guards that a just-in-time compiler needs.
-- **A compiler for seven processor families.** The Z80, the eZ80, the 68000, Sharp's LH5801, the 6502, the 8086 with the 80186, and Hitachi's HD61700, on seventeen platforms ([chapter 8](08-platforms.md)), each with its processor's cell size: 16 bits, 24 on the eZ80, 32 on the 68000 ([chapter 4](04-runtime-model.md)). The same program compiles for all of them.
+- **A compiler for eight processor families.** The Z80, the eZ80, the 68000, Sharp's LH5801, the 6502, the 6809, the 8086 with the 80186, and Hitachi's HD61700, on eighteen platforms ([chapter 8](08-platforms.md)), each with its processor's cell size: 16 bits, 24 on the eZ80, 32 on the 68000 ([chapter 4](04-runtime-model.md)). The same program compiles for all of them.
 - **An assembler for each of them, built in.** pkforth writes assembly in each processor's own syntax and assembles it itself, so no other tool is needed ([chapter 13](13-the-assembler.md)). A program can hold assembly of its own, between `CODE` and `END-CODE` ([5.b](05b-embedded-assembler.md)).
 - **Standard floating point.** IEEE 754 numbers of 32 bits (the default) or 64, on the data stack or on a float stack of their own, each operation rounded as the standard defines, on every processor ([chapter 6](06-float.md)).
 - **Readable.** Each line of Forth appears as a comment above the code it became ([3.4](03-how-a-program-is-compiled.md#34-reading-the-output)).
@@ -23,7 +23,7 @@
              to IR
 ```
 
-To see it at work, open the [playground](https://monflabs.github.io/pocketkit/playground/): it compiles a program as you type, shows its assembly for the seven plain processors, and runs it, all in the browser.
+To see it at work, open the [playground](https://monflabs.github.io/pocketkit/playground/): it compiles a program as you type, shows its assembly for the eight plain processors, and runs it, all in the browser.
 
 One command does it all: `pkforth --target 6502 prog.fs -o prog.bin` compiles and assembles; `-o prog.asm` stops at the assembly, and `pkforth --target 6502 prog.asm -o prog.bin` assembles one ([chapter 2](02-command-line.md)). The file for the machine depends on the platform: a binary, or the program file its system loads, `.prg`, `.8xp`, `.9xz`, `.com` or `.z1` ([8.1](08-platforms.md#81-what-differs-between-platforms)). [Chapter 3](03-how-a-program-is-compiled.md) follows a program through these stages.
 

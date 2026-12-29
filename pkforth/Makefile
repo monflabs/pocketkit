@@ -1,5 +1,5 @@
-# pkforth (Pocket Forth) - a Forth compiler for the Z80, the eZ80, the 68000, the LH5801, the 6502, the 8086 and
-# the HD61700.
+# pkforth (Pocket Forth) - a Forth compiler for the Z80, the eZ80, the 68000, the LH5801, the 6502, the 6809,
+# the 8086 and the HD61700.
 # Plain C99 + standard library. Without make:
 #   cc -std=c99 -O2 -o tools/embed tools/embed.c
 #   tools/embed src/embedded.c rt/*/*.asm rt/*/targets/*/*.asm rt/*/playground/*.asm lib/*.fs lib/float/*.fs lib/targets/*/*.fs lib/playground/*.fs
@@ -7,7 +7,7 @@
 
 CC      ?= cc
 CFLAGS  ?= -std=c99 -O2 -Wall -Wextra -pedantic
-SRCS    := $(wildcard src/*.c src/front/*.c src/ir/*.c src/analyze/*.c src/gen/*.c src/z80/*.c src/ez80/*.c src/m68k/*.c src/lh5801/*.c src/m6502/*.c src/i86/*.c src/hd61700/*.c src/asm/*.c)
+SRCS    := $(wildcard src/*.c src/front/*.c src/ir/*.c src/analyze/*.c src/gen/*.c src/z80/*.c src/ez80/*.c src/m68k/*.c src/lh5801/*.c src/m6502/*.c src/m6809/*.c src/i86/*.c src/hd61700/*.c src/asm/*.c)
 SRCS    := $(filter-out src/embedded.c,$(SRCS)) src/embedded.c
 HDRS    := $(wildcard src/*.h src/*/*.h)
 # every processor's and machine's runtime modules and preludes; embed groups them by folder
@@ -49,6 +49,9 @@ tools/lh5801sim: tools/lh5801sim.cpp tools/simapi.h tools/ext/mame-lh5801/5801tb
 tools/m6502sim: tools/m6502sim.c tools/simapi.h
 	$(CC) $(CFLAGS) -o $@ $<
 
+tools/m6809sim: tools/m6809sim.c tools/m6809core.h tools/simapi.h
+	$(CC) $(CFLAGS) -o $@ $<
+
 # the plain 8086 (--target 8086)
 tools/i86sim: tools/i86sim.c tools/i86core.h tools/simapi.h
 	$(CC) $(CFLAGS) -o $@ $<
@@ -68,13 +71,13 @@ tools/z1sim: tools/z1sim.c tools/i86core.h
 # the tests (they need Python 3; z88dk, if installed, is the reference of tests/asm_check.py); check.py also runs them without make
 PY ?= python3
 
-test: pkforth tools/z80sim tools/ez80sim tools/m68ksim tools/lh5801sim tools/m6502sim tools/i86sim tools/z1sim tools/hd61700sim tools/vxsim
+test: pkforth tools/z80sim tools/ez80sim tools/m68ksim tools/lh5801sim tools/m6502sim tools/m6809sim tools/i86sim tools/z1sim tools/hd61700sim tools/vxsim
 	$(PY) check.py --quick
 
-check: pkforth tools/z80sim tools/ez80sim tools/m68ksim tools/lh5801sim tools/m6502sim tools/i86sim tools/z1sim tools/hd61700sim tools/vxsim
+check: pkforth tools/z80sim tools/ez80sim tools/m68ksim tools/lh5801sim tools/m6502sim tools/m6809sim tools/i86sim tools/z1sim tools/hd61700sim tools/vxsim
 	$(PY) check.py
 
 clean:
-	rm -f pkforth tools/embed tools/z80sim tools/ez80sim tools/m68ksim tools/lh5801sim tools/m6502sim tools/i86sim tools/z1sim tools/hd61700sim tools/vxsim src/embedded.c src/embedded.c.files
+	rm -f pkforth tools/embed tools/z80sim tools/ez80sim tools/m68ksim tools/lh5801sim tools/m6502sim tools/m6809sim tools/i86sim tools/z1sim tools/hd61700sim tools/vxsim src/embedded.c src/embedded.c.files
 
 .PHONY: check test clean

@@ -19,6 +19,7 @@
     * [4.e 6502](/pkforth/04e-6502)
     * [4.f 8086 and 80186](/pkforth/04f-8086)
     * [4.g HD61700](/pkforth/04g-hd61700)
+    * [4.h 6809](/pkforth/04h-6809)
     * [5. Words](/pkforth/05-words)
     * [5.a Conditional compilation](/pkforth/05a-conditional-compilation)
     * [5.b Embedded assembler](/pkforth/05b-embedded-assembler)
@@ -43,6 +44,7 @@
     * [8.m Casio FX-890P, Z-1, Z-1GR](/pkforth/08m-fx890p)
     * [8.n Plain HD61700](/pkforth/08n-hd61700)
     * [8.o Casio FX-870P, VX-4](/pkforth/08o-fx870p)
+    * [8.p Plain 6809](/pkforth/08p-6809)
   * Inside pkforth
     * [9. Optimisations](/pkforth/09-optimisations)
     * [10. Processor optimisations](/pkforth/10-processor-optimisations)
@@ -53,6 +55,7 @@
     * [10.e 6502](/pkforth/10e-6502)
     * [10.f 8086 and 80186](/pkforth/10f-8086)
     * [10.g HD61700](/pkforth/10g-hd61700)
+    * [10.h 6809](/pkforth/10h-6809)
     * [11. Inside the compiler](/pkforth/11-inside-the-compiler)
     * [12. Testing the compiler](/pkforth/12-testing-the-compiler)
     * [13. The assembler](/pkforth/13-the-assembler)

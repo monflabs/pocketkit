@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.dirname(HERE))
 import build  # noqa: E402
 
 PKFORTH = os.path.join(os.path.dirname(HERE), "pkforth")
-TARGETS = ("z80", "ez80", "m68k", "lh5801", "6502", "8086", "c64", "pc1500")
+TARGETS = ("z80", "ez80", "m68k", "lh5801", "6502", "6809", "8086", "c64", "pc1500")
 ADDR = 53266
 # (body, accesses to ADDR)
 WORDS = [("$D012 C@ $D012 C@", 2), ("5 $D012 C! $D012 C@", 2), ("$D012 C@ V C! $D012 C@", 2),

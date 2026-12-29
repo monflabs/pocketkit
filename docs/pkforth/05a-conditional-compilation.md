@@ -9,7 +9,7 @@ One source can serve several machines, or several float formats, and keep only w
 | <a href="#lbracket-then-rbracket"><code>[THEN]</code></a> | `( -- )` | End an `[IF]`. |
 | <a href="#lbracket-defined-rbracket"><code>[DEFINED]</code></a> | `( "name" -- flag )` | True if the word exists on this target. |
 | <a href="#lbracket-undefined-rbracket"><code>[UNDEFINED]</code></a> | `( "name" -- flag )` | True if the word does not exist on this target. |
-| [`CPU-Z80`](#cpu-flags) … | `( -- flag )` | True for the processor compiled for: `CPU-Z80`, `CPU-EZ80`, `CPU-68000`, `CPU-LH5801`, `CPU-6502`, `CPU-8086`, `CPU-80186`, `CPU-HD61700`. |
+| [`CPU-Z80`](#cpu-flags) … | `( -- flag )` | True for the processor compiled for: `CPU-Z80`, `CPU-EZ80`, `CPU-68000`, `CPU-LH5801`, `CPU-6502`, `CPU-6809`, `CPU-8086`, `CPU-80186`, `CPU-HD61700`. |
 | [`TARGET-G850`](#target-flags) … | `( -- flag )` | True for the platform compiled for: one for each `--target`. |
 | [`/CELL`](#slash-cell) | `( -- n )` | The size of a cell in bytes. |
 | [`BIG-ENDIAN`](#big-endian) | `( -- flag )` | True if cells are stored high byte first. |
@@ -84,7 +84,7 @@ Prints `49`.
 pkforth defines these constants before the prelude, from the command line: the processor and the platform of `--target`, the cell size, the byte order, the floats of `--float`. Each is an ordinary constant, so a program can also test them at run time, which costs nothing either: the test is folded away. A flag is true (−1) or false (0); all of them exist on every target, so a misspelt name is an error rather than a silent false: test them with `[IF]`, not `[DEFINED]`.
 
 <a id="cpu-flags"></a>
-### `CPU-Z80` `CPU-EZ80` `CPU-68000` `CPU-LH5801` `CPU-6502` `CPU-8086` `CPU-80186` `CPU-HD61700` `( -- flag )`
+### `CPU-Z80` `CPU-EZ80` `CPU-68000` `CPU-LH5801` `CPU-6502` `CPU-6809` `CPU-8086` `CPU-80186` `CPU-HD61700` `( -- flag )`
 
 True for the processor that the program is compiled for, false for the others. `CPU-8086` is true for the whole 8086 family, and `CPU-80186` too when the program is compiled for the 80186's level ([4.f](04f-8086.md)). In the evaluator with `--cpu eval24` or `eval32` ([chapter 2](02-command-line.md)), all are false.
 
@@ -96,7 +96,7 @@ Prints `-1 0`.
 <a id="target-flags"></a>
 ### `TARGET-G850` … `( -- flag )`
 
-True for the platform of `--target`, false for the others: `TARGET-G850`, `TARGET-Z80`, `TARGET-EZ80`, `TARGET-TI84CE`, `TARGET-M68K`, `TARGET-TI92P`, `TARGET-LH5801`, `TARGET-PC1500`, `TARGET-6502`, `TARGET-C64`, `TARGET-8086`, `TARGET-DOS`, `TARGET-FX890P`, `TARGET-Z1GR`, `TARGET-HD61700`, `TARGET-FX870P`, `TARGET-VX4`, one for each platform of [chapter 8](08-platforms.md), its `--target` name in capitals.
+True for the platform of `--target`, false for the others: `TARGET-G850`, `TARGET-Z80`, `TARGET-EZ80`, `TARGET-TI84CE`, `TARGET-M68K`, `TARGET-TI92P`, `TARGET-LH5801`, `TARGET-PC1500`, `TARGET-6502`, `TARGET-C64`, `TARGET-6809`, `TARGET-8086`, `TARGET-DOS`, `TARGET-FX890P`, `TARGET-Z1GR`, `TARGET-HD61700`, `TARGET-FX870P`, `TARGET-VX4`, one for each platform of [chapter 8](08-platforms.md), its `--target` name in capitals.
 
 ```forth
 : MAIN  TARGET-Z80 . TARGET-G850 . ;
@@ -106,7 +106,7 @@ Prints `-1 0`.
 <a id="slash-cell"></a>
 ### `/CELL` `( -- n )`
 
-The size of a cell in bytes: 2 on the Z80, the LH5801, the 6502, the 8086 and the HD61700, 3 on the eZ80, 4 on the 68000. The same as `1 CELLS`.
+The size of a cell in bytes: 2 on the Z80, the LH5801, the 6502, the 6809, the 8086 and the HD61700, 3 on the eZ80, 4 on the 68000. The same as `1 CELLS`.
 
 ```forth
 : MAIN  /CELL . ;
@@ -116,7 +116,7 @@ Prints `2`.
 <a id="big-endian"></a>
 ### `BIG-ENDIAN` `( -- flag )`
 
-True if a cell is stored high byte first in memory (the 68000 and the LH5801), false if low byte first (the Z80, the eZ80, the 6502, the 8086, the HD61700). It tells which address `C@` must read for a cell's low byte.
+True if a cell is stored high byte first in memory (the 68000, the LH5801 and the 6809), false if low byte first (the Z80, the eZ80, the 6502, the 8086, the HD61700). It tells which address `C@` must read for a cell's low byte.
 
 ```forth
 : MAIN  BIG-ENDIAN . ;

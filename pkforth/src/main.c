@@ -339,7 +339,7 @@ int main(int argc, char **argv)
     {   /* the constants that say what the program is compiled for, for [IF] (05-words.md) */
         static const struct { const char *name, *cpu; } cpu_flags[] = {
             { "CPU-Z80", "z80" }, { "CPU-EZ80", "ez80" }, { "CPU-68000", "m68k" },
-            { "CPU-LH5801", "lh5801" }, { "CPU-6502", "6502" }, { "CPU-8086", "8086" },
+            { "CPU-LH5801", "lh5801" }, { "CPU-6502", "6502" }, { "CPU-6809", "6809" }, { "CPU-8086", "8086" },
             { "CPU-HD61700", "hd61700" }, { NULL, NULL } };
         Buf b = { 0 };
         int major = 0, minor = 0;

@@ -18,6 +18,7 @@ extern const Target target_ez80;
 extern const Target target_m68k;
 extern const Target target_lh5801;
 extern const Target target_6502;
+extern const Target target_6809;
 extern const Target target_8086;
 extern const Target target_hd61700;
 

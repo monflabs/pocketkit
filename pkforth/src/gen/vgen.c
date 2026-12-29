@@ -228,10 +228,15 @@ static void choose_layout(Gen *g, int L)
         }
         if (want > 2) k = want;
     }
+    if (g->lay_want && g->lay_want[L]) k = g->lay_want[L] == LAY_NONE ? 0 : g->lay_want[L] == LAY_SWAPPED ? 2 : 1;
     if (g->ll.late[L] && g->late_k && g->late_k[L] && k > g->late_k[L] - 1) k = g->late_k[L] - 1;
     g->lay[L].set = 1;
     g->lay[L].k = k;
     layout_regs(g, &g->lay[L], OPS->free_layouts == 1 && !g->dead && !g->ll.loop[L] && !g->ll.one[L] && !g->ll.zero[L] && !g->ll.force1[L]);
+    if (g->lay_want && g->lay_want[L] >= LAY_TOS2 && k) {
+        g->lay[L].r[0] = OPS->second;
+        if (k > 1) g->lay[L].r[1] = OPS->tos;
+    }
 }
 
 void vg_to_label(Gen *g, int L)
@@ -257,7 +262,7 @@ static void adopt_label(Gen *g, int L)
     int d;
     if (y->exact) { nvs = y->n; memcpy(vs, y->items, sizeof vs); return; }
     if (!y->set) {
-        if (g->ll.late[L]) choose_layout(g, L);
+        if (g->ll.late[L] || (g->lay_want && g->lay_want[L])) choose_layout(g, L);
         else { y->set = y->k = 1; y->r[0] = OPS->tos; }
     }
     nvs = 0;
@@ -378,7 +383,7 @@ static void spill_early(Gen *g, Def *d, int i)
     if (j == d->code.n) return;
     if (d->code.a[j].op != I_CALL && d->code.a[j].op != I_EXIT && !(d->code.a[j].op == I_PRIM && d->code.a[j].a == P_TWOFETCH && !OPS->own_2fetch)) return;
     if (nvs && top(0)->kind == IT_COND) return;
-    if (!vg_fill(g, n)) return;
+    if (OPS->mem_operands ? nvs < n : !vg_fill(g, n)) return;
     while (nvs > n) vg_spill_bottom(g);
 }
 

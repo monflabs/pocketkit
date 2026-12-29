@@ -4,7 +4,7 @@ The `pocket` command is the way to use pkforth. It needs only Node.js 18 or late
 
 `pocket`'s projects are for the PC-G850V(S), and this chapter is about that platform. For another platform, `pocket pkforth -- --target NAME prog.fs -o FILE` compiles a program with the same pkforth ([chapter 2](02-command-line.md)); [chapter 8](08-platforms.md) has the `--target` names and how each platform loads, runs and tests a program.
 
-To try pkforth without installing anything, use the [playground](https://monflabs.github.io/pocketkit/playground/), in the browser: it is for the seven plain processors, with 25 programs to start from.
+To try pkforth without installing anything, use the [playground](https://monflabs.github.io/pocketkit/playground/), in the browser: it is for the eight plain processors, with 25 programs to start from.
 
 ## 1.1 A project
 

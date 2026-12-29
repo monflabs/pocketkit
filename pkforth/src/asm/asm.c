@@ -1,6 +1,6 @@
 /* asm.c - the assembler's engine (see asm.h): lines, labels, symbols, expressions, the
  * directives of each dialect, passes, the bytes, the listing. The processors are in
- * z80asm.c, m68kasm.c, lh5801asm.c, m6502asm.c and i86asm.c. */
+ * z80asm.c, m68kasm.c, lh5801asm.c, m6502asm.c, m6809asm.c, i86asm.c and hd61700asm.c. */
 #include "asm.h"
 #include <ctype.h>
 #include <stdarg.h>
@@ -47,6 +47,7 @@ struct Asm {
     unsigned long data_align, text_end;
     long long data_vstart;      /* -1: the data's addresses follow the code's */
     unsigned long stmt_pc;
+    int page;                   /* the 6809's direct page: SETDP */
     int msfirst;                /* TASM's .MSFIRST: .WORD high byte first */
     VEC(unsigned long) relocs;
     int unmovable;
@@ -187,6 +188,7 @@ const AsmCpu *asm_cpu_for(const char *cpu)
     if (!strcmp(cpu, "z80")) return &asm_cpu_z80;
     if (!strcmp(cpu, "ez80")) return &asm_cpu_ez80;
     if (!strcmp(cpu, "6502")) return &asm_cpu_6502;
+    if (!strcmp(cpu, "6809")) return &asm_cpu_6809;
     if (!strcmp(cpu, "8086")) return &asm_cpu_8086;
     if (!strcmp(cpu, "80186")) return &asm_cpu_80186;
     if (!strcmp(cpu, "hd61700")) return &asm_cpu_hd61700;
@@ -593,6 +595,9 @@ static void section(Asm *a, const char *ops)
     a->cur = a->data_at;
 }
 
+int asm_page(Asm *a) { return a->page; }
+void asm_set_page(Asm *a, int page) { a->page = page; }
+
 int asm_stmt(Asm *a) { return a->stmt; }
 int asm_flag_at(Asm *a, int stmt) { return stmt < a->flags.n ? a->flags.a[stmt] : 0; }
 int asm_flag(Asm *a) { return asm_flag_at(a, a->stmt); }
@@ -727,6 +732,12 @@ static int directive(Asm *a, const char *mn, const char *ops)
         if (!strcmp(mn, "DW")) { data(a, ops, 2, 0); return 1; }
         if (!strcmp(mn, "SECTION") || !strcmp(mn, "SEGMENT")) { section(a, ops); return 1; }
         return 0;                                           /* RESB, BITS, CPU: i86asm.c */
+    }
+    if (!strcmp(a->cpu->name, "6809")) {
+        if (!strcmp(mn, "FCB") || !strcmp(mn, "FCC")) { data(a, ops, 1, 1); return 1; }
+        if (!strcmp(mn, "FDB")) { data(a, ops, 2, 0); return 1; }
+        if (!strcmp(mn, "RMB")) { reserve(a, ops, 1); return 1; }
+        return 0;                                           /* SETDP: m6809asm.c */
     }
     if (d == DIALECT_MOTOROLA) {
         if (!strcmp(mn, "DC.B")) { data(a, ops, 1, 1); return 1; }
@@ -865,6 +876,7 @@ static void run_pass(Asm *a, char **lines, int nlines, Buf *list)
     a->stmt = 0;
     a->stop = 0;
     a->msfirst = 0;
+    a->page = 0;
     a->changed = 0;
     for (i = 0; i < nlines && !a->stop; i++) {
         char *buf = xstrdup(lines[i]), *s = buf, *part;

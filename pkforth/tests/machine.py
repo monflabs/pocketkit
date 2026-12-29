@@ -298,6 +298,27 @@ class C64Sim(M6502Sim):
         return pkasm(asm, self.target, ".prg")
 
 
+class M6809Sim(Z80Sim):
+    """pkforth's plain 6809 machine: 64 KB of RAM, a console byte at FF00h (tools/m6809sim.c).
+    16-bit cells, high byte first; time in the 6809's cycles. It checks that a program gives the
+    return stack back as it found it."""
+    name = "m6809sim"
+    target = "6809"
+    cpu = "6809"
+    big_endian = True
+    pad = 0xF000
+    max_bin = 0xE000            # 0800h up to the data stack, which grows down from F000h
+
+    def __init__(self):
+        build.ensure_m6809sim()
+
+    def sim(self):
+        return build.M6809SIM
+
+    def assemble(self, asm):
+        return pkasm(asm, self.target)
+
+
 class I86Sim(Z80Sim):
     """pkforth's plain 8086 machine: 1 MB of RAM, console on port 1 (tools/i86sim.c), which stops
     at an instruction the processor does not have. 16-bit cells, low byte first; time in the
@@ -554,7 +575,7 @@ class VX40KSim(FX870PSim):
     max_bin = top - 0x1CD0 - 256
 
 
-MACHINES = {"z80": Z80Sim, "ez80": EZ80Sim, "ti84ce": TI84CESim, "m68k": M68kSim, "ti92p": TI92PSim, "lh5801": LH5801Sim, "pc1500": PC1500Sim, "6502": M6502Sim, "c64": C64Sim,
+MACHINES = {"z80": Z80Sim, "ez80": EZ80Sim, "ti84ce": TI84CESim, "m68k": M68kSim, "ti92p": TI92PSim, "lh5801": LH5801Sim, "pc1500": PC1500Sim, "6502": M6502Sim, "c64": C64Sim, "6809": M6809Sim,
             "8086": I86Sim, "8086-small": I86SmallSim, "80186": I186Sim, "80186-small": I186SmallSim, "dos": DosSim,
             "hd61700": HD61700Sim,
             "fx890p": FX890PSim, "z1gr": Z1GRSim,
@@ -575,7 +596,7 @@ class Evaluator(Machine):
     code: no memory dumps, sizes, screen or ports."""
     target = "z80"              # the platform whose prelude is compiled
     evaluates = True
-    CPUS = {"z80": (16, False), "ez80": (24, False), "m68k": (32, True), "lh5801": (16, True), "6502": (16, False), "8086": (16, False), "80186": (16, False), "hd61700": (16, False), "eval24": (24, False), "eval32": (32, True)}   # src/cpu.c
+    CPUS = {"z80": (16, False), "ez80": (24, False), "m68k": (32, True), "lh5801": (16, True), "6502": (16, False), "6809": (16, True), "8086": (16, False), "80186": (16, False), "hd61700": (16, False), "eval24": (24, False), "eval32": (32, True)}   # src/cpu.c
 
     def __init__(self, cpu="eval32"):
         if cpu not in self.CPUS:

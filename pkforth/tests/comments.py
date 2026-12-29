@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(HERE))
 import build  # noqa: E402
 
 PKFORTH = os.path.join(os.path.dirname(HERE), "pkforth")
-TARGETS = ("z80", "ez80", "m68k", "lh5801", "6502", "8086", "hd61700", "g850", "c64")
+TARGETS = ("z80", "ez80", "m68k", "lh5801", "6502", "6809", "8086", "hd61700", "g850", "c64")
 SQUARES = """: SQUARE ( n -- n*n ) DUP * ;
 : SUM ( a b -- n ) SQUARE SWAP SQUARE + ;
 : NOTHING ;
