@@ -32,6 +32,9 @@
   --hl-number: oklch(0.45 0.15 330);
   --hl-register: oklch(0.43 0.09 210);
   --hl-meta: oklch(0.47 0.09 85);
+  /* what a search finds, and the one it is at */
+  --match: oklch(0.93 0.09 95);
+  --match-current: oklch(0.86 0.14 85);
   color-scheme: light;
   --code-size: 13px;
 }
@@ -65,6 +68,8 @@
   --hl-number: oklch(0.78 0.11 330);
   --hl-register: oklch(0.8 0.08 215);
   --hl-meta: oklch(0.8 0.09 90);
+  --match: oklch(0.35 0.05 95);
+  --match-current: oklch(0.42 0.09 85);
   color-scheme: dark;
 }
 
