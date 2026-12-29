@@ -12,6 +12,8 @@
 #include "target.h"
 #include "cpu.h"
 
+#define START_FRAMES "; frames"
+
 typedef struct Platform {
     const char *name;               /* --target NAME */
     const char *desc;               /* one line for --target help */
@@ -22,7 +24,8 @@ typedef struct Platform {
     int org;                        /* default load address */
     int pad, tib;                   /* addresses of PAD and TIB; 0: in the program, as the runtime's
                                        rt_pad and rt_tib (a machine that loads programs anywhere) */
-    const char *const *start;       /* asm lines: SP = top of the data stack (the caller's SP is saved) */
+    const char *const *start;       /* asm lines: SP = top of the data stack (the caller's SP is saved); after a
+                                      START_FRAMES, those that only a program with recursive words needs */
     const char *const *exit;        /* asm lines before returning to the caller (its SP is back) */
     const char *const *brk;         /* asm lines: the BREAK test, calling rt_break when pressed;
                                        NULL: no BREAK key (as --no-break) */

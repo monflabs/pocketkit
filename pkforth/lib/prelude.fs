@@ -10,8 +10,9 @@
 : HEX 16 BASE ! ;
 
 \ pictured numeric output in a buffer of its own: 40 bytes, more over 16-bit cells (2 x bits + 2)
-0 VALUE HP
+\ (HP follows the buffer: the address of the buffer's end is HP's, and keeps no other data)
 1 CELLS 16 * 2 + 40 MAX CONSTANT (HOLD-SIZE)  CREATE HOLD-AREA (HOLD-SIZE) ALLOT
+0 VALUE HP
 : <# [ HOLD-AREA (HOLD-SIZE) + ] LITERAL TO HP ;
 : HOLD HP 1- DUP TO HP C! ;
 : HOLDS BEGIN DUP WHILE 1- 2DUP + C@ HOLD REPEAT 2DROP ;
@@ -22,11 +23,18 @@
 
 : SPACES DUP 0< IF DROP EXIT THEN 0 ?DO SPACE LOOP ;
 : D.R -ROT TUCK DABS <# #S ROT SIGN #> ROT OVER - SPACES TYPE ;
-: D. 0 D.R SPACE ;
+: D. TUCK DABS <# #S ROT SIGN #> TYPE SPACE ;
 : U.R 0 SWAP D.R ;
-: U. 0 D. ;
 : .R SWAP S>D ROT D.R ;
-: . S>D D. ;
+\ (.) ( n u -- ) print u, after a minus if n is negative, and a space. For a single number, one
+\ division gives a digit (two in #); the text is made in the same buffer, from its end down.
+: (.)
+  [ HOLD-AREA (HOLD-SIZE) + 1- ] LITERAL BL OVER C! SWAP                      ( n addr u )
+  BEGIN 0 BASE @ UM/MOD SWAP DUP 9 > IF 7 + THEN '0' + ROT 1- TUCK C! SWAP DUP 0= UNTIL DROP
+  SWAP 0< IF 1- '-' OVER C! THEN
+  [ HOLD-AREA (HOLD-SIZE) + ] LITERAL OVER - TYPE ;
+: U. 0 SWAP (.) ;
+: . DUP ABS (.) ;
 : ? @ . ;
 
 \ >DIGIT ( char -- n ) the value of a digit of BASE, or -1

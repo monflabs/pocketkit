@@ -595,9 +595,9 @@ static int h_generate(Program *p, Analysis *an, Buf *out)
     buf_puts(&head, "        PRE     IX,rt_ss0\n");
     buf_puts(&head, "        STW     $0,(IX+$31)\n");
     for (l = p->plat->start; *l; l++) buf_printf(&head, "%s\n", *l);
-    buf_puts(&head, "        GRE     US,$0                   ; the empty data stack\n");
-    buf_puts(&head, "        PRE     IX,rt_sp0\n");
-    buf_puts(&head, "        STW     $0,(IX+$31)\n");
+    if (gen_names(&g.b, "rt_sp0")) buf_puts(&head, "        GRE     US,$0                   ; the empty data stack\n"
+                                                    "        PRE     IX,rt_sp0\n"
+                                                    "        STW     $0,(IX+$31)\n");
     buf_puts(&head, "        XRW     $0,$0                   ; the cell under it, in $0\n");
     buf_printf(&head, "        CAL     %s\n", gen_word_label(&g.b, p->entry));
     buf_puts(&head, "rt_exit:\n");
@@ -605,7 +605,7 @@ static int h_generate(Program *p, Analysis *an, Buf *out)
     buf_puts(&head, "        PRE     IX,rt_ss0\n        LDW     $0,(IX+$31)\n        PRE     SS,$0\n");
     buf_printf(&head, "%s\n", p->plat->ret ? p->plat->ret : "        RTN");
     buf_puts(&head, "rt_ss0: DW      0\n");
-    buf_puts(&head, "rt_sp0: DW      0\n");
+    if (gen_names(&g.b, "rt_sp0")) buf_puts(&head, "rt_sp0: DW      0\n");
 
     buf_puts(out, head.s);
     buf_puts(out, g.b.o.s ? g.b.o.s : "");

@@ -130,10 +130,10 @@ The benchmarks of [12](12-testing-the-compiler.md) (`python3 pkforth/tests/bench
 
 | Benchmark | Z80 | eZ80 | 68000 | LH5801 | 6502 | 8086 | HD61700 |
 |---|---|---|---|---|---|---|---|
-| `fib` | 2,178,183 (73 bytes) | 1,138,336 (108) | 2,123,416 (102) | 4,268,690 (128) | 2,046,786 (178) | 1,893,567 (96) | 3,874,689 (94) |
-| `nqueens` | 1,187,717 (245) | 639,135 (371) | 901,900 (320) | 2,091,450 (433) | 751,023 (508) | 680,852 (239) | 1,574,909 (301) |
-| `sieve` | 3,237,980 (8,339) | 1,345,020 (8,414) | 1,797,994 (8,352) | 6,383,838 (8,523) | 1,679,443 (8,539) | 1,309,780 (8,348) | 3,556,638 (8,383) |
-| `bubble` | 12,969,421 (965) | 4,747,563 (1,305) | 5,034,920 (1,476) | 25,565,074 (1,421) | 6,339,321 (1,321) | 5,178,953 (800) | 11,557,048 (957) |
+| `fib` | 2,178,183 (67 bytes) | 1,138,336 (100) | 2,123,416 (92) | 4,268,690 (118) | 2,046,786 (166) | 1,893,567 (90) | 3,874,689 (84) |
+| `nqueens` | 1,187,717 (239) | 639,135 (363) | 901,900 (310) | 2,091,450 (423) | 751,023 (496) | 680,852 (233) | 1,574,909 (291) |
+| `sieve` | 3,237,980 (8,333) | 1,345,020 (8,406) | 1,797,994 (8,342) | 6,383,838 (8,513) | 1,679,444 (8,527) | 1,309,780 (8,342) | 3,556,638 (8,373) |
+| `bubble` | 12,969,421 (959) | 4,747,563 (1,297) | 5,034,920 (1,466) | 25,564,914 (1,411) | 6,340,147 (1,309) | 5,178,953 (794) | 11,557,048 (947) |
 
 The cycles of different processors do not compare as times: each machine's clock decides that (the Z80 of the PC-G850VS runs at 8 MHz, the eZ80 of the TI-84 Plus CE at 48 MHz). They compare the code: the eZ80 takes 46 % (`nqueens`) to 63 % (`bubble`) fewer cycles than the Z80, the 68000 from 3 % (`fib`) to 61 % (`bubble`) fewer, the LH5801, which computes a byte at a time through A, about twice as many, the 6502, a byte at a time too but on registers in its zero page, from 6 % (`fib`) to 51 % (`bubble`) fewer, and the 8086, with 16-bit operations and rich addresses, 13 % (`fib`) to 60 % (`sieve` and `bubble`) fewer. The HD61700 takes from 11 % fewer (`bubble`) to 78 % more (`fib`).
 

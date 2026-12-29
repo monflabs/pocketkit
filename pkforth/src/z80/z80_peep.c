@@ -159,6 +159,61 @@ void push_in_body(Lines *ls)
     }
 }
 
+/* Sequences that become shorter ones; "$1" and "$2" stand for any operand. The new lines are never
+ * more than the old. A pattern ends where its registers hold the same values as before it. */
+static const struct { const char *from[12], *to[8]; } shuffles[] = {
+    { { "push    hl", "ld      hl, $1", "ex      de, hl", "pop     hl" }, { "ld      de, $1" } },
+    { { "push    hl", "ld      hl, $1", "ld      de, $2", "pop     bc" },
+      { "ld      b, h", "ld      c, l", "ld      hl, $1", "ld      de, $2" } },
+    { { "push    hl", "ld      h, b", "ld      l, c", "pop     de" }, { "ex      de, hl", "ld      h, b", "ld      l, c" } },
+    { { "ex      de, hl", "ld      h, b", "ld      l, c", "ex      de, hl" }, { "ld      d, b", "ld      e, c" } },
+    /* END addr - , then addr in DE and the difference in BC (for TYPE) */
+    { { "ld      d, h", "ld      e, l", "ld      b, h", "ld      c, l", "ld      hl, $1", "or      a", "sbc     hl, de",
+        "ld      d, b", "ld      e, c", "ld      b, h", "ld      c, l" },
+      { "ld      d, h", "ld      e, l", "ld      hl, $1", "or      a", "sbc     hl, de", "ld      b, h", "ld      c, l" } },
+};
+
+/* the code from line i is the pattern p: the lines in at[] and the operands in arg[] */
+static int shuffle_at(Lines *ls, int i, const char *const *p, int *at, char arg[2][100])
+{
+    int k;
+    for (k = 0; p[k]; k++) {
+        const char *op, *v = strchr(p[k], '$');
+        if (i < 0 || !line_is_code(ls->a[i])) return 0;
+        op = line_op(ls->a[i]);
+        if (!v) { if (strcmp(op, p[k])) return 0; }
+        else {
+            size_t n = (size_t)(v - p[k]);
+            if (strncmp(op, p[k], n) || strlen(op + n) >= 100) return 0;
+            memcpy(arg[v[1] - '1'], op + n, strlen(op + n) + 1);
+        }
+        at[k] = i;
+        i = lines_next_code(ls, i);
+    }
+    return k;
+}
+
+static int use_shuffles(Lines *ls, int i)
+{
+    size_t s;
+    for (s = 0; s < sizeof shuffles / sizeof *shuffles; s++) {
+        int at[12], k, n;
+        char arg[2][100];
+        if (!(n = shuffle_at(ls, i, shuffles[s].from, at, arg))) continue;
+        for (k = 0; k < n; k++) {
+            const char *to = k < 8 ? shuffles[s].to[k] : NULL, *v;
+            char line[140];
+            if (!to) { for (; k < n; k++) line_kill(ls, at[k]); break; }
+            v = strchr(to, '$');
+            if (v) snprintf(line, sizeof line, "        %.*s%s", (int)(v - to), to, arg[v[1] - '1']);
+            else snprintf(line, sizeof line, "        %s", to);
+            lines_set(ls, at[k], line);
+        }
+        return 1;
+    }
+    return 0;
+}
+
 void peephole_asm(Lines *ls)
 {
     int changed = 1, i, pass = 0;
@@ -168,6 +223,7 @@ void peephole_asm(Lines *ls)
             const char *a, *b;
             int j;
             if (!line_is_code(ls->a[i])) continue;
+            if (use_shuffles(ls, i)) changed = 1;
             j = lines_next_code(ls, i);
             if (j < 0) break;
             a = line_op(ls->a[i]);

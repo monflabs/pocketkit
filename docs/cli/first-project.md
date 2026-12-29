@@ -163,8 +163,8 @@ ok    src/main.fs
   |                        |
   |                        |
   +------------------------+
-  call 0100: returned states=1462476 AF=0101 BC=0000 DE=7E00 HL=7DFF IX=0113 IY=0000 SP=7FF4 PC=0000 bank=01 Cy=1 Z=0 iff=0 irq=00/0F
-  2164 bytes, 1462476 T-states (0.183 s at 8 MHz)
+  call 0100: returned states=1452882 AF=0040 BC=0000 DE=7E00 HL=7DFF IX=010F IY=0000 SP=7FF4 PC=0000 bank=01 Cy=0 Z=1 iff=0 irq=00/0F
+  2020 bytes, 1452882 T-states (0.182 s at 8 MHz)
 1/1 passed on rt850
 ```
 
@@ -230,8 +230,8 @@ ok    src/main.fs
   |                        |
   |                        |
   +------------------------+
-  call 0100: returned states=1492763 AF=0101 BC=0000 DE=7E00 HL=7DFF IX=0113 IY=0000 SP=7FF4 PC=0000 bank=01 Cy=1 Z=0 iff=0 irq=00/0F
-  2216 bytes, 1492763 T-states (0.187 s at 8 MHz)
+  call 0100: returned states=1476515 AF=0040 BC=0000 DE=7E00 HL=7DFF IX=010F IY=0000 SP=7FF4 PC=0000 bank=01 Cy=0 Z=1 iff=0 irq=00/0F
+  2060 bytes, 1476515 T-states (0.185 s at 8 MHz)
 1/1 passed on rt850
 ```
 
@@ -246,7 +246,7 @@ pocket run
 ```
 
 ```text
-main: 2216 bytes at 0100h-09A7h, in a PC-G850VS with MON USER3FFF done.
+main: 2060 bytes at 0100h-090Bh, in a PC-G850VS with MON USER3FFF done.
 In g800:
   1. If it asks MEMORY CLEAR O.K.? (Y/N), press N: Y erases the program.
   2. Type MON and RETURN, then G100 and RETURN.
@@ -271,16 +271,16 @@ pocket build
 ```
 
 ```text
-main: 2216 bytes, 0100h-09A7h
+main: 2060 bytes, 0100h-090Bh
 wrote build/main.bin, build/main.hex, build/main.txt, build/main.asm
-on the machine: MON, then USER0BFF (or larger), then load, then G100
+on the machine: MON, then USER0AFF (or larger), then load, then G100
 (this includes 386 bytes for pkforth's stacks; a program that uses files, CIRCLE or PAINT also needs BASIC's free memory above the USER area)
 ```
 
-The program goes at 0100h in the machine's RAM, in the **USER area**, which the monitor's `USER` command reserves. `USER0BFF` reserves 0100h to 0BFFh: the 2216 bytes of the program, plus the stacks the Forth program uses.
+The program goes at 0100h in the machine's RAM, in the **USER area**, which the monitor's `USER` command reserves. `USER0AFF` reserves 0100h to 0AFFh: the 2060 bytes of the program, plus the stacks the Forth program uses.
 
 - `build/main.hex` is the program in Intel HEX, the format the machine receives over serial.
-- `build/main.txt` is the same bytes as a listing to type in by hand, with checksums. At 2216 bytes that is a lot of typing: use a cable.
+- `build/main.txt` is the same bytes as a listing to type in by hand, with checksums. At 2060 bytes that is a lot of typing: use a cable.
 - `build/main.asm` is the Z80 assembly pkforth wrote, if you are curious.
 
 ### The cable
@@ -303,7 +303,7 @@ The adapter is usually named `/dev/cu.usbserial-…` on a Mac, `/dev/ttyUSB0` on
 
 1. Check the serial settings: in TEXT mode, press `S` (SIO), then `F` (Format). The defaults are what `pocket` sends: 1200 baud, 8 data bits, no parity, 1 stop bit, flow RS/CS.
 2. In BASIC, type `MON` and RETURN.
-3. Type `USER0BFF` and RETURN. The machine answers `FREE:0100-0BFF`.
+3. Type `USER0AFF` and RETURN. The machine answers `FREE:0100-0AFF`.
 4. Type `R` and RETURN. The machine waits for the program.
 
 ### On the computer: send it
@@ -432,7 +432,7 @@ pocket build mandel
 ```
 
 ```text
-mandel: 2534 bytes, 0100h-0AE5h
+mandel: 2478 bytes, 0100h-0AADh
 wrote build/mandel.bin, build/mandel.hex, build/mandel.txt, build/mandel.asm
 on the machine: MON, then USER0CFF (or larger), then load, then G100
 (this includes 386 bytes for pkforth's stacks; a program that uses files, CIRCLE or PAINT also needs BASIC's free memory above the USER area)

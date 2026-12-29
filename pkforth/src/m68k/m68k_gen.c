@@ -710,6 +710,7 @@ static void choose_rregs(M *m, Def *d)
             if ((y->op == I_RPOP || y->op == I_RFETCH) && y->a == x->a) end = j;
         }
         if (end < 0 || (d->rsplit && j < d->code.n)) continue;
+        if (!held_alone(d, i, end)) continue;
         end = held_to(d, i, end);
         for (j = i + 1; j < end; j++) {
             Ir *y = &d->code.a[j];
@@ -870,7 +871,7 @@ static int m68k_generate(Program *p, Analysis *an, Buf *out)
     buf_puts(&head, "forth_start:\n");
     buf_puts(&head, "        move.l  sp,rt_bsp               ; the caller's stack\n");
     for (l = p->plat->start; *l; l++) buf_printf(&head, "%s\n", *l);
-    buf_puts(&head, "        move.l  a6,rt_sp0               ; the empty data stack\n");
+    if (gen_names(&m.b, "rt_sp0")) buf_puts(&head, "        move.l  a6,rt_sp0               ; the empty data stack\n");
     buf_puts(&head, "        moveq   #0,d7                   ; the cell under it, in D7\n");
     buf_printf(&head, "        jsr     %s\n", gen_word_label(&m.b, p->entry));
     buf_puts(&head, "rt_exit:\n");
@@ -878,7 +879,7 @@ static int m68k_generate(Program *p, Analysis *an, Buf *out)
     for (l = p->plat->exit; *l; l++) buf_printf(&head, "%s\n", *l);
     buf_puts(&head, "        rts\n");
     buf_puts(&head, "rt_bsp: dc.l    0\n");
-    buf_puts(&head, "rt_sp0: dc.l    0\n");
+    if (gen_names(&m.b, "rt_sp0")) buf_puts(&head, "rt_sp0: dc.l    0\n");
 
     buf_puts(out, head.s);
     buf_puts(out, m.b.o.s ? m.b.o.s : "");

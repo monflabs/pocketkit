@@ -1,12 +1,15 @@
 /* opt.c - target-independent IR optimisation.
  *
  *   - inlining of small words (estimated size <= inline_limit bytes) and of words called
- *     only once, when they are not recursive;
+ *     only once, when they are not recursive (a word with loops or >R stays out of a
+ *     recursive one, when the processor's frames are slow);
  *   - constant folding of literal operands (numbers, and address + number);
  *   - IR peepholes (SWAP DROP -> NIP, DUP DROP -> nothing, LIT 0 + -> nothing, ...);
  *   - merging of consecutive additions of constants (1+ 1+ -> LIT 2 +);
  *   - floating-point words on literal floats, computed as the machine does (fmath.c: IEEE
  *     754 single precision), unless they would throw (F>D);
+ *   - BASE @ is 10 when nothing in the program can change BASE, and then the digits of a
+ *     number are never letters (the remainder of a division by 10 is at most 9);
  *   - pure calls with literal inputs run at compile time (3 CUBE -> LIT 27);
  *   - static branches, unreachable code after BRANCH/EXIT, unused labels, jumps to the
  *     next instruction.
@@ -87,6 +90,7 @@ static int can_inline(Word *callee, Word *caller, int limit)
         for (i = 0; i < d->code.n; i++)
             if (d->code.a[i].op == I_CALL && d->code.a[i].w->kind == W_CODE && d->code.a[i].w->code_labels) return 0;
     }
+    if (cpu->slow_frames && caller->recursive && (d->nloops || d->nslots)) return 0;
     if (def_cost(d) <= limit) return 1;
     if (callee->ncalls == 1 && !callee->xt_taken && def_cost(d) <= 400) return 1;
     return 0;
@@ -411,6 +415,11 @@ static int peephole(Def *d)
         /* DUP + -> 2*,  LIT 2 * -> 2*  (the back end turns small constant additions into inc/dec) */
         if (is_prim(a, P_DUP) && is_prim(b, P_PLUS)) { a->a = P_TWOSTAR; nop(b); changed = 1; continue; }
         if (is_num(a) && is_prim(b, P_STAR) && num(a) == 2) { a->op = I_PRIM; a->a = P_TWOSTAR; nop(b); changed = 1; continue; }
+        /* LIT n UM/MOD SWAP DUP LIT k >: false when k >= n - 1, as the remainder is below n */
+        if (is_num(a) && num(a) > 0 && is_prim(b, P_UMSLMOD) && i + 5 < d->code.n && is_prim(a + 2, P_SWAP)
+            && is_prim(a + 3, P_DUP) && is_num(a + 4) && is_prim(a + 5, P_GT) && num(a + 4) >= num(a) - 1) {
+            nop(a + 3); a[4].v.n = 0; nop(a + 5); changed = 1; continue;
+        }
         /* static branches */
         if (is_num(a) && b->op == I_0BRANCH) {
             if (num(a)) { nop(a); nop(b); }
@@ -659,11 +668,45 @@ static int fold_calls(Def *d)
     return changed;
 }
 
+/* ---------------------------------------------------------------- BASE */
+
+static int is_base(Value v) { return v.sym && v.sym->kind == SYM_RT && !strcmp(v.sym->name, "rt_base"); }
+
+/* BASE is 10 when the program starts. When its code only reads it (BASE @), and its address is
+ * nowhere else (a literal, the data, a CODE block), it is always 10. */
+static void fold_base(Program *p, Analysis *a)
+{
+    int i, j;
+    for (i = 0; i < p->codes.n; i++) if (strstr(p->codes.a[i]->code, "rt_base")) return;
+    for (i = 0; i < p->dsize; i++) if (p->dreloc[i] && p->dreloc[i]->kind == SYM_RT) return;
+    for (i = 0; i < a->code.n; i++) {
+        Def *d = a->code.a[i]->def;
+        for (j = 0; j < d->code.n; j++) {
+            Ir *x = &d->code.a[j];
+            if ((x->op == I_LIT || x->op == I_SLIT) && is_base(x->v)) return;
+            if (is_prim(x, P_BASE) && !(j + 1 < d->code.n && is_prim(x + 1, P_FETCH))) return;
+        }
+    }
+    for (i = 0; i < a->code.n; i++) {
+        Def *d = a->code.a[i]->def;
+        for (j = 0; j < d->code.n; j++) {
+            Ir *x = &d->code.a[j];
+            if (!is_prim(x, P_BASE)) continue;
+            memset(&x->v, 0, sizeof x->v);
+            x->op = I_LIT;
+            x->v.n = 10;
+            x->w = NULL;
+            nop(x + 1);
+        }
+    }
+}
+
 /* ---------------------------------------------------------------- driver */
 
 void optimize(Program *p, Analysis *a, int inline_limit)
 {
     int i, j;
+    fold_base(p, a);
     for (i = 0; i < a->code.n; i++) {               /* callees are usually defined first */
         Word *w = a->code.a[i];
         Def *d = w->def;
@@ -680,5 +723,4 @@ void optimize(Program *p, Analysis *a, int inline_limit)
         simplify(d);
         if (fold_calls(d)) simplify(d);
     }
-    (void)p;
 }

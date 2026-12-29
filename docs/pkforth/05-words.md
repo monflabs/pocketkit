@@ -3352,6 +3352,7 @@ The interpreter words of Forth850 (`EVALUATE`, `FIND`, `WORDS`, `STATE`, `:NONAM
 The prelude and the compiler use these names for their own work. A program can see them, but they are not meant to be used, and they may change:
 
 - `HP` and `HOLD-AREA`: the pointer and the 40-byte buffer of pictured numbers (`<#` … `#>`).
+- `(.)` `( n u -- )`: prints u, after a minus if n is negative, and a space; `.` and `U.` are made of it. It uses the same buffer.
 - `F.DIGITS` and `F.PRECISION`: the 32-byte digit buffer of `F.`, and `PRECISION` limited to 1 … 32.
 - `F.SCALE` `( r n -- ud flag )`: \|r\| × 10^n rounded to the nearest integer (ties to even), and true if it was rounded up; 2^32 or more gives 2^32 − 1 and false. The exact scaling of `REPRESENT`, a primitive: the processor's code (`rt/CPU/fscale.asm`) and, at compile time, `f32_scale10()` in `src/fmath.c`.
 - `(CMATCH)` `( c char -- flag )`: the character test of `TRIM`, `-TRIM` and `CHOP`.

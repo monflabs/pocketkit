@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check --playground: the input words of the plain machines, and their emulators' --keys.
 
-    python3 pkforth/tests/keys.py
+    python3 pkforth/tests/playground_keys.py
 
 On each plain machine that has the option: KEY, GETKEY, KEY?, INKEY, KEY-CLEAR and ACCEPT with
 keys typed, and a program that still waits when none is left. Then the errors: a machine that

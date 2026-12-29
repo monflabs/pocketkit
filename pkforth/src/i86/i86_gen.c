@@ -526,7 +526,7 @@ static int i86_generate(Program *p, Analysis *an, Buf *out)
     buf_puts(&head, "        mov     ss,ax                   ; (no interrupt before the next instruction is done)\n");
     for (l = p->plat->start; *l; l++) buf_printf(&head, "%s\n", *l);
     buf_puts(&head, "        cld\n");
-    buf_puts(&head, "        mov     [rt_sp0],si             ; the empty data stack\n");
+    if (gen_names(&g.b, "rt_sp0")) buf_puts(&head, "        mov     [rt_sp0],si             ; the empty data stack\n");
     buf_puts(&head, "        xor     bx,bx                   ; the cell under it, in BX\n");
     buf_printf(&head, "        call    %s\n", gen_word_label(&g.b, p->entry));
     buf_puts(&head, "rt_exit:\n");
@@ -536,7 +536,7 @@ static int i86_generate(Program *p, Analysis *an, Buf *out)
     buf_puts(&head, "        section .data\n");
     buf_puts(&head, "rt_bsp: dw      0\n");
     buf_puts(&head, "rt_bss: dw      0\n");
-    buf_puts(&head, "rt_sp0: dw      0\n");
+    if (gen_names(&g.b, "rt_sp0")) buf_puts(&head, "rt_sp0: dw      0\n");
     buf_puts(&head, "        section .text\n");
 
     buf_puts(out, head.s);

@@ -223,6 +223,7 @@ static const Platform pc1500 = {
  * grow down from F000h (rt/6502/targets/6502/data.asm). */
 
 static const char *const m6502_start[] = {
+    START_FRAMES,
     "        lda     #$F0                    ; the frames of recursive words, down from F000h",
     "        sta     zfp+1",
     "        lda     #0",
@@ -258,6 +259,7 @@ static const char *const c64_head[] = {
 
 static const char *const c64_start[] = {
     "        jsr     rt_c64_init             ; BASIC's zero page saved, the lower-case characters",
+    START_FRAMES,
     "        lda     #$D0                    ; the frames of recursive words, down from D000h",
     "        sta     zfp+1",
     "        lda     #0",

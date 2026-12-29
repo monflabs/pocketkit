@@ -7,6 +7,16 @@
 
 static int token_char(int c) { return isalnum(c) || c == '_'; }
 
+int gen_names(Gen *g, const char *name)
+{
+    const char *s = g->o.s;
+    size_t n = strlen(name);
+    if (!s) return 0;
+    for (; (s = strstr(s, name)) != NULL; s += n)
+        if ((s == g->o.s || !token_char((unsigned char)s[-1])) && !token_char((unsigned char)s[n])) return 1;
+    return 0;
+}
+
 typedef VEC(char *) NameList;
 
 static void put_range(Buf *b, const char *s, size_t n) { while (n--) buf_putc(b, *s++); }

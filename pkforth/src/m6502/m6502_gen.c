@@ -868,6 +868,7 @@ static void choose_rzs(S *m, Def *d)
         if (end < 0) continue;
         if (d->rsplit && j < d->code.n) continue;   /* pushed again later: with R> in several
                                                        branches, the uses cannot be told apart */
+        if (!held_alone(d, i, end)) continue;
         end = held_to(d, i, end);
         for (j = i + 1; j < end && ok; j++) if (runs_word(&d->code.a[j])) ok = 0;
         if (!ok) continue;
@@ -1098,9 +1099,12 @@ static int s_generate(Program *p, Analysis *an, Buf *out)
     buf_puts(&head, "        cld\n");
     buf_puts(&head, "        tsx                             ; the caller's stack\n");
     buf_puts(&head, "        stx     rt_bsp\n");
-    for (l = p->plat->start; *l; l++) buf_printf(&head, "%s\n", *l);
+    for (l = p->plat->start; *l; l++) {
+        if (strcmp(*l, START_FRAMES)) buf_printf(&head, "%s\n", *l);
+        else if (!gen_names(&m.b, "zfp")) break;
+    }
     buf_puts(&head, "        ldx     #0                      ; the empty data stack\n");
-    buf_puts(&head, "        stx     rt_sp0\n");
+    if (gen_names(&m.b, "rt_sp0")) buf_puts(&head, "        stx     rt_sp0\n");
     buf_puts(&head, "        stx     zr0                     ; the cell under it, in zr0\n");
     buf_puts(&head, "        stx     zr0+1\n");
     buf_printf(&head, "        jsr     %s\n", gen_word_label(&m.b, p->entry));
@@ -1109,7 +1113,7 @@ static int s_generate(Program *p, Analysis *an, Buf *out)
     for (l = p->plat->exit; *l; l++) buf_printf(&head, "%s\n", *l);
     buf_puts(&head, "        rts\n");
     buf_puts(&head, "rt_bsp: .byte   0\n");
-    buf_puts(&head, "rt_sp0: .byte   0\n");
+    if (gen_names(&m.b, "rt_sp0")) buf_puts(&head, "rt_sp0: .byte   0\n");
 
     buf_puts(out, head.s);
     buf_puts(out, m.b.o.s ? m.b.o.s : "");

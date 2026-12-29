@@ -275,7 +275,7 @@ static void choose_rslots(G *g, Def *d)
             if (y->op == I_RPUSH && y->a == s) break;
             if ((y->op == I_RPOP || y->op == I_RFETCH) && y->a == s) end = j;
         }
-        if (end < 0 || held_to(d, i, end) != end) continue;
+        if (end < 0 || held_to(d, i, end) != end || !held_alone(d, i, end)) continue;
         if (d->rsplit && j < d->code.n) continue;   /* pushed again later: with R> in several
                                                        branches, the uses cannot be told apart */
         for (j = i + 1; j < end && ok; j++) {
@@ -518,7 +518,7 @@ static int z80_generate(Program *p, Analysis *an, Buf *out)
     for (l = p->plat->start; *l; l++) buf_printf(&head, "%s\n", *l);
     buf_puts(&head, "        ld      hl, 0\n");
     buf_puts(&head, "        push    hl                      ; a spare cell under the empty stack\n");
-    buf_puts(&head, "        ld      (rt_sp0), sp\n");
+    if (gen_names(&g.b, "rt_sp0")) buf_puts(&head, "        ld      (rt_sp0), sp            ; the empty data stack\n");
     if (an->uses_rstack) {
         buf_printf(&head, "        ld      hl, %d\n", -p->dstack);
         buf_puts(&head, "        add     hl, sp\n");
@@ -536,7 +536,7 @@ static int z80_generate(Program *p, Analysis *an, Buf *out)
     for (l = p->plat->exit; *l; l++) buf_printf(&head, "%s\n", *l);
     buf_puts(&head, "        ret\n");
     buf_puts(&head, "rt_bsp: defw    0\n");
-    buf_puts(&head, "rt_sp0: defw    0\n");
+    if (gen_names(&g.b, "rt_sp0")) buf_puts(&head, "rt_sp0: defw    0\n");
     if (an->uses_rstack || strstr(g.b.o.s, "rt_rp")) buf_puts(&head, "rt_rp:  defw    0\n");
     if (strstr(g.b.o.s, "rt_bp")) buf_puts(&head, "rt_bp:  defw    0\n");
     if (strstr(g.b.o.s, "rt_b0")) buf_puts(&head, "rt_b0:  defw    0\n");

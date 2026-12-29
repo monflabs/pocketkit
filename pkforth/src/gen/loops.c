@@ -527,3 +527,47 @@ int held_to(Def *d, int i, int end)
     } while (again);
     return end;
 }
+
+/* Follow the code from the op after the >R at i, along every jump, until its slot gets another
+ * value: marks in seen[] the ops where the slot holds the value of that >R. */
+static void reach(Def *d, int i, const int *lab, char *seen)
+{
+    VEC(int) work = { 0 };
+    int slot = d->code.a[i].a;
+    VEC_PUSH(work, i + 1);
+    while (work.n) {
+        int p = work.a[--work.n];
+        while (p < d->code.n && !seen[p]) {
+            Ir *x = &d->code.a[p];
+            seen[p] = 1;
+            if (x->op == I_EXIT || (x->op == I_RPUSH && x->a == slot)) break;
+            if (x->op == I_BRANCH) { p = lab[x->a]; continue; }
+            if (x->op == I_LEAVE) { p = lab[x->c]; continue; }
+            if (x->op == I_0BRANCH) VEC_PUSH(work, lab[x->a]);
+            if (x->op == I_DO && x->b) VEC_PUSH(work, lab[x->c]);
+            if (x->op == I_LOOP || x->op == I_PLOOP) VEC_PUSH(work, lab[x->b]);
+            p++;
+        }
+    }
+    free(work.a);
+}
+
+int held_alone(Def *d, int i, int end)
+{
+    int n = d->code.n, *lab = xcalloc((size_t)d->nlabels + 1, sizeof(int)), j, k, ok = 1;
+    char *seen = xcalloc((size_t)n + 1, 1);
+#define SLOT_USE(j) ((d->code.a[j].op == I_RPOP || d->code.a[j].op == I_RFETCH) && d->code.a[j].a == d->code.a[i].a)
+    for (j = 0; j < n; j++) if (d->code.a[j].op == I_LABEL) lab[d->code.a[j].a] = j;
+    reach(d, i, lab, seen);
+    for (j = 0; j < n && ok; j++) if (seen[j] && SLOT_USE(j) && (j <= i || j > end)) ok = 0;
+    for (k = 0; k < n && ok; k++) {                 /* the other values of the slot */
+        if (k == i || d->code.a[k].op != I_RPUSH || d->code.a[k].a != d->code.a[i].a) continue;
+        memset(seen, 0, (size_t)n);
+        reach(d, k, lab, seen);
+        for (j = i + 1; j <= end; j++) if (seen[j] && SLOT_USE(j)) ok = 0;
+    }
+#undef SLOT_USE
+    free(seen);
+    free(lab);
+    return ok;
+}

@@ -730,8 +730,8 @@ static int lh5801_generate(Program *p, Analysis *an, Buf *out)
     buf_puts(&head, "        LDX     S                       ; the caller's stack\n");
     buf_puts(&head, "        LDA     XH\n        STA     (rt_bsp)\n        LDA     XL\n        STA     (rt_bsp+1)\n");
     for (l = p->plat->start; *l; l++) buf_printf(&head, "%s\n", *l);
-    buf_puts(&head, "        LDA     UH                      ; the empty data stack\n");
-    buf_puts(&head, "        STA     (rt_sp0)\n        LDA     UL\n        STA     (rt_sp0+1)\n");
+    if (gen_names(&m.b, "rt_sp0")) buf_puts(&head, "        LDA     UH                      ; the empty data stack\n"
+                                                    "        STA     (rt_sp0)\n        LDA     UL\n        STA     (rt_sp0+1)\n");
     buf_puts(&head, "        LDI     YH,0                    ; the cell under it, in Y\n        LDI     YL,0\n");
     buf_printf(&head, "        SJP     %s\n", gen_word_label(&m.b, p->entry));
     buf_puts(&head, "rt_exit:\n");
@@ -739,7 +739,7 @@ static int lh5801_generate(Program *p, Analysis *an, Buf *out)
     for (l = p->plat->exit; *l; l++) buf_printf(&head, "%s\n", *l);
     buf_puts(&head, "        RTN\n");
     buf_puts(&head, "rt_bsp: .word   0\n");
-    buf_puts(&head, "rt_sp0: .word   0\n");
+    if (gen_names(&m.b, "rt_sp0")) buf_puts(&head, "rt_sp0: .word   0\n");
 
     buf_puts(out, head.s);
     buf_puts(out, m.b.o.s ? m.b.o.s : "");

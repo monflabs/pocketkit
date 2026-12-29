@@ -29,6 +29,10 @@ TEMPLATES1 = [  # net stack effect 0, need depth >= 1
     "DUP >R 3 * R> +", ">R 5 R@ + R> XOR", "2 0 DO 3 0 DO J I * + LOOP LOOP", "10 0 DO I + 3 +LOOP",
     "0 10 DO I - -3 +LOOP", "7 /", "-3 MOD", "3 LSHIFT", "2 RSHIFT", "3 7 */", "15 AND RSUM", "15 AND 7 SWAP PTRIM + 6 9 PTRIM NIP -",
     "DUP 0< IF NEGATE THEN", "BEGIN DUP 100 > WHILE 2/ REPEAT", "5 0 DO DUP I = IF LEAVE THEN 1+ LOOP",
+    "7 >R 3 BEGIN SWAP R> 1+ DUP >R XOR SWAP 1- DUP 0= UNTIL DROP R> +",      # a value round a loop
+    "DUP >R 4 BEGIN R> 3 + >R 1- DUP 0= UNTIL DROP R> XOR",
+    "5 >R 3 BEGIN R@ VA +! R> 2* DUP >R VC C! 1- DUP 0= UNTIL R> + +",
+    "DUP >R 3 BEGIN DUP 1 = IF R> 1+ >R ELSE R> 2* >R THEN 1- DUP 0= UNTIL DROP R> -",
     "4 0 DO 3 + LOOP", "DUP 7 AND 0 ?DO 1+ LOOP", "3 1 DO 2* 1+ LOOP", "-2 -5 ?DO DUP XOR 5 + LOOP",
     "DUP 300 AND 0 ?DO 1- LOOP", "0 0 ?DO 1+ LOOP", "9 0 DO 1+ DUP 5 > IF LEAVE THEN LOOP",
     "DUP 3 AND DUP ?DO 1+ LOOP", "DUP 5 AND 2 SWAP ?DO 7 XOR LOOP", "VC C@ 3 AND 0 ?DO VA @ + LOOP",

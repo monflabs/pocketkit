@@ -33,6 +33,8 @@ typedef struct Cpu {
                                        offset, and programs can have long addresses too (@L !L) */
     int f64_native;                 /* --float f64's F+ F- F* F/ and comparison are routines of its
                                        runtime (the (F64...) primitives), not lib/float/f64-ops.fs */
+    int slow_frames;                /* >R values and loop indexes cost much more in a recursive word's
+                                       frame than in the static cells of the other words */
 } Cpu;
 /* its runtime modules are the embedded files of rt/<family>/ (cpu_rt in platform.h) */
 

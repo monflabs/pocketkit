@@ -148,6 +148,8 @@ int loop_uses_i(Def *d, int i);         /* the DO loop at i reads its index */
 int loop_end(Def *d, int i);            /* the LOOP of the DO at i, or -1 */
 int body_reach(Def *d, int a, int b);
 
+/* does the program's text name this (a variable of the start code that few programs need)? */
+int gen_names(Gen *g, const char *name);
 /* The order of the code of a word: the test of a WHILE loop at its end, a jump to the end after a call */
 void shape_code(Def *d);
 void loop_labels(Def *d, LoopLabels *ll);
@@ -164,6 +166,8 @@ int *ptr_loops(Def *d, int size, int (*reg_ok)(Def *d, int i, void *ctx), void *
 /* the >R at i has its value's last use at end: the last op it must be held to, which a jump back to
  * between them, from behind end, puts later */
 int held_to(Def *d, int i, int end);
+/* the uses (R@ R>) of the slot of the >R at i, from i to end, are those of its value and of no other */
+int held_alone(Def *d, int i, int end);
 
 /* ---------------------------------------------------------------- the virtual stack */
 

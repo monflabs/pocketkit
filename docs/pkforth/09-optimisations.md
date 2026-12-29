@@ -108,7 +108,8 @@ Prints `36`.
 
 **What else is left out:**
 - the memory return stack `rt_rp` and its setup, when no word is recursive and the program does not use `CATCH`;
-- `rt_base` (the `BASE` variable) when nothing reads it;
+- `rt_base` (the `BASE` variable) when nothing reads it, or when nothing can change it ([9.5](#95-constant-folding));
+- the start code of what the program does not use: `rt_sp0` without `DEPTH` or `CLEAR`, and on the 6502 the frames' pointer `zfp` when no word is recursive;
 - runtime routines no code calls ([10.8](10-processor-optimisations.md#108-the-runtime-routines));
 - the static cells of a word (return address, `>R` cells, loop index and limit) that the final code never names.
 
@@ -120,6 +121,8 @@ After the IR optimiser, the walk is done again from scratch (`analyze_reset()`):
 - the called word is a colon definition, not the word itself, and not recursive;
 - it contains no compile-time construct (`DOES>`, `POSTPONE`, `COMPILE,`, a defining word); and
 - its estimated size is **at most 32 bytes**, or it is **called only once** in the whole program, its xt is never taken, and its estimated size is at most 400 bytes.
+
+On the Z80 and the LH5801, a word that has `>R` cells or loops is not inlined into a recursive word: its cells would move from static cells to the recursive word's frame, which these processors reach slowly (`slow_frames` in `src/cpu.c`). On the other processors a frame costs little, and the inlined word gains more than it loses.
 
 Each word can inline at most 200 calls (a guard against blow-up), and the inlined code is examined again, so a word inlined into another brings its own small callees with it.
 
@@ -170,6 +173,8 @@ A primitive whose operands are literals is replaced by its result (`fold1()`, `f
 - **Shifts** by the cell width or more give 0, as on the machine.
 - **Addresses.** An address is a symbol plus an offset, so `BUF 10 +`, `BUF CELL+`, `X 1+` and `BUF 10 + 3 -` all fold into one constant `BUF+n`. An address plus a number, or minus a number, folds; two addresses are never added, and a number minus an address is not folded.
 
+**`BASE`.** `BASE` is 10 when a program starts. When the kept code only reads it, with `BASE @`, and its address is nowhere else (no `BASE !`, `HEX` or `DECIMAL`, no `' BASE`, no `rt_base` in a `CODE` word), `BASE @` is the constant 10 (`fold_base()`). `.` then divides by 10 and needs no letters for its digits ([9.6](#96-ir-rewriting)), and `rt_base` is left out.
+
 **Floats.** A float word on literal floats is folded too (`foldf()`): `F+` `F-` `F*` `F/` `FTRUNC` `FLOOR` `FROUND` `FNEGATE` `FABS` `D>F` `F>D`. The result is computed by the compiler's IEEE arithmetic ([11.8](11-inside-the-compiler.md#118-floating-point-at-compile-time)), so it is the bit pattern the machine would compute: `1E 3E F/` becomes the two cells of 0.3333333, and `1E 0E F/` those of infinity. Only `F>D` can fail: on a float that does not fit in a double it is not folded, and stays to raise -11 at run time.
 
 ## 9.6 IR rewriting
@@ -189,6 +194,7 @@ A primitive whose operands are literals is replaced by its result (`fold1()`, `f
 | `DUP +`, `2 *` | `2*` | one shift or addition (`add hl,hl` on the Z80) |
 | `0= 0=` | `0<>` | |
 | `0<>` before `IF`, `WHILE` or `UNTIL` | nothing | the branch already tests for non-zero |
+| `LIT n UM/MOD SWAP DUP LIT k >`, k at least n − 1 | `LIT n UM/MOD SWAP 0` | the remainder is below n: a decimal digit is never above 9 |
 
 These patterns are common after inlining: a word that ends with `SWAP` called before one that starts with `SWAP`, a `DUP` whose copy the next word drops, a word that adds 1 called on `CELL+`.
 

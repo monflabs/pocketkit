@@ -40,7 +40,7 @@ pocket build src/squares.fs
 `pocket build` compiles the file with pkforth, assembles it, and prints the size and the `USER` command the program needs:
 
 ```text
-squares: 847 bytes, 0100h-044Eh
+squares: 703 bytes, 0100h-03BEh
 wrote build/squares.bin, build/squares.hex, build/squares.txt, build/squares.asm
 on the machine: MON, then USER05FF (or larger), then load, then G100
 (this includes 386 bytes for pkforth's stacks; a program that uses files, CIRCLE or PAINT also needs BASIC's free memory above the USER area)

@@ -52,7 +52,12 @@ def whole_path(m):
         return ["serial " + name, 'type load"com0:6"', "key exe", "run %d" % (n * 5 + 2000), "key cls", "run 100"]
 
     run = ["type run", "key exe", "run 8000", "text"]
-    r = compile(PROGRAM)
+    program = PROGRAM
+    if small:
+        compile(PROGRAM)
+        check("a small program needs no CLEAR", rows(m.vxsim(load(bas) + run))[0], "HELLO 42")
+        program = "CREATE T 160 ALLOT " + PROGRAM.replace("MAIN", "MAIN 7 T C!")
+    r = compile(program)
     if r.returncode:
         return ["compile failed: " + r.stderr]
     check("the .bas is text", re.fullmatch(rb"(\d+ [\x20-\x7e]*\r\n)+\x1a", open(bas, "rb").read()) is not None, True)

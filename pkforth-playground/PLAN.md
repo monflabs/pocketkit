@@ -249,7 +249,7 @@ An "About" dialog lists pkforth (MIT, with parts of Forth850, BSD-3-Clause), Mus
 |---|---|
 | No regression | `python3 check.py`; and the assembly of every test and benchmark without `--playground` is identical, byte for byte, before and after |
 | The simulators' refactoring | the existing tests, and the same cycles whether a program runs in one slice or in slices of 1, 100 and 10,000 cycles |
-| `--playground` | new `tests/keys.fs` on the seven targets with `--keys`: each word, Backspace, a full buffer, no input left |
+| `--playground` | new `tests/playground_keys.py` on the seven targets with `--keys`: each word, Backspace, a full buffer, no input left |
 | Native against WebAssembly | every snippet, on every target it supports: same assembly, output, cycles and size. The input is given before the start, so that the cycles can be compared |
 | Runs | input while running, Stop, an endless loop, an endless compile, endless output, a run replaced by another |
 | The page | Playwright, in Chromium, Firefox and WebKit: open, edit, compile error on its line, change target, type a key, Stop, scratchpad kept, warning before losing an edit, shared address, narrow screen |

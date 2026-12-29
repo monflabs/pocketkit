@@ -54,21 +54,21 @@ pkforth is **5.0 to 7.6 times faster** than Forth850. Where the time goes:
 
 | Benchmark | Forth850: dictionary | Forth850: with its system | pkforth: file / USER area | `--size`: file / USER area | `--no-opt`: file / USER area |
 |---|---|---|---|---|---|
-| `bubble` | 859 | 12,148 | 1,410 / 1,794 | 1,303 / 1,687 | 1,499 / 1,883 |
-| `fib` | 62 | 11,351 | 87 / 471 | 87 / 471 | 94 / 478 |
-| `nqueens` | 312 | 11,601 | 690 / 1,074 | 684 / 1,068 | 728 / 1,112 |
-| `sieve` | 8,308 | 19,597 | 8,766 / 9,150 | 8,763 / 9,147 | 8,783 / 9,167 |
+| `bubble` | 859 | 12,148 | 1,404 / 1,788 | 1,297 / 1,681 | 1,493 / 1,877 |
+| `fib` | 62 | 11,351 | 81 / 465 | 81 / 465 | 88 / 472 |
+| `nqueens` | 312 | 11,601 | 684 / 1,068 | 678 / 1,062 | 722 / 1,106 |
+| `sieve` | 8,308 | 19,597 | 8,760 / 9,144 | 8,757 / 9,141 | 8,777 / 9,161 |
 
 All sizes are in bytes. Some points to read it correctly:
 
-- **To run, Forth850 needs its whole system** in memory, 11,289 bytes, whatever the program. A pkforth program needs nothing else: its file and its stacks. So a pkforth program takes **2.1 to 24 times less memory** than Forth850 with the same program: `fib` 471 bytes of USER area against 11,351, `bubble` 1,794 against 12,148, and `sieve`, whose 8 KB table weighs the same on both sides, 9,150 against 19,597. With the machine's 32 KB shared with BASIC and the files, this is often what matters most.
-- **The program alone is larger in pkforth.** Forth850's compiled code is a list of 2-byte addresses of its words, which is very compact; pkforth's is Z80 code, plus the runtime routines the program uses. `bubble` takes 859 bytes of dictionary in Forth850 and a 1,410-byte file in pkforth, which includes its 600-byte table and the runtime routines it uses: the terminal `EMIT`, multiplication, the division behind `.`, and `CATCH`/`THROW` with the uncaught-error message.
+- **To run, Forth850 needs its whole system** in memory, 11,289 bytes, whatever the program. A pkforth program needs nothing else: its file and its stacks. So a pkforth program takes **2.1 to 24 times less memory** than Forth850 with the same program: `fib` 465 bytes of USER area against 11,351, `bubble` 1,788 against 12,148, and `sieve`, whose 8 KB table weighs the same on both sides, 9,150 against 19,597. With the machine's 32 KB shared with BASIC and the files, this is often what matters most.
+- **The program alone is larger in pkforth.** Forth850's compiled code is a list of 2-byte addresses of its words, which is very compact; pkforth's is Z80 code, plus the runtime routines the program uses. `bubble` takes 859 bytes of dictionary in Forth850 and a 1,404-byte file in pkforth, which includes its 600-byte table and the runtime routines it uses: the terminal `EMIT`, multiplication, the division behind `.`, and `CATCH`/`THROW` with the uncaught-error message.
 - **Data** costs the same on both sides: most of `sieve` is its 8,190-byte flag table.
 - **`--size`** saves 107 bytes on `bubble` (7.6 %), the second copy of its inner loop, and a few bytes elsewhere (`jr` instead of `jp`).
-- **`--no-opt`** makes the files 0.2 to 8 % larger (`fib` 8.0 %, `bubble` 6.3 %, `nqueens` 5.5 %, `sieve` 0.2 %): without inlining, every small word keeps its own entry and exit code.
+- **`--no-opt`** makes the files 0.2 to 9 % larger (`fib` 8.6 %, `bubble` 6.3 %, `nqueens` 5.6 %, `sieve` 0.2 %): without inlining, every small word keeps its own entry and exit code.
 - **The stacks.** pkforth's data stack has a fixed size (`--dstack`, 256 bytes by default); the memory return stack (`--rstack`, 128 bytes) is there when the program needs one, which is the case of all four here (`fib` for its recursion, the others for the `CATCH` frame of the uncaught-error handler). Both can be made smaller when a program is known to need less. Forth850's stacks are inside its own memory and are not counted here.
 
-The USER area to reserve on the machine is the file plus the stacks, rounded up to the end of a page ([8.a.2](08a-g850.md#8a2-running-a-program)): for `bubble`, 0100h + 1,794 bytes ends at 0801h, so `USER08FF`.
+The USER area to reserve on the machine is the file plus the stacks, rounded up to the end of a page ([8.a.2](08a-g850.md#8a2-running-a-program)): for `bubble`, 0100h + 1,788 bytes ends at 07FBh, so `USER07FF`.
 
 ## 8.a-2.4 On z80sim
 
@@ -97,9 +97,9 @@ All four show the same screens: a title, `MULTIPLES OF n` while they cross out, 
 | Program | The whole program | The sieve alone, nothing on the screen | Faster than BASIC (sieve alone) |
 |---|---|---|---|
 | `sieve.bas`, BASIC | 245,104,027 T (30.64 s) | 243,557,838 T (30.44 s) | 1× |
-| `sieve-b.fs`, BASIC's numbers | 138,372,914 T (17.30 s) | 137,347,021 T (17.17 s) | **1.8×** |
-| `sieve-f.fs`, floats | 7,548,921 T (0.944 s) | 6,609,965 T (0.826 s) | **37×** |
-| `sieve.fs`, integers | 1,483,759 T (0.185 s) | 552,913 T (0.069 s) | **440×** |
+| `sieve-b.fs`, BASIC's numbers | 138,372,894 T (17.30 s) | 137,347,021 T (17.17 s) | **1.8×** |
+| `sieve-f.fs`, floats | 7,544,773 T (0.943 s) | 6,609,965 T (0.826 s) | **37×** |
+| `sieve.fs`, integers | 1,479,611 T (0.185 s) | 552,913 T (0.069 s) | **440×** |
 
 What each step costs, from the sieve-alone times:
 - **The interpreter: 44 % of BASIC's time.** `sieve.bas` and `sieve-b.fs` do the same arithmetic on the same variables; the 13.3 s between them is the ROM reading each line again each time it runs it: its keywords, its expressions, its line numbers for `NEXT`.
@@ -112,9 +112,9 @@ What each step costs, from the sieve-alone times:
 | Program | Program | Data | To reserve |
 |---|---|---|---|
 | `sieve.bas` | 404 bytes | the array: 8,007 bytes (7 for its name, 8 per element: the PC-G850VS manual, 5.2.4) | nothing: BASIC is in ROM; about 8.4 KB of BASIC's memory |
-| `sieve-b.fs` | 3,431-byte file, with the 1 KB ring of `STR$` | the same array, in BASIC's memory above the USER area | `USER10FF` (4 KB), plus the 8 KB array |
-| `sieve-f.fs` | 6,848-byte file, with its table of 1000 floats (4,000 bytes) | in the file | `USER1DFF` (7.4 KB) |
-| `sieve.fs` | 2,269-byte file, with its table of 1000 bytes | in the file | `USER0BFF` (2.8 KB) |
+| `sieve-b.fs` | 3,425-byte file, with the 1 KB ring of `STR$` | the same array, in BASIC's memory above the USER area | `USER10FF` (4 KB), plus the 8 KB array |
+| `sieve-f.fs` | 6,811-byte file, with its table of 1000 floats (4,000 bytes) | in the file | `USER1DFF` (7.4 KB) |
+| `sieve.fs` | 2,232-byte file, with its table of 1000 bytes | in the file | `USER0BFF` (2.8 KB) |
 
 The USER areas include pkforth's stacks ([8.a-2.3](#8a-23-memory)). `sieve-b.fs` clears BASIC's variables and arrays when it starts (`BCLEAR`, as `RUN` does), then creates `F(,)` with `DIM`.
 
