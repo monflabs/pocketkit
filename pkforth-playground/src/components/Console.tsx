@@ -2,25 +2,12 @@
 // it also brings up the keyboard of a phone.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { session, useConsole, useSession } from '../app/session'
-import { parseDiagnostic } from '../engine/diagnostics'
-import type { Block } from '../engine/console'
+import { Message } from './Message'
 import { cn } from '@/lib/utils'
 
 /** the bytes of a text typed or pasted; Return is 13 */
 const bytes = (text: string) =>
   [...text.replace(/\r\n|\n/g, '\r')].map((c) => c.codePointAt(0)!).filter((c) => c < 256)
-
-function Message({ block }: { block: Block }) {
-  const place = block.kind === 'error' ? parseDiagnostic(block.text.trimEnd()) : null
-  const known = place && place.file in session.state.files
-  const className = block.kind === 'error' ? 'text-destructive' : 'text-muted-foreground'
-  if (!known) return <span className={className}>{block.text}</span>
-  return (
-    <button type="button" className={cn(className, 'block text-left underline-offset-2 hover:underline')} onClick={() => session.goTo(place)}>
-      {block.text}
-    </button>
-  )
-}
 
 export function Console() {
   useConsole()
@@ -59,7 +46,7 @@ export function Console() {
           if (getSelection()?.isCollapsed) session.focusConsole()
         }}
       >
-        {session.console.blocks().map((b, i) => (b.kind === 'output' ? <span key={i}>{b.text}</span> : <Message key={i} block={b} />))}
+        {session.console.blocks().map((b, i) => (b.kind === 'output' ? <span key={i}>{b.text}</span> : <Message key={i} text={b.text} error={b.kind === 'error'} />))}
         {before}
         {running ? (
           <span className={cn(focused ? 'cursor bg-lcd-foreground text-lcd' : 'outline outline-lcd-foreground/60', !at && 'inline-block w-[1ch]')} data-cursor>

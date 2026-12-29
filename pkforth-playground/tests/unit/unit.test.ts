@@ -100,6 +100,8 @@ describe('the console', () => {
 it('a message of pkforth, taken apart', () => {
   expect(parseDiagnostic('lib/a.fs:12:3: error: undefined word FOO')).toEqual(
     { file: 'lib/a.fs', line: 12, col: 3, severity: 'error', message: 'undefined word FOO' })
+  expect(parseDiagnostic('main.fs:2: error: undefined symbol: nowhere')).toEqual(
+    { file: 'main.fs', line: 2, col: 1, severity: 'error', message: 'undefined symbol: nowhere' })
   expect(parseDiagnostic('pkforth: too many errors')).toBeNull()
 })
 

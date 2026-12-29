@@ -42,7 +42,7 @@ Every message has the `id` of its compile or run. The page ignores any `id` that
 
 - Two steps, each in its own instance: `main.fs` to `main.asm`, then `main.asm` to `main.bin` (pkforth can already assemble a file). The page gets both, and the program's size, from the same assembly.
 - A newer compile replaces one in progress by terminating the worker. So does Stop: a program can loop at compile time.
-- When it fails, the last good assembly stays, under an "out of date" banner. An empty tab would hide what the visitor was looking at while they type.
+- When it fails, the Assembly tab shows the errors in place of the assembly; a click on one goes to its place. Once the program compiles again, the assembly is back where it was scrolled.
 
 ### A run
 

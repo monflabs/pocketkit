@@ -1,5 +1,5 @@
 // The assembly that pkforth made, read-only. Only what changed is replaced, so that the view
-// stays where it was scrolled.
+// stays where it was scrolled. When the program does not compile, its errors are shown instead.
 import { defaultKeymap } from '@codemirror/commands'
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search'
 import { Compartment, EditorState } from '@codemirror/state'
@@ -8,12 +8,14 @@ import { useEffect, useRef } from 'react'
 import { useSession } from '../app/session'
 import { asm as asmLanguage } from '../lang/asm'
 import { codeTheme } from '../lang/theme'
+import { cn } from '@/lib/utils'
 import { difference } from './difference'
+import { Message } from './Message'
 
 const language = new Compartment()
 
 export function Assembly() {
-  const { asm, asmTarget, stale } = useSession()
+  const { asm, asmTarget, errors } = useSession()
   const host = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView>(null)
 
@@ -45,14 +47,20 @@ export function Assembly() {
     if (old !== asm) v.dispatch({ changes: difference(old, asm) })
   }, [asm])
 
+  // The view is hidden, not removed: once the program compiles again, it is where it was.
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      {stale && asm && (
-        <p className="border-b bg-destructive/10 px-3 py-1.5 text-destructive">
-          Out of date: the program does not compile. This is the last assembly that did.
-        </p>
+    <div className="relative h-full min-h-0">
+      {errors && (
+        <section aria-label="Errors" className="absolute inset-0 overflow-auto p-3 font-mono text-[13px] leading-normal break-words whitespace-pre-wrap">
+          <p className="mb-2 font-sans text-sm">The program does not compile.</p>
+          {errors.map((e, i) => (
+            <div key={i}>
+              <Message text={e} error />
+            </div>
+          ))}
+        </section>
       )}
-      <div ref={host} className="min-h-0 flex-1" />
+      <div ref={host} className={cn('h-full', errors && 'invisible')} />
     </div>
   )
 }

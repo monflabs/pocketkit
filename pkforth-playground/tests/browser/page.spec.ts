@@ -153,7 +153,7 @@ test('typing while the page loads does not mix two texts', async ({ page }) => {
 
 // ---- compiles
 
-test('an error: on its line, in the console, and the last assembly out of date', async ({ page }) => {
+test('an error: on its line, in the console, and in place of the assembly', async ({ page }) => {
   await scratchpad(page)
   await write(page, ': MAIN\n  FOO ;')
   await expect(status(page)).toHaveText('Does not compile')
@@ -161,11 +161,39 @@ test('an error: on its line, in the console, and the last assembly out of date',
   const message = page.getByRole('button', { name: 'main.fs:2:3: error: undefined word FOO' })
   await message.click()
   await expect(editor(page)).toBeFocused()
-  await expect(await assembly(page)).toContainText('w_main')
-  await expect(page.getByText('Out of date')).toBeVisible()
+  await page.getByRole('tab', { name: 'Assembly' }).click()
+  const errors = page.getByRole('region', { name: 'Errors' })
+  await expect(errors).toContainText('The program does not compile.')
+  await expect(page.locator('.cm-content[aria-label=Assembly]')).toBeHidden()
+  await errors.getByRole('button', { name: 'main.fs:2:3: error: undefined word FOO' }).click()
+  await expect(editor(page)).toBeFocused()
   await write(page, ': MAIN 3 . ;')
-  await expect(page.getByText('Out of date')).toHaveCount(0)
+  await expect(errors).toHaveCount(0)
+  await expect(await assembly(page)).toContainText('w_main')
   await expect(page.locator('.cm-lintRange-error')).toHaveCount(0)
+})
+
+test('an error leaves the assembly where it was scrolled', async ({ page }) => {
+  await scratchpad(page)
+  await write(page, ': MAIN 3 . ;')
+  await assembly(page)
+  const scroller = page.locator('.cm-scroller:has([aria-label=Assembly])')
+  const top = () => scroller.evaluate((e) => Math.round(e.scrollTop))
+  await scroller.evaluate((e) => (e.scrollTop = 300))
+  await write(page, ': MAIN 3 . FOO ;')
+  await expect(page.getByRole('region', { name: 'Errors' })).toBeVisible()
+  await write(page, ': MAIN 3 . ;')
+  await expect(page.getByRole('region', { name: 'Errors' })).toHaveCount(0)
+  expect(await top()).toBe(300)
+})
+
+test('an error in the assembly of a CODE word: on its line, and a click goes there', async ({ page }) => {
+  await scratchpad(page)
+  await write(page, ': BAD ( -- ) CODE ( -- )\n  frob hl\n  END-CODE ;\n: MAIN BAD ;')
+  await expect(page.locator('.cm-lintRange-error')).toHaveText('frob')
+  await page.getByRole('tab', { name: 'Assembly' }).click()
+  await page.getByRole('region', { name: 'Errors' }).getByRole('button', { name: /^main.fs:2: error: .*FROB/ }).click()
+  await expect(editor(page)).toBeFocused()
 })
 
 test('an error in an included file is on its tab', async ({ page }) => {
@@ -430,6 +458,10 @@ for (const colorScheme of ['light', 'dark'] as const)
     await write(page, ': MAIN\n FOO ;')
     await expect(status(page)).toHaveText('Does not compile')
     await check('an error')
+    await page.getByRole('tab', { name: 'Assembly' }).click()
+    await expect(page.getByRole('region', { name: 'Errors' })).toBeVisible()
+    await check('an error, in place of the assembly')
+    await page.getByRole('tab', { name: 'Console' }).click()
     await page.getByRole('button', { name: 'About' }).click()
     await expect(page.getByRole('dialog')).toBeVisible()
     await page.waitForTimeout(300)

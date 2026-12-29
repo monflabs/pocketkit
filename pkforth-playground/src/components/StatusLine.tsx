@@ -16,7 +16,7 @@ const TEXT: Record<Activity, string> = {
 }
 
 export function StatusLine() {
-  const { activity, cycles, bytes, ms, stale, target } = useSession()
+  const { activity, cycles, bytes, ms, target } = useSession()
   const bad = activity === 'error' || activity === 'failed'
   const live = activity === 'running' || activity === 'waiting'
   return (
@@ -25,7 +25,7 @@ export function StatusLine() {
         {TEXT[activity]}
       </span>
       {cycles > 0 && <span>{cycles.toLocaleString('en')} cycles</span>}
-      {bytes > 0 && !stale && <span>{bytes.toLocaleString('en')} bytes</span>}
+      {bytes > 0 && <span>{bytes.toLocaleString('en')} bytes</span>}
       {ms > 0 && <span>{ms < 1000 ? `${Math.max(1, Math.round(ms))} ms` : `${(ms / 1000).toFixed(1)} s`}</span>}
       <span className="ml-auto">{TARGET_NAMES[target]}</span>
     </footer>

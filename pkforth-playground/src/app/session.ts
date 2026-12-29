@@ -61,7 +61,7 @@ export interface State {
   asm: string
   asmTarget: Target
   bytes: number
-  stale: boolean // asm is of an earlier text: the current one does not compile
+  errors: string[] | null // why the program does not compile; null: it does. With errors, asm is of an earlier text
   diagnostics: Diagnostic[]
 }
 
@@ -103,7 +103,7 @@ export class Session {
       settings, target: settings.target, notice: '',
       tab: 'console', pane: 'code',
       activity: 'idle', detail: '', cycles: 0, ms: 0,
-      asm: '', asmTarget: settings.target, bytes: 0, stale: false, diagnostics: [],
+      asm: '', asmTarget: settings.target, bytes: 0, errors: null, diagnostics: [],
     }
   }
 
@@ -190,7 +190,7 @@ export class Session {
     this.set({
       node, readme: loaded.readme, files: loaded.files, file: 'main.fs', opened: this.state.opened + 1, dirty: false, target,
       notice: target === settings.target ? '' : `${node.name} is only for: ${targetNames(node)}. The next snippet goes back to the ${TARGET_NAMES[settings.target]}.`,
-      activity: 'idle', detail: '', cycles: 0, ms: 0, asm: '', bytes: 0, stale: false, diagnostics: [],
+      activity: 'idle', detail: '', cycles: 0, ms: 0, asm: '', bytes: 0, errors: null, diagnostics: [],
     })
     save('snippet', node.url)
     this.showAddress()
@@ -282,11 +282,11 @@ export class Session {
         for (const m of r.messages) this.say('error', m)
         this.set({ activity: 'failed', detail: '', cycles: 0, ms: 0 })
       }
-      this.set({ stale: true, diagnostics, ...(this.state.asm ? {} : { asm: r.asm, asmTarget: this.state.target }) })
+      this.set({ errors: r.messages, bytes: 0, diagnostics })
       return
     }
     this.compiled = r
-    this.set({ asm: r.asm, asmTarget: this.state.target, bytes: r.bin.length, stale: false, diagnostics })
+    this.set({ asm: r.asm, asmTarget: this.state.target, bytes: r.bin.length, errors: null, diagnostics })
     if (run) this.run(r, asked)
     else if (!this.runner.running) this.set({ activity: 'idle' })
   }

@@ -36,10 +36,11 @@ const newState = (file: string, text: string) =>
     ],
   })
 
-/** the place of a diagnostic: the word at its column */
+/** the place of a diagnostic: the word at its column, or the next one */
 function place(state: EditorState, d: Diagnostic) {
   const line = state.doc.line(Math.min(Math.max(1, d.line), state.doc.lines))
-  const from = Math.min(line.from + d.col - 1, line.to)
+  let from = Math.min(line.from + d.col - 1, line.to)
+  from += /^\s*/.exec(state.sliceDoc(from, line.to))![0].length
   const word = /^\S+/.exec(state.sliceDoc(from, line.to))?.[0].length ?? 0
   return { from, to: from + word }
 }
