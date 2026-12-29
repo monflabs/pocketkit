@@ -125,8 +125,13 @@ static int save_on_s(Lines *ls, int i)
 typedef struct { char s[NHELD][GEN_MAX_LABEL + 32]; int n; } Held;
 
 static int holds(Held *h, const char *op) { int k; for (k = 0; k < h->n; k++) if (!strcmp(h->s[k], op)) return 1; return 0; }
+/* Not a byte at a numeric address, or read through X or Y: it may be a register of the machine,
+ * where each read counts. (U) is the data stack. */
 static void hold(Held *h, const char *op)
 {
+    const char *p = op;
+    while (*p == '#' || *p == '(') p++;
+    if (p > op && ((!isalpha((unsigned char)*p) && *p != '_') || !strncmp(p, "X)", 2) || !strncmp(p, "Y)", 2))) return;
     if (holds(h, op) || h->n == NHELD || strlen(op) >= sizeof h->s[0]) return;
     strcpy(h->s[h->n++], op);
 }
@@ -168,20 +173,27 @@ static int z_dead(Lines *ls, int i)
 
 static void held_loads(Lines *ls)
 {
+    static const char *const z_from_a[] = { "LDA", "LDE", "LIN", "ADC", "SBC", NULL };
+    static const char *const z_kept[] = { "STA", "SIN", "STX", "PSH", "REC", "SEC", NULL };
     Held h;
-    int i;
+    int i, k, z = 0, was;                                       /* z: Z comes from what A holds */
     h.n = 0;
     for (i = 0; i < ls->n; i++) {
         const char *l = ls->a[i], *op, *a;
         char mn[4];
-        if (is_label(l)) { h.n = 0; continue; }
+        if (is_label(l)) { h.n = 0; z = 0; continue; }
         if (!is_op(l)) continue;
         op = line_op(l);
         snprintf(mn, sizeof mn, "%.3s", op);
         for (a = op; *a && *a != ' '; a++) ;
         while (*a == ' ') a++;
+        was = z;
+        for (k = 0; z_from_a[k] && strcmp(mn, z_from_a[k]); k++) ;
+        z = z_from_a[k] || (!strcmp(mn, "LDI") && a[0] == 'A');
+        for (k = 0; z_kept[k] && strcmp(mn, z_kept[k]); k++) ;
+        if (was && (z_kept[k] || (mn[0] == 'B' && strcmp(mn, "BIT")))) z = 1;
         if (!strcmp(mn, "LDA") || (!strcmp(mn, "LDI") && a[0] == 'A')) {
-            if (holds(&h, a) && z_dead(ls, i + 1)) { line_kill(ls, i); continue; }
+            if (holds(&h, a) && (was || z_dead(ls, i + 1))) { line_kill(ls, i); z = was; continue; }
             if (!holds(&h, a)) { h.n = 0; hold(&h, a); }
         } else if (!strcmp(mn, "STA")) {
             char r = a[0] == '(' ? 0 : a[0];
@@ -195,9 +207,9 @@ static void held_loads(Lines *ls)
                     n++;
                 }
                 h.n = n;
-            } else forget(&h, 0);
-            hold(&h, a);
-        } else if (!strcmp(mn, "SIN")) { forget(&h, 0); forget(&h, a[0]); }
+            }
+            hold(&h, a);                                        /* what equals A still does */
+        } else if (!strcmp(mn, "SIN")) forget(&h, a[0]);
         else if (!strcmp(mn, "INC") || !strcmp(mn, "DEC") || !strcmp(mn, "LDI") || !strcmp(mn, "POP")) {
             if (a[0] == 'A') h.n = 0; else forget(&h, a[0]);
         } else if (!strcmp(mn, "LDX")) forget(&h, 'X');

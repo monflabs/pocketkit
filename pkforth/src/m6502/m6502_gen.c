@@ -769,19 +769,65 @@ static void xpairs(Lines *ls)
     }
 }
 
-/* What A holds, as an operand: "#12" (an immediate, kept when A is stored), "zr0+1" (a byte
- * of memory, which A also equals), or nothing. A load of what it holds is removed when N and Z
- * are not read before they are set again. A jump to the line after it is removed too. */
+/* What A holds, as operands: "#12" (an immediate), "zr0+1" (a byte of memory equal to A). Not a
+ * byte at a numeric address, or read through a pointer: it may be a register of the machine,
+ * where each read counts. */
+#define NHELD 8
+typedef struct { char s[NHELD][GEN_MAX_LABEL + 32]; int n; } Held;
+
+static int holds(Held *h, const char *op)
+{
+    int k;
+    for (k = 0; k < h->n; k++) if (!strcmp(h->s[k], op)) return 1;
+    return 0;
+}
+
+static void hold(Held *h, const char *op)
+{
+    if (op[0] != '#' && !isalpha((unsigned char)op[0]) && op[0] != '_') return;
+    if (holds(h, op) || h->n == NHELD || strlen(op) >= sizeof h->s[0]) return;
+    strcpy(h->s[h->n++], op);
+}
+
+static int in_zp(const char *op) { return op[0] == 'z' && !strchr(op, ','); }
+
+/* Forget the entries indexed by `index` ('x' or 'y'); or, with index 0, those that a write to op
+ * may change: itself in the zero page, all of the memory outside it (two names can be one
+ * byte), or everything in memory when op is indexed or a pointer */
+static void forget(Held *h, char index, const char *op)
+{
+    int k, n = 0;
+    for (k = 0; k < h->n; k++) {
+        const char *s = h->s[k], *c = s[0] == '#' ? NULL : strchr(s, ',');
+        int gone = index ? c && c[1] == index
+                 : s[0] != '#' && (!strcmp(s, op) || strchr(op, ',') || strchr(op, '(') || (!in_zp(op) && !in_zp(s)));
+        if (gone) continue;
+        if (n != k) strcpy(h->s[n], s);
+        n++;
+    }
+    h->n = n;
+}
+
+/* A load of what A holds is removed when N and Z already come from A (`nz`: stores, branches
+ * and the instructions on C leave them), or are not read before they are set again. A jump to
+ * the line after it is removed too. */
 static void peephole2(Lines *ls)
 {
-    static const char *const a_writes[] = { "adc", "sbc", "and", "ora", "eor", "pla", "txa", "tya", NULL };
+    static const char *const nz_from_a[] = { "lda", "adc", "sbc", "and", "ora", "eor", "pla", "txa", "tya", NULL };
+    static const char *const nz_kept[] = { "sta", "stx", "sty", "pha", "php", "clc", "sec", "cld", "clv", NULL };
+    static const char *const a_writes[] = { "adc", "sbc", "and", "ora", "eor", "pla", "txa", "tya", "jsr", "rts", "rti", NULL };
+    static const char *const shifts[] = { "asl", "lsr", "rol", "ror", NULL };
     static const char *const mem_writes[] = { "stx", "sty", "inc", "dec", "asl", "lsr", "rol", "ror", NULL };
-    char held[128] = "", mn[16], op[128];
-    int i, j;
+    static const char *const x_writes[] = { "inx", "dex", "ldx", "tax", "tsx", NULL };
+    static const char *const y_writes[] = { "iny", "dey", "ldy", "tay", NULL };
+    Held h;
+    char mn[16], op[128];
+    int i, j, nz = 0, was;
+    h.n = 0;
     for (i = 0; i < ls->n; i++) {
         const char *l = ls->a[i];
         if (!l[0]) continue;
-        if (is_label(l)) { held[0] = 0; continue; }
+        if (is_label(l)) { h.n = 0; nz = 0; continue; }
         if (!line_is_code(l) || *line_op(l) == ';') continue;
         parts(l, mn, sizeof mn, op, sizeof op);
         if ((!strcmp(mn, "jmp") || mn[0] == 'b') && strcmp(mn, "bit")) {      /* a jump to the next line */
@@ -791,29 +837,23 @@ static void peephole2(Lines *ls)
                 line_kill(ls, i);
                 continue;
             }
-            if (!strcmp(mn, "jmp")) held[0] = 0;
+            if (!strcmp(mn, "jmp")) h.n = 0;
             continue;
         }
+        was = nz;
+        nz = in(mn, nz_from_a) || (nz && in(mn, nz_kept));
         if (!strcmp(mn, "lda")) {
-            if (held[0] && !strcmp(op, held) && nz_dead_after(ls, i)) { line_kill(ls, i); continue; }
-            snprintf(held, sizeof held, "%s", op);
-            if (strchr(op, '(') && op[0] != '#') held[0] = 0;       /* through a pointer: not kept */
-            continue;
-        }
-        if (!strcmp(mn, "sta")) {
-            if (held[0] == '#') continue;                           /* A still holds the immediate */
-            if (strchr(op, '(') || strchr(op, ',')) held[0] = 0;    /* indexed, through a pointer: memory may change */
-            else snprintf(held, sizeof held, "%s", op);
-            continue;
-        }
-        if (in(mn, a_writes) || (in(mn, (const char *const[]){ "asl", "lsr", "rol", "ror", NULL }) && (!op[0] || !strcmp(op, "a")))
-            || !strcmp(mn, "jsr") || !strcmp(mn, "rts") || !strcmp(mn, "rti") || mn[0] == '%') { held[0] = 0; continue; }
-        if (in(mn, mem_writes)) {                                   /* the byte A equals, written? */
-            if (held[0] != '#' && (!strcmp(op, held) || strchr(op, '(') || strchr(op, ','))) held[0] = 0;
-            continue;
-        }
-        if ((!strcmp(mn, "inx") || !strcmp(mn, "dex")) && strstr(held, ",x")) held[0] = 0;
-        if ((!strcmp(mn, "iny") || !strcmp(mn, "dey") || !strcmp(mn, "ldy") || !strcmp(mn, "tay")) && strstr(held, ",y")) held[0] = 0;
+            if (holds(&h, op)) {
+                if (was || nz_dead_after(ls, i)) { line_kill(ls, i); nz = was; }
+                continue;
+            }
+            h.n = 0;
+            hold(&h, op);
+        } else if (!strcmp(mn, "sta")) hold(&h, op);                /* what equals A still does */
+        else if (in(mn, a_writes) || (in(mn, shifts) && (!op[0] || !strcmp(op, "a"))) || mn[0] == '%') h.n = 0;
+        else if (in(mn, mem_writes)) forget(&h, 0, op);
+        else if (in(mn, x_writes)) forget(&h, 'x', "");
+        else if (in(mn, y_writes)) forget(&h, 'y', "");
     }
 }
 
