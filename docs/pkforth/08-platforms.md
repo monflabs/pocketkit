@@ -21,6 +21,8 @@ pkforth compiles the same Forth for eighteen machines. This guide calls each one
 | [8.o Casio FX-870P, VX-4](08o-fx870p.md) | `fx870p`, `vx4` | HD61700 | a BASIC program that installs and runs the machine code, with the screen, the keyboard, graphics and BRK; tested under the machines' ROM in an emulator, untested on a machine |
 | [8.p Plain 6809](08p-6809.md) | `6809` | 6809 | a 6809 with 64 KB and a console byte at FF00h: the 6809 back end's test machine, m6809sim |
 
+This chapter is about pkforth on these machines. The machines themselves (memory, display, ROM routines, documentation, emulators) are in the [Platforms Documentation](../platforms/README.md), and the processors in the [Processors Documentation](../processors/README.md).
+
 `pkforth --target help` lists them. The words of [chapter 5](05-words.md) work on every platform; the words on a platform's page work only there ([8.3](#83-machine-words)).
 
 The eight plain machines exist for pkforth's tests and its playground: each is the simplest machine its processor can run, emulated by a simulator of pkforth's own ([8.4](#84-simulators)), and the starting point for a real machine on that processor. The others are real. The tests of the PC-G850V and PC-G850VS run on rt850, the kit's emulator of the real ROM, and those of the Casios on z1sim and vxsim, which run their ROMs. For the TI-84 Plus CE, the TI-92 Plus, the PC-1500, the Commodore 64 and DOS, they run on the simulators, with stand-ins for the few system routines pkforth calls: what pkforth writes around their operating systems is tested, the operating systems themselves are not.

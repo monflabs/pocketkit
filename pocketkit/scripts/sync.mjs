@@ -1,6 +1,6 @@
 // Copy the kit's resources into resources/ (git-ignored): run before tests and before npm pack.
 // resources/g850/ mirrors the repository's layout, so the docs' relative links still work:
-//   docs/{g850,pkforth,cli} (the guides; their links to other files go to GitHub),
+//   docs/{g850,pkforth,platforms,processors,cli} (the guides; their links to other files go to GitHub),
 //   Sharp-PC-G850VS/{inc,examples}, Sharp-PC-G850VS/roms/SHA1SUMS
 import fs from "node:fs";
 import path from "node:path";
@@ -13,6 +13,8 @@ const OUT = path.join(PKG, "resources", "g850");
 const COPY = [
     ["docs/g850", /\.md$/],
     ["docs/pkforth", /\.md$/],
+    ["docs/platforms", /\.md$/],
+    ["docs/processors", /\.md$/],
     ["docs/cli", /\.(md|png)$/],
     ["Sharp-PC-G850VS/inc", /\.inc$/],
     ["Sharp-PC-G850VS/examples/asm", /\.(asm|md)$/],

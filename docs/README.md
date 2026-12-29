@@ -14,6 +14,8 @@ pocketkit has three parts:
 | [**Sharp PC-G850V/VS**](g850/00-introduction.md) | The ROM developer kit: a [developer guide](g850/00-introduction.md) to calling the ROM's routines from your own machine code, include files for z88dk, 214 tested assembly examples, 14 Forth applications and 17 BASIC programs, and [the kit's tools](g850/tools.md), among them rt850, a command-line emulator that runs the real ROM. |
 | [**pkforth**](pkforth/00-introduction.md) | pkforth (Pocket Forth), an optimising ahead-of-time compiler for Forth850 programs. Its goal is native code as close as possible to hand-written assembly: values stay in registers, small words are inlined, and nothing is interpreted at run time. It compiles for the PC-G850V(S), and for seventeen other platforms on the Z80, eZ80, 68000, LH5801, 6502, 6809, 8086 and HD61700, among them the Casio FX-890P and Z-1GR. Its [guide](pkforth/00-introduction.md) covers the language, the runtime, the optimisations and the compiler's inside. |
 
+The site also documents the machines and the processors themselves, whatever language you program them in: the [**Platforms Documentation**](platforms/README.md) (the PC-G850V/VS, the Sharp PC-1500, the Casio FX-890P, Z-1GR, FX-870P and VX-4, the TI-84 Plus CE and TI-92 Plus, the Commodore 64, DOS) and the [**Processors Documentation**](processors/README.md) (the Z80, eZ80, 68000, LH5801, 6502, 6809, 8086 and HD61700). Each page has the facts one needs first, and links to the best documentation and emulators elsewhere.
+
 ## pkforth: Forth that runs like assembly
 
 Forth on a pocket computer has usually meant an interpreter in the machine's memory, such as Forth850 on the PC-G850VS: easy to use, but each word goes through the interpreter's inner loop, and the whole Forth system must stay in memory.
@@ -49,9 +51,10 @@ npx @pocketkit/cli run           # opens it in the g800 emulator (then MON, G100
 - **New to the machine:** [chapter 1](g850/01-running-programs.md) of the developer guide loads a program on a real PC-G850VS by hand, and [chapter 2](g850/02-basics.md) explains the memory, the banks and how to call the ROM.
 - **Writing assembly:** after chapter 2, chapters 3 to 6 cover the display, the keyboard, numbers and strings, memory and files, each with tested examples; [Helper macros](g850/macros.md) wraps the common calls in macros.
 - **Writing Forth:** pkforth's [quick start](pkforth/01-quick-start.md), then its [words](pkforth/05-words.md) and the [PC-G850VS words](pkforth/08a-1-g850-words.md).
+- **Another machine:** its page in the [Platforms Documentation](platforms/README.md) says what is in it and how a program gets there; the [Processors Documentation](processors/README.md) has its instructions.
 
 ## Licence
 
 MIT. Third-party files keep their own licences (Forth850, g800's Z80 core, the Forth 2012 test suite). The Sharp ROM image is Sharp's firmware: it is never distributed, and `pocket setup` downloads it from the PockEmul project, for owners of the machine.
 
-**Not affiliated with Sharp.** pocketkit is an independent project. It is not affiliated with, endorsed by or sponsored by Sharp Corporation. Sharp is a trademark of Sharp Corporation; the PC-G850, PC-G850V and PC-G850VS are its products, named here only to say which machine pocketkit is for.
+**Not affiliated with Sharp**, nor with Casio, Texas Instruments, Commodore or any other maker named on this site. pocketkit is an independent project. It is not affiliated with, endorsed by or sponsored by Sharp Corporation. Sharp is a trademark of Sharp Corporation; the PC-G850, PC-G850V and PC-G850VS are its products, named here only to say which machine pocketkit is for.

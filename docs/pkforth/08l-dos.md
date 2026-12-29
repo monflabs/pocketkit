@@ -1,6 +1,6 @@
 # 8.l DOS (`--target dos`)
 
-A `.COM` program for MS-DOS, PC DOS, FreeDOS and the other systems that run them. pkforth compiles for it with the 8086 back end: 16-bit cells, IEEE floats. Processor: [4.f](04f-8086.md), [10.f](10f-8086.md); the plain 8086 machine is [8.k](08k-8086.md).
+A `.COM` program for MS-DOS, PC DOS, FreeDOS and the other systems that run them. pkforth compiles for it with the 8086 back end: 16-bit cells, IEEE floats. Processor: [4.f](04f-8086.md), [10.f](10f-8086.md); the plain 8086 machine is [8.k](08k-8086.md). [The page on DOS](../platforms/dos.md) has the system's functions, its documentation and the emulators.
 
 **Untested under DOS.** The code pkforth writes for this target runs in pkforth's tests on i86sim, which loads the program as DOS does and stands in for the DOS and BIOS functions it calls ([8.l.7](#8l7-testing)). No DOS has run it, nor an emulator of a PC.
 

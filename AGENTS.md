@@ -2,7 +2,8 @@
 
 The documentation and the projects for the Sharp PC-G850V / PC-G850VS pocket computer:
 
-- `docs/`: the documentation, published as it is on GitHub Pages with docsify (https://monflabs.github.io/pocketkit/): the introduction, `cli/` (the `pocket` command), `g850/` (the kit's ROM developer guide) and `pkforth/` (pkforth's guide).
+- `docs/`: the documentation, published as it is on GitHub Pages with docsify (https://monflabs.github.io/pocketkit/): the introduction, `cli/` (the `pocket` command), `g850/` (the kit's ROM developer guide), `pkforth/` (pkforth's guide), `platforms/` (a page for each machine: memory, ROM routines, sources, emulators) and `processors/` (a page for each processor).
+  - `platforms/` and `processors/` are under this repository's MIT licence: state facts from other sites in your own words, link to them, and name their licence. Copy no text or code from a source whose licence does not allow it.
   - Pages serves `docs/` only: link to the repository's other files by their GitHub URL.
   - A new page needs a line in `docs/_sidebar.md`; `python3 docs/check.py` checks the sidebar and every link.
   - Generated files say so in their first line (`g850/00-introduction.md`, `g850/B-iocs-reference.md`, made by the kit's `research/tools/mkguide.py`): change the generator or its sources instead.

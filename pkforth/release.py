@@ -99,6 +99,11 @@ def binary_package(ver, check):
         elif f == "LICENSE.txt":
             print("release: WARNING: pkforth/LICENSE.txt is missing: the package has no licence", file=sys.stderr)
     shutil.copytree(os.path.join(os.path.dirname(HERE), "docs", "pkforth"), os.path.join(stage, "docs"))   # the guide
+    for f in os.listdir(os.path.join(stage, "docs")):           # its links to the site's other parts go to GitHub
+        p = os.path.join(stage, "docs", f)
+        text = open(p, encoding="utf-8", newline="").read()
+        with open(p, "w", encoding="utf-8", newline="") as o:
+            o.write(text.replace("](../", "](https://github.com/monflabs/pocketkit/blob/main/docs/"))
 
     os.makedirs(DIST, exist_ok=True)
     if tag.startswith("linux"):
